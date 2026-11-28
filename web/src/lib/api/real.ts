@@ -1217,6 +1217,34 @@ export async function fetchComparePdf(quoteId: string): Promise<Blob> {
   return await response.blob();
 }
 
+export interface DespieceFeedbackPayload {
+  action: "edit" | "add" | "delete";
+  reason: string;
+  piece_id: string;
+  piece_label: string;
+  was_flagged: boolean;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+}
+
+/** Guarda por qué el operador corrigió una pieza (un clic). */
+export async function sendDespieceFeedback(
+  quoteId: string,
+  payload: DespieceFeedbackPayload,
+): Promise<void> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/despiece-feedback`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new ApiError("DESPIECE_FEEDBACK_FAILED", `HTTP ${response.status}`, response.status);
+  }
+}
+
 export async function listQuoteVariants(
   quoteId: string,
   options?: { signal?: AbortSignal },

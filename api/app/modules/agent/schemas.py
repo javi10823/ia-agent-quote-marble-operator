@@ -97,6 +97,18 @@ class CreateQuoteRequest(BaseModel):
     status: Optional[QuoteStatus] = None
 
 
+class DespieceFeedbackRequest(BaseModel):
+    """Por qué el operador corrigió una pieza del despiece."""
+    action: str  # "edit" | "add" | "delete"
+    reason: str
+    piece_id: str
+    piece_label: str = ""
+    note: Optional[str] = None
+    before: Optional[dict] = None
+    after: Optional[dict] = None
+    was_flagged: bool = False
+
+
 class QuoteStatusUpdate(BaseModel):
     status: QuoteStatus
 

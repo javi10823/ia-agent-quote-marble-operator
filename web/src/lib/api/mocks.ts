@@ -617,6 +617,11 @@ export async function fetchComparePdf(_quoteId: string): Promise<Blob> {
   return new Blob([], { type: "application/pdf" });
 }
 
+export async function sendDespieceFeedback(
+  _quoteId: string,
+  _payload: import("./real").DespieceFeedbackPayload,
+): Promise<void> {}
+
 export async function listQuoteVariants(
   _quoteId: string,
   _options?: { signal?: AbortSignal },
