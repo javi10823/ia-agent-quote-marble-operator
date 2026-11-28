@@ -44,6 +44,13 @@ _NOUN_KEYWORDS = (
 )
 
 
+def _mark_verified(field: dict) -> None:
+    """El operador corrigió este valor: deja de estar "sin respaldo" (VERIFICAR)."""
+    if isinstance(field, dict):
+        field["status"] = "CONFIRMADO"
+        field.pop("unanchored_reason", None)
+
+
 def is_card_modification_message(msg: str) -> bool:
     """¿El mensaje parece pedir una modificación del card no confirmado?
 
@@ -275,6 +282,7 @@ def apply_card_patch(dr: dict, ops: list[dict]) -> tuple[dict, list[str], list[s
                     errors.append(f"zócalo {op.get('lado')} no encontrado para editar ml")
                     continue
                 z["ml"] = float(op.get("ml", 0) or 0)
+                _mark_verified(z)
                 applied.append(f"edité zócalo {op.get('lado')} de {t.get('id')}: ml={z['ml']}")
             elif kind == "edit_zocalo_alto":
                 s = _find_sector(dr, op.get("sector_id", ""))
@@ -334,6 +342,9 @@ def apply_card_patch(dr: dict, ops: list[dict]) -> tuple[dict, list[str], list[s
                     errors.append(f"field inválido: {field}")
                     continue
                 t[field]["valor"] = value
+                _mark_verified(t[field])
+                if field in ("largo_m", "ancho_m"):
+                    t["_manual"] = True  # lo verificó el operador: origen EDITADO, sin VERIFICAR
                 # Si cambió largo o ancho, recomputar m2 automático.
                 if field in ("largo_m", "ancho_m") and "m2" in t:
                     lm = _num(t.get("largo_m"))

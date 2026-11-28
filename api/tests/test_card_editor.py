@@ -149,6 +149,21 @@ class TestApplyCardPatch:
         assert t["largo_m"]["valor"] == 2.0
         assert t["m2"]["valor"] == 1.20  # 2.0 * 0.60
 
+    def test_editar_medida_quita_la_marca_verificar(self):
+        """Lo que el operador corrige ya no queda "sin respaldo" ni como IA."""
+        from app.modules.agent.router import _serialize_dual_read_to_pieces
+        card = _sample_card()
+        t0 = card["sectores"][0]["tramos"][0]
+        t0["largo_m"].update(status="UNANCHORED", unanchored_reason="2.15m no está en las cotas")
+        assert _serialize_dual_read_to_pieces(card)[0]["needs_review"] is True
+        ops = [{"op": "edit_tramo", "sector_id": "cocina",
+                "tramo_id": "tramo_1", "field": "largo_m", "value": 2.05}]
+        patched, _, errors = apply_card_patch(card, ops)
+        assert errors == []
+        piece = _serialize_dual_read_to_pieces(patched)[0]
+        assert piece["needs_review"] is False and piece["origin"] == "EDITADO"
+        assert "unanchored_reason" not in patched["sectores"][0]["tramos"][0]["largo_m"]
+
     def test_unknown_op_error(self):
         card = _sample_card()
         ops = [{"op": "hacer_algo_raro"}]
