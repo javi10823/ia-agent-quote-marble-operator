@@ -40,7 +40,11 @@ def _matches_any(value: float, reference: Iterable[float], tol: float = TOLERANC
     return any(abs(v - float(r)) <= tol + _FP_EPSILON for r in reference if r is not None)
 
 
-def annotate_anchoring(result: dict, extracted_values: list[float]) -> dict:
+def annotate_anchoring(
+    result: dict,
+    extracted_values: list[float],
+    source: str = "las cotas del plano",
+) -> dict:
     """Marca fields del output de dual_read como UNANCHORED cuando su `valor`
     no aparece en la lista de cotas extraídas del text layer.
 
@@ -66,7 +70,7 @@ def annotate_anchoring(result: dict, extracted_values: list[float]) -> dict:
                 if not _matches_any(val, extracted_values):
                     fv["status"] = "UNANCHORED"
                     fv["unanchored_reason"] = (
-                        f"{val}m no está en las cotas del plano"
+                        f"{val}m no está en {source}"
                     )
                     unanchored_count += 1
             # zócalos ml
@@ -75,7 +79,7 @@ def annotate_anchoring(result: dict, extracted_values: list[float]) -> dict:
                 if ml is not None and not _matches_any(ml, extracted_values):
                     z["status"] = "UNANCHORED"
                     z["unanchored_reason"] = (
-                        f"{ml}ml no está en las cotas del plano"
+                        f"{ml}ml no está en {source}"
                     )
                     unanchored_count += 1
 

@@ -542,12 +542,22 @@ async def _run_dual_read(
         # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
         # UNANCHORED y el operador las corrige con dbl-click en la card.
         if not extracted_cota_values:
-            # Foto o PDF escaneado: nada que contrastar. Se avisa en el despiece.
+            # Foto o PDF escaneado: nada que contrastar con cotas. Se avisa en el despiece.
             _dual_result["sin_texto_en_plano"] = True
-        if extracted_cota_values:
+        # Respaldo: cotas del plano + medidas escritas en el brief.
+        from app.modules.quote_engine.brief_measures import brief_measures_m
+        _brief_vals = brief_measures_m(user_message)
+        _anchor_vals = list(extracted_cota_values or []) + _brief_vals
+        if _anchor_vals:
             try:
                 from app.modules.quote_engine.plan_anchor_validator import annotate_anchoring
-                annotate_anchoring(_dual_result, extracted_cota_values)
+                if extracted_cota_values and _brief_vals:
+                    _src = "las cotas del plano ni en el brief"
+                elif _brief_vals:
+                    _src = "las medidas del brief"
+                else:
+                    _src = "las cotas del plano"
+                annotate_anchoring(_dual_result, _anchor_vals, source=_src)
                 _un = sum(
                     1 for s in _dual_result.get("sectores") or []
                     for t in s.get("tramos") or []
@@ -557,7 +567,7 @@ async def _run_dual_read(
                 if _un:
                     logging.info(
                         f"[dual-read] anchor validator flagged {_un} unanchored "
-                        f"fields ({len(extracted_cota_values)} cotas in text layer)"
+                        f"fields ({len(extracted_cota_values or [])} cotas, {len(_brief_vals)} del brief)"
                     )
             except Exception as _e_av:
                 logging.warning(f"[dual-read] anchor validator failed (non-fatal): {_e_av}")
