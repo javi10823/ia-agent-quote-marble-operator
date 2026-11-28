@@ -61,7 +61,8 @@ export type { MaterialOption, DeriveMaterialResponse } from "./real";
 /* Variantes del presupuesto (padre + derivados con otro material). */
 export const listQuoteVariants = USE_REAL_API ? real.listQuoteVariants : mocks.listQuoteVariants;
 export const fetchComparePdf = USE_REAL_API ? real.fetchComparePdf : mocks.fetchComparePdf;
-export type { QuoteVariant } from "./real";
+export type { QuoteVariant, DespieceFeedbackPayload } from "./real";
+export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : mocks.sendDespieceFeedback;
 
 /* ─── Cálculo (paso 4) · Sprint 4 calculation-real-wire ──────────────────
    getCalculationForQuote: wireada contra GET /api/quotes/{id}/calculation

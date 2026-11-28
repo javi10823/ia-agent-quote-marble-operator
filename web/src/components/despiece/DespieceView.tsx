@@ -18,7 +18,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getCalculationForQuote, piecesTotalM2, streamChat, type Piece } from "@/lib/api";
+import {
+  getCalculationForQuote,
+  piecesTotalM2,
+  sendDespieceFeedback,
+  streamChat,
+  type Piece,
+} from "@/lib/api";
 import { useDespiece } from "@/lib/hooks/useDespiece";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
 import { DESPIECE_LOADING_TIMELINE } from "@/lib/mocks/canonicalQuote";
@@ -29,6 +35,8 @@ import { DespieceChatPanel } from "./DespieceChatPanel";
 import { DespieceEmptyChat } from "./DespieceEmptyChat";
 import { RecoveryBlock } from "./RecoveryBlock";
 import { SessionInfoBanner } from "./SessionInfoBanner";
+import { CorrectionReason } from "./CorrectionReason";
+import type { CorrectionAction } from "@/lib/despieceReasons";
 import { IaAuditBanner } from "@/components/observability/IaAuditBanner";
 
 interface Props {
@@ -69,6 +77,34 @@ export function DespieceView({ quoteId }: Props) {
   } = useDespiece(quoteId);
 
   const [focusedPieceId, setFocusedPieceId] = useState<string | null>(null);
+  // Última corrección del operador, a la espera de su motivo (un clic, omitible).
+  const [pendingReason, setPendingReason] = useState<{
+    action: CorrectionAction;
+    piece: Piece;
+    after?: Partial<Piece>;
+  } | null>(null);
+
+  const dims = (p?: Partial<Piece>) =>
+    p ? { width_mm: p.width_mm, depth_mm: p.depth_mm, quantity: p.quantity } : null;
+
+  async function submitReason(reason: string) {
+    const pending = pendingReason;
+    setPendingReason(null);
+    if (!pending) return;
+    try {
+      await sendDespieceFeedback(quoteId, {
+        action: pending.action,
+        reason,
+        piece_id: pending.piece.id,
+        piece_label: pending.piece.label,
+        was_flagged: pending.piece.needs_review === true,
+        before: pending.action === "add" ? null : dims(pending.piece),
+        after: pending.action === "delete" ? null : dims({ ...pending.piece, ...pending.after }),
+      });
+    } catch {
+      // El motivo es un extra: si falla no se interrumpe el trabajo del operador.
+    }
+  }
   const [manualMode, setManualMode] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [regenMenuOpen, setRegenMenuOpen] = useState(false);
@@ -530,6 +566,15 @@ export function DespieceView({ quoteId }: Props) {
 
         {/* Mientras se confirma (2 turnos al agente) no se edita: el cálculo
             correría con las piezas viejas y el operador vería otra cosa. */}
+        {pendingReason && (
+          <CorrectionReason
+            action={pendingReason.action}
+            pieceLabel={pendingReason.piece.label}
+            onPick={(code) => void submitReason(code)}
+            onDismiss={() => setPendingReason(null)}
+          />
+        )}
+
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">
             {w}
@@ -545,15 +590,29 @@ export function DespieceView({ quoteId }: Props) {
             pieces={pieces}
             focusedPieceId={focusedPieceId}
             chatRefPieceId={chatFlagged?.pieceRefId}
-            onUpdatePiece={(...a: Parameters<typeof updatePiece>) =>
-              confirming ? undefined : updatePiece(...a)
-            }
-            onDeletePiece={(...a: Parameters<typeof deletePiece>) =>
-              confirming ? undefined : deletePiece(...a)
-            }
+            onUpdatePiece={(...a: Parameters<typeof updatePiece>) => {
+              if (confirming) return undefined;
+              const piece = pieces.find((p) => p.id === a[0]);
+              const result = updatePiece(...a);
+              // Una pieza agregada a mano recién creada no necesita motivo de edición.
+              if (piece && piece.origin !== "AGREGADO_MANUAL") {
+                setPendingReason({ action: "edit", piece, after: a[1] });
+              }
+              return result;
+            }}
+            onDeletePiece={(...a: Parameters<typeof deletePiece>) => {
+              if (confirming) return undefined;
+              const piece = pieces.find((p) => p.id === a[0]);
+              const result = deletePiece(...a);
+              if (piece) setPendingReason({ action: "delete", piece });
+              return result;
+            }}
             onOpenPieceChat={openPieceChat}
             onAddPiece={() => {
-              if (!confirming) void addPiece(NewPieceDefaults());
+              if (confirming) return;
+              void addPiece(NewPieceDefaults()).then((created) => {
+                if (created) setPendingReason({ action: "add", piece: created });
+              });
             }}
           />
         </div>

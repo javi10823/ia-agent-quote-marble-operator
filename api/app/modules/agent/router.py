@@ -27,6 +27,7 @@ from app.modules.quote_engine.piece_review import (
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    DespieceFeedbackRequest,
     CreateQuoteRequest,
     QuoteListResponse,
     QuoteDetailResponse,
@@ -871,6 +872,45 @@ async def get_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
 
 
 # ── DESPIECE PIECES (read-only · sub-PR despiece-real-wire) ─────────────────
+
+@router.post("/quotes/{quote_id}/despiece-feedback")
+async def save_despiece_feedback(
+    quote_id: str,
+    body: DespieceFeedbackRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Guarda el motivo con que el operador corrigió una pieza (un clic)."""
+    from app.modules.quote_engine.correction_feedback import InvalidFeedback, append_entry, build_entry
+
+    result = await db.execute(select(Quote).where(Quote.id == quote_id))
+    quote = result.scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    try:
+        entry = build_entry(**body.model_dump())
+    except InvalidFeedback as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    new_bd = append_entry(quote.quote_breakdown, entry)
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=new_bd))
+    await log_event(
+        db, event_type="despiece.correction_reason", source="router",
+        summary=f"Operator corrected piece ({entry['action']}: {entry['reason']})",
+        request=request, quote_id=quote_id,
+        payload={k: entry[k] for k in ("action", "reason", "piece_id", "was_flagged")},
+    )
+    await db.commit()
+    return {"ok": True}
+
+
+@router.get("/despiece-feedback/summary")
+async def despiece_feedback_summary(db: AsyncSession = Depends(get_db)):
+    """Dónde corrigen más los operadores: motivos y cuántas estaban marcadas VERIFICAR."""
+    from app.modules.quote_engine.correction_feedback import summarize
+
+    rows = await db.execute(select(Quote.quote_breakdown))
+    return summarize([r[0] for r in rows.all()])
+
 
 @router.get("/quotes/{quote_id}/pieces", response_model=PieceListResponse)
 async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
