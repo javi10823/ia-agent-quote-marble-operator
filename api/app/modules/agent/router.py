@@ -414,8 +414,13 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
         for tramo in tramos:
             largo_m = _field_valor(tramo.get("largo_m"))
             ancho_m = _field_valor(tramo.get("ancho_m"))
-            if largo_m is None or ancho_m is None:
-                continue
+            # Un tramo con una medida sin leer NO se oculta: se muestra con 0 y
+            # marcado VERIFICAR para que el operador la complete. Ocultarlo
+            # dejaba el despiece "vacío" y la IA sin que nadie lo notara.
+            missing = largo_m is None or ancho_m is None
+            if missing:
+                largo_m = largo_m or 0.0
+                ancho_m = ancho_m or 0.0
             quantity_raw = tramo.get("quantity") or 1
             try:
                 quantity = max(1, int(quantity_raw))
@@ -436,7 +441,10 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                     else "IA"
                 ),
                 "edited": False,
-                **_review_fields(tramo_review_reason(tramo)),
+                **_review_fields(
+                    "Falta una medida: completala contra el plano"
+                    if missing else tramo_review_reason(tramo)
+                ),
             })
             for idx, z in enumerate(tramo.get("zocalos") or []):
                 ml = z.get("ml")

@@ -130,7 +130,8 @@ class TestSerializeDualRead:
         assert pieces[1]["depth_mm"] == 50.0
         assert pieces[2]["label"] == "Zócalo lateral_izq"
 
-    def test_skips_tramos_without_required_dimensions(self):
+    def test_tramo_sin_medida_se_muestra_para_completar(self):
+        """Antes se ocultaba y el despiece parecía vacío; ahora sale con 0 y VERIFICAR."""
         dr = {
             "sectores": [{
                 "tramos": [
@@ -141,12 +142,20 @@ class TestSerializeDualRead:
                         "largo_m": _field(2.0),
                         "ancho_m": _field(0.6),
                     },
+                    {
+                        "id": "t3",
+                        "descripcion": "Mesada 1 — revisar",
+                        "largo_m": {"valor": None, "status": "DUDOSO"},
+                        "ancho_m": {"valor": 0.6, "status": "DUDOSO"},
+                    },
                 ]
             }]
         }
         pieces = _serialize_dual_read_to_pieces(dr)
-        assert len(pieces) == 1
-        assert pieces[0]["id"] == "t2"
+        assert [p["id"] for p in pieces] == ["t1", "t2", "t3"]
+        assert [p["needs_review"] for p in pieces] == [True, False, True]
+        assert pieces[2]["width_mm"] == 0 and pieces[2]["depth_mm"] == 600.0
+        assert "Falta una medida" in pieces[2]["review_reason"]
 
     def test_quantity_int_coerced(self):
         dr = {
