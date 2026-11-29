@@ -70,6 +70,7 @@ _chat_limiter = InMemoryRateLimiter(20, 60)     # 20 req/min per IP
 # Routes that don't require authentication
 PUBLIC_ROUTES = {
     "/health",
+    "/api/gmail/callback",  # la abre Google; protegida por state firmado
     "/api/auth/login",
     "/api/auth/create-user",  # Protected internally (checks if users exist)
     "/api/v1/quote",  # Web API — uses its own API key

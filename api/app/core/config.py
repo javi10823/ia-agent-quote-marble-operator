@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     OUTPUT_DIR: str = ""
     CATALOG_VOLUME_DIR: str = ""  # Persistent volume path for catalogs (Railway)
     SERVICE_ACCOUNT_BASE64: str = ""
+    # Gmail (solo lectura) para traer pedidos de presupuesto. Sin estas tres el botón
+    # "Conectar Gmail" avisa que falta configurar; el resto de la app no cambia.
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: str = ""
+    GOOGLE_OAUTH_REDIRECT_URI: str = ""  # https://<api>/api/gmail/callback
+    FRONTEND_URL: str = ""  # a dónde volver tras conectar; vacío = primer CORS_ORIGINS
 
     @field_validator("SECRET_KEY", mode="after")
     @classmethod
