@@ -559,6 +559,8 @@ async def _run_dual_read(
             _dual_result["sin_texto_en_plano"] = True
             if _plan_areas:
                 _dual_result["plan_areas_m2"] = _plan_areas
+            if extracted_cota_values:
+                _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
         # Respaldo: cotas del plano + medidas escritas en el brief.
         from app.modules.quote_engine.brief_measures import brief_measures_m
         _brief_vals = brief_measures_m(user_message)
