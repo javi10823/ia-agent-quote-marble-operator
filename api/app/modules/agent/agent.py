@@ -510,10 +510,19 @@ async def _run_dual_read(
                 logging.info(
                     f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
                 )
+        # Plano sin texto con cotas transcriptas: se arman las piezas con esas cotas
+        # (o sumas de ellas) y se valida contra los m² impresos. Si no sirve, sigue
+        # el lector de siempre.
+        if _sin_texto and extracted_cota_values:
+            from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
+            _sp = await propose_pieces(draw_bytes, extracted_cota_values, _plan_areas, user_message)
+            if acceptable(_sp, _plan_areas):
+                _dual_result = _sp
+                logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
-        if _multi_crop_enabled:
+        if _multi_crop_enabled and _dual_result is None:
             try:
                 from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
                 _multi_result = await read_plan_multi_crop(
