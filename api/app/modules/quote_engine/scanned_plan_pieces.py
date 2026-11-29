@@ -123,8 +123,10 @@ def build_dual_result(data: dict, cotas: list[float]) -> dict | None:
 
 
 async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[float],
-                         brief_text: str = "", model: str | None = None) -> dict | None:
-    """Pide el armado de piezas y lo valida. None ante cualquier falla."""
+                         brief_text: str = "", model: str | None = None,
+                         debug: dict | None = None) -> dict | None:
+    """Pide el armado de piezas y lo valida. None ante cualquier falla.
+    `debug` (opcional) recibe lo que respondió el modelo o el error, para diagnóstico."""
     try:
         import anthropic
         from app.core.config import settings
@@ -154,9 +156,14 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         text = "".join(getattr(b, "text", "") for b in response.content).strip()
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
-        return build_dual_result(json.loads(text), cotas)
+        data = json.loads(text)
+        if debug is not None:
+            debug["respuesta"] = data
+        return build_dual_result(data, cotas)
     except Exception as e:  # noqa: BLE001 — no fatal: se usa el lector de siempre
         logger.warning(f"[scanned-pieces] falló ({type(e).__name__}): {e}")
+        if debug is not None:
+            debug["error"] = f"{type(e).__name__}: {e}"[:300]
         return None
 
 
