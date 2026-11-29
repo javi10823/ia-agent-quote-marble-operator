@@ -291,6 +291,14 @@ def _validate_plan_pieces(pieces: list[dict]) -> list[str]:
     return errors
 
 
+def should_use_multi_crop(enabled: bool, extracted_cotas: list | None) -> bool:
+    """El multi-crop asigna las cotas del text layer a cada región: sin cotas
+    (foto o PDF escaneado) devuelve todos los largos en null y el operador
+    tendría que cargar todo a mano. En ese caso se lee visualmente con el
+    pipeline dual (Opus + Sonnet); las medidas quedan marcadas VERIFICAR."""
+    return bool(enabled) and bool(extracted_cotas)
+
+
 async def _run_dual_read(
     db,
     quote_id: str,
@@ -500,7 +508,7 @@ async def _run_dual_read(
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
-        if _multi_crop_enabled:
+        if should_use_multi_crop(_multi_crop_enabled, extracted_cotas):
             try:
                 from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
                 _multi_result = await read_plan_multi_crop(
