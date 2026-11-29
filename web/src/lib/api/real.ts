@@ -1368,3 +1368,45 @@ export async function disconnectGmail(): Promise<void> {
   const response = await apiFetch("/api/gmail/disconnect", { method: "POST" });
   if (!response.ok) throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
 }
+
+
+export interface GmailRequest {
+  id: string;
+  from_name: string;
+  from_email: string;
+  subject: string;
+  received_at: string | null;
+  resumen: string;
+  snippet: string;
+  attachments: { filename: string; mime: string; size: number }[];
+  status: string;
+  quote_id: string | null;
+}
+
+export interface GmailSyncResult {
+  revisados: number;
+  pedidos_nuevos: number;
+  sin_clasificar: number;
+  pendientes: number;
+}
+
+export async function listGmailRequests(): Promise<GmailRequest[]> {
+  const response = await apiFetch("/api/gmail/requests");
+  if (!response.ok) throw new ApiError("GMAIL_REQUESTS_FAILED", `HTTP ${response.status}`, response.status);
+  return (await response.json()) as GmailRequest[];
+}
+
+/** Revisa la casilla (puede tardar: la IA clasifica cada mail nuevo). 409 "reconectar" = permiso vencido. */
+export async function syncGmail(): Promise<GmailSyncResult> {
+  const response = await apiFetch("/api/gmail/sync", { method: "POST" }, 120_000);
+  if (!response.ok) {
+    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
+    throw new ApiError(detail === "reconectar" ? "GMAIL_RECONNECT" : "GMAIL_SYNC_FAILED", `HTTP ${response.status}`, response.status);
+  }
+  return (await response.json()) as GmailSyncResult;
+}
+
+export async function dismissGmailRequest(id: string): Promise<void> {
+  const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
+  if (!response.ok) throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
+}

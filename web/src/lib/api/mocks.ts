@@ -1485,3 +1485,11 @@ export async function getGmailConnectUrl(): Promise<string> {
   return "#";
 }
 export async function disconnectGmail(): Promise<void> {}
+
+export async function listGmailRequests(): Promise<import("./real").GmailRequest[]> {
+  return [];
+}
+export async function syncGmail(): Promise<import("./real").GmailSyncResult> {
+  return { revisados: 0, pedidos_nuevos: 0, sin_clasificar: 0, pendientes: 0 };
+}
+export async function dismissGmailRequest(_id: string): Promise<void> {}
