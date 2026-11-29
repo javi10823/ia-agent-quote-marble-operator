@@ -501,6 +501,7 @@ async def _run_dual_read(
         # las cotas y los m² impresos; el lector asigna roles y el código chequea.
         _sin_texto = not extracted_cota_values
         _plan_areas: list[float] = []
+        _sp_debug: dict = {}
         if _sin_texto and not extracted_cotas:
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
             _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes)
@@ -515,10 +516,15 @@ async def _run_dual_read(
         # el lector de siempre.
         if _sin_texto and extracted_cota_values:
             from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
-            _sp = await propose_pieces(draw_bytes, extracted_cota_values, _plan_areas, user_message)
+            _sp = await propose_pieces(
+                draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
+            )
             if acceptable(_sp, _plan_areas):
                 _dual_result = _sp
                 logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
+            else:
+                _sp_debug["descartado"] = True
+                logging.info(f"[scanned-pieces] descartado: {str(_sp_debug)[:400]}")
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
@@ -570,6 +576,8 @@ async def _run_dual_read(
                 _dual_result["plan_areas_m2"] = _plan_areas
             if extracted_cota_values:
                 _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
+            if _sp_debug.get("descartado"):
+                _dual_result["armado_escaneado_descartado"] = _sp_debug
         # Respaldo: cotas del plano + medidas escritas en el brief.
         from app.modules.quote_engine.brief_measures import brief_measures_m
         _brief_vals = brief_measures_m(user_message)
