@@ -1,0 +1,60 @@
+"""Cotas por visión en planos sin texto + chequeo contra los m² impresos."""
+from app.modules.quote_engine.piece_review import plan_warnings
+from app.modules.quote_engine.vision_cotas import area_check, parse_transcription
+
+
+def _fv(v):
+    return {"valor": v, "status": "CONFIRMADO"}
+
+
+def _dual(areas, *tramos):
+    return {"plan_areas_m2": areas, "sectores": [{"id": "s1", "tramos": [
+        {"id": f"t{i}", "largo_m": _fv(l), "ancho_m": _fv(a)} for i, (l, a) in enumerate(tramos)
+    ]}]}
+
+
+def test_parseo_cotas_con_posicion_en_pixeles():
+    data = {"cotas": [
+        {"texto": "1,36", "x": 0.5, "y": 0.25, "vertical": False},
+        {"texto": "0,60", "x": 0.1, "y": 0.9, "vertical": True},
+    ], "areas_m2": [{"texto": "1,53 m2"}, {"texto": "2,12", "etiqueta": "Total"}]}
+    cotas, areas = parse_transcription(data, (1000, 800))
+    assert [c.value for c in cotas] == [1.36, 0.6]
+    assert (cotas[0].x, cotas[0].y) == (500.0, 200.0) and cotas[1].rotated
+    assert areas == [1.53, 2.12]
+
+
+def test_descarta_implausibles_y_repetidos():
+    data = {"cotas": [
+        {"texto": "1,36", "x": 0.5, "y": 0.5}, {"texto": "1,36", "x": 0.5, "y": 0.5},  # repetida
+        {"texto": "250", "x": 0.2, "y": 0.2},       # no es metro
+        {"texto": "1,2", "x": 1.5, "y": 0.2},       # fuera de imagen
+        {"texto": "abc", "x": 0.2, "y": 0.2}, "basura", {"texto": "0,9"},  # sin posición
+    ]}
+    cotas, areas = parse_transcription(data, (100, 100))
+    assert [c.value for c in cotas] == [1.36] and areas == []
+
+
+def test_m2_coinciden_con_el_plano_real():
+    # 1,36x0,60 + 0,60x1,19 + 0,98x0,60 = 2,118 vs total impreso 2,12
+    d = _dual([1.53, 0.59, 2.12], (1.36, 0.6), (1.19, 0.6), (0.98, 0.6))
+    check = area_check(d)
+    assert check["ok"] and check["plano_m2"] == 2.12
+    assert plan_warnings(d) == []
+
+
+def test_largo_faltante_avisa_la_diferencia():
+    d = _dual([1.53, 0.59, 2.12], (1.36, 0.6), (None, 0.6), (0.98, 0.6))
+    check = area_check(d)
+    assert not check["ok"] and check["ia_m2"] == 1.4
+    assert "1.40 m²" in plan_warnings(d)[0] and "2.12 m²" in plan_warnings(d)[0]
+
+
+def test_sin_m2_impresos_no_avisa():
+    assert area_check(_dual([], (1.0, 1.0))) is None
+    assert area_check({"sectores": []}) is None
+
+
+def test_sin_total_impreso_usa_la_suma():
+    d = _dual([1.53, 0.59], (1.36, 0.6), (1.19, 0.6), (0.98, 0.6))
+    assert area_check(d)["plano_m2"] == 2.12

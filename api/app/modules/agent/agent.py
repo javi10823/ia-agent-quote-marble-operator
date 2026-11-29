@@ -497,6 +497,19 @@ async def _run_dual_read(
         chunks.append({"type": "action", "content": "📐 Leyendo medidas del plano..."})
 
         _dual_result = None
+        # Plano sin texto (foto/escaneado): una lectura visual corta transcribe
+        # las cotas y los m² impresos; el lector asigna roles y el código chequea.
+        _sin_texto = not extracted_cota_values
+        _plan_areas: list[float] = []
+        if _sin_texto and not extracted_cotas:
+            from app.modules.quote_engine.vision_cotas import transcribe_cotas
+            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes)
+            if _vis_cotas:
+                extracted_cotas = _vis_cotas
+                extracted_cota_values = [c.value for c in _vis_cotas]
+                logging.info(
+                    f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
+                )
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
@@ -541,9 +554,11 @@ async def _run_dual_read(
         # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
         # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
         # UNANCHORED y el operador las corrige con dbl-click en la card.
-        if not extracted_cota_values:
-            # Foto o PDF escaneado: nada que contrastar con cotas. Se avisa en el despiece.
+        if _sin_texto:
+            # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
             _dual_result["sin_texto_en_plano"] = True
+            if _plan_areas:
+                _dual_result["plan_areas_m2"] = _plan_areas
         # Respaldo: cotas del plano + medidas escritas en el brief.
         from app.modules.quote_engine.brief_measures import brief_measures_m
         _brief_vals = brief_measures_m(user_message)
