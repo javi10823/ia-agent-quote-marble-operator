@@ -65,7 +65,10 @@ export type { QuoteVariant, DespieceFeedbackPayload } from "./real";
 export const getGmailStatus = USE_REAL_API ? real.getGmailStatus : mocks.getGmailStatus;
 export const getGmailConnectUrl = USE_REAL_API ? real.getGmailConnectUrl : mocks.getGmailConnectUrl;
 export const disconnectGmail = USE_REAL_API ? real.disconnectGmail : mocks.disconnectGmail;
-export type { GmailStatus } from "./real";
+export const listGmailRequests = USE_REAL_API ? real.listGmailRequests : mocks.listGmailRequests;
+export const syncGmail = USE_REAL_API ? real.syncGmail : mocks.syncGmail;
+export const dismissGmailRequest = USE_REAL_API ? real.dismissGmailRequest : mocks.dismissGmailRequest;
+export type { GmailStatus, GmailRequest, GmailSyncResult } from "./real";
 export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : mocks.sendDespieceFeedback;
 
 /* ─── Cálculo (paso 4) · Sprint 4 calculation-real-wire ──────────────────

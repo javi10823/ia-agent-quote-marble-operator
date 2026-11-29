@@ -28,6 +28,7 @@
 import Link from "next/link";
 import { useDashboard } from "@/lib/hooks/useDashboard";
 import { GmailConnect } from "@/components/gmail/GmailConnect";
+import { GmailInbox } from "@/components/gmail/GmailInbox";
 import { FilterChips } from "./FilterChips";
 import { QuoteListItem } from "./QuoteListItem";
 import { QuoteTable } from "./QuoteTable";
@@ -110,6 +111,8 @@ export function DashboardView() {
           </div>
         )}
       </header>
+
+      <GmailInbox />
 
       {/* ─────── FILTRO chips + Limpiar ─────── */}
       <div className="dashboard-filterbar" data-testid="dashboard-filterbar">

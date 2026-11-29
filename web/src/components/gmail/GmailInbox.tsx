@@ -1,0 +1,125 @@
+/**
+ * Bandeja de pedidos de la casilla de Gmail conectada.
+ * "Revisar casilla" trae los mails nuevos; la IA marca cuáles parecen pedidos de
+ * presupuesto y acá se listan. Todavía no crea presupuestos: eso es el paso siguiente.
+ */
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  dismissGmailRequest,
+  getGmailStatus,
+  listGmailRequests,
+  syncGmail,
+  type GmailRequest,
+} from "@/lib/api";
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short" });
+}
+
+export function GmailInbox() {
+  const [connected, setConnected] = useState(false);
+  const [requests, setRequests] = useState<GmailRequest[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const status = await getGmailStatus();
+      setConnected(status.connected);
+      if (status.connected) setRequests(await listGmailRequests());
+    } catch {
+      setConnected(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const sync = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await syncGmail();
+      await load();
+      const parts = [`Revisé ${r.revisados} mail${r.revisados === 1 ? "" : "s"}`];
+      parts.push(r.pedidos_nuevos ? `${r.pedidos_nuevos} parecen pedidos` : "ninguno parece un pedido");
+      if (r.pendientes) parts.push(`quedan ${r.pendientes} por revisar: volvé a tocar Revisar`);
+      if (r.sin_clasificar) parts.push(`${r.sin_clasificar} no pude clasificarlos, se reintentan`);
+      setNote(parts.join(" · "));
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setNote(
+        code === "GMAIL_RECONNECT"
+          ? "El permiso de Gmail venció: tocá Conectar Gmail de nuevo."
+          : "No se pudo revisar Gmail. Probá de nuevo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dismiss = async (id: string) => {
+    setRequests((prev) => prev.filter((r) => r.id !== id));
+    try {
+      await dismissGmailRequest(id);
+    } catch {
+      await load();
+    }
+  };
+
+  if (!connected) return null;
+
+  return (
+    <section data-testid="gmail-inbox" style={{ padding: "12px 24px", borderBottom: "1px solid var(--line, #2a2f2c)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+        <div className="eyebrow">Pedidos en tu Gmail</div>
+        <button type="button" className="btn ghost sm" onClick={sync} disabled={busy} data-testid="gmail-sync">
+          {busy ? "Revisando…" : "Revisar casilla"}
+        </button>
+        {note && (
+          <span role="status" style={{ fontSize: 12, color: "var(--ink-soft)" }} data-testid="gmail-sync-note">
+            {note}
+          </span>
+        )}
+      </div>
+      {requests.length === 0 ? (
+        <p style={{ fontSize: 13, color: "var(--ink-mute)", margin: "8px 0 0" }}>
+          No hay pedidos nuevos. Tocá «Revisar casilla» para buscar.
+        </p>
+      ) : (
+        <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0, display: "grid", gap: 8 }}>
+          {requests.map((r) => (
+            <li
+              key={r.id}
+              data-testid="gmail-request"
+              style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14 }}>
+                  <strong>{r.from_name || r.from_email}</strong> · {r.subject || "(sin asunto)"}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>
+                  {r.resumen || r.snippet}
+                </div>
+                <div style={{ fontSize: 11, color: "var(--ink-mute)" }}>
+                  {formatDate(r.received_at)}
+                  {r.attachments.length > 0 &&
+                    ` · ${r.attachments.length} adjunto${r.attachments.length === 1 ? "" : "s"}: ${r.attachments
+                      .map((a) => a.filename)
+                      .join(", ")}`}
+                </div>
+              </div>
+              <button type="button" className="btn ghost sm" onClick={() => dismiss(r.id)}>
+                Descartar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -27,7 +27,7 @@ class Base(DeclarativeBase):
 async def init_db():
     async with engine.begin() as conn:
         # noqa - ensures models are registered in Base.metadata before create_all
-        from app.models import quote, user, plan_topology_cache, gmail_connection  # noqa: F401
+        from app.models import quote, user, plan_topology_cache, gmail_connection, gmail_message  # noqa: F401
         from app.modules.observability import models as _audit_models  # noqa: F401
         from app.modules.observability import system_config as _sysconfig_models  # noqa: F401
         await conn.run_sync(Base.metadata.create_all)
