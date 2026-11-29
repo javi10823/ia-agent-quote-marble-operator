@@ -154,7 +154,7 @@ export function Sidebar() {
         >
           M
         </div>
-        <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>Marina · operadora</div>
+        <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>Javi · operador</div>
       </div>
 
       {/* Logout · Sprint 3 auth */}

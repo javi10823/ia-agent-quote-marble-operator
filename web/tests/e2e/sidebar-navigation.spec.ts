@@ -66,9 +66,9 @@ test.describe("Items del Sidebar navegan (Next Link nativo)", () => {
 });
 
 test.describe("Anti-regresión chrome global", () => {
-  test("dashboard header 'Hola Marina' + search input intactos post-chrome", async ({ page }) => {
+  test("dashboard header 'Hola Javi' + search input intactos post-chrome", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("h1").first()).toContainText("Hola Marina");
+    await expect(page.locator("h1").first()).toContainText("Hola Javi");
     // Search input es feature contextual del dashboard · NO se mueve al chrome global
     await expect(page.locator('[data-testid="search-input"]')).toBeVisible();
   });

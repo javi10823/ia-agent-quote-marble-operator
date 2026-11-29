@@ -14,7 +14,7 @@ import { expect, test } from "@playwright/test";
 test("/ home muestra dashboard con saludo Marina + CTA Nuevo presupuesto", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-testid="dashboard"]')).toBeVisible();
-  await expect(page.locator("h1").first()).toContainText("Hola Marina");
+  await expect(page.locator("h1").first()).toContainText("Hola Javi");
   await expect(page.locator('[data-testid="cta-new-quote"]')).toBeVisible();
 });
 

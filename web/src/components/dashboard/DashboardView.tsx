@@ -74,7 +74,7 @@ export function DashboardView() {
                 letterSpacing: "-0.3px",
               }}
             >
-              Hola Marina
+              Hola Javi
             </h1>
           </div>
           <div className="dh-actions">
