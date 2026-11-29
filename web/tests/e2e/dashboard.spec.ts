@@ -15,10 +15,10 @@ import { expect, test } from "@playwright/test";
 test.describe("Header · 2 filas", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("muestra 'Hola Marina' h1 + eyebrow 'Presupuestos'", async ({ page }) => {
+  test("muestra 'Hola Javi' h1 + eyebrow 'Presupuestos'", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator('[data-testid="dashboard-head"]')).toBeVisible();
-    await expect(page.locator("h1").first()).toContainText("Hola Marina");
+    await expect(page.locator("h1").first()).toContainText("Hola Javi");
     await expect(page.locator(".eyebrow").first()).toContainText("Presupuestos");
   });
 
