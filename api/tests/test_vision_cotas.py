@@ -60,11 +60,12 @@ def test_sin_total_impreso_usa_la_suma():
     assert area_check(d)["plano_m2"] == 2.12
 
 
-def test_numero_que_es_m2_impreso_no_es_cota():
-    data = {"cotas": [{"texto": "0,59", "x": 0.4, "y": 0.4}, {"texto": "0,98", "x": 0.6, "y": 0.4}],
+def test_cota_que_coincide_con_un_m2_impreso_se_conserva():
+    # Plano real: la cota vertical 0,59 y el área "0,59 m2" de la mesada 2 son el mismo número.
+    data = {"cotas": [{"texto": "0,59", "x": 0.4, "y": 0.4, "vertical": True}],
             "areas_m2": [{"texto": "0,59 m2"}]}
     cotas, areas = parse_transcription(data, (100, 100))
-    assert [c.value for c in cotas] == [0.98] and areas == [0.59]
+    assert [c.value for c in cotas] == [0.59] and areas == [0.59]
 
 
 def test_agranda_planos_chicos_y_deja_los_grandes():

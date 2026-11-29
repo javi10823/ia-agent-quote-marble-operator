@@ -79,8 +79,6 @@ def parse_transcription(data: dict, image_size: tuple[int, int]) -> tuple[list[C
         value = _num(item.get("texto") if isinstance(item, dict) else item)
         if value is not None and 0 < value <= 500:
             areas.append(round(value, 2))
-    # Un número que también figura como m² impreso es un área, no una cota.
-    cotas = [c for c in cotas if round(c.value, 2) not in areas]
     return cotas, areas
 
 
