@@ -1476,3 +1476,12 @@ export async function importApply(input: {
     source_file: input.sourceFile || input.file.name,
   };
 }
+
+
+export async function getGmailStatus(): Promise<import("./real").GmailStatus> {
+  return { configured: false, connected: false, email: null };
+}
+export async function getGmailConnectUrl(): Promise<string> {
+  return "#";
+}
+export async function disconnectGmail(): Promise<void> {}
