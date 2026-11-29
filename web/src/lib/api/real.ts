@@ -1341,3 +1341,30 @@ export async function getCalculationForQuote(
   }
   return (await response.json()) as CalculationResult;
 }
+
+
+/* ─── Gmail (conectar la casilla de pedidos) ─────────────────────────── */
+
+export interface GmailStatus {
+  configured: boolean;
+  connected: boolean;
+  email: string | null;
+}
+
+export async function getGmailStatus(): Promise<GmailStatus> {
+  const response = await apiFetch("/api/gmail/status");
+  if (!response.ok) throw new ApiError("GMAIL_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  return (await response.json()) as GmailStatus;
+}
+
+/** URL de Google a la que hay que mandar al navegador. */
+export async function getGmailConnectUrl(): Promise<string> {
+  const response = await apiFetch("/api/gmail/connect");
+  if (!response.ok) throw new ApiError("GMAIL_CONNECT_FAILED", `HTTP ${response.status}`, response.status);
+  return ((await response.json()) as { url: string }).url;
+}
+
+export async function disconnectGmail(): Promise<void> {
+  const response = await apiFetch("/api/gmail/disconnect", { method: "POST" });
+  if (!response.ok) throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
+}

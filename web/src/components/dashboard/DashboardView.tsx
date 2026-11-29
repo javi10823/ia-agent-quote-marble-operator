@@ -27,6 +27,7 @@
 
 import Link from "next/link";
 import { useDashboard } from "@/lib/hooks/useDashboard";
+import { GmailConnect } from "@/components/gmail/GmailConnect";
 import { FilterChips } from "./FilterChips";
 import { QuoteListItem } from "./QuoteListItem";
 import { QuoteTable } from "./QuoteTable";
@@ -89,6 +90,9 @@ export function DashboardView() {
               + Nuevo presupuesto
             </Link>
           </div>
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <GmailConnect />
         </div>
         {/* Fila 2: meta count */}
         {kpis && (
