@@ -57,3 +57,32 @@ def test_con_plan_areas_el_aviso_de_suma_no_salta_si_cierra():
     r = build_dual_result(REAL, COTAS)
     r["plan_areas_m2"] = AREAS
     assert not any("suman" in w for w in plan_warnings(r))
+
+
+def test_completa_la_pata_que_falta_de_la_L():
+    # El modelo (prueba real) devolvió solo 1,36 x 0,60 para la mesada 1 de 1,53 m².
+    data = {"mesadas": [
+        {"nombre": "Mesada 1", "con_pileta": True, "superficie_impresa_m2": 1.53,
+         "tramos": [{"largo": [1.36], "ancho": [0.6]}]},
+        {"nombre": "Mesada 2", "superficie_impresa_m2": 0.59, "tramos": [{"largo": [0.98], "ancho": [0.6]}]},
+    ]}
+    cotas = [0.6, 0.64, 0.42, 1.36, 0.59, 0.98]
+    r = build_dual_result(data, cotas, AREAS)
+    t = _tramos(r)
+    assert [(x["largo_m"]["valor"], x["ancho_m"]["valor"]) for x in t] == [(1.36, 0.6), (1.19, 0.6), (0.98, 0.6)]
+    assert "verificala" in tramo_review_reason(t[1])
+    assert acceptable(r, AREAS)
+
+
+def test_no_agrega_pata_si_la_mesada_ya_cierra_o_no_hay_cota_que_sirva():
+    ok = build_dual_result({"mesadas": [{"nombre": "M", "superficie_impresa_m2": 0.59,
+                                          "tramos": [{"largo": [0.98], "ancho": [0.6]}]}]}, COTAS, AREAS)
+    assert len(_tramos(ok)) == 1
+    sin = build_dual_result({"mesadas": [{"nombre": "M", "superficie_impresa_m2": 1.53,
+                                           "tramos": [{"largo": [1.36], "ancho": [0.6]}]}]}, [1.36, 0.6, 0.98], AREAS)
+    assert len(_tramos(sin)) == 1
+
+
+def test_la_superficie_debe_figurar_entre_los_m2_del_plano():
+    d = {"mesadas": [{"nombre": "M", "superficie_impresa_m2": 9.9, "tramos": [{"largo": [1.36], "ancho": [0.6]}]}]}
+    assert len(_tramos(build_dual_result(d, COTAS, AREAS))) == 1

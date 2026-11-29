@@ -26,14 +26,15 @@ Cotas transcriptas (metros): {cotas}
 Superficies impresas en el plano (m²): {areas}
 
 Devolvé SOLO JSON:
-{{"mesadas": [{{"nombre": "Mesada 1", "con_pileta": true,
+{{"mesadas": [{{"nombre": "Mesada 1", "con_pileta": true, "superficie_impresa_m2": 1.53,
   "tramos": [{{"largo": [1.36], "ancho": [0.60]}}, {{"largo": [0.59, 0.60], "ancho": [0.60]}}]}}]}}
 
 Reglas:
 - Cada mesada es una pieza dibujada. Si tiene forma de L o U, partila en tramos rectangulares (uno por pata) y que NO se superpongan.
 - "largo" y "ancho" son listas de cotas de la lista de arriba. Un solo número si la medida está escrita tal cual. Si el lado está acotado en dos o tres cotas seguidas (ej. 0,59 y 0,60 una detrás de la otra), poné esas cotas y yo las sumo.
 - NUNCA pongas un número que no esté en la lista de cotas. Si no podés determinar una medida, dejá la lista vacía [].
-- Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie.
+- Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
+- Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos."""
 
 
@@ -68,11 +69,52 @@ def _field(parts, cotas: list[float]) -> tuple[dict, bool]:
     }, True
 
 
+def _num_or_none(raw) -> float | None:
+    try:
+        return float(str(raw).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
 def _empty(reason: str) -> dict:
     return {"opus": None, "sonnet": None, "valor": None, "status": "DUDOSO", "reason": reason}
 
 
-def build_dual_result(data: dict, cotas: list[float]) -> dict | None:
+COMPLETE_TOLERANCE_PCT = 3.0
+MAX_MISSING_LEG_ANCHO_M = 1.2
+
+
+def complete_missing_leg(tramos: list[tuple[float, float]], area: float, cotas: list[float]):
+    """Si los tramos de una mesada no llegan a su superficie impresa, busca la
+    pata que falta: (largo, ancho, partes) tal que largo × ancho ≈ lo que falta,
+    con el largo = una cota o la suma de dos cotas seguidas. Solo usa cotas leídas.
+    Devuelve None si no hay faltante o no hay una única mejor opción clara."""
+    have = sum(l * a for l, a in tramos)
+    residual = area - have
+    if residual <= 0 or residual < area * COMPLETE_TOLERANCE_PCT / 100:
+        return None
+    lengths = [((c,), c) for c in cotas]
+    for i, a in enumerate(cotas):
+        for b in cotas[i + 1:]:
+            lengths.append(((a, b), round(a + b, 3)))
+    anchos_pref = {round(a, 2) for _, a in tramos}
+    best = None
+    for parts, length in lengths:
+        for ancho in cotas:
+            if ancho > MAX_MISSING_LEG_ANCHO_M or length < ancho * 0.5:
+                continue
+            err = abs(length * ancho - residual) / residual * 100
+            if err > COMPLETE_TOLERANCE_PCT:
+                continue
+            score = (err + (0 if round(ancho, 2) in anchos_pref else 5) + 0.2 * (len(parts) - 1))
+            if best is None or score < best[0]:
+                best = (score, length, ancho, parts)
+    if best is None:
+        return None
+    return best[1], best[2], best[3]
+
+
+def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None = None) -> dict | None:
     """JSON del modelo → dual_read_result con el schema del lector multi-crop,
     o None si no armó ninguna pieza."""
     tramos = []
@@ -82,6 +124,7 @@ def build_dual_result(data: dict, cotas: list[float]) -> dict | None:
             continue
         nombre = str(mesada.get("nombre") or f"Mesada {i}")[:40]
         pileta = bool(mesada.get("con_pileta"))
+        mesada_vals: list[tuple[float, float]] = []
         for j, t in enumerate(mesada.get("tramos") or [], start=1):
             if not isinstance(t, dict):
                 continue
@@ -106,6 +149,30 @@ def build_dual_result(data: dict, cotas: list[float]) -> dict | None:
             if suma_l or suma_a:
                 notas.append(f"{desc}: medida armada sumando cotas del plano")
             tramos.append(tramo)
+            if tramo["largo_m"]["valor"] and tramo["ancho_m"]["valor"]:
+                mesada_vals.append((tramo["largo_m"]["valor"], tramo["ancho_m"]["valor"]))
+        area = _num_or_none(mesada.get("superficie_impresa_m2"))
+        if area and areas and any(abs(area - a) <= 0.015 for a in areas) and mesada_vals:
+            found = complete_missing_leg(mesada_vals, area, cotas)
+            if found:
+                length, ancho, parts = found
+                suma = " + ".join(f"{c:.2f}" for c in parts)
+                tramos.append({
+                    "id": f"t{len(tramos) + 1}",
+                    "descripcion": f"{nombre} — tramo {len(mesada_vals) + 1}",
+                    "largo_m": {"opus": None, "sonnet": None, "valor": round(length, 3),
+                                "status": "UNANCHORED",
+                                "unanchored_reason": (
+                                    f"Pata agregada para completar los {area:.2f} m² del plano "
+                                    f"(largo {suma}): verificala"
+                                )},
+                    "ancho_m": {"opus": None, "sonnet": None, "valor": ancho, "status": "CONFIRMADO"},
+                    "m2": {"opus": None, "sonnet": None, "valor": round(length * ancho, 3), "status": "CONFIRMADO"},
+                    "zocalos": [], "frentin": [], "regrueso": [],
+                    "features": {"touches_wall": True, "sink_simple": False},
+                    "suggested_candidates": [],
+                })
+                notas.append(f"{nombre}: se agregó una pata para completar los m² impresos")
     if not tramos:
         return None
     return {
@@ -159,7 +226,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         data = json.loads(text)
         if debug is not None:
             debug["respuesta"] = data
-        return build_dual_result(data, cotas)
+        return build_dual_result(data, cotas, areas)
     except Exception as e:  # noqa: BLE001 — no fatal: se usa el lector de siempre
         logger.warning(f"[scanned-pieces] falló ({type(e).__name__}): {e}")
         if debug is not None:
