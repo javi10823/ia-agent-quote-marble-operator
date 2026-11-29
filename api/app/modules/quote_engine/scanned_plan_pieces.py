@@ -95,7 +95,7 @@ def complete_missing_leg(tramos: list[tuple[float, float]], area: float, cotas: 
         return None
     lengths = [((c,), c) for c in cotas]
     for i, a in enumerate(cotas):
-        for b in cotas[i:]:
+        for b in cotas[i + 1:]:
             lengths.append(((a, b), round(a + b, 3)))
     anchos_pref = {round(a, 2) for _, a in tramos}
     best = None
