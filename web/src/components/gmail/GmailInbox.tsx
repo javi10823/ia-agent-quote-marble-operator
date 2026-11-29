@@ -88,7 +88,7 @@ export function GmailInbox() {
       </div>
       {requests.length === 0 ? (
         <p style={{ fontSize: 13, color: "var(--ink-mute)", margin: "8px 0 0" }}>
-          No hay pedidos nuevos. Tocá "Revisar casilla" para buscar.
+          No hay pedidos nuevos. Tocá «Revisar casilla» para buscar.
         </p>
       ) : (
         <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0, display: "grid", gap: 8 }}>
