@@ -4,12 +4,14 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.gmail_connection import GmailConnection
-from app.modules.gmail import oauth
+from app.models.gmail_message import GmailMessage
+from app.modules.gmail import client as gmail_client, oauth, sync
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/gmail", tags=["gmail"])
@@ -102,3 +104,54 @@ async def disconnect(db: AsyncSession = Depends(get_db)):
         await db.delete(conn)
         await db.commit()
     return {"connected": False}
+
+
+def _serialize(m: GmailMessage) -> dict:
+    return {
+        "id": m.id, "from_name": m.from_name, "from_email": m.from_email, "subject": m.subject,
+        "received_at": m.received_at.isoformat() if m.received_at else None,
+        "resumen": m.resumen, "snippet": m.snippet,
+        "attachments": m.attachments or [], "status": m.status, "quote_id": m.quote_id,
+    }
+
+
+@router.post("/sync")
+async def sync_now(db: AsyncSession = Depends(get_db)):
+    """Revisa la casilla: clasifica los mails nuevos y deja en la bandeja los pedidos."""
+    conn = await db.get(GmailConnection, CONNECTION_ID)
+    if not conn:
+        raise HTTPException(status_code=409, detail="Gmail no está conectado")
+    refresh = oauth.decrypt_token(conn.refresh_token_enc, settings.SECRET_KEY)
+    if not refresh:
+        raise HTTPException(status_code=409, detail="reconectar")
+    try:
+        access = await gmail_client.access_token_from_refresh(
+            refresh, settings.GOOGLE_OAUTH_CLIENT_ID, settings.GOOGLE_OAUTH_CLIENT_SECRET,
+        )
+        return await sync.sync_inbox(db, access)
+    except gmail_client.ReconnectNeeded:
+        raise HTTPException(status_code=409, detail="reconectar")
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[gmail] sync falló ({type(e).__name__})")
+        raise HTTPException(status_code=502, detail="No se pudo leer Gmail. Probá de nuevo.")
+
+
+@router.get("/requests")
+async def list_requests(db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(
+        select(GmailMessage).where(GmailMessage.es_pedido.is_(True), GmailMessage.status == "nuevo")
+        .order_by(GmailMessage.received_at.desc()).limit(50)
+    )).scalars().all()
+    return [_serialize(m) for m in rows]
+
+
+@router.post("/requests/{message_id}/dismiss")
+async def dismiss_request(message_id: str, db: AsyncSession = Depends(get_db)):
+    m = await db.get(GmailMessage, message_id)
+    if not m:
+        raise HTTPException(status_code=404, detail="No existe")
+    m.status = "descartado"
+    await db.commit()
+    return {"ok": True}

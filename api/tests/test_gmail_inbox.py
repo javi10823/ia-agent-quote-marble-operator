@@ -1,0 +1,147 @@
+"""Bandeja de pedidos de Gmail: parseo, clasificación validada, dedupe y endpoints."""
+import base64
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.models.gmail_connection import GmailConnection
+from app.models.gmail_message import GmailMessage
+from app.modules.gmail import classify, client, oauth, parse, sync
+
+
+def _b64(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def _raw(mid="m1", subject="Presupuesto cocina", body="Necesito mesada de 2,40 x 0,60", attach=True):
+    parts = [{"mimeType": "text/plain", "filename": "", "body": {"data": _b64(body)}}]
+    if attach:
+        parts.append({"mimeType": "application/pdf", "filename": "plano.pdf",
+                      "body": {"attachmentId": "att1", "size": 12345}})
+    return {"id": mid, "threadId": "t" + mid, "snippet": body[:50], "internalDate": "1790000000000",
+            "payload": {"headers": [
+                {"name": "From", "value": "Laura Gómez <laura@estudio.com>"},
+                {"name": "Subject", "value": subject},
+                {"name": "Date", "value": "Sat, 29 Nov 2026 10:00:00 -0300"}],
+                "mimeType": "multipart/mixed", "parts": parts}}
+
+
+def test_parsea_remitente_asunto_cuerpo_y_adjuntos():
+    m = parse.parse_message(_raw())
+    assert (m["from_name"], m["from_email"], m["subject"]) == ("Laura Gómez", "laura@estudio.com", "Presupuesto cocina")
+    assert "2,40 x 0,60" in m["body"]
+    assert m["attachments"] == [{"filename": "plano.pdf", "mime": "application/pdf", "size": 12345, "attachment_id": "att1"}]
+    assert m["received_at"].year == 2026
+
+
+def test_cuerpo_solo_html_se_limpia_y_se_acota():
+    raw = _raw(attach=False)
+    raw["payload"]["parts"] = [{"mimeType": "text/html", "filename": "",
+                                "body": {"data": _b64("<style>x{}</style><p>Hola <b>mesada</b></p>" + "a" * 5000)}}]
+    body = parse.parse_message(raw)["body"]
+    assert body.startswith("Hola mesada") and "<" not in body and len(body) <= parse.MAX_BODY_CHARS
+
+
+def test_fecha_invalida_cae_a_internaldate():
+    raw = _raw()
+    raw["payload"]["headers"][2]["value"] = "basura"
+    assert parse.parse_message(raw)["received_at"].year == 2026
+
+
+def test_clasificacion_valida_y_rechaza_lo_raro():
+    assert classify.parse_classification('```json\n{"es_pedido": true, "resumen": "Cocina Rosario"}\n```') == \
+        {"es_pedido": True, "resumen": "Cocina Rosario"}
+    assert classify.parse_classification('{"es_pedido": "si"}') is None      # no es booleano
+    assert classify.parse_classification("no sé") is None
+    assert classify.parse_classification('["es_pedido"]') is None
+    assert len(classify.parse_classification('{"es_pedido": false, "resumen": "' + "x" * 999 + '"}')["resumen"]) == 200
+
+
+def test_prompt_incluye_adjuntos_y_acota_el_cuerpo():
+    msg = parse.parse_message(_raw(body="x" * 9000))
+    p = classify.build_prompt(msg)
+    assert "plano.pdf" in p and len(p) < 4500
+
+
+def test_dedupe_y_tope():
+    assert sync.pick_new_ids(["a", "b", "b", "c"], {"a"}) == ["b", "c"]
+    assert sync.pick_new_ids([f"m{i}" for i in range(40)], set(), limit=5) == [f"m{i}" for i in range(5)]
+
+
+@pytest.fixture
+def conectado(db_session):
+    async def _make():
+        db_session.add(GmailConnection(
+            id="default", email="x@y.com", connected_by="t",
+            refresh_token_enc=oauth.encrypt_token("r", settings.SECRET_KEY)))
+        await db_session.commit()
+    return _make
+
+
+@pytest.mark.asyncio
+async def test_sync_guarda_pedidos_y_descartes_sin_repetir(client, db_session, conectado):
+    await conectado()
+    raws = {"m1": _raw("m1"), "m2": _raw("m2", subject="Oferta -50%", attach=False)}
+    verdicts = {"m1": {"es_pedido": True, "resumen": "Cocina Laura"}, "m2": {"es_pedido": False, "resumen": ""}}
+
+    async def clasificar(msg, model=None):
+        return verdicts[msg["id"]]
+
+    with patch.object(client_mod(), "access_token_from_refresh", AsyncMock(return_value="tok")), \
+         patch.object(client_mod(), "list_message_ids", AsyncMock(return_value=["m1", "m2"])), \
+         patch.object(client_mod(), "get_message", AsyncMock(side_effect=lambda t, mid: raws[mid])), \
+         patch.object(classify, "classify_message", clasificar):
+        r1 = (await client.post("/api/gmail/sync")).json()
+        r2 = (await client.post("/api/gmail/sync")).json()
+    assert r1["revisados"] == 2 and r1["pedidos_nuevos"] == 1
+    assert r2["revisados"] == 0                      # no se reclasifica lo ya visto
+    lista = (await client.get("/api/gmail/requests")).json()
+    assert [m["id"] for m in lista] == ["m1"]
+    assert lista[0]["attachments"] == [{"filename": "plano.pdf", "mime": "application/pdf", "size": 12345}]
+    assert "attachment_id" not in str(lista) and "body" not in lista[0]
+    assert len((await db_session.execute(select(GmailMessage))).scalars().all()) == 2
+
+
+def client_mod():
+    from app.modules.gmail import client as c
+    return c
+
+
+@pytest.mark.asyncio
+async def test_si_la_ia_no_contesta_no_se_guarda_y_se_reintenta(client, db_session, conectado):
+    await conectado()
+    with patch.object(client_mod(), "access_token_from_refresh", AsyncMock(return_value="tok")), \
+         patch.object(client_mod(), "list_message_ids", AsyncMock(return_value=["m1"])), \
+         patch.object(client_mod(), "get_message", AsyncMock(return_value=_raw("m1"))), \
+         patch.object(classify, "classify_message", AsyncMock(return_value=None)):
+        r = (await client.post("/api/gmail/sync")).json()
+    assert r["sin_clasificar"] == 1 and r["revisados"] == 0
+    assert (await db_session.execute(select(GmailMessage))).first() is None
+
+
+@pytest.mark.asyncio
+async def test_sync_sin_conexion_o_con_permiso_vencido(client, conectado):
+    assert (await client.post("/api/gmail/sync")).status_code == 409
+    await conectado()
+    with patch.object(client_mod(), "access_token_from_refresh", AsyncMock(side_effect=client_mod().ReconnectNeeded())):
+        r = await client.post("/api/gmail/sync")
+    assert r.status_code == 409 and r.json()["detail"] == "reconectar"
+
+
+@pytest.mark.asyncio
+async def test_descartar_saca_el_pedido_de_la_bandeja(client, db_session):
+    db_session.add(GmailMessage(id="m9", subject="Cocina", es_pedido=True, status="nuevo"))
+    await db_session.commit()
+    assert len((await client.get("/api/gmail/requests")).json()) == 1
+    assert (await client.post("/api/gmail/requests/m9/dismiss")).json() == {"ok": True}
+    assert (await client.get("/api/gmail/requests")).json() == []
+    assert (await client.post("/api/gmail/requests/nada/dismiss")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_endpoints_requieren_sesion(client_no_auth):
+    for method, path in (("post", "/api/gmail/sync"), ("get", "/api/gmail/requests"),
+                         ("post", "/api/gmail/requests/x/dismiss")):
+        assert (await getattr(client_no_auth, method)(path)).status_code == 401
