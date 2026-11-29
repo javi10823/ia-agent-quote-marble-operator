@@ -8,6 +8,7 @@ from datetime import datetime
 import json
 import logging
 import re
+import urllib.parse
 import uuid
 
 logger = logging.getLogger(__name__)
@@ -122,10 +123,11 @@ async def _find_drive_url_in_files_v2(db: AsyncSession, quote_id: str, filename:
     try:
         result = await db.execute(select(Quote).where(Quote.id == quote_id))
         quote = result.scalar_one_or_none()
-        if not quote or not quote.quote_breakdown:
+        if not quote:
             return None
-        # Check files_v2 in breakdown
-        files_v2 = quote.quote_breakdown.get("files_v2", {}) if quote.quote_breakdown else {}
+        # Check files_v2 in breakdown (un presupuesto sin breakdown igual puede
+        # tener source_files con su copia en Drive: se revisa más abajo).
+        files_v2 = (quote.quote_breakdown or {}).get("files_v2") or {}
         for item in files_v2.get("items", []):
             item_filename = urllib.parse.unquote(item.get("filename", ""))
             if item_filename == filename or item.get("local_url", "").endswith(filename):
