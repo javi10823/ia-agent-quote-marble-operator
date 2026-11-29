@@ -58,3 +58,24 @@ def test_sin_m2_impresos_no_avisa():
 def test_sin_total_impreso_usa_la_suma():
     d = _dual([1.53, 0.59], (1.36, 0.6), (1.19, 0.6), (0.98, 0.6))
     assert area_check(d)["plano_m2"] == 2.12
+
+
+def test_numero_que_es_m2_impreso_no_es_cota():
+    data = {"cotas": [{"texto": "0,59", "x": 0.4, "y": 0.4}, {"texto": "0,98", "x": 0.6, "y": 0.4}],
+            "areas_m2": [{"texto": "0,59 m2"}]}
+    cotas, areas = parse_transcription(data, (100, 100))
+    assert [c.value for c in cotas] == [0.98] and areas == [0.59]
+
+
+def test_agranda_planos_chicos_y_deja_los_grandes():
+    import io
+    from PIL import Image
+    from app.modules.quote_engine.vision_cotas import _enlarge_for_reading
+
+    def jpg(w, h):
+        b = io.BytesIO(); Image.new("RGB", (w, h), "white").save(b, "JPEG"); return b.getvalue()
+
+    small, big = jpg(800, 600), jpg(3000, 2000)
+    out = Image.open(io.BytesIO(_enlarge_for_reading(Image.open(io.BytesIO(small)), small)))
+    assert max(out.size) == 2400 and out.size[0] / out.size[1] == 800 / 600
+    assert _enlarge_for_reading(Image.open(io.BytesIO(big)), big) == big

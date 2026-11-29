@@ -24,16 +24,16 @@ MAX_COTA_M = 10.0
 MAX_COTAS = 60
 AREA_TOLERANCE_PCT = 5.0
 
-_PROMPT = """Sos un transcriptor de números de planos de marmolería. NO interpretes ni calcules: solo copiá lo que está escrito.
+_PROMPT = """Sos un transcriptor de números de planos de marmolería. NO interpretes ni calcules: solo copiá lo que está escrito. Mirá la imagen completa, incluidas las medidas escritas en vertical (giradas) y las pequeñas.
 
 Devolvé SOLO JSON con este formato:
 {"cotas": [{"texto": "1,36", "x": 0.31, "y": 0.18, "vertical": false}],
  "areas_m2": [{"texto": "1,53", "etiqueta": "Mesada 1"}]}
 
-- "cotas": cada medida lineal escrita en el plano, en metros (ej. 1,36 / 0,60 / 2,05). "x" e "y" son la posición del centro del número como fracción 0-1 del ancho y del alto de la imagen (0,0 = arriba a la izquierda). "vertical": true si el número está escrito girado.
-- "areas_m2": cada superficie impresa en m² (ej. "1,53 m2", "TOTAL 2,12 m2"), con la etiqueta que la acompaña ("Total" si es el total).
+- "cotas": cada medida lineal escrita sobre el dibujo, en metros (ej. 1,36 / 0,60 / 1,19 / 0,98). Incluí TODAS, también las que están giradas. "x" e "y" son la posición del centro del número como fracción 0-1 del ancho y del alto de la imagen (0,0 = arriba a la izquierda). "vertical": true si el número está escrito girado.
+- "areas_m2": SOLO los números que traen la unidad m2 / m² (ej. "1,53 m2", "TOTAL 2,12 m2"). Un número con m2 va únicamente acá y NUNCA en "cotas".
 - Si una medida está en cm o mm, convertila a metros solo si la unidad está escrita.
-- NO incluyas teléfonos, fechas, escalas (1:50), números de plano, alturas de mesada sobre piso si no son medidas de la pieza.
+- NO incluyas teléfonos, fechas, escalas (1:50), números de plano ni medidas de artefactos (pileta, anafe) como cotas de mesada.
 - Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
 
 
@@ -79,6 +79,8 @@ def parse_transcription(data: dict, image_size: tuple[int, int]) -> tuple[list[C
         value = _num(item.get("texto") if isinstance(item, dict) else item)
         if value is not None and 0 < value <= 500:
             areas.append(round(value, 2))
+    # Un número que también figura como m² impreso es un área, no una cota.
+    cotas = [c for c in cotas if round(c.value, 2) not in areas]
     return cotas, areas
 
 
@@ -125,6 +127,21 @@ def area_warning(dual_read: dict | None) -> str | None:
     )
 
 
+def _enlarge_for_reading(img, original: bytes, target: int = 2400) -> bytes:
+    """Agranda planos chicos (números finos se pierden) hasta ~2400 px de lado
+    largo. Las posiciones son fracciones, no cambian. Sin Pillow útil → original."""
+    long_side = max(img.size)
+    if long_side >= target:
+        return original
+    from PIL import Image as _Image
+
+    k = target / long_side
+    big = img.convert("RGB").resize((round(img.size[0] * k), round(img.size[1] * k)), _Image.LANCZOS)
+    out = io.BytesIO()
+    big.save(out, format="JPEG", quality=92)
+    return out.getvalue()
+
+
 async def transcribe_cotas(image_bytes: bytes, model: str | None = None) -> tuple[list[Cota], list[float]]:
     """Lee por visión las cotas y los m² impresos. Ante cualquier falla devuelve
     ([], []) y el flujo sigue como antes."""
@@ -135,6 +152,7 @@ async def transcribe_cotas(image_bytes: bytes, model: str | None = None) -> tupl
 
         img = Image.open(io.BytesIO(image_bytes))
         size = img.size
+        image_bytes = _enlarge_for_reading(img, image_bytes)
         client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
         response = await asyncio.wait_for(
             client.messages.create(
