@@ -49,4 +49,10 @@ def zocalo_review_reason(zocalo: dict) -> str | None:
 
 
 def plan_warnings(dual_read: dict | None) -> list[str]:
-    return [NO_TEXT_WARNING] if (dual_read or {}).get("sin_texto_en_plano") else []
+    from app.modules.quote_engine.vision_cotas import area_warning
+
+    warnings = [NO_TEXT_WARNING] if (dual_read or {}).get("sin_texto_en_plano") else []
+    area = area_warning(dual_read)
+    if area:
+        warnings.append(area)
+    return warnings

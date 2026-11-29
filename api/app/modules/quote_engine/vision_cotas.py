@@ -1,0 +1,160 @@
+"""Cotas de un plano SIN texto (foto o PDF escaneado), transcriptas por visión.
+
+La IA solo transcribe los números que están escritos en el plano y dónde; no
+decide a qué pieza pertenecen (eso lo hace el lector multi-crop) ni calcula
+nada. Código chequea después el resultado contra los m² impresos del plano.
+Las funciones puras (parseo y chequeo de m²) no usan DB ni LLM.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import json
+import logging
+import re
+
+from app.modules.quote_engine.cotas_extractor import Cota
+
+logger = logging.getLogger(__name__)
+
+TRANSCRIBE_TIMEOUT_SECONDS = 45.0
+MIN_COTA_M = 0.05
+MAX_COTA_M = 10.0
+MAX_COTAS = 60
+AREA_TOLERANCE_PCT = 5.0
+
+_PROMPT = """Sos un transcriptor de números de planos de marmolería. NO interpretes ni calcules: solo copiá lo que está escrito.
+
+Devolvé SOLO JSON con este formato:
+{"cotas": [{"texto": "1,36", "x": 0.31, "y": 0.18, "vertical": false}],
+ "areas_m2": [{"texto": "1,53", "etiqueta": "Mesada 1"}]}
+
+- "cotas": cada medida lineal escrita en el plano, en metros (ej. 1,36 / 0,60 / 2,05). "x" e "y" son la posición del centro del número como fracción 0-1 del ancho y del alto de la imagen (0,0 = arriba a la izquierda). "vertical": true si el número está escrito girado.
+- "areas_m2": cada superficie impresa en m² (ej. "1,53 m2", "TOTAL 2,12 m2"), con la etiqueta que la acompaña ("Total" si es el total).
+- Si una medida está en cm o mm, convertila a metros solo si la unidad está escrita.
+- NO incluyas teléfonos, fechas, escalas (1:50), números de plano, alturas de mesada sobre piso si no son medidas de la pieza.
+- Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
+
+
+def _num(raw) -> float | None:
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    m = re.search(r"\d+(?:[.,]\d+)?", str(raw or ""))
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def parse_transcription(data: dict, image_size: tuple[int, int]) -> tuple[list[Cota], list[float]]:
+    """JSON del modelo → (cotas con posición en píxeles, m² impresos).
+
+    Descarta lo implausible (fuera de 5 cm-10 m, sin posición válida) y repetidos
+    en el mismo lugar."""
+    width, height = image_size
+    cotas: list[Cota] = []
+    seen: set[tuple[float, int, int]] = set()
+    for item in (data or {}).get("cotas") or []:
+        if not isinstance(item, dict):
+            continue
+        value = _num(item.get("texto"))
+        x, y = _num(item.get("x")), _num(item.get("y"))
+        if value is None or x is None or y is None:
+            continue
+        if not (MIN_COTA_M <= value <= MAX_COTA_M) or not (0 <= x <= 1) or not (0 <= y <= 1):
+            continue
+        key = (round(value, 2), round(x * 20), round(y * 20))
+        if key in seen:
+            continue
+        seen.add(key)
+        text = f"{value:.2f}"
+        cotas.append(Cota(
+            text=text, value=round(value, 2),
+            x=x * width, y=y * height,
+            width=len(text) * 0.012 * width, height=0.02 * height,
+            rotated=bool(item.get("vertical")),
+        ))
+        if len(cotas) >= MAX_COTAS:
+            break
+    areas: list[float] = []
+    for item in (data or {}).get("areas_m2") or []:
+        value = _num(item.get("texto") if isinstance(item, dict) else item)
+        if value is not None and 0 < value <= 500:
+            areas.append(round(value, 2))
+    return cotas, areas
+
+
+def area_check(dual_read: dict | None) -> dict | None:
+    """Compara la suma de las piezas leídas con los m² impresos en el plano.
+
+    Se calcula siempre sobre el despiece actual (también después de que el
+    operador edita). Devuelve None si el plano no trae m² impresos."""
+    areas = [a for a in (dual_read or {}).get("plan_areas_m2") or [] if isinstance(a, (int, float))]
+    if not areas:
+        return None
+    # El total impreso es el valor que iguala la suma de los demás; si no hay, la suma.
+    total_plan = None
+    if len(areas) > 1:
+        top = max(areas)
+        rest = sum(areas) - top
+        if abs(top - rest) <= max(0.02, 0.03 * top):
+            total_plan = top
+    if total_plan is None:
+        total_plan = sum(areas)
+    ia_total = 0.0
+    for sector in (dual_read or {}).get("sectores") or []:
+        for tramo in sector.get("tramos") or []:
+            largo = (tramo.get("largo_m") or {}).get("valor")
+            ancho = (tramo.get("ancho_m") or {}).get("valor")
+            if isinstance(largo, (int, float)) and isinstance(ancho, (int, float)):
+                ia_total += largo * ancho
+    diff_pct = abs(ia_total - total_plan) / total_plan * 100 if total_plan else 0.0
+    return {
+        "ia_m2": round(ia_total, 2),
+        "plano_m2": round(total_plan, 2),
+        "diff_pct": round(diff_pct, 1),
+        "ok": diff_pct <= AREA_TOLERANCE_PCT,
+    }
+
+
+def area_warning(dual_read: dict | None) -> str | None:
+    check = area_check(dual_read)
+    if not check or check["ok"]:
+        return None
+    return (
+        f"Las piezas leídas suman {check['ia_m2']:.2f} m² y el plano dice "
+        f"{check['plano_m2']:.2f} m². Revisá las medidas contra el plano."
+    )
+
+
+async def transcribe_cotas(image_bytes: bytes, model: str | None = None) -> tuple[list[Cota], list[float]]:
+    """Lee por visión las cotas y los m² impresos. Ante cualquier falla devuelve
+    ([], []) y el flujo sigue como antes."""
+    try:
+        import anthropic
+        from PIL import Image
+        from app.core.config import settings
+
+        img = Image.open(io.BytesIO(image_bytes))
+        size = img.size
+        client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+        response = await asyncio.wait_for(
+            client.messages.create(
+                model=model or settings.ANTHROPIC_MODEL,
+                max_tokens=2000,
+                temperature=0,
+                messages=[{"role": "user", "content": [
+                    {"type": "image", "source": {
+                        "type": "base64", "media_type": "image/jpeg",
+                        "data": base64.b64encode(image_bytes).decode(),
+                    }},
+                    {"type": "text", "text": _PROMPT},
+                ]}],
+            ),
+            timeout=TRANSCRIBE_TIMEOUT_SECONDS,
+        )
+        text = "".join(getattr(b, "text", "") for b in response.content).strip()
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+        return parse_transcription(json.loads(text), size)
+    except Exception as e:  # noqa: BLE001 — falla no fatal, el flujo sigue
+        logger.warning(f"[vision-cotas] transcripción falló ({type(e).__name__}): {e}")
+        return [], []
