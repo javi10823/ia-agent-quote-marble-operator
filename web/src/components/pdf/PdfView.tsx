@@ -272,6 +272,7 @@ export function PdfView({
           Acá usamos render condicional porque el grid es inline (no `.body.pdf-layout`). */}
       {isGenerated && generated && !revising ? (
         <PdfSidebarGenerated
+          quoteId={quoteId}
           baseFilename={baseFilename}
           info={generated}
           trace={trace}

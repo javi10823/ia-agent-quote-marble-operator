@@ -18,9 +18,13 @@
 "use client";
 
 import { useState } from "react";
+import { absoluteFileUrl, checkFile, FILE_MESSAGES } from "@/lib/files";
+import { triggerPdfV2Generation } from "@/lib/api";
 import type { PdfGeneratedInfo, PdfTrace } from "@/lib/api";
 
 interface Props {
+  /** Presupuesto: hace falta para volver a generar los archivos si ya no están en el servidor. */
+  quoteId?: string;
   /** Filename base (sin extensión) · ej "Cueto-Heredia Arquitectura - Silestone Blanco Norte - 03.05.2026". */
   baseFilename: string;
   info: PdfGeneratedInfo;
@@ -29,14 +33,40 @@ interface Props {
   onCreateV2?: () => void;
 }
 
-export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: Props) {
+export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCreateV2 }: Props) {
   const [copied, setCopied] = useState(false);
+  const [fileError, setFileError] = useState<{ kind: "missing" | "auth" | "error" } | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+
+  /** Abre el archivo contra la API (con tu sesión) o explica por qué no se puede. */
+  const openFile = async (path: string) => {
+    setFileError(null);
+    const check = await checkFile(path);
+    if (check === "ok") {
+      window.open(absoluteFileUrl(path), "_blank");
+    } else {
+      setFileError({ kind: check });
+    }
+  };
+  const regenerate = async () => {
+    if (!quoteId) return;
+    setRegenerating(true);
+    try {
+      await triggerPdfV2Generation(quoteId);
+      setFileError(null);
+      window.location.reload();
+    } catch {
+      setFileError({ kind: "error" });
+    } finally {
+      setRegenerating(false);
+    }
+  };
 
   const handleDownloadPdf = () => {
-    if (typeof window !== "undefined") window.open(info.pdfUrl, "_blank");
+    if (typeof window !== "undefined") void openFile(info.pdfUrl);
   };
   const handleDownloadExcel = () => {
-    if (typeof window !== "undefined") window.open(info.excelUrl, "_blank");
+    if (typeof window !== "undefined") void openFile(info.excelUrl);
   };
   const handleOpenDrive = () => {
     if (typeof window !== "undefined") window.open(info.driveUrl, "_blank");
@@ -112,6 +142,22 @@ export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: P
         <div className="ps-section" data-testid="ps-section-download">
           <div className="lbl">Descargar</div>
         </div>
+        {fileError && (
+          <div className="file-error" role="alert" data-testid="file-error">
+            <p>{FILE_MESSAGES[fileError.kind]}</p>
+            {fileError.kind === "missing" && quoteId && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={regenerate}
+                disabled={regenerating}
+                data-testid="file-regenerate"
+              >
+                {regenerating ? "Generando…" : "Volver a generar"}
+              </button>
+            )}
+          </div>
+        )}
         <div className="action-stack">
           <button
             type="button"

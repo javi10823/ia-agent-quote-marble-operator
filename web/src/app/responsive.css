@@ -233,3 +233,12 @@ body { min-width: 0; }
   .opts-grip { display: block; }
   .opts-actions .btn { flex: 1; }
 }
+
+/* Aviso cuando un archivo generado ya no está en el servidor */
+.file-error {
+  margin: 0 16px 12px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--warn); background: color-mix(in oklab, var(--warn) 10%, transparent);
+  color: var(--ink); font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 10px;
+}
+.file-error p { margin: 0; }
+.file-error .btn { align-self: flex-start; min-height: 44px; }
