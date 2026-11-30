@@ -2193,6 +2193,46 @@ class AgentService:
                      "has_plan": bool(plan_bytes), "extra_files": len(extra_files or [])},
         )
 
+        # ── Chat enfocado en una pieza: responde solo sobre esa pieza, SIN herramientas y sin
+        # tocar el historial ni el flujo del presupuesto.
+        from app.modules.agent.piece_qa import SYSTEM as _PQ_SYSTEM, build_piece_context, parse_piece_chat
+        _pq = parse_piece_chat(user_message)
+        if _pq is not None:
+            _pq_id, _pq_question = _pq
+            try:
+                from app.modules.agent.router import _serialize_dual_read_to_pieces
+                _pq_quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                _pq_bd = (_pq_quote.quote_breakdown or {}) if _pq_quote else {}
+                _pq_pieces = _serialize_dual_read_to_pieces(_pq_bd.get("dual_read_result"))
+                _pq_piece = next((p for p in _pq_pieces if str(p.get("id")) == _pq_id), None)
+                _pq_brief = _pq_bd.get("brief_original")
+                if not _pq_brief and _pq_quote and _pq_quote.messages:
+                    for _m in _pq_quote.messages:
+                        if _m.get("role") == "user":
+                            _c = _m.get("content")
+                            _pq_brief = _c if isinstance(_c, str) else " ".join(
+                                b.get("text", "") for b in (_c or []) if isinstance(b, dict) and b.get("type") == "text"
+                            )
+                            break
+                _pq_ctx = build_piece_context(
+                    _pq_piece,
+                    {"material": getattr(_pq_quote, "material", None), "localidad": getattr(_pq_quote, "localidad", None)},
+                    _pq_brief,
+                )
+                _pq_resp = await self.client.messages.create(
+                    model=settings.ANTHROPIC_MODEL,
+                    max_tokens=600,
+                    system=_PQ_SYSTEM,
+                    messages=[{"role": "user", "content": f"{_pq_ctx}\n\nPREGUNTA DEL OPERADOR: {_pq_question}"}],
+                )
+                _pq_text = "".join(b.text for b in _pq_resp.content if getattr(b, "type", "") == "text").strip()
+                yield {"type": "text", "content": _pq_text or "No pude armar la respuesta. Probá de nuevo."}
+            except Exception as _e_pq:  # noqa: BLE001
+                logging.warning(f"[piece-chat] {quote_id}/{_pq_id}: {_e_pq}")
+                yield {"type": "text", "content": "No pude responder sobre esta pieza ahora. Probá de nuevo en un momento."}
+            yield {"type": "done", "content": ""}
+            return
+
         # ── PR #395 — Handle [SYSTEM_TRIGGER:process_saved_plan]
         # EARLY: reemplazamos el mensaje por un brief sintético armado
         # desde las columnas del Quote (client_name, material, localidad,
