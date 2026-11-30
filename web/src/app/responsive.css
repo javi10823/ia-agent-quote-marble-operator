@@ -170,16 +170,32 @@ body { min-width: 0; }
     border-radius: 0 !important; z-index: 80;
   }
 
+  /* Contexto: lista de campos (nombre arriba, valor abajo, origen al costado) */
+  .etable.cols-220-1fr-140-60 .colh { display: none; }
+  .etable.cols-220-1fr-140-60 .row {
+    min-width: 0 !important; display: grid; grid-template-columns: 1fr auto auto;
+    grid-template-areas: "k o a" "v v v"; gap: 4px 10px; padding: 12px 14px; align-items: center;
+  }
+  .etable.cols-220-1fr-140-60 .row > .cell { border: 0 !important; padding: 0 !important; min-width: 0; min-height: 0; }
+  .etable.cols-220-1fr-140-60 .row > .cell:nth-child(1) { grid-area: k; }
+  .etable.cols-220-1fr-140-60 .row > .cell:nth-child(2) { grid-area: v; font-size: 16px; }
+  .etable.cols-220-1fr-140-60 .row > .cell:nth-child(3) { grid-area: o; }
+  .etable.cols-220-1fr-140-60 .row > .cell:nth-child(4) { grid-area: a; }
+  .etable.cols-220-1fr-140-60 .row > .cell:nth-child(2) .value-clickable { min-height: 44px; display: flex; align-items: center; justify-content: flex-start; }
+
   /* Otras tablas: deslizan por dentro */
-  .etable:not(.cols-despiece) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .etable:not(.cols-despiece) .colh, .etable:not(.cols-despiece) .row { min-width: 640px; }
+  .etable:not(.cols-despiece):not(.cols-220-1fr-140-60) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .etable:not(.cols-despiece):not(.cols-220-1fr-140-60) .colh,
+  .etable:not(.cols-despiece):not(.cols-220-1fr-140-60) .row { min-width: 640px; }
+  .section-head .right { flex-wrap: wrap; margin-left: 0; width: 100%; }
   .section-head { flex-wrap: wrap; gap: 8px; }
 
   /* Barra de confirmación fija sobre las pestañas */
   .confirm-bar {
     position: fixed; left: 0; right: 0; bottom: 60px; z-index: 50; margin: 0; padding: 10px 16px;
-    background: var(--bg); border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: nowrap;
+    background: var(--bg); border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   }
+  .confirm-bar > * { min-width: 0; }
   .confirm-bar .summary { display: none; }
   .confirm-bar .btn.primary { flex: 1; min-height: 48px; }
   .confirm-bar .btn.ghost { min-height: 48px; }
