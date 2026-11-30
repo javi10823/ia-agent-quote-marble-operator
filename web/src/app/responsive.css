@@ -247,3 +247,11 @@ body { min-width: 0; }
 .v2-link .v2-helper { color: var(--ink-mute); font-size: 12px; }
 .pdf-stage { padding: 16px; min-height: 0; }
 .pdf-stage .pdf-iframe-wrap { margin: 0; }
+
+/* Pantalla PDF en ventana angosta: la hoja arriba y el panel de descargas debajo (una columna).
+   La grilla de dos columnas está escrita en línea en PdfView, por eso hace falta !important. */
+@media (max-width: 900px) {
+  [data-testid="pdf-view"] { grid-template-columns: 1fr !important; }
+  [data-testid="pdf-view"] .pdf-sidebar { position: static; height: auto; max-height: none; overflow: visible; }
+  .pdf-stage { padding: 12px; }
+}
