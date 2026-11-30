@@ -30,3 +30,7 @@ Verificar en la pantalla Despiece **y** en `GET /api/quotes/{id}/pieces` + `quot
 - [ ] **D20** La tabla scrollea y los botones inferiores («Confirmar y seguir») quedan visibles/alcanzables.
 - [ ] **D21** Hit targets ≥ 24 px en acciones; el foco con teclado se ve; Enter/Tab/Esc editan como dice el texto.
 - [ ] **D22** Estados de carga y de error con salida (reintentar / volver), nunca una pantalla muerta.
+
+## Agregado 30/11 (Javi vio estos fallos en pantalla; yo los había tildado probando solo por API)
+- [ ] **D23 (CRÍTICO)** **Chat de una pieza**: abrir «Preguntar a Valentina sobre <pieza>» y escribir «¿de dónde sale eso?», «¿qué bacha asumiste?», «¿por qué esa medida?». La respuesta es de ESA pieza (medida, origen, línea del pedido), en 2-6 líneas, sin tablas, sin «modo patch / documentos / Paso 2» ni estado interno, y no cambia datos. Verificar en pantalla, no solo por API.
+- [ ] **D24 (CRÍTICO)** **Todo es editable**: probar con el teclado/mouse, una por una, cada celda de cada pieza (largo, ancho, cantidad, tipo, nombre), agregar pieza, borrar pieza, y cada opción (pileta, anafe, tomas, regrueso). Anotar cuáles NO se pueden editar. Recargar: lo editado sigue.

@@ -14,3 +14,4 @@
 - [ ] **C8** Banner sin frases repetidas; «Editaste N campos» correcto.
 - [ ] **C9** Confirmar y continuar → Despiece; no pierde ediciones.
 - [ ] **C10** Con varios materiales, el Contexto muestra uno por presupuesto (ver `06-multi-material.md`).
+- [ ] **C11 (CRÍTICO)** **Todo campo de Contexto es editable** (cliente, contacto, localidad, plazo, obra, tipología, tipo de obra, material, pileta, zócalo, frentín/regrueso, anafe). Se prueba abriendo cada uno en pantalla, escribiendo, confirmando con Enter y recargando. Los que no se pueden editar se listan en el informe.
