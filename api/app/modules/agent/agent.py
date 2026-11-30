@@ -3146,9 +3146,26 @@ class AgentService:
                 # y quote_breakdown.mutated cuando persistimos.
                 import time as _t_audit
                 _text_parse_start = _t_audit.monotonic()
+                # Varios materiales → un presupuesto por material, cada uno con SU brief. Este presupuesto
+                # se queda con la primera sección; las demás se crean más abajo.
+                _mm_split = None
+                _mm_original = user_message
+                try:
+                    from app.modules.quote_engine.brief_splitter import split_brief
+                    _mm_split = await split_brief(user_message)
+                except Exception as _e_split:  # noqa: BLE001
+                    logging.warning(f"[brief-splitter] no se pudo evaluar: {_e_split}")
+                if _mm_split is not None:
+                    user_message = _mm_split.section_text(0)
+                    yield {
+                        "type": "action",
+                        "content": f"🧩 El pedido tiene {len(_mm_split.secciones)} materiales: armo un presupuesto por cada uno...",
+                    }
                 try:
                     from app.modules.quote_engine.text_parser import parse_brief_to_card
                     _info_hint = _extract_quote_info(user_message)
+                    if _mm_split is not None and _mm_split.secciones[0].nombre:
+                        _info_hint["project"] = _mm_split.secciones[0].nombre
                     await _audit(
                         db=db,
                         event_type="text_parse.started",
@@ -3204,6 +3221,39 @@ class AgentService:
                         success=False,
                         error_message=str(_e_tp)[:500],
                     )
+
+                if _text_card and _mm_split is not None:
+                    try:
+                        from app.modules.agent.material_siblings import create_material_siblings
+                        from app.modules.quote_engine.context_analyzer import build_context_analysis as _bca
+                        _sib_cfg = {
+                            "default_zocalo_height": _cfg("measurements.default_zocalo_height", 0.05),
+                            "default_payment": "Contado",
+                            "default_delivery_days": "30 días",
+                        }
+                        yield {"type": "action", "content": "🧩 Armando los presupuestos de los otros materiales..."}
+                        _sibs, _sibs_failed = await create_material_siblings(
+                            db, _mm_split,
+                            {"id": quote_id, "client_name": _info_hint.get("client_name") or _tp_quote.client_name,
+                             "project": _info_hint.get("project"), "localidad": getattr(_tp_quote, "localidad", None),
+                             "source": getattr(_tp_quote, "source", None)},
+                            original_text=_mm_original,
+                            parse_card=parse_brief_to_card, build_context=_bca,
+                            extract_info=_extract_quote_info, cfg=_sib_cfg,
+                        )
+                        _text_card["otros_presupuestos"] = [
+                            {"id": x["id"], "material": x["material"], "nombre": x["nombre"]} for x in _sibs
+                        ]
+                        if _sibs_failed:
+                            _text_card["otros_presupuestos_fallidos"] = _sibs_failed
+                        await db.execute(
+                            update(Quote).where(Quote.id == quote_id).values(quote_kind="obra_material")
+                        )
+                        await db.commit()
+                        logging.info(f"[material-siblings] {quote_id}: creados {len(_sibs)} (fallidos {_sibs_failed})")
+                    except Exception as _e_sib:  # noqa: BLE001
+                        logging.warning(f"[material-siblings] no se pudieron crear: {_e_sib}")
+                        _text_card["otros_presupuestos_fallidos"] = [s.nombre or s.material for s in _mm_split.secciones[1:]]
 
                 if _text_card:
                     # Apply metadata hints to Quote columns
@@ -3290,6 +3340,8 @@ class AgentService:
                                 _persist_bd = dict(_tp_bd)
                                 _persist_bd["dual_read_result"] = _text_card
                                 _persist_bd["context_analysis_pending"] = _context_tp
+                                if _mm_split is not None:
+                                    _persist_bd["brief_original"] = _mm_original
                                 # Project sugerido: el brief de solo texto no
                                 # persiste analysis.project y el calculator
                                 # rechaza project vacío. Marcado "inferred".

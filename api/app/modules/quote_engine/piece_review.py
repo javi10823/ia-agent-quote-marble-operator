@@ -56,7 +56,28 @@ def plan_warnings(dual_read: dict | None) -> list[str]:
     if area:
         warnings.append(area)
     warnings.extend(_otros_materiales_warnings(dual_read))
+    warnings.extend(_otros_presupuestos_warnings(dual_read))
     return warnings
+
+
+def _otros_presupuestos_warnings(dual_read: dict | None) -> list[str]:
+    """El brief pedía varios materiales: se armó un presupuesto por material."""
+    dr = dual_read or {}
+    out = []
+    otros = dr.get("otros_presupuestos") or []
+    if otros:
+        nombres = ", ".join(str(o.get("material") or o.get("nombre")) for o in otros)
+        out.append(
+            f"El pedido tenía varios materiales: este presupuesto es solo uno. Los otros {len(otros)} "
+            f"({nombres}) están armados aparte; los ves en el menú «Variantes» de arriba."
+        )
+    fallidos = dr.get("otros_presupuestos_fallidos") or []
+    if fallidos:
+        out.append(
+            "No se pudo armar el presupuesto de: " + ", ".join(str(f) for f in fallidos)
+            + ". Hacelo a mano con esas piezas."
+        )
+    return out
 
 
 def _fmt_m(v) -> str:
