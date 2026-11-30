@@ -29,6 +29,7 @@ import {
 } from "@/lib/api";
 import { usePdfForm } from "@/lib/hooks/usePdfForm";
 import { formatPdfDate, getPdfFilename } from "@/lib/pdfFormat";
+import { PdfFit } from "./PdfFit";
 import { PdfPreviewDoc } from "./PdfPreviewDoc";
 import { PdfSidebar } from "./PdfSidebar";
 import { PdfChatPanel } from "./PdfChatPanel";
@@ -210,12 +211,10 @@ export function PdfView({
                     data-testid="version-chip"
                   >
                     <span className="dot" />
-                    {isGenerated ? "v1 · enviado" : "v1 · borrador"}
+                    {isGenerated ? "v1 · generado" : "v1 · borrador"}
                   </span>
                   <span className="status-mini">
-                    {isGenerated
-                      ? `guardado en /quotes/2026/ · hace 2 min`
-                      : "aún no enviado"}
+                    {isGenerated ? "PDF y Excel generados" : "todavía sin generar"}
                   </span>
                 </>
               )}
@@ -251,17 +250,19 @@ export function PdfView({
         <IaAuditBanner quoteId={quoteId} />
 
         <div className="pdf-stage">
-          <div className="pdf-iframe-wrap">
-            <PdfPreviewDoc
-              quote={quote}
-              calculation={calculation}
-              trace={trace}
-              state={state}
-              fechaFmt={fechaFmt}
-              pieces={pieces}
-              proyecto={proyecto}
-            />
-          </div>
+          <PdfFit>
+            <div className="pdf-iframe-wrap">
+              <PdfPreviewDoc
+                quote={quote}
+                calculation={calculation}
+                trace={trace}
+                state={state}
+                fechaFmt={fechaFmt}
+                pieces={pieces}
+                proyecto={proyecto}
+              />
+            </div>
+          </PdfFit>
         </div>
 
         <div className="pdf-stage-helper">Vista previa a tamaño real · A4 · página 1 de 1</div>

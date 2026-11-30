@@ -37,7 +37,7 @@ test("PRES-018-GENERATED renderea estado C (gen-banner + sidebar generated + chi
 }) => {
   await goPdf(page, "PRES-2026-018-GENERATED");
   await expect(page.locator('[data-testid="pdf-view"]')).toHaveAttribute("data-state", "C");
-  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · enviado");
+  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · generado");
   await expect(page.locator('[data-testid="pdf-gen-banner"]')).toBeVisible();
   await expect(page.locator('[data-testid="pdf-sidebar-generated"]')).toBeVisible();
   // El sidebar editable del estado A no debe renderearse.
