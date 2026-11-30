@@ -1,6 +1,7 @@
 """Pure Python quote calculator — no LLM, deterministic, fast."""
 
 import math
+import re
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -17,6 +18,15 @@ def _is_faldon_desc(desc) -> bool:
 def _corte45_siempre_con_faldon() -> bool:
     """¿El faldón cobra siempre su corte a 45 (2 × ml)? Sí por defecto (como Dux)."""
     return bool(cfg("frentin.corte45_siempre", True))
+
+
+_FALDON_PIEZA = re.compile(r"^\s*(?:[\d.,]+\s*ml\s+)?(?:faldón|faldon|frentín|frentin)\b", re.IGNORECASE)
+
+
+def _is_faldon_piece(desc) -> bool:
+    """La pieza ES un faldón (empieza con faldón/frentín). "Mesada c/faldón h:25cm" no lo es:
+    es una mesada que lleva faldón, y contarla duplicaría los metros."""
+    return bool(_FALDON_PIEZA.match(desc or ""))
 
 
 def _faldon_suma_material() -> bool:
@@ -1653,6 +1663,20 @@ def calculate_quote(input_data: dict) -> dict:
     # Frentín/faldón — MO is charged per METRO LINEAL, not per piece
     # frentin_ml = total metros lineales of faldón/frentín pieces
     frentin_ml = input_data.get("frentin_ml", 0)
+    # Los metros del faldón salen de las piezas (largo × cantidad), no de lo que mande el
+    # modelo: en Dux 7254 (Dinale) mandó 4,72 (los largos sin la cantidad) y eran 12,38.
+    _faldon_ml_piezas = round(sum(
+        (p.get("largo", 0) or 0) * (p.get("quantity") or 1)
+        for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
+        if _is_faldon_piece(p.get("description"))
+    ), 2)
+    if frentin and _faldon_ml_piezas > 0 and abs((frentin_ml or 0) - _faldon_ml_piezas) > 0.01:
+        if (frentin_ml or 0) > 0:
+            warnings.append(
+                f"Los metros de faldón declarados ({frentin_ml}) no coinciden con las piezas "
+                f"({_faldon_ml_piezas} ml): se usaron los de las piezas."
+            )
+        frentin_ml = _faldon_ml_piezas
     if frentin and frentin_ml <= 0:
         # Auto-calculate from pieces that look like faldón/frentín
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):

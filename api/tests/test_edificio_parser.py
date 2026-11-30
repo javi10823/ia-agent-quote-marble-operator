@@ -382,3 +382,24 @@ class TestValidateEdificio:
         # M12 and M13 have no ubicacion → warnings
         no_ubi = [w for w in result["warnings"] if "ubicación" in w.lower() or "ubicacion" in w.lower()]
         assert len(no_ubi) >= 2
+
+
+# ── Dinale (Dux 7254): palabras sueltas no son edificio ─────────────────────
+
+class TestEdificioNoPorPalabrasSueltas:
+    def test_unidades_de_una_cocina_particular_no_es_edificio(self):
+        r = detect_edificio(
+            "Obra en Rosario. 3 unidades de 0,80 x 0,50 con faldón; 4 unidades de 2,02 x 0,50. Con colocación.", [])
+        assert r["is_edificio"] is False
+
+    def test_adjunto_planos_o_cocinas_sueltos_no_es_edificio(self):
+        assert detect_edificio("adjunto planos de la cocina, mesada en silestone", [])["is_edificio"] is False
+        assert detect_edificio("tengo dos cocinas para cotizar", [])["is_edificio"] is False
+
+    def test_cantidades_grandes_si_son_edificio(self):
+        assert detect_edificio("309 cocinas en granito", [])["is_edificio"] is True
+        assert detect_edificio("mesadas x 24 unidades", [])["is_edificio"] is True
+
+    def test_las_palabras_fuertes_siguen_andando(self):
+        for t in ("es un edificio", "torre de 20 pisos", "fideicomiso ventus", "consorcio", "obra nueva", "20 departamentos"):
+            assert detect_edificio(t, [])["is_edificio"] is True, t
