@@ -40,7 +40,8 @@ test("PRES-2026-017: topbar + h1 + banner reflejan Pereyra (fix-up #2)", async (
   // Qhead h1 + subheader
   await expect(page.locator(".qhead h1")).toContainText("Pereyra");
   await expect(page.locator(".qhead h1")).not.toContainText("Cueto-Heredia");
-  await expect(page.locator(".qhead .sub")).toContainText("PRES-2026-017");
+  // El id ya no se muestra en el encabezado.
+  await expect(page.locator(".qhead .sub")).not.toContainText("PRES-2026-017");
   await expect(page.locator(".qhead .sub")).toContainText("Silestone");
 
   // Banner Valentina pristine — espera al fetch async del summary
