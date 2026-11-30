@@ -23,6 +23,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { AuthGuard } from "@/components/auth/AuthGuard";
+import { SessionSync } from "@/components/auth/SessionSync";
 import "./operator-shared.css";
 import "./globals.css";
 
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="bg-bg text-ink">
         <AuthGuard>{children}</AuthGuard>
+        <SessionSync />
       </body>
     </html>
   );
