@@ -351,7 +351,13 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
             # tratamiento del tramo. Sin esto el operador veía
             # "M1 mesada (×24)" pero el zócalo abajo decía solo "atrás"
             # (mismo bug que motivó este PR).
-            base_lado = (p.get("description") or "trasero").replace("Zócalo ", "").replace("Zócalo", "").strip() or "trasero"
+            import re as _re_lado
+            _desc_lado = str(p.get("description") or "trasero")
+            if "alzada" in _desc_lado.lower():
+                # «Cocina alzada corrida» → lado «Cocina corrida»; el rótulo ya dice «Alzada».
+                base_lado = _re_lado.sub(r"(?i)\balzada\b", "", _desc_lado).replace("Zócalo", "").strip() or "corrida"
+            else:
+                base_lado = _desc_lado.replace("Zócalo ", "").replace("Zócalo", "").strip() or "trasero"
             lado_display = f"{base_lado} (×{quantity})" if quantity > 1 else base_lado
             ml_v = float(largo)
             alto_v = float(alto)
@@ -363,7 +369,9 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
             #   m²/u  = round_half_up(ml × alto, 2)
             #   m²    = round_half_up(m²/u × quantity, 2)
             m2_unit_zocalo = _round_half_up(ml_v * alto_v, 2)
+            es_alzada = "alzada" in str(p.get("description") or "").lower()
             zocalo = {
+                "tipo": "alzada" if es_alzada else "zocalo",
                 "lado": lado_display,
                 "ml": ml_v,
                 "alto_m": alto_v,
