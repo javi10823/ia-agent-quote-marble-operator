@@ -146,11 +146,31 @@ async def sync_now(db: AsyncSession = Depends(get_db)):
 
 @router.get("/requests")
 async def list_requests(db: AsyncSession = Depends(get_db)):
+    from app.models.quote import Quote
+
     rows = (await db.execute(
         select(GmailMessage).where(GmailMessage.es_pedido.is_(True), GmailMessage.status == "nuevo")
         .order_by(GmailMessage.received_at.desc()).limit(50)
     )).scalars().all()
-    return [_serialize(m) for m in rows]
+    # Un pedido ya convertido en presupuesto cuyo presupuesto se borró vuelve a la bandeja
+    # (los borrados anteriores a que el borrado los reabriera los dejaban huérfanos).
+    convertidos = (await db.execute(
+        select(GmailMessage).where(
+            GmailMessage.es_pedido.is_(True),
+            GmailMessage.status == "presupuesto",
+            GmailMessage.quote_id.is_not(None),
+        ).order_by(GmailMessage.received_at.desc()).limit(50)
+    )).scalars().all()
+    if convertidos:
+        existentes = set((await db.execute(
+            select(Quote.id).where(Quote.id.in_([m.quote_id for m in convertidos]))
+        )).scalars().all())
+        for m in convertidos:
+            if m.quote_id not in existentes:
+                m.status, m.quote_id = "nuevo", None
+                rows.append(m)
+        await db.commit()
+    return [_serialize(m) for m in sorted(rows, key=lambda m: m.received_at or 0, reverse=True)]
 
 
 @router.get("/reviewed")
