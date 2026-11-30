@@ -47,7 +47,7 @@ test("modal copy LITERAL del mockup (eyebrow + h3 + 3 items + warning)", async (
   await expect(modal).toContainText("Vas a generar v1 del presupuesto");
   await expect(modal).toContainText("/quotes/2026/");
   await expect(modal).toContainText("/Presupuestos/2026/05-mayo/");
-  await expect(modal).toContainText('El presupuesto pasa al estado "enviado"');
+  await expect(modal).toContainText('El presupuesto pasa al estado "generado"');
   await expect(modal).toContainText("v2");
   await expect(modal).toContainText("trace_id");
   await expect(modal).toContainText("hash de inputs");
@@ -93,7 +93,7 @@ test('botón "Generar v1 →" dispara la generación (modal cierra · estado tra
   await expect(page.locator('[data-testid="pdf-confirm-modal"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="pdf-view"]')).toBeVisible();
   await expect(page.locator('[data-testid="pdf-view"]')).toHaveAttribute("data-state", "C");
-  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · enviado");
+  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · generado");
   // Cleanup del mock store para no contaminar tests siguientes.
   await request.post("/api/_test/reset-pdf-store");
 });

@@ -84,7 +84,7 @@ test("drawer close (×) cierra drawer pero v1 sigue oficial · vuelve a estado C
   await expect(page.locator('[data-testid="pdf-diff-drawer"]')).toHaveCount(0);
   // Vuelve a estado C (v1 sigue siendo la oficial).
   await expect(page.locator('[data-testid="pdf-view"]')).toHaveAttribute("data-state", "C");
-  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · enviado");
+  await expect(page.locator('[data-testid="version-chip"]')).toContainText("v1 · generado");
 });
 
 test("drawer Cancelar revisión cierra drawer", async ({ page }) => {
