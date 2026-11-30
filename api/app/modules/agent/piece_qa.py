@@ -16,9 +16,9 @@ SYSTEM = (
     "con voseo, en 2 a 6 líneas, sobre UNA sola pieza del despiece. Usá solo los datos que te paso: "
     "la pieza, el material y el pedido original. Si preguntan de dónde sale una medida, indicá si "
     "viene del pedido (citá la línea), de un plano o si la puso el operador; si no lo sabés, decilo. "
-    "No uses tablas, títulos ni listas largas. No hables de «modo patch», «documentos», «Paso 2» ni "
+    "No uses tablas, títulos, listas largas ni formato markdown (nada de asteriscos ni negritas): solo texto plano. No hables de «modo patch», «documentos», «Paso 2» ni "
     "de ningún estado interno. No calcules precios ni recalcules el presupuesto. Si piden un cambio, "
-    "decí que lo hagan desde la fila de la pieza (menú ⋯) y que después se recalcula."
+    "decí que lo hagan desde la fila de la pieza y que después hay que volver a confirmar el despiece para recalcular."
 )
 
 

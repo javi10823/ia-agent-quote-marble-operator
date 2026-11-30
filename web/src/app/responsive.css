@@ -26,6 +26,7 @@ body { min-width: 0; }
 .qv-btn:disabled { opacity: 0.6; cursor: progress; }
 
 @media (max-width: 1180px) {
+  aside.chat { max-width: calc(100vw - 32px); }
   /* La página vuelve a scrollear entera (en escritorio es una pantalla fija). */
   body:not([data-print]) .page { display: block; height: auto; min-height: 100vh; overflow: visible; }
   body:not([data-print]) .main { display: block; }
@@ -157,6 +158,17 @@ body { min-width: 0; }
     padding: 0 12px; font: 16px var(--mono); justify-content: space-between;
   }
   .etable.cols-despiece .row > .cell.action button { width: 44px; height: 44px; }
+
+  .etable.cols-despiece .row > .cell { min-height: 0; text-align: left; }
+  .etable.cols-despiece .row { row-gap: 6px; }
+  .etable.cols-despiece .row > .cell:nth-child(n+3):nth-child(-n+5)::before { text-align: left; }
+
+  /* Chat de la pieza / de la sección: pantalla completa, como una hoja de app */
+  aside.chat {
+    position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: auto !important; max-width: none !important; height: auto !important;
+    border-radius: 0 !important; z-index: 80;
+  }
 
   /* Otras tablas: deslizan por dentro */
   .etable:not(.cols-despiece) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
