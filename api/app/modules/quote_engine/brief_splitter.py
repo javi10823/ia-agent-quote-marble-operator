@@ -1,0 +1,173 @@
+"""Separa un brief de texto con VARIOS materiales en un brief por material.
+
+El sistema calcula un solo material por presupuesto. Cuando el brief pide cocina en Silestone,
+lavadero en Granito y baño en Purastone, hay que armar tres presupuestos, cada uno con SU brief.
+Si no, el modelo lee todo junto y mezcla piezas y servicios entre sectores (prueba 30/11).
+
+La IA solo AGRUPA números de línea: no reescribe nada. El código verifica que cada línea del brief
+quede en exactamente un grupo; si falta alguna o el resultado no sirve, no se separa (se devuelve
+None y todo sigue como antes). Las funciones de este módulo son puras salvo `split_brief`.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
+
+_CHIP = re.compile(r"(?i)^\s*(cliente|ambiente|plazo):\s*\S")
+_MATERIAL_WORD = re.compile(
+    r"\b(silestone|dekton|neolith|puraprima|pura\s*prima|purastone|pura\s*stone|laminatto|granito|m[aá]rmol|marmol|cuarzo)\b"
+    r"((?:\s+[A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+){0,3})",
+    re.IGNORECASE,
+)
+_STOP = {"de", "en", "para", "con", "y", "o", "a", "el", "la", "los", "las", "un", "una", "20mm", "2cm", "esp", "mm", "cm", "20", "2"}
+
+
+def material_mentions(text: str) -> set[str]:
+    """Materiales distintos nombrados en el texto (aprox.): barato, solo decide si vale la pena llamar a la IA."""
+    keys: set[str] = set()
+    for m in _MATERIAL_WORD.finditer(text or ""):
+        words = [m.group(1).lower().replace(" ", "")]
+        for w in m.group(2).split():
+            w = w.lower().strip(".,;:()")
+            if w in _STOP or not w.isalpha():
+                break
+            words.append(w)
+        keys.add(" ".join(words[:3]))
+    return keys
+
+
+def might_have_several_materials(text: str) -> bool:
+    keys = material_mentions(text)
+    # «granito» solo no cuenta como un material distinto de «granito gris mara».
+    concretos = {k for k in keys if len(k.split()) > 1 or k.split()[0] not in {"granito", "marmol", "mármol", "cuarzo"}}
+    return len(concretos) >= 2
+
+
+@dataclass
+class Section:
+    nombre: str
+    material: str
+    lineas: list[int]
+
+
+@dataclass
+class Split:
+    lineas: list[str]
+    chips: list[int]
+    comun: list[int]
+    secciones: list[Section] = field(default_factory=list)
+
+    def section_text(self, i: int) -> str:
+        """Brief del presupuesto i: chips + líneas comunes + las líneas de SU sección, en el orden original."""
+        keep = set(self.chips) | set(self.comun) | set(self.secciones[i].lineas)
+        out: list[str] = []
+        for n in sorted(keep):
+            out.append(self.lineas[n])
+            if n in self.chips and (n + 1) not in keep and self.chips and n == max(self.chips):
+                out.append("")  # la pantalla separa los chips del brief con una línea en blanco
+        txt = "\n".join(out)
+        return re.sub(r"\n{3,}", "\n\n", txt).strip()
+
+
+def number_lines(text: str) -> list[str]:
+    return (text or "").split("\n")
+
+
+def chip_line_indexes(lines: list[str]) -> list[int]:
+    """La primera línea «Cliente: X · Ambiente: Y · Plazo: Z» seguida de una línea en blanco."""
+    if len(lines) >= 2 and lines[1].strip() == "":
+        segs = [s.strip() for s in lines[0].split(" · ")]
+        if segs and all(_CHIP.match(s) for s in segs):
+            return [0]
+    return []
+
+
+def build_split(lines: list[str], data: object) -> Split | None:
+    """Valida lo que devolvió la IA. None si algo no cierra (nada se separa)."""
+    if not isinstance(data, dict):
+        return None
+    n = len(lines)
+    chips = chip_line_indexes(lines)
+    blank = {i for i, l in enumerate(lines) if not l.strip()}
+
+    def _ints(v) -> list[int]:
+        out: list[int] = []
+        for x in v if isinstance(v, list) else []:
+            if isinstance(x, int) and not isinstance(x, bool) and 0 <= x < n:
+                out.append(x)
+        return out
+
+    comun = [i for i in _ints(data.get("comun")) if i not in chips and i not in blank]
+    taken = set(chips) | set(comun) | blank
+    secciones: list[Section] = []
+    for raw in data.get("secciones") if isinstance(data.get("secciones"), list) else []:
+        if not isinstance(raw, dict):
+            continue
+        mine = []
+        for i in _ints(raw.get("lineas")):
+            if i not in taken:  # una línea ya asignada (comun u otra sección) no se repite
+                mine.append(i)
+                taken.add(i)
+        if mine:
+            secciones.append(Section(
+                nombre=str(raw.get("nombre") or "").strip(),
+                material=str(raw.get("material") or "").strip(),
+                lineas=sorted(mine),
+            ))
+    if len(secciones) < 2:
+        return None
+    # Cada línea con texto tiene que estar en algún grupo: si la IA dejó una afuera, no se separa.
+    sin_grupo = [i for i in range(n) if i not in taken]
+    if sin_grupo:
+        logger.warning("[brief-splitter] líneas sin grupo %s: no se separa", sin_grupo)
+        return None
+    return Split(lineas=lines, chips=chips, comun=sorted(set(comun)), secciones=secciones)
+
+
+SPLIT_SYSTEM = """Sos un asistente de una marmolería. Recibís un pedido de presupuesto con las líneas NUMERADAS.
+Tenés que agrupar las líneas, sin modificarlas, para armar UN presupuesto por MATERIAL.
+
+Devolvé SOLO este JSON:
+{"comun": [números de línea que valen para toda la obra: cliente, obra, localidad, flete, colocación, descuento, plazo, condiciones],
+ "secciones": [{"nombre": "Cocina", "material": "Silestone Blanco Norte 20mm", "lineas": [números de línea de ese sector: el título, sus piezas y sus servicios]}]}
+
+Reglas:
+- UNA sección por material distinto. Si dos sectores usan el mismo material, van en la misma sección.
+- Cada línea con texto va en exactamente UN grupo (comun o una sección). No repitas ni omitas líneas.
+- Los servicios (pileta, anafe, tomas, regrueso, bacha) van en la sección del sector donde se piden.
+- Si el pedido tiene un solo material, devolvé una sola sección.
+- Respondé únicamente el JSON, sin explicaciones."""
+
+
+async def _call_llm(numbered: str) -> object:  # pragma: no cover - red
+    import anthropic
+    from app.core.config import settings
+
+    client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+    resp = await client.messages.create(
+        model=settings.ANTHROPIC_MODEL, max_tokens=2000, temperature=0,
+        system=SPLIT_SYSTEM, messages=[{"role": "user", "content": numbered}],
+    )
+    text = resp.content[0].text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        text = text[:-3] if text.endswith("```") else text
+    return json.loads(text.strip())
+
+
+async def split_brief(text: str, llm=_call_llm) -> Split | None:
+    """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad."""
+    if not might_have_several_materials(text):
+        return None
+    lines = number_lines(text)
+    numbered = "\n".join(f"{i}: {l}" for i, l in enumerate(lines))
+    try:
+        data = await llm(numbered)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[brief-splitter] la IA no pudo agrupar: %s", e)
+        return None
+    return build_split(lines, data)
