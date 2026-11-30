@@ -12,7 +12,7 @@
  */
 "use client";
 
-import type { CalcToggles } from "@/lib/api";
+import { IS_REAL_API, type CalcToggles } from "@/lib/api";
 
 interface Props {
   toggles: CalcToggles;
@@ -24,6 +24,8 @@ interface Props {
 export function CalcToolbar({ toggles, onChange, onRecalculate, busy }: Props) {
   return (
     <div className="right" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      {/* Maqueta: en producción no hace nada, se oculta (cambio visual sin efecto en el cálculo real). */}
+      {!IS_REAL_API && (
       <div
         className="tipo-toggle"
         data-testid="tipo-toggle"
@@ -56,6 +58,7 @@ export function CalcToolbar({ toggles, onChange, onRecalculate, busy }: Props) {
           </button>
         ))}
       </div>
+      )}
 
       <label
         className="iva-toggle"
@@ -70,15 +73,18 @@ export function CalcToolbar({ toggles, onChange, onRecalculate, busy }: Props) {
         <span>Desglose IVA</span>
       </label>
 
-      <button
-        type="button"
-        className="btn ghost sm"
-        onClick={onRecalculate}
-        disabled={busy}
-        data-testid="recalculate"
-      >
-        ↻ Re-calcular
-      </button>
+      {/* Maqueta: en producción no hace nada, se oculta (pisaría el cálculo real con cifras vacías de maqueta). */}
+      {!IS_REAL_API && (
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={onRecalculate}
+          disabled={busy}
+          data-testid="recalculate"
+        >
+          ↻ Re-calcular
+        </button>
+      )}
     </div>
   );
 }

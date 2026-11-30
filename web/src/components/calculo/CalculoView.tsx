@@ -13,6 +13,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { IS_REAL_API } from "@/lib/api";
 import { useCalculo } from "@/lib/hooks/useCalculo";
 import { useAuditMode } from "@/lib/hooks/useAuditMode";
 import { IaAuditBanner } from "@/components/observability/IaAuditBanner";
@@ -146,7 +147,8 @@ export function CalculoView({ quoteId }: Props) {
 
         <GrandTotal totals={data.totals} />
 
-        {!isPatchError && <DatosPdfDetails defaults={data.datosPdf} />}
+        {/* Maqueta: en producción no hace nada, se oculta: el bloque dice que va al PDF y no es cierto. */}
+        {!IS_REAL_API && !isPatchError && <DatosPdfDetails defaults={data.datosPdf} />}
 
         <CalcConfirmBar
           quoteId={quoteId}

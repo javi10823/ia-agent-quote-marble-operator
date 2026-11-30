@@ -12,7 +12,7 @@
  */
 "use client";
 
-import type { PdfTrace } from "@/lib/api";
+import { IS_REAL_API, type PdfTrace } from "@/lib/api";
 import type { PdfFormState } from "@/lib/hooks/usePdfForm";
 import { PdfSidebarSection } from "./PdfSidebarSection";
 import { PdfTraceBlock } from "./PdfTraceBlock";
@@ -54,6 +54,9 @@ export function PdfSidebar({
 
         <div className="ps-divider" />
 
+        {/* Maqueta: en producción no hace nada, se oculta: el PDF real ignora estos campos. */}
+        {!IS_REAL_API && (
+          <>
         <PdfSidebarSection label="Vigencia del presupuesto" testId="ps-section-vigencia">
           <div className="ps-suffix">
             <input
@@ -126,8 +129,10 @@ export function PdfSidebar({
             data-testid="ps-input-notas"
           />
         </PdfSidebarSection>
+          </>
+        )}
 
-        <div className="ps-divider" />
+        {!IS_REAL_API && <div className="ps-divider" />}
       </div>
 
       <div className="ps-cta">
@@ -144,7 +149,8 @@ export function PdfSidebar({
         </div>
       </div>
 
-      <PdfTraceBlock trace={trace} />
+      {/* Maqueta: en producción no hace nada, se oculta (datos de maqueta). */}
+      {!IS_REAL_API && <PdfTraceBlock trace={trace} />}
     </aside>
   );
 }

@@ -3,7 +3,7 @@
  * Read-only (paso 4 no tiene edit per-row · decisión Javi). Acción "⋯" es
  * placeholder de menú futuro.
  */
-import type { LaborRowData } from "@/lib/api";
+import { IS_REAL_API, type LaborRowData } from "@/lib/api";
 import { AuditChip } from "./AuditChip";
 import { AuditTrail } from "./AuditTrail";
 
@@ -36,7 +36,8 @@ export function LaborRow({ row, ivaVisible, auditOn }: Props) {
         {ivaVisible && <div className="cell num base">{row.basePrice}</div>}
         {ivaVisible && <div className="cell iva">{row.iva}</div>}
         <div className="cell num">{row.total}</div>
-        <div className="cell action">⋯</div>
+        {/* Maqueta: en producción no hace nada, se oculta; se deja el hueco para no desalinear la grilla. */}
+        {IS_REAL_API ? <span /> : <div className="cell action">⋯</div>}
       </div>
       {auditOn && row.audit && row.audit.length > 0 && (
         <div className="row" style={{ background: "transparent" }}>

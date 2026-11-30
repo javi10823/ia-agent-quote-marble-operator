@@ -19,7 +19,7 @@
 
 import { useState } from "react";
 import { absoluteFileUrl, checkFile, FILE_MESSAGES } from "@/lib/files";
-import { triggerPdfV2Generation } from "@/lib/api";
+import { IS_REAL_API, triggerPdfV2Generation } from "@/lib/api";
 import type { PdfGeneratedInfo, PdfTrace } from "@/lib/api";
 
 interface Props {
@@ -310,53 +310,58 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
           </button>
         </div>
 
-        <div className="ps-divider" />
+        {/* Maqueta: en producción no hace nada, se oculta: la revisión v2 y la trazabilidad son de maqueta. */}
+        {!IS_REAL_API && (
+          <>
+          <div className="ps-divider" />
 
-        {/* ── 4 · Crear revisión v2 (link discreto · TODO mockup 21) ── */}
-        <div
-          className="v2-link"
-          role="button"
-          tabIndex={0}
-          data-testid="v2-link"
-          onClick={() => onCreateV2?.()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onCreateV2?.();
-            }
-          }}
-        >
-          <span className="ico" aria-hidden="true">
-            ↻
-          </span>
-          <span>
-            <strong>Crear revisión v2 →</strong>
-            <span className="v2-helper">
-              para corregir errores · re-genera PDF + Excel + sube a Drive · audit log
+          {/* ── 4 · Crear revisión v2 (link discreto · TODO mockup 21) ── */}
+          <div
+            className="v2-link"
+            role="button"
+            tabIndex={0}
+            data-testid="v2-link"
+            onClick={() => onCreateV2?.()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onCreateV2?.();
+              }
+            }}
+          >
+            <span className="ico" aria-hidden="true">
+              ↻
             </span>
-          </span>
-        </div>
-
-        {/* ── Trazabilidad plegable extendida ── */}
-        <details className="trace-block" data-testid="trace-block-generated">
-          <summary>Trazabilidad</summary>
-          <div className="trace-list">
-            <span className="k">trace_id</span>
-            <span data-testid="trace-id-generated">{trace.traceId}</span>
-            <span className="k">prompt_v</span>
-            <span>{trace.promptVersion}</span>
-            <span className="k">inputs_hash</span>
-            <span>{trace.inputsHash}</span>
-            <span className="k">generado</span>
-            <span data-testid="trace-generated-at">
-              {info.generatedAtDisplay} · {info.generatedBy}
+            <span>
+              <strong>Crear revisión v2 →</strong>
+              <span className="v2-helper">
+                para corregir errores · re-genera PDF + Excel + sube a Drive · audit log
+              </span>
             </span>
-            <span className="k">drive_id</span>
-            <span data-testid="trace-drive-id">{info.driveId}</span>
-            <span className="k">snapshot</span>
-            <span>{trace.snapshot}</span>
           </div>
-        </details>
+
+          {/* ── Trazabilidad plegable extendida ── */}
+          <details className="trace-block" data-testid="trace-block-generated">
+            <summary>Trazabilidad</summary>
+            <div className="trace-list">
+              <span className="k">trace_id</span>
+              <span data-testid="trace-id-generated">{trace.traceId}</span>
+              <span className="k">prompt_v</span>
+              <span>{trace.promptVersion}</span>
+              <span className="k">inputs_hash</span>
+              <span>{trace.inputsHash}</span>
+              <span className="k">generado</span>
+              <span data-testid="trace-generated-at">
+                {info.generatedAtDisplay} · {info.generatedBy}
+              </span>
+              <span className="k">drive_id</span>
+              <span data-testid="trace-drive-id">{info.driveId}</span>
+              <span className="k">snapshot</span>
+              <span>{trace.snapshot}</span>
+            </div>
+          </details>
+          </>
+        )}
       </div>
     </aside>
   );

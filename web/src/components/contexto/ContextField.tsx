@@ -25,10 +25,12 @@ interface Props {
   maxLength?: number;
   /** Reemplaza el texto del chip de origen (no editado). Ej: "SUGERIDO". */
   originLabel?: string;
+  /** Solo lectura (maqueta: en producción no se guarda). Sin edición ni chip EDITADO. */
+  readOnly?: boolean;
   onCommit: (value: string | number | boolean | null) => void;
 }
 
-export function ContextField({ name, label, hint, field, type = "text", maxLength, originLabel, onCommit }: Props) {
+export function ContextField({ name, label, hint, field, type = "text", maxLength, originLabel, readOnly = false, onCommit }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => formatForInput(field.value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +65,7 @@ export function ContextField({ name, label, hint, field, type = "text", maxLengt
     setEditing(false);
   }
 
-  const isEdited = field.edited === true;
+  const isEdited = !readOnly && field.edited === true;
   const displayValue = formatForDisplay(field.value);
 
   return (
@@ -83,7 +85,12 @@ export function ContextField({ name, label, hint, field, type = "text", maxLengt
         {hint && <span className="sub">{hint}</span>}
       </div>
       <div className={`cell${isEdited ? " edited" : ""}`}>
-        {editing ? (
+        {readOnly ? (
+          <span data-testid={`context-value-${name}`}>
+            {displayValue}
+            <span className="sub"> · se corrige por el chat</span>
+          </span>
+        ) : editing ? (
           <input
             ref={inputRef}
             className="input"

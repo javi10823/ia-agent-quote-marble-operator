@@ -6,6 +6,8 @@
  */
 "use client";
 
+import { IS_REAL_API } from "@/lib/api";
+
 interface Props {
   traceId: string;
   msg: string;
@@ -34,15 +36,18 @@ export function PatchErrorBanner({ traceId, msg, onFix, onRecalcFromScratch }: P
           <button type="button" className="btn-warn" onClick={onFix} data-testid="patch-fix">
             ✕ Eliminar merma
           </button>
-          <button
-            type="button"
-            className="btn-warn ghost"
-            disabled
-            title="Ver diff con v1 — Sprint 4 (versioning + drawer)"
-            data-testid="patch-diff-disabled"
-          >
-            Ver diff con v1
-          </button>
+          {/* Maqueta: en producción no hace nada, se oculta (botón deshabilitado). */}
+          {!IS_REAL_API && (
+            <button
+              type="button"
+              className="btn-warn ghost"
+              disabled
+              title="Ver diff con v1 — Sprint 4 (versioning + drawer)"
+              data-testid="patch-diff-disabled"
+            >
+              Ver diff con v1
+            </button>
+          )}
           <a
             href="#"
             className="recalc-link"

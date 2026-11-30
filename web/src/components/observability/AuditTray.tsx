@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from "react";
 import type { AuditSnapshot } from "@/lib/api";
-import { getAuditSnapshot } from "@/lib/api";
+import { getAuditSnapshot, IS_REAL_API } from "@/lib/api";
 import { useAuditMode } from "@/lib/hooks/useAuditMode";
 
 interface Props {
@@ -74,17 +74,22 @@ export function AuditTray({ quoteId }: Props) {
         <div className="kv">
           <span className="k">trace_id</span>
           <span className="v">
-            {snapshot.trace.traceId} ·{" "}
-            <a
-              href="#"
-              aria-disabled="true"
-              title="ver tree — Sprint 4 (versioning + drawer)"
-              onClick={(e) => e.preventDefault()}
-              data-testid="trace-tree-disabled"
-              style={{ opacity: 0.55, cursor: "not-allowed" }}
-            >
-              ver tree
-            </a>
+            {snapshot.trace.traceId} {/* Maqueta: en producción no hace nada. */}
+            {!IS_REAL_API && (
+              <>
+                ·{" "}
+                <a
+                  href="#"
+                  aria-disabled="true"
+                  title="ver tree — Sprint 4 (versioning + drawer)"
+                  onClick={(e) => e.preventDefault()}
+                  data-testid="trace-tree-disabled"
+                  style={{ opacity: 0.55, cursor: "not-allowed" }}
+                >
+                  ver tree
+                </a>
+              </>
+            )}
           </span>
         </div>
         <div className="kv">

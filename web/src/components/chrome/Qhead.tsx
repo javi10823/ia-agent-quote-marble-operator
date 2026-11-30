@@ -10,7 +10,8 @@
  * con el bridging de globals.css apunta a `var(--font-serif)` ⇒
  * Fraunces serif italic.
  */
-import type { QuoteHeader } from "@/lib/api";
+import Link from "next/link";
+import { IS_REAL_API, type QuoteHeader } from "@/lib/api";
 import { getQuoteDisplayName, getQuoteDisplaySub } from "@/lib/qheadFallback";
 
 interface QheadProps {
@@ -40,12 +41,15 @@ export function Qhead({ quote }: QheadProps) {
       </div>
 
       <div className="actions">
-        <button type="button" className="btn ghost sm">
+        <Link href={`/quotes/${quote.id}/audit`} className="btn ghost sm">
           Auditoría
-        </button>
-        <button type="button" className="btn ghost sm">
-          Compartir
-        </button>
+        </Link>
+        {/* Maqueta: en producción no hace nada. */}
+        {!IS_REAL_API && (
+          <button type="button" className="btn ghost sm">
+            Compartir
+          </button>
+        )}
       </div>
     </header>
   );

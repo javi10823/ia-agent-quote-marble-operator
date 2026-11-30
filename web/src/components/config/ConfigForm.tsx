@@ -31,7 +31,7 @@ import {
   type CatalogConfig,
   type ConfigEditableFields,
 } from "@/lib/api/types";
-import { getCatalogConfig, updateCatalogConfig } from "@/lib/api";
+import { getCatalogConfig, updateCatalogConfig, IS_REAL_API } from "@/lib/api";
 import { ConfigDiffModal, type DiffRow } from "./ConfigDiffModal";
 
 type SectionId = "mesada" | "operativos" | "descuentos" | "costing";
@@ -46,6 +46,13 @@ interface FieldDef {
   max?: number;
   section: SectionId;
 }
+
+// Maqueta: se guardan pero el backend no los lee; en producción no se muestran.
+const HIDDEN_IN_PROD: ReadonlyArray<keyof ConfigEditableFields> = [
+  "delivery_zone_sku",
+  "forma_pago",
+  "colocacion_particulares",
+];
 
 const FIELDS: FieldDef[] = [
   // ─── Sección 1 · DEFAULTS DE MESADA ────────────────────────────────
@@ -315,7 +322,9 @@ export function ConfigForm() {
       style={{ display: "flex", flexDirection: "column", gap: 16 }}
     >
       {SECTIONS.map((section) => {
-        const fields = FIELDS.filter((f) => f.section === section.id);
+        const fields = FIELDS.filter(
+          (f) => f.section === section.id && !(IS_REAL_API && HIDDEN_IN_PROD.includes(f.key)),
+        );
         const isOpen = openSections[section.id];
         return (
           <section

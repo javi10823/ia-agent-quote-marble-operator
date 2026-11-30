@@ -23,6 +23,7 @@ import {
   piecesTotalM2,
   sendDespieceFeedback,
   streamChat,
+  IS_REAL_API,
   type Piece,
 } from "@/lib/api";
 import { useDespiece } from "@/lib/hooks/useDespiece";
@@ -409,7 +410,8 @@ export function DespieceView({ quoteId }: Props) {
             <h2>Despiece de piezas</h2>
           </div>
           <div className="right">
-            {confirmRegen ? (
+            {/* Maqueta: en producción no hace nada (vacía la tabla en pantalla). */}
+            {!IS_REAL_API && (confirmRegen ? (
               <div
                 className="status-bar slow"
                 style={{ margin: 0 }}
@@ -491,7 +493,7 @@ export function DespieceView({ quoteId }: Props) {
               >
                 ↻ Re-generar despiece
               </button>
-            )}
+            ))}
           </div>
         </div>
 
