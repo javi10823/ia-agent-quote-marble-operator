@@ -171,7 +171,9 @@ export function ContextForm({
                 </>
               )}
               <div className="sub">
-                Click en cualquier campo para editar · Tab/Enter confirma · Esc cancela
+                {IS_REAL_API
+                  ? "Cliente, localidad, plazo, obra y anafe se editan acá (Tab/Enter confirma · Esc cancela). Lo demás se corrige por el chat con Valentina."
+                  : "Click en cualquier campo para editar · Tab/Enter confirma · Esc cancela"}
               </div>
             </>
           )}
