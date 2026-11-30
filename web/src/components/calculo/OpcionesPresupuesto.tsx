@@ -12,6 +12,7 @@ import {
   type QuoteOptions,
   type QuoteOptionsResponse,
 } from "@/lib/api";
+import { notifyQuoteChanged } from "@/lib/quoteEvents";
 
 interface Props {
   quoteId: string;
@@ -88,6 +89,7 @@ export function OpcionesPresupuesto({ quoteId, onSaved }: Props) {
       await patchQuoteOptions(quoteId, changes);
       setOpen(false);
       onSaved();
+      notifyQuoteChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudieron guardar las opciones.");
     } finally {

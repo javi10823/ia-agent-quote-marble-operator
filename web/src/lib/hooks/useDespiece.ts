@@ -10,6 +10,8 @@
  */
 "use client";
 
+import { notifyQuoteChanged } from "../quoteEvents";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addPieceForQuote,
@@ -69,6 +71,7 @@ export function useDespiece(quoteId: string) {
             : prev,
         );
         setState("idle");
+        notifyQuoteChanged();
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Error al guardar la pieza");
@@ -86,6 +89,7 @@ export function useDespiece(quoteId: string) {
         const created = await addPieceForQuote(quoteId, piece);
         setData((prev) => (prev ? { ...prev, pieces: [...prev.pieces, created] } : prev));
         setState("idle");
+        notifyQuoteChanged();
         return created;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al agregar la pieza");
@@ -106,6 +110,7 @@ export function useDespiece(quoteId: string) {
           prev ? { ...prev, pieces: prev.pieces.filter((p) => p.id !== pieceId) } : prev,
         );
         setState("idle");
+        notifyQuoteChanged();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al eliminar la pieza");
         setState("error");
