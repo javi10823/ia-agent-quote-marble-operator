@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { entryPath, entryStep, progressOrder } from "@/lib/quoteProgress";
 
 describe("quoteProgress", () => {
-  it("validado o enviado abre en el PDF", () => {
-    expect(entryStep({ status: "validated", amount: 100 })).toBe("pdf");
-    expect(entryStep({ status: "sent" })).toBe("pdf");
+  it("generado (validated) o enviado abre en el cálculo", () => {
+    expect(entryStep({ status: "validated", amount: 100 })).toBe("calculo");
+    expect(entryStep({ status: "sent" })).toBe("calculo");
   });
 
   it("con monto calculado y sin PDF abre en el cálculo", () => {
@@ -19,7 +19,7 @@ describe("quoteProgress", () => {
   });
 
   it("arma la ruta", () => {
-    expect(entryPath({ id: "abc", status: "validated" })).toBe("/quotes/abc/pdf");
+    expect(entryPath({ id: "abc", status: "validated" })).toBe("/quotes/abc/calculo");
     expect(entryPath({ id: "abc", status: "draft" })).toBe("/quotes/abc/contexto");
   });
 

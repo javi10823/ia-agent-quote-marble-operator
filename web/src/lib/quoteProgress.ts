@@ -2,11 +2,11 @@
  * Hasta dónde llegó un presupuesto, para abrirlo donde corresponde y marcar los pasos hechos.
  *
  * - «generado» (validated en la base) / «enviado» = ya se generaron el PDF y el Excel → todos los
- *   pasos están hechos y se abre en el PDF.
- * - Con un monto calculado (y sin PDF todavía) → se abre en el Cálculo.
+ *   pasos figuran hechos (en verde) y se abre en el Cálculo.
+ * - Con un monto calculado (y sin PDF todavía) → también se abre en el Cálculo.
  * - Si no, en el Contexto.
  */
-export type EntryStep = "contexto" | "calculo" | "pdf";
+export type EntryStep = "contexto" | "calculo";
 
 const DONE_STATUSES = new Set(["validated", "sent"]);
 
@@ -16,7 +16,7 @@ export function isFinished(status: string | null | undefined): boolean {
 
 /** Paso donde se abre el presupuesto. */
 export function entryStep(q: { status?: string | null; amount?: number | null }): EntryStep {
-  if (isFinished(q.status)) return "pdf";
+  if (isFinished(q.status)) return "calculo";
   if (typeof q.amount === "number" && q.amount > 0) return "calculo";
   return "contexto";
 }
