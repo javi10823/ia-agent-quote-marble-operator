@@ -2217,7 +2217,14 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
 # ── DELETE QUOTE ──────────────────────────────────────────────────────────────
 
 @router.delete("/quotes/{quote_id}")
-async def delete_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_quote(
+    quote_id: str,
+    keep_drive: bool = Query(
+        default=False,
+        description="Si true, borra el presupuesto del sistema pero NO toca los archivos de Google Drive.",
+    ),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(select(Quote).where(Quote.id == quote_id))
     quote = result.scalar_one_or_none()
     if not quote:
@@ -2241,8 +2248,9 @@ async def delete_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
     from app.core.static import OUTPUT_DIR
 
     for q in family:
-        # Delete Drive file if exists (best-effort)
-        if q.drive_file_id:
+        # Delete Drive file if exists (best-effort). Con keep_drive=true los archivos de Drive
+        # NO se tocan: se borra solo del sistema (Javi 30/11: «de Drive no borres nada»).
+        if q.drive_file_id and not keep_drive:
             try:
                 from app.modules.agent.tools.drive_tool import delete_drive_file
                 await delete_drive_file(q.drive_file_id)
@@ -2258,6 +2266,15 @@ async def delete_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
                 logging.warning(f"Failed to delete local files for {q.id}: {e}")
 
         await db.delete(q)
+
+    # El pedido de Gmail que dio origen a un presupuesto borrado vuelve a la bandeja como «nuevo»
+    # (si no, quedaba marcado «presupuesto» apuntando a algo que ya no existe).
+    from app.models.gmail_message import GmailMessage
+    await db.execute(
+        update(GmailMessage)
+        .where(GmailMessage.quote_id.in_([q.id for q in family]))
+        .values(status="nuevo", quote_id=None)
+    )
 
     await db.commit()
     return {"ok": True, "deleted": [q.id for q in family]}
