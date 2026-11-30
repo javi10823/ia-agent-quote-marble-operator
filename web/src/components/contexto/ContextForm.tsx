@@ -10,6 +10,8 @@
  */
 "use client";
 
+import { usableBriefSummary } from "@/lib/contextBanner";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { streamChat, IS_REAL_API, type ContextData, type ContextResponse } from "@/lib/api";
@@ -153,9 +155,9 @@ export function ContextForm({
             </>
           ) : (
             <>
-              {briefSummary ? (
+              {usableBriefSummary(briefSummary) ? (
                 <>
-                  <em>Valentina</em> extrajo del brief: {briefSummary}. Revisalo y editá lo que
+                  <em>Valentina</em> extrajo del brief: {usableBriefSummary(briefSummary)}. Revisalo y editá lo que
                   haga falta.
                 </>
               ) : (
