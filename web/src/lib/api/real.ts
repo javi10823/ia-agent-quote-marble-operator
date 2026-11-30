@@ -1022,118 +1022,106 @@ export async function listPiecesForQuote(
 }
 
 
-/* ─── despiece mutations · Sprint 4 despiece-mutations-agentic-wire ─────
-   3 mutaciones (update/add/delete) cableadas al chat endpoint con mensajes
-   naturales en español que `card_editor.is_card_modification_message()`
-   detecta (PR #79 · backend ya cableado · cero archivos `.py` modificados).
+/* ─── despiece mutations ─────────────────────────────────────────────────
+   Editar, agregar y eliminar piezas va por endpoints REST que aplican el cambio por código
+   (PATCH/POST/DELETE /api/quotes/{id}/pieces). Antes cada cambio armaba una frase para el chat
+   y un modelo la interpretaba (~3 s y podía entender mal). `regenerateDespiece` sigue siendo
+   mock-only (no tiene equivalente directo). */
 
-   Flujo por mutación:
-     1. Construir mensaje NL desde Piece + partial (templates abajo)
-     2. POST /api/quotes/{id}/chat con message · drain SSE hasta done
-     3. Re-fetch listPiecesForQuote para reflejar state actualizado
-     4. Devolver la pieza relevante del list nuevo
-
-   `regenerateDespiece` sigue mock-only · no tiene equivalente agentic
-   directo (deuda explícita).
-
-   UX: latencia esperada 2.5-3.5s por mutación (extract_card_patch via
-   LLM Haiku ~2-3s + DB persist + 2 round-trips). Loading spinner via
-   useDespiece state="saving" existente. NO optimistic updates (riesgo
-   divergencia si LLM falla parseando NL). */
-
-async function _drainSseAndRefetch(quoteId: string, message: string): Promise<PieceList> {
-  const stream = streamChat(quoteId, message, "despiece");
-  const reader = stream.getReader();
-  while (true) {
-    const { done } = await reader.read();
-    if (done) break;
-  }
-  return await listPiecesForQuote(quoteId);
-}
-
-function _mm_to_m(mm: number | undefined | null): number {
-  return (mm ?? 0) / 1000;
-}
-
-function _buildUpdateMessage(current: Piece, partial: Partial<Piece>): string {
-  const label = current.label || `pieza ${current.id}`;
-  if (current.type === "zocalo") {
-    // width_mm = ml del zócalo · depth_mm = alto.
-    if ("width_mm" in partial) {
-      return `Cambiá la longitud del ${label} a ${_mm_to_m(partial.width_mm)}m`;
+async function _piecesRequest(
+  quoteId: string,
+  path: string,
+  method: "PATCH" | "POST" | "DELETE",
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<PieceList> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/pieces${path}`,
+    {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal,
+    },
+    30_000,
+  );
+  if (!response.ok) {
+    let detail = "No se pudo guardar el cambio de la pieza.";
+    try {
+      const err = await response.json();
+      if (typeof err?.detail === "string") detail = err.detail;
+      else if (Array.isArray(err?.detail) && err.detail[0]?.msg) detail = String(err.detail[0].msg);
+    } catch {
+      /* respuesta sin cuerpo */
     }
-    if ("depth_mm" in partial) {
-      return `Cambiá la altura del ${label} a ${_mm_to_m(partial.depth_mm)}m`;
-    }
-    return `Modificá el ${label}: ${JSON.stringify(partial)}`;
+    const friendly: Record<string, string> = {
+      pieza_no_encontrada: "Esa pieza ya no existe en el despiece.",
+      medida_invalida: "La medida tiene que ser mayor que cero.",
+      cantidad_invalida: "La cantidad tiene que ser al menos 1.",
+      tipo_no_editable: "No se puede cambiar el tipo de esta pieza: eliminala y agregá otra.",
+      despiece_pendiente: "El despiece todavía no está listo.",
+    };
+    throw new ApiError("PIECE_SAVE_FAILED", friendly[detail] ?? detail, response.status);
   }
-  // type="encimera" (mesada/tramo) · width_mm = largo · depth_mm = ancho.
-  const fields: string[] = [];
-  if ("width_mm" in partial) fields.push(`largo ${_mm_to_m(partial.width_mm)}m`);
-  if ("depth_mm" in partial) fields.push(`ancho ${_mm_to_m(partial.depth_mm)}m`);
-  if (fields.length > 0) {
-    return `Modificá el ${label}: ${fields.join(", ")}`;
-  }
-  return `Modificá el ${label}: ${JSON.stringify(partial)}`;
+  const data = await response.json();
+  return {
+    pieces: data.pieces ?? [],
+    status: data.status ?? "done",
+    timeline: data.timeline ?? [],
+    warnings: data.warnings ?? [],
+  } as PieceList;
 }
 
-function _buildAddMessage(piece: Omit<Piece, "id" | "origin" | "confidence" | "extracted_from">): string {
-  const largo = _mm_to_m(piece.width_mm);
-  const ancho = _mm_to_m(piece.depth_mm);
-  if (piece.type === "zocalo") {
-    return `Agregá un zócalo ${piece.label} de ${largo}m × ${ancho}m`;
-  }
-  return `Agregá un tramo: ${piece.label} de ${largo}m × ${ancho}m`;
-}
-
-function _buildDeleteMessage(piece: Piece): string {
-  return `Sacá el ${piece.label}`;
-}
-
+/** Edita una pieza por código (sin modelo): nombre, medidas, cantidad o tipo. */
 export async function updatePieceForQuote(
   quoteId: string,
   pieceId: string,
   partial: Partial<Piece>,
   options?: { signal?: AbortSignal },
 ): Promise<Piece> {
-  const before = await listPiecesForQuote(quoteId, options);
-  const current = before.pieces.find((p) => p.id === pieceId);
-  if (!current) {
-    throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
+  const body: Record<string, unknown> = {};
+  for (const k of ["label", "width_mm", "depth_mm", "quantity", "type"] as const) {
+    if (k in partial && partial[k] !== undefined) body[k] = partial[k];
   }
-  const message = _buildUpdateMessage(current, partial);
-  const after = await _drainSseAndRefetch(quoteId, message);
-  return after.pieces.find((p) => p.id === pieceId) ?? { ...current, ...partial, edited: true };
+  const after = await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "PATCH", body, options?.signal);
+  const found = after.pieces.find((p) => p.id === pieceId);
+  if (!found) throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
+  return found;
 }
 
+/** Agrega una pieza por código (sin modelo). */
 export async function addPieceForQuote(
   quoteId: string,
   piece: Omit<Piece, "id" | "origin" | "confidence" | "extracted_from">,
-  _options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal },
 ): Promise<Piece> {
   const before = await listPiecesForQuote(quoteId);
   const beforeIds = new Set(before.pieces.map((p) => p.id));
-  const message = _buildAddMessage(piece);
-  const after = await _drainSseAndRefetch(quoteId, message);
-  // Heurística: la nueva pieza es la que aparece en `after` pero no en `before`.
+  const after = await _piecesRequest(
+    quoteId,
+    "",
+    "POST",
+    {
+      type: piece.type || "encimera",
+      label: piece.label,
+      width_mm: piece.width_mm,
+      depth_mm: piece.depth_mm,
+      quantity: piece.quantity || 1,
+    },
+    options?.signal,
+  );
   const created = after.pieces.find((p) => !beforeIds.has(p.id));
-  if (created) return created;
-  // Fallback: backend no parseó el add · devolver el piece input con id provisional.
-  return { ...piece, id: `pending-${Date.now()}`, origin: "AGREGADO_MANUAL", edited: true };
+  if (!created) throw new ApiError("PIECE_SAVE_FAILED", "No se pudo agregar la pieza.", 500);
+  return created;
 }
 
+/** Elimina una pieza por código (sin modelo). */
 export async function deletePieceForQuote(
   quoteId: string,
   pieceId: string,
   options?: { signal?: AbortSignal },
 ): Promise<void> {
-  const before = await listPiecesForQuote(quoteId, options);
-  const current = before.pieces.find((p) => p.id === pieceId);
-  if (!current) {
-    throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
-  }
-  const message = _buildDeleteMessage(current);
-  await _drainSseAndRefetch(quoteId, message);
+  await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "DELETE", null, options?.signal);
 }
 
 

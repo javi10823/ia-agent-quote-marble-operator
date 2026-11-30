@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pieceM2Total, pieceM2Unit, type Piece } from "@/lib/api";
 import { PieceCell } from "./PieceCell";
 import { PieceChatButton } from "./PieceChatButton";
+import { PieceName } from "./PieceName";
 import { displayPieceNumber } from "@/lib/pieceNumber";
 
 interface Props {
@@ -154,7 +155,11 @@ export function PieceRow({
       <div className="cell" title={piece.id}>{displayPieceNumber(piece.id)}</div>
 
       <div className="cell label-cell">
-        <span>{piece.label}</span>
+        <PieceName
+          value={piece.label}
+          testId={`piece-name-${piece.id}`}
+          onCommit={(label) => onUpdate(piece.id, { label })}
+        />
         {isEdited && (
           <span className="k k-edited" data-testid={`piece-edited-chip-${piece.id}`}>
             EDITADO
@@ -237,6 +242,28 @@ export function PieceRow({
                 closeMenu();
               }}
             />
+            {(piece.type === "zocalo" || piece.type === "alzada") && (
+              <div
+                className="item"
+                role="button"
+                tabIndex={0}
+                data-testid={`piece-type-${piece.id}`}
+                onClick={() => {
+                  onUpdate(piece.id, { type: piece.type === "alzada" ? "zocalo" : "alzada" });
+                  closeMenu();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onUpdate(piece.id, { type: piece.type === "alzada" ? "zocalo" : "alzada" });
+                    closeMenu();
+                  }
+                }}
+              >
+                {piece.type === "alzada" ? "Cambiar a zócalo" : "Cambiar a alzada"}
+                <span className="desc">cambia cómo se cobra y si admite tomas</span>
+              </div>
+            )}
             {!confirmDelete ? (
               <div
                 className="item danger"
