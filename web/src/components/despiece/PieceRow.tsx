@@ -84,34 +84,42 @@ export function PieceRow({
 
   // La tabla tiene overflow oculto: un menú absoluto dentro de la fila se corta en las
   // últimas filas. Se posiciona fijo respecto del botón y se abre hacia arriba si abajo no entra.
-  function openMenu() {
+  function computeMenuPos(): React.CSSProperties | null {
     const rect = menuBtnRef.current?.getBoundingClientRect();
-    if (rect) {
-      const MENU_H = 190;
-      const openUp = rect.bottom + MENU_H > window.innerHeight && rect.top > MENU_H;
-      setMenuPos({
-        position: "fixed",
-        margin: 0,
-        zIndex: 60,
-        right: Math.max(8, window.innerWidth - rect.right),
-        ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
-      });
-    }
+    if (!rect) return null;
+    const MENU_H = 190;
+    const openUp = rect.bottom + MENU_H > window.innerHeight && rect.top > MENU_H;
+    return {
+      position: "fixed",
+      margin: 0,
+      zIndex: 60,
+      right: Math.max(8, window.innerWidth - rect.right),
+      ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+    };
+  }
+
+  function openMenu() {
+    const pos = computeMenuPos();
+    if (pos) setMenuPos(pos);
     setMenuOpen(true);
   }
 
+  // Con la tabla scrolleando, el menú sigue al botón (no se cierra: cerrarlo con cada scroll
+  // rompía hasta el clic en "Eliminar pieza", porque el propio clic hace scroll).
   useEffect(() => {
     if (!menuOpen) return;
-    const close = () => {
-      setMenuOpen(false);
-      setConfirmDelete(false);
+    const follow = () => {
+      const pos = computeMenuPos();
+      if (pos) setMenuPos(pos);
     };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
     return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
     };
+    // computeMenuPos solo lee el ref del botón y el tamaño de la ventana.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen]);
 
   return (
