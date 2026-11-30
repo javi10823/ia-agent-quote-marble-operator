@@ -1,7 +1,8 @@
 /**
  * Hasta dónde llegó un presupuesto, para abrirlo donde corresponde y marcar los pasos hechos.
  *
- * - «validado» / «enviado» = ya se generó el PDF → todos los pasos están hechos.
+ * - «generado» (validated en la base) / «enviado» = ya se generaron el PDF y el Excel → todos los
+ *   pasos están hechos y se abre en el PDF.
  * - Con un monto calculado (y sin PDF todavía) → se abre en el Cálculo.
  * - Si no, en el Contexto.
  */
