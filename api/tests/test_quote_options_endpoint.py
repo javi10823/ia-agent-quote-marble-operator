@@ -26,14 +26,14 @@ def _card():
     ]}]}
 
 
-async def _seed(db_session, calculado=True):
+async def _seed(db_session, calculado=True, status=QuoteStatus.DRAFT):
     qid = str(uuid.uuid4())
     bd = {"dual_read_result": _card()}
     if calculado:
         r = calculate_quote(copy.deepcopy(SILESTONE))
         bd = {**r, "dual_read_result": _card(), "context_analysis_pending": {"x": 1}}
     db_session.add(Quote(id=qid, client_name="C", project="P", material="SILESTONE BLANCO NORTE",
-                         status=QuoteStatus.DRAFT, quote_breakdown=bd))
+                         status=status, quote_breakdown=bd))
     await db_session.commit()
     return qid
 
@@ -72,3 +72,13 @@ async def test_errores(client, db_session):
     assert (await client.patch("/api/quotes/nope/options", json={"anafe": True})).status_code == 404
     sin = await _seed(db_session, calculado=False)
     assert (await client.patch(f"/api/quotes/{sin}/options", json={"anafe": True})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_cambiar_opciones_de_un_presupuesto_generado_lo_vuelve_a_borrador(client, db_session):
+    qid = await _seed(db_session, status=QuoteStatus.VALIDATED)
+    r = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert r.status_code == 200 and r.json()["status"] == "draft"
+    q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
+    await db_session.refresh(q)
+    assert q.status == QuoteStatus.DRAFT

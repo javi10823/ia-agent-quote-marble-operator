@@ -1028,6 +1028,9 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     values = {"quote_breakdown": new_bd}
     if reverting:
         values.update(total_ars=None, total_usd=None)
+    # Si ya tenía PDF («Generado»), cambiar el despiece lo deja desactualizado: vuelve a Borrador.
+    if quote.status == QuoteStatus.VALIDATED:
+        values["status"] = QuoteStatus.DRAFT
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
     await db.commit()
     pieces = _serialize_dual_read_to_pieces(dr)
@@ -1133,17 +1136,20 @@ async def patch_quote_options(
     for k in _OPTIONS_KEEP_KEYS:
         if k in bd and k not in new_bd:
             new_bd[k] = bd[k]
-    await db.execute(
-        update(Quote).where(Quote.id == quote_id).values(
-            quote_breakdown=new_bd,
-            total_ars=result.get("total_ars"),
-            total_usd=result.get("total_usd"),
-            material=resolve_material_label_for_db(result),
-        )
+    values = dict(
+        quote_breakdown=new_bd,
+        total_ars=result.get("total_ars"),
+        total_usd=result.get("total_usd"),
+        material=resolve_material_label_for_db(result),
     )
+    # Con el cálculo distinto, el PDF generado quedó viejo: «Generado» vuelve a Borrador.
+    if quote.status == QuoteStatus.VALIDATED:
+        values["status"] = QuoteStatus.DRAFT
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
     await db.commit()
     return {
         "ok": True,
+        "status": "draft" if quote.status == QuoteStatus.VALIDATED else getattr(quote.status, "value", quote.status),
         "options": current_options(new_bd),
         "total_ars": result.get("total_ars"),
         "total_usd": result.get("total_usd"),
