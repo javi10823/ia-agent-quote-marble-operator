@@ -68,6 +68,16 @@ test.describe("Lista de presupuestos · uso diario", () => {
     expect(overflowY).toBe("auto");
   });
 
+  test("el encabezado apila sus filas (saludo, Gmail, cantidad) en vez de ponerlas en fila", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const dir = await page
+      .locator('[data-testid="dashboard-head"]')
+      .evaluate((el) => getComputedStyle(el).flexDirection);
+    expect(dir).toBe("column");
+  });
+
   test("el menú lateral no muestra números inventados", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".sidebar .badge, aside .badge")).toHaveCount(0);

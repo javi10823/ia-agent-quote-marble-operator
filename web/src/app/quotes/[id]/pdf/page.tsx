@@ -61,7 +61,7 @@ export default async function PdfPage({ params }: { params: { id: string } }) {
         <p className="font-mono" style={{ fontSize: 12, color: "var(--error)" }}>
           {bearerToken
             ? "No se pudieron cargar los datos del presupuesto (quote, cálculo o detalle del PDF). Reintentá; si sigue igual, volvé al paso 4 y recalculá."
-            : "Tu sesión no llegó al servidor, por eso no se pudieron cargar los datos. Volvé a iniciar sesión."}
+            : "Tu sesión venció o no llegó al servidor, por eso no se pudieron cargar los datos. Volvé a iniciar sesión (las sesiones duran alrededor de una hora)."}
         </p>
         <PdfRetry quoteId={params.id} sinSesion={!bearerToken} />
       </div>
