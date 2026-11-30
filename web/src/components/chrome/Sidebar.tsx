@@ -34,7 +34,6 @@ const NAV_PRINCIPAL: NavItem[] = [
   {
     href: "/",
     label: "Presupuestos",
-    badge: "18",
     // "/" activa también cuando el operador está dentro de un quote
     // (/quotes/{id}/*) o creando uno (/quotes/new) · contexto sigue
     // siendo "Presupuestos".
@@ -43,7 +42,6 @@ const NAV_PRINCIPAL: NavItem[] = [
   {
     href: "/clientes",
     label: "Clientes",
-    badge: "42",
     isActive: (p) => p.startsWith("/clientes"),
   },
 ];

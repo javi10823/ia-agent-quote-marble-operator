@@ -1,0 +1,44 @@
+/**
+ * Encabezado del presupuesto (Topbar + Qhead) que se completa en el navegador.
+ *
+ * El layout lo arma en el servidor, pero ahí no llega la sesión del operador (la cookie es del
+ * navegador): el servidor devuelve el marcador "—" y el título quedaba como «Presupuesto 9aa1da65»
+ * con el id interno en todas las pantallas. Si el servidor no trajo los datos, se piden de nuevo
+ * desde el navegador, donde sí hay sesión.
+ */
+"use client";
+
+import { useEffect, useState } from "react";
+import { getQuoteMetadata, type QuoteHeader } from "@/lib/api";
+import { AuditTray } from "@/components/observability/AuditTray";
+import { Qhead } from "./Qhead";
+import { Topbar } from "./Topbar";
+
+export function QuoteHeaderLive({ initial }: { initial: QuoteHeader }) {
+  const [quote, setQuote] = useState<QuoteHeader>(initial);
+
+  useEffect(() => {
+    setQuote(initial);
+    if (initial.client !== "—") return; // el servidor ya trajo los datos reales
+    let cancelled = false;
+    getQuoteMetadata(initial.id)
+      .then((q) => {
+        if (!cancelled) setQuote(q);
+      })
+      .catch(() => {
+        /* se queda con el marcador: el encabezado muestra el id corto */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial]);
+
+  return (
+    <>
+      <Topbar quote={quote} />
+      {/* Sprint 3 observability · banner top global gateado por body[data-audit="on"]. */}
+      <AuditTray quoteId={quote.id} />
+      <Qhead quote={quote} />
+    </>
+  );
+}
