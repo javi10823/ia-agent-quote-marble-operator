@@ -56,7 +56,8 @@ test.describe("Lista de presupuestos · uso diario", () => {
     await page.goto("/");
     // La 2ª celda es el material: antes no hacía nada.
     await page.locator('[data-testid="quote-row-PRES-2026-018"] td').nth(1).click();
-    await page.waitForURL("**/quotes/PRES-2026-018/contexto");
+    // PRES-2026-018 está «enviado» (con PDF): abre en el Cálculo, no en el Contexto.
+    await page.waitForURL("**/quotes/PRES-2026-018/calculo");
   });
 
   test("la lista scrollea por dentro en escritorio (el .page no scrollea)", async ({ page }) => {
@@ -222,10 +223,11 @@ test.describe("Regression · scope eliminado (KPIs + aside)", () => {
     expect(labels).toEqual(["Cliente", "Material", "m²", "Monto", "Estado", "Última actividad"]);
   });
 
-  test("click row navega a /quotes/[id]/contexto · regression", async ({ page }) => {
+  test("click row abre el presupuesto en su último paso · regression", async ({ page }) => {
     await page.goto("/");
     await page.locator('[data-testid="quote-link-PRES-2026-018"]').click();
-    await page.waitForURL("**/quotes/PRES-2026-018/contexto");
+    // «Enviado» → Cálculo con todos los pasos hechos.
+    await page.waitForURL("**/quotes/PRES-2026-018/calculo");
   });
 
   test("cifras canon · PRES-2026-018 + PRES-2026-017 visibles · regression", async ({ page }) => {
