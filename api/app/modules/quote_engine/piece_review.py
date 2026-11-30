@@ -71,6 +71,11 @@ def _otros_presupuestos_warnings(dual_read: dict | None) -> list[str]:
             f"El pedido tenía varios materiales: este presupuesto es solo uno. Los otros {len(otros)} "
             f"({nombres}) están armados aparte; los ves en el menú «Variantes» de arriba."
         )
+    if dr.get("flete_en_principal"):
+        out.append(
+            "El flete de la obra se cobra una sola vez, en el presupuesto principal: "
+            "este presupuesto no lo incluye."
+        )
     fallidos = dr.get("otros_presupuestos_fallidos") or []
     if fallidos:
         out.append(

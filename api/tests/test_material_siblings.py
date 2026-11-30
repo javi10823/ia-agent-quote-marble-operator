@@ -59,3 +59,8 @@ def test_el_despiece_avisa_de_los_otros_presupuestos():
                        "otros_presupuestos_fallidos": ["Baño"]})
     assert any("Granito Gris Mara" in x and "Variantes" in x for x in w)
     assert any("No se pudo armar" in x and "Baño" in x for x in w)
+
+
+def test_el_hermano_avisa_que_el_flete_va_en_el_principal():
+    w = plan_warnings({"flete_en_principal": True})
+    assert any("flete" in x.lower() and "principal" in x.lower() for x in w)
