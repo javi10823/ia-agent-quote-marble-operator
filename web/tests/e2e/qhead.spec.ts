@@ -12,8 +12,9 @@ test("Qhead canon PRES-018 · título 'clientFull — client' completo", async (
   await expect(page.locator('[data-testid="qhead-title"]')).toBeVisible();
   await expect(page.locator('[data-testid="qhead-title"]')).toContainText("Estudio Cueto-Heredia");
   await expect(page.locator('[data-testid="qhead-title"]')).toContainText("Cueto-Heredia");
-  await expect(page.locator('[data-testid="qhead-sub"]')).toContainText("PRES-2026-018");
   await expect(page.locator('[data-testid="qhead-sub"]')).toContainText("Granito Negro Brasil");
+  // El id del presupuesto no se muestra en el encabezado.
+  await expect(page.locator('[data-testid="qhead-sub"]')).not.toContainText("PRES-2026-018");
   await expect(page.locator('[data-testid="qhead-sub"]')).toContainText("m²");
 });
 
@@ -33,8 +34,8 @@ test("Qhead UUID desconocida · NO renderea '— — —' puro (bug original)", 
   expect(txt).not.toMatch(/^—\s*—\s*—$/);
   expect(txt.trim()).not.toBe("—");
   expect(txt.trim().length).toBeGreaterThan(0);
-  // Sub debe al menos mostrar el ID (siempre garantizado por el routing).
-  await expect(page.locator('[data-testid="qhead-sub"]')).toContainText("web-9543be47");
+  // El sub nunca muestra el UUID completo (es larguísimo).
+  await expect(page.locator('[data-testid="qhead-sub"]')).not.toContainText("web-9543be47-cafe-1234-9876-deadbeefcafe");
 });
 
 test("Qhead helper se aplica · título no es em-dash literal (regresion MINOR #10)", async ({

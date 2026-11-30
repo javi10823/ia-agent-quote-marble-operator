@@ -26,6 +26,7 @@ import { AuthGuard } from "@/components/auth/AuthGuard";
 import { SessionSync } from "@/components/auth/SessionSync";
 import "./operator-shared.css";
 import "./globals.css";
+import "./responsive.css";
 
 // Fuentes locales (variable, subset latin): el build no depende de bajar
 // Google Fonts, que fallaba de forma intermitente en Vercel/CI.

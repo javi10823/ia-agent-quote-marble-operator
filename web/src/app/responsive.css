@@ -1,0 +1,172 @@
+/* ─── Responsive de toda la app ───────────────────────────────────────────────
+   Antes: `.page` y `body` forzaban min-width 1200px, la barra lateral era fija (240px) y el cuerpo
+   de cada paso una grilla «contenido + 480px de chat»: al achicar la ventana nada se adaptaba.
+   Acá: sin ancho mínimo; ≤1180px la barra lateral pasa a barra superior, el encabezado se parte en
+   filas, el cuerpo es de una columna y las tablas deslizan por dentro; ≤700px se compacta.
+   Se carga DESPUÉS de operator-shared.css y globals.css. */
+
+body { min-width: 0; }
+.page { min-width: 0; }
+
+/* Selector de variantes (antes con el estilo nativo del navegador) */
+.qv { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+.qv-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-mute); min-width: 0; }
+.qv-select {
+  height: 32px; max-width: 260px; min-width: 0;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.qv-btn {
+  height: 32px; background: transparent; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 12px; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.qv-btn:hover:not(:disabled) { background: var(--surface); }
+.qv-btn:disabled { opacity: 0.6; cursor: progress; }
+
+@media (max-width: 1180px) {
+  /* La página vuelve a scrollear entera (en escritorio es una pantalla fija). */
+  body:not([data-print]) .page { display: block; height: auto; min-height: 100vh; overflow: visible; }
+  body:not([data-print]) .main { display: block; }
+  body:not([data-print]) .body {
+    grid-template-columns: 1fr !important; padding-left: 16px; padding-right: 16px; overflow: visible !important;
+  }
+  body:not([data-print]) .main > .body { padding-top: 20px; padding-bottom: 120px; }
+
+  /* Barra lateral → barra superior */
+  .sidebar {
+    position: sticky; top: 0; z-index: 30;
+    flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px;
+    border-right: 0; border-bottom: 1px solid var(--line);
+    overflow-x: auto; white-space: nowrap;
+  }
+  .sidebar .brand { margin: 0 10px 0 0; flex: none; }
+  .sidebar .nav-h { display: none; }
+  .sidebar > div:not(.brand) { display: none; }
+  .sidebar .nav-i { flex: none; }
+  .sidebar > button.nav-i { width: auto; }
+  .sidebar > button.nav-i:last-child { margin-left: auto; }
+
+  /* Encabezado del presupuesto en filas, sin cortar el título */
+  .topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 10px 16px; row-gap: 8px; }
+  .topbar .crumbs { flex: 1 1 200px; min-width: 0; }
+  .topbar .crumbs .now { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .topbar .right { flex-wrap: wrap; margin-left: 0; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
+
+  .qhead { flex-wrap: wrap; gap: 12px; padding-left: 16px; padding-right: 16px; }
+  .stepper { overflow-x: auto; padding-left: 16px; padding-right: 16px; }
+  .stepper .step { flex: none; }
+}
+
+/* Clic en toda la celda numérica del despiece (antes solo el número). */
+.etable .cell.num .value-clickable {
+  display: flex; align-items: center; justify-content: flex-end; width: 100%; min-height: 44px; cursor: text;
+}
+
+/* ─── Celular: se comporta como una app ─────────────────────────────────────── */
+@media (max-width: 700px) {
+  .page { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+
+  /* Barra de pestañas abajo, con íconos */
+  .sidebar {
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: 60px; z-index: 60;
+    border-bottom: 0; border-top: 1px solid var(--line); background: var(--bg-muted);
+    padding: 0 4px; gap: 0; justify-content: space-between; overflow-x: auto;
+  }
+  .sidebar .brand { display: none; }
+  .sidebar .nav-i {
+    flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0; height: 60px;
+    padding: 0 4px; min-width: 0; font-size: 0; border-radius: 0; background: transparent; border: 0; text-align: center;
+  }
+  .sidebar .nav-i.on { color: var(--accent); }
+  .sidebar .nav-i > * { display: none; }
+  .sidebar .nav-i::before {
+    content: ""; width: 22px; height: 22px; background: currentColor;
+    -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+  }
+  .sidebar .nav-i::after { font-size: 11px; line-height: 1.2; margin-top: 3px; }
+  .sidebar > button.nav-i:last-child { margin-left: 0; }
+  .sidebar a.nav-i:nth-of-type(1) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
+  .sidebar a.nav-i:nth-of-type(1)::after { content: "Presup."; }
+  .sidebar a.nav-i:nth-of-type(2) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6'/%3E%3C/svg%3E"); }
+  .sidebar a.nav-i:nth-of-type(2)::after { content: "Clientes"; }
+  .sidebar a.nav-i:nth-of-type(3) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l9-4 9 4-9 4z'/%3E%3Cpath d='M3 12l9 4 9-4M3 17l9 4 9-4'/%3E%3C/svg%3E"); }
+  .sidebar a.nav-i:nth-of-type(3)::after { content: "Catálogo"; }
+  .sidebar a.nav-i:nth-of-type(4) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 3v3M12 18v3M3 12h3M18 12h3'/%3E%3C/svg%3E"); }
+  .sidebar a.nav-i:nth-of-type(4)::after { content: "Config."; }
+  .sidebar button.nav-i:nth-of-type(1) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+  .sidebar button.nav-i:nth-of-type(1)::after { content: "Nuevo"; }
+  .sidebar button.nav-i:nth-of-type(2) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H5v16h4M16 8l4 4-4 4M20 12H9'/%3E%3C/svg%3E"); }
+  .sidebar button.nav-i:nth-of-type(2)::after { content: "Salir"; }
+
+  /* Encabezado compacto */
+  .topbar { padding: 8px 12px; min-height: 0; border-bottom: 0; }
+  .topbar .crumbs { display: none; }
+  .topbar .right { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: 100%; padding-bottom: 2px; }
+  .topbar .right > * { flex: none; }
+  .qhead { padding: 4px 16px 0; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .qhead .meta { flex: 1 1 100%; min-width: 0; }
+  .qhead .eyebrow { display: none; }
+  .qhead h1 { font-size: 24px; line-height: 1.15; margin: 0 0 2px; }
+  .qhead .sub { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qhead .actions { flex: 1 1 100%; width: 100%; }
+  .qhead .actions .btn { flex: 1; min-height: 44px; }
+
+  /* Pasos: barra de progreso; solo el actual lleva nombre */
+  .stepper { display: flex; gap: 6px; padding: 12px 16px 4px; border-bottom: 0; overflow: visible; }
+  .stepper .step { display: block; flex: 1; height: auto; padding: 0; min-width: 0; border: 0; background: transparent; font-size: 0; }
+  .stepper .step::before { content: ""; display: block; height: 4px; border-radius: 2px; background: var(--line-strong); }
+  .stepper .step.done::before { background: var(--ok); }
+  .stepper .step.now { flex: 2.2; }
+  .stepper .step.now::before { background: var(--accent); }
+  .stepper .step .n { display: none; }
+  .stepper .step.now span:last-child { display: block; font-size: 12.5px; color: var(--ink); margin-top: 6px; }
+
+  /* Despiece: una tarjeta por pieza */
+  .etable.cols-despiece { border: 0; background: transparent; overflow: visible; }
+  .etable.cols-despiece .colh { display: none; }
+  .etable.cols-despiece .row {
+    min-width: 0; display: grid; grid-template-columns: 1fr 1fr 72px;
+    grid-template-areas: "name name act" "tot tot tot" "lg an ct";
+    gap: 8px; padding: 14px; margin-bottom: 12px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--bg-muted);
+  }
+  .etable.cols-despiece .row > .cell { border: 0; padding: 0; min-width: 0; display: block; }
+  .etable.cols-despiece .row > .cell:nth-child(1),
+  .etable.cols-despiece .row > .cell:nth-child(6) { display: none; }
+  .etable.cols-despiece .row > .cell:nth-child(2) { grid-area: name; font-size: 16px; align-self: center; }
+  .etable.cols-despiece .row > .cell:nth-child(8) { grid-area: act; justify-self: end; align-self: start; }
+  .etable.cols-despiece .row > .cell:nth-child(7) { grid-area: tot; font-family: var(--mono); font-size: 13px; color: var(--ink-soft); text-align: left; align-self: center; }
+  .etable.cols-despiece .row > .cell:nth-child(7)::before { content: "Total "; color: var(--ink-mute); }
+  .etable.cols-despiece .row > .cell:nth-child(7)::after { content: " m²"; }
+  .etable.cols-despiece .row > .cell:nth-child(3) { grid-area: lg; }
+  .etable.cols-despiece .row > .cell:nth-child(4) { grid-area: an; }
+  .etable.cols-despiece .row > .cell:nth-child(5) { grid-area: ct; }
+  .etable.cols-despiece .row > .cell:nth-child(n+3):nth-child(-n+5)::before {
+    display: block; font: 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); margin-bottom: 4px;
+  }
+  .etable.cols-despiece .row > .cell:nth-child(3)::before { content: "Largo cm"; }
+  .etable.cols-despiece .row > .cell:nth-child(4)::before { content: "Ancho cm"; }
+  .etable.cols-despiece .row > .cell:nth-child(5)::before { content: "Cant."; }
+  .etable.cols-despiece .row > .cell.num:nth-child(n+3):nth-child(-n+5) .value-clickable {
+    height: 48px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg);
+    padding: 0 12px; font: 16px var(--mono); justify-content: space-between;
+  }
+  .etable.cols-despiece .row > .cell.action button { width: 44px; height: 44px; }
+
+  /* Otras tablas: deslizan por dentro */
+  .etable:not(.cols-despiece) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .etable:not(.cols-despiece) .colh, .etable:not(.cols-despiece) .row { min-width: 640px; }
+  .section-head { flex-wrap: wrap; gap: 8px; }
+
+  /* Barra de confirmación fija sobre las pestañas */
+  .confirm-bar {
+    position: fixed; left: 0; right: 0; bottom: 60px; z-index: 50; margin: 0; padding: 10px 16px;
+    background: var(--bg); border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: nowrap;
+  }
+  .confirm-bar .summary { display: none; }
+  .confirm-bar .btn.primary { flex: 1; min-height: 48px; }
+  .confirm-bar .btn.ghost { min-height: 48px; }
+  body:not([data-print]) .main > .body { padding-bottom: 150px; }
+}
