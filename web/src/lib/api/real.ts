@@ -275,7 +275,10 @@ export function streamChat(
     async start(controller) {
       try {
         const form = new FormData();
-        form.append("message", message);
+        // Chat enfocado en una pieza: el servidor necesita saber cuál (si no, responde como
+        // si fuera el flujo entero).
+        const focused = _scope === "despiece" && options?.targetPieceId;
+        form.append("message", focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message);
         for (const f of options?.planFiles ?? []) form.append("plan_files", f);
 
         const response = await apiFetch(
