@@ -216,14 +216,22 @@ class TestMesadaConZocaloNoCollapsed:
 
 
 class TestFrentinDoesNotDoubleCountMaterial:
-    """Regression: faldón/frentín listado como pieza separada NO debe
-    sumar m² al material (DINALE 14/04/2026).
+    """Regla anterior (`frentin.suma_material = false`): faldón/frentín listado como
+    pieza separada NO suma m² al material (DINALE 14/04/2026). Desde el 30/11/2026 el
+    default es sumar, como Dux (ver TestFaldonSumaMaterialComoDux); estos tests fijan
+    el comportamiento con la opción apagada.
 
     Antes del fix: brief "Faldón recto — 2.90 ml" se convertía en una
     pieza con prof=0.05 default → sumaba 0.145 m² al material bruto
     Y al mismo tiempo se cobraba MO "Armado frentín" por 2.90 ml →
     doble cobro.
     """
+
+    @pytest.fixture(autouse=True)
+    def _regla_vieja(self, monkeypatch):
+        monkeypatch.setattr(
+            "app.modules.quote_engine.calculator._faldon_suma_material", lambda: False
+        )
 
     def test_faldon_excluded_from_material_m2(self):
         from app.modules.quote_engine.calculator import calculate_m2
@@ -445,3 +453,113 @@ class TestListPiecesInToolSchema:
         tool = next(t for t in TOOLS if t["name"] == "list_pieces")
         assert "pieces" in tool["input_schema"]["properties"]
         assert tool["input_schema"]["properties"]["pieces"]["type"] == "array"
+
+
+class TestFaldonSumaMaterialComoDux:
+    """Desde el 30/11/2026 el faldón suma m² al material y además cobra FALDON + CORTE45,
+    como los presupuestos reales de Dux (7222, 7253, 7254). Cifras de esos PDFs."""
+
+    def test_bano_dux_7222_cobra_0_66_m2(self):
+        from app.modules.quote_engine.calculator import calculate_m2
+        total, details = calculate_m2([
+            {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+            {"description": "Zócalo", "largo": 1.8, "alto": 0.1},
+            {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+        ])
+        assert total == 0.66                      # 0,36 + 0,18 + 0,12 (sin faldón serían 0,54)
+        faldon = next(d for d in details if d["description"] == "Faldón")
+        assert faldon["_is_frentin"] is True and faldon["m2"] == 0.12
+
+    def test_silvina_dux_7253_bano_cobra_0_7_m2(self):
+        from app.modules.quote_engine.calculator import calculate_m2
+        total, _ = calculate_m2([
+            {"description": "Pieza", "largo": 1.42, "prof": 0.10},
+            {"description": "Pieza", "largo": 0.56, "prof": 0.28},
+            {"description": "Faldón", "largo": 1.40, "alto": 0.21},
+            {"description": "Pieza", "largo": 0.60, "prof": 0.19},
+        ])
+        assert total == 0.7                       # sin faldón serían 0,41
+
+    def test_dinale_dux_7254_con_cantidades(self):
+        from app.modules.quote_engine.calculator import calculate_m2
+        total, _ = calculate_m2([
+            {"description": "Mesada", "largo": 0.8, "prof": 0.5, "quantity": 3},
+            {"description": "Faldón", "largo": 0.8, "alto": 0.25, "quantity": 3},
+            {"description": "Pieza", "largo": 0.8, "prof": 0.3, "quantity": 3},
+            {"description": "Mesada", "largo": 2.02, "prof": 0.5, "quantity": 4},
+            {"description": "Faldón", "largo": 2.02, "alto": 0.25, "quantity": 4},
+            {"description": "Zócalo", "largo": 2.02, "alto": 0.15, "quantity": 4},
+            {"description": "Mesada", "largo": 1.9, "prof": 0.41},
+            {"description": "Faldón", "largo": 1.9, "alto": 0.25},
+            {"description": "Zócalo", "largo": 1.9, "alto": 0.15},
+            {"description": "Mesada", "largo": 1.805, "prof": 0.6},
+            {"description": "Zócalo", "largo": 2.4, "alto": 0.1},
+            {"description": "Mesada", "largo": 2.96, "prof": 0.6},
+            {"description": "Zócalo", "largo": 4.16, "alto": 0.1},
+        ])
+        assert total == 14.87                     # Dux cobra 15,2; sin faldones serían 11,75
+
+    def test_el_faldon_sigue_cobrando_mano_de_obra(self):
+        from app.modules.quote_engine.calculator import calculate_quote
+        r = calculate_quote({
+            "client_name": "T", "project": "Baño", "material": "PURASTONE BLANCO PALOMA - 20MM",
+            "pieces": [
+                {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+                {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+            ],
+            "localidad": "rosario", "plazo": "30 dias", "colocacion": False,
+        })
+        assert r.get("ok"), r
+        assert any(i["description"] == "Armado frentín" for i in r["mo_items"])
+        assert r["material_m2"] >= 0.48            # 0,36 + 0,12 de faldón
+
+    def _baño(self, **extra):
+        from app.modules.quote_engine.calculator import calculate_quote
+        return calculate_quote({
+            "client_name": "T", "project": "Baño", "material": "PURASTONE BLANCO PALOMA - 20MM",
+            "pieces": [
+                {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+                {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+            ],
+            "localidad": "rosario", "plazo": "30 dias", "colocacion": False, **extra,
+        })
+
+    def test_una_pieza_de_faldon_cobra_mano_de_obra_aunque_nadie_marque_frentin(self):
+        r = self._baño()
+        assert r.get("ok"), r
+        faldon = [i for i in r["mo_items"] if i["description"] == "Armado frentín"]
+        assert len(faldon) == 1 and faldon[0]["quantity"] == 1.2
+
+    def test_si_se_dice_explicitamente_sin_frentin_se_respeta(self):
+        r = self._baño(frentin=False)
+        assert not [i for i in r["mo_items"] if i["description"] == "Armado frentín"]
+
+    def test_los_metros_del_faldon_se_multiplican_por_la_cantidad(self):
+        """Dux 7254: faldones 0,80 x3 + 2,02 x4 + 1,90 x1 = 12,38 ml (no 4,72)."""
+        from app.modules.quote_engine.calculator import calculate_quote
+        r = calculate_quote({
+            "client_name": "T", "project": "Dinale", "material": "GRANITO GRIS PERLA 2 ESP",
+            "pieces": [
+                {"description": "Mesada", "largo": 0.8, "prof": 0.5, "quantity": 3},
+                {"description": "Faldón", "largo": 0.8, "alto": 0.25, "quantity": 3},
+                {"description": "Mesada", "largo": 2.02, "prof": 0.5, "quantity": 4},
+                {"description": "Faldón", "largo": 2.02, "alto": 0.25, "quantity": 4},
+                {"description": "Mesada", "largo": 1.9, "prof": 0.41},
+                {"description": "Faldón", "largo": 1.9, "alto": 0.25},
+            ],
+            "localidad": "rosario", "plazo": "40 dias", "colocacion": False,
+        })
+        assert r.get("ok"), r
+        (faldon,) = [i for i in r["mo_items"] if i["description"] == "Armado frentín"]
+        assert faldon["quantity"] == 12.38
+
+    def test_con_la_opcion_apagada_vuelve_la_regla_anterior(self, monkeypatch):
+        from app.modules.quote_engine.calculator import calculate_m2
+        monkeypatch.setattr(
+            "app.modules.quote_engine.calculator._faldon_suma_material", lambda: False
+        )
+        total, _ = calculate_m2([
+            {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+            {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+        ])
+        assert total == 0.36
