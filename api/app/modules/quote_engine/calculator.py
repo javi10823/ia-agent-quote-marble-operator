@@ -14,6 +14,11 @@ def _is_faldon_desc(desc) -> bool:
     return any(kw in d for kw in ("faldón", "faldon", "frentín", "frentin"))
 
 
+def _corte45_siempre_con_faldon() -> bool:
+    """¿El faldón cobra siempre su corte a 45 (2 × ml)? Sí por defecto (como Dux)."""
+    return bool(cfg("frentin.corte45_siempre", True))
+
+
 def _faldon_suma_material() -> bool:
     """¿Los m² del faldón/frentín suman al material? Sí por defecto (como Dux)."""
     return bool(cfg("frentin.suma_material", True))
@@ -1673,8 +1678,10 @@ def calculate_quote(input_data: dict) -> dict:
                 "ℹ️ Sinterizado con frentín: según las reglas corresponde el refuerzo "
                 "MDF (SKU MDF, 1 por trabajo). No se incluyó: agregalo si aplica."
             )
-        if inglete:
-            # Corte 45: ml × 2 × precio por ml (cut on both sides)
+        if inglete or _corte45_siempre_con_faldon():
+            # Corte 45: ml × 2 × precio por ml (cut on both sides). Dux lo cobra siempre
+            # junto con el faldón (7219-7254); `frentin.corte45_siempre=false` lo deja
+            # solo cuando el pedido marca `inglete`.
             sku_45 = "CORTE45DEKTON/NEOLITH" if is_sint else "CORTE45"
             price_45, base_45 = _get_mo_price(sku_45)
             ml_45 = round(frentin_ml * 2, 2)

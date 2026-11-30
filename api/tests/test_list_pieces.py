@@ -563,3 +563,59 @@ class TestFaldonSumaMaterialComoDux:
             {"description": "Faldón", "largo": 1.2, "alto": 0.1},
         ])
         assert total == 0.36
+
+
+class TestCorte45SiempreConFaldon:
+    """Dux cobra siempre CORTE45 (2 × ml) junto con el faldón (7222, 7254, 6521)."""
+
+    def _quote(self, pieces, **extra):
+        from app.modules.quote_engine.calculator import calculate_quote
+        return calculate_quote({
+            "client_name": "T", "project": "X", "material": "PURASTONE BLANCO PALOMA - 20MM",
+            "pieces": pieces, "localidad": "rosario", "plazo": "30 dias", "colocacion": False,
+            **extra,
+        })
+
+    def _corte(self, r):
+        return [i for i in r["mo_items"] if i["description"] == "Corte 45"]
+
+    def test_bano_dux_7222_corte45_2_4_ml(self):
+        r = self._quote([
+            {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+            {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+        ])
+        (c,) = self._corte(r)
+        assert c["quantity"] == 2.4               # Dux: CORTE45 2,4
+
+    def test_dinale_dux_7254_corte45_24_76_ml(self):
+        r = self._quote([
+            {"description": "Mesada", "largo": 0.8, "prof": 0.5, "quantity": 3},
+            {"description": "Faldón", "largo": 0.8, "alto": 0.25, "quantity": 3},
+            {"description": "Mesada", "largo": 2.02, "prof": 0.5, "quantity": 4},
+            {"description": "Faldón", "largo": 2.02, "alto": 0.25, "quantity": 4},
+            {"description": "Mesada", "largo": 1.9, "prof": 0.41},
+            {"description": "Faldón", "largo": 1.9, "alto": 0.25},
+        ])
+        (c,) = self._corte(r)
+        assert c["quantity"] == 24.76             # Dux: 24,76 = 2 × 12,38
+
+    def test_sin_faldon_no_hay_corte45(self):
+        r = self._quote([{"description": "Mesada", "largo": 2.0, "prof": 0.6}])
+        assert self._corte(r) == []
+
+    def test_con_inglete_explicito_sigue_cobrando(self):
+        r = self._quote(
+            [{"description": "Mesada", "largo": 2.0, "prof": 0.6}], frentin=True, frentin_ml=2.0, inglete=True,
+        )
+        (c,) = self._corte(r)
+        assert c["quantity"] == 4.0
+
+    def test_con_la_opcion_apagada_vuelve_a_depender_de_inglete(self, monkeypatch):
+        monkeypatch.setattr(
+            "app.modules.quote_engine.calculator._corte45_siempre_con_faldon", lambda: False
+        )
+        r = self._quote([
+            {"description": "Mesada baño", "largo": 1.2, "prof": 0.3},
+            {"description": "Faldón", "largo": 1.2, "alto": 0.1},
+        ])
+        assert self._corte(r) == []
