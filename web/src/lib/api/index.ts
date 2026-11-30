@@ -68,6 +68,7 @@ export const disconnectGmail = USE_REAL_API ? real.disconnectGmail : mocks.disco
 export const listGmailRequests = USE_REAL_API ? real.listGmailRequests : mocks.listGmailRequests;
 export const syncGmail = USE_REAL_API ? real.syncGmail : mocks.syncGmail;
 export const dismissGmailRequest = USE_REAL_API ? real.dismissGmailRequest : mocks.dismissGmailRequest;
+export const createQuoteFromGmail = USE_REAL_API ? real.createQuoteFromGmail : mocks.createQuoteFromGmail;
 export type { GmailStatus, GmailRequest, GmailSyncResult } from "./real";
 export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : mocks.sendDespieceFeedback;
 

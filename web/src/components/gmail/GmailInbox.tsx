@@ -6,7 +6,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
+  createQuoteFromGmail,
   dismissGmailRequest,
   getGmailStatus,
   listGmailRequests,
@@ -24,6 +26,8 @@ export function GmailInbox() {
   const [requests, setRequests] = useState<GmailRequest[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +75,23 @@ export function GmailInbox() {
     }
   };
 
+  const create = async (id: string) => {
+    setCreating(id);
+    setNote(null);
+    try {
+      const quoteId = await createQuoteFromGmail(id);
+      router.push(`/quotes/${quoteId}/contexto`);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setNote(
+        code === "GMAIL_RECONNECT"
+          ? "El permiso de Gmail venció: tocá Conectar Gmail de nuevo."
+          : "No se pudo armar el presupuesto desde el mail. Probá de nuevo.",
+      );
+      setCreating(null);
+    }
+  };
+
   if (!connected) return null;
 
   return (
@@ -113,9 +134,20 @@ export function GmailInbox() {
                       .join(", ")}`}
                 </div>
               </div>
-              <button type="button" className="btn ghost sm" onClick={() => dismiss(r.id)}>
-                Descartar
-              </button>
+              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => create(r.id)}
+                  disabled={creating !== null}
+                  data-testid="gmail-create-quote"
+                >
+                  {creating === r.id ? "Armando presupuesto… (puede tardar un minuto)" : "Crear presupuesto"}
+                </button>
+                <button type="button" className="btn ghost sm" onClick={() => dismiss(r.id)} disabled={creating !== null}>
+                  Descartar
+                </button>
+              </div>
             </li>
           ))}
         </ul>

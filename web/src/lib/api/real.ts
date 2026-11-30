@@ -1410,3 +1410,43 @@ export async function dismissGmailRequest(id: string): Promise<void> {
   const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
   if (!response.ok) throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
 }
+
+
+/* ─── Gmail → presupuesto ─────────────────────────────────────────────
+   Baja el texto y los adjuntos del mail y los pasa por el mismo camino que
+   el brief del operador (createDraftQuote: crea el presupuesto y la IA lee
+   el plano). Después marca el pedido como convertido. El operador termina
+   en la revisión del contexto/despiece, como siempre. */
+export async function createQuoteFromGmail(id: string): Promise<string> {
+  const base = `/api/gmail/requests/${encodeURIComponent(id)}`;
+  const briefRes = await apiFetch(`${base}/brief`, {}, 60_000);
+  if (!briefRes.ok) {
+    throw new ApiError(briefRes.status === 409 ? "GMAIL_RECONNECT" : "GMAIL_BRIEF_FAILED", `HTTP ${briefRes.status}`, briefRes.status);
+  }
+  const brief = (await briefRes.json()) as {
+    brief_text: string;
+    attachments: { index: number; filename: string; mime: string }[];
+  };
+
+  const files: File[] = [];
+  for (const a of brief.attachments) {
+    const res = await apiFetch(`${base}/attachments/${a.index}`, {}, 90_000);
+    if (!res.ok) throw new ApiError("GMAIL_ATTACHMENT_FAILED", `HTTP ${res.status}`, res.status);
+    files.push(new File([await res.blob()], a.filename, { type: a.mime }));
+  }
+
+  const [planFile, ...photos] = files;
+  const draft = await createDraftQuote({
+    planFile: planFile ?? null,
+    photos: photos.length ? photos : undefined,
+    briefText: brief.brief_text,
+  });
+
+  const link = await apiFetch(`${base}/quote`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ quote_id: draft.id }),
+  });
+  if (!link.ok) console.warn("[gmail] no se pudo marcar el pedido como presupuesto", link.status);
+  return draft.id;
+}

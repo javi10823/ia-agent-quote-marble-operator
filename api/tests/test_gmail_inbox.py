@@ -157,3 +157,71 @@ async def test_reviewed_lista_descartados_con_veredicto(client, db_session):
     assert r.status_code == 200
     by_id = {m["id"]: m for m in r.json()}
     assert by_id["m-no"]["es_pedido"] is False and by_id["m-si"]["es_pedido"] is True
+
+
+def _patch_gmail(raw, attach_bytes=b"%PDF-1.4 plano"):
+    return (
+        patch.object(client_mod(), "access_token_from_refresh", AsyncMock(return_value="tok")),
+        patch.object(client_mod(), "get_message", AsyncMock(return_value=raw)),
+        patch.object(client_mod(), "get_attachment", AsyncMock(return_value=attach_bytes)),
+    )
+
+
+async def _pedido(db_session):
+    db_session.add(GmailMessage(id="m1", subject="Presupuesto cocina", es_pedido=True, status="nuevo"))
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_brief_trae_texto_del_mail_y_adjuntos_aptos(client, db_session, conectado):
+    await conectado()
+    await _pedido(db_session)
+    raw = _raw()
+    raw["payload"]["parts"].append({"mimeType": "application/zip", "filename": "x.zip",
+                                    "body": {"attachmentId": "att2", "size": 10}})
+    raw["payload"]["parts"].append({"mimeType": "image/png", "filename": "gigante.png",
+                                    "body": {"attachmentId": "att3", "size": 50 * 1024 * 1024}})
+    p1, p2, p3 = _patch_gmail(raw)
+    with p1, p2, p3:
+        r = await client.get("/api/gmail/requests/m1/brief")
+    assert r.status_code == 200
+    j = r.json()
+    assert "2,40 x 0,60" in j["brief_text"] and "Laura Gómez" in j["brief_text"]
+    # solo el PDF: el zip no es plano y la imagen supera 10 MB
+    assert [a["filename"] for a in j["attachments"]] == ["plano.pdf"]
+
+
+@pytest.mark.asyncio
+async def test_adjunto_se_baja_por_posicion_y_rechaza_los_no_aptos(client, db_session, conectado):
+    await conectado()
+    await _pedido(db_session)
+    raw = _raw()
+    raw["payload"]["parts"].append({"mimeType": "application/zip", "filename": "x.zip",
+                                    "body": {"attachmentId": "att2", "size": 10}})
+    p1, p2, p3 = _patch_gmail(raw)
+    with p1, p2, p3:
+        ok = await client.get("/api/gmail/requests/m1/attachments/0")
+        zip_ = await client.get("/api/gmail/requests/m1/attachments/1")
+        fuera = await client.get("/api/gmail/requests/m1/attachments/9")
+    assert ok.status_code == 200 and ok.content == b"%PDF-1.4 plano"
+    assert ok.headers["content-type"].startswith("application/pdf")
+    assert zip_.status_code == 404 and fuera.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_no_pedido_no_se_expone(client, db_session, conectado):
+    await conectado()
+    db_session.add(GmailMessage(id="m9", subject="Promo", es_pedido=False, status="descartado"))
+    await db_session.commit()
+    assert (await client.get("/api/gmail/requests/m9/brief")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_vincular_presupuesto_saca_el_pedido_de_la_bandeja(client, db_session):
+    await _pedido(db_session)
+    r = await client.post("/api/gmail/requests/m1/quote", json={"quote_id": "q-123"})
+    assert r.status_code == 200
+    m = (await db_session.execute(select(GmailMessage).where(GmailMessage.id == "m1"))).scalar_one()
+    await db_session.refresh(m)
+    assert (m.status, m.quote_id) == ("presupuesto", "q-123")
+    assert (await client.get("/api/gmail/requests")).json() == []
