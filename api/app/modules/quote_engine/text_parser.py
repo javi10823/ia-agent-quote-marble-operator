@@ -39,6 +39,9 @@ Reglas de medidas:
 - Alza: largo × alto
 - Frentín: largo × alto (generalmente 0.02m o 0.03m)
 - Si dice "zócalo atrás {zocalo_cm}cm" en una mesada de 2m → zócalo largo=2.0, alto={zocalo}
+- Faldón: pieza vertical del borde frontal (dice "faldón", "FALDON" o "frentín"). NO es un
+  zócalo aunque tenga largo × alto: devolvelo con `"tipo": "faldon"`, `largo` (ml) y `alto`.
+  Los zócalos van SIN `tipo`.
 
 Cantidad (`quantity`) — PR #405:
 - Por DEFECTO `quantity=1` (cocinas particulares, una mesada por pieza).
@@ -69,6 +72,7 @@ Respondé SOLO con JSON válido, sin markdown ni explicaciones:
   "pieces": [
     {{"description": "M1 mesada", "largo": 1.92, "prof": {depth}, "quantity": 24}},
     {{"description": "M1 zócalo atrás", "largo": 1.92, "alto": 0.10, "quantity": 24}},
+    {{"description": "M1 faldón frente", "largo": 1.92, "alto": 0.25, "tipo": "faldon", "quantity": 24}},
     {{"description": "M2 mesada", "largo": 1.70, "prof": {depth}, "quantity": 1}}
   ],
   "pileta": "empotrada_johnson" | "empotrada_cliente" | "apoyo" | null,
@@ -168,6 +172,19 @@ def _field(valor: float) -> dict:
     return {"opus": None, "sonnet": None, "valor": valor, "status": "CONFIRMADO"}
 
 
+def is_faldon(p: dict) -> bool:
+    """Un faldón/frentín (pieza vertical del borde) no es un zócalo aunque tenga largo × alto.
+
+    Lo marca el modelo con `tipo`, pero el código también lo reconoce por la descripción.
+    """
+    if str(p.get("tipo") or "").lower() in ("faldon", "faldón", "frentin", "frentín"):
+        return True
+    desc = str(p.get("description") or "").lower()
+    if "zócalo" in desc or "zocalo" in desc:
+        return False
+    return any(k in desc for k in ("faldon", "faldón", "frentin", "frentín"))
+
+
 def _norm_material(m) -> str:
     return " ".join(str(m or "").lower().split())
 
@@ -235,6 +252,7 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
 
     tramos: list[dict] = []
     pending_zocalos: list[dict] = []
+    pending_faldones: list[dict] = []
     pieces, otros_materiales = split_by_material(parsed["pieces"], material)
     for p in pieces:
         largo = p.get("largo")
@@ -287,7 +305,28 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
             if pending_zocalos and not tramos:
                 tramo["zocalos"].extend(pending_zocalos)
                 pending_zocalos = []
+            if pending_faldones and not tramos:
+                tramo["frentin"].extend(pending_faldones)
+                pending_faldones = []
             tramos.append(tramo)
+        elif is_faldon(p) and isinstance(alto, (int, float)) and alto > 0:
+            # Faldón/frentín: va a `tramo.frentin` (el calculador cobra FALDON + CORTE45
+            # por ml). Antes caía en zócalo y se perdía esa mano de obra.
+            f_unit = _round_half_up(float(largo) * float(alto), 2)
+            faldon = {
+                "lado": (str(p.get("description") or "").lower()
+                         .replace("faldón", "").replace("faldon", "")
+                         .replace("frentín", "").replace("frentin", "").strip() or "frente"),
+                "ml": float(largo),
+                "alto_m": float(alto),
+                "m2": _round_half_up(f_unit * quantity, 2),
+                "quantity": quantity,
+                "status": "CONFIRMADO",
+            }
+            if tramos:
+                tramos[-1]["frentin"].append(faldon)
+            else:
+                pending_faldones.append(faldon)
         elif alto is not None and isinstance(alto, (int, float)) and alto > 0:
             # Es un zócalo — asignar al último tramo, o dejarlo pendiente.
             # El zócalo hereda la quantity del tramo padre (24 mesadas →
@@ -340,6 +379,8 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
     # Cualquier zócalo todavía pendiente (no había tramos aún) se cuelga del primero
     if pending_zocalos:
         tramos[0]["zocalos"].extend(pending_zocalos)
+    if pending_faldones:
+        tramos[0]["frentin"].extend(pending_faldones)
 
     # PR #405 — herencia de quantity para zócalos del último tramo.
     # Si el LLM no extrajo quantity para un zócalo (ej: solo dice
@@ -355,6 +396,10 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         t_qty = t.get("quantity", 1)
         if t_qty <= 1:
             continue
+        for f in t["frentin"]:
+            if f.get("quantity", 1) <= 1:
+                f["quantity"] = t_qty
+                f["m2"] = _round_half_up(_round_half_up(f["ml"] * f["alto_m"], 2) * t_qty, 2)
         for z in t["zocalos"]:
             if z.get("quantity", 1) <= 1:
                 z["quantity"] = t_qty

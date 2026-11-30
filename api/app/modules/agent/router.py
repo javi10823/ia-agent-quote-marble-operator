@@ -477,6 +477,30 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                     "edited": False,
                     **_review_fields(zocalo_review_reason(z)),
                 })
+            for idx, f in enumerate(tramo.get("frentin") or []):
+                try:
+                    f_ml = float(f.get("ml"))
+                    f_alto = float(f.get("alto_m"))
+                except (TypeError, ValueError):
+                    continue
+                f_qty_raw = f.get("quantity") or 1
+                try:
+                    f_qty = max(1, int(f_qty_raw))
+                except (TypeError, ValueError):
+                    f_qty = 1
+                f_lado = str(f.get("lado") or "").strip() or "frente"
+                pieces.append({
+                    "id": f"{tramo_id}-f{idx + 1}",
+                    "type": "faldon",
+                    "label": f"Faldón {f_lado}",
+                    "width_mm": round(f_ml * 1000, 2),
+                    "depth_mm": round(f_alto * 1000, 2),
+                    "quantity": f_qty,
+                    "options": {},
+                    "origin": "IA",
+                    "edited": False,
+                    **_review_fields(None),
+                })
     return pieces
 
 
@@ -533,6 +557,21 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
                 if isinstance(z_qty, int) and z_qty > 1:
                     z_piece["quantity"] = z_qty
                 pieces.append(z_piece)
+            for f in tramo.get("frentin") or []:
+                try:
+                    f_ml = float(f.get("ml"))
+                    f_alto = float(f.get("alto_m"))
+                except (TypeError, ValueError):
+                    continue
+                f_piece: dict = {
+                    "description": f"Faldón {str(f.get('lado') or 'frente').strip() or 'frente'}",
+                    "largo": f_ml,
+                    "alto": f_alto,
+                }
+                f_qty = f.get("quantity")
+                if isinstance(f_qty, int) and f_qty > 1:
+                    f_piece["quantity"] = f_qty
+                pieces.append(f_piece)
     return pieces
 
 
