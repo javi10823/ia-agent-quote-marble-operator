@@ -577,23 +577,31 @@ export async function getContextForQuote(
   return fillMissingFromQuote(ctx, detail);
 }
 
-/** Presupuestos ya armados (sin el análisis del brief guardado) mostraban Cliente y Localidad como
- * «FALTA» aunque el presupuesto los tiene. Se completan con lo que el presupuesto guarda. */
+/** Lo que el operador guardó (cliente, localidad, plazo, anafe) manda sobre el análisis del brief:
+ * se edita en el presupuesto, y el análisis queda con lo que dijo el brief. Si el presupuesto no
+ * guarda el análisis, esos campos se completan igual con lo que el presupuesto tiene. */
 function fillMissingFromQuote(
   ctx: ContextResponse,
   detail: RealQuoteDetailResponse,
 ): ContextResponse {
   const filled: ContextResponse = { ...ctx };
-  const from: Partial<Record<"cliente" | "localidad" | "material", unknown>> = {
-    cliente: detail.client_name,
-    localidad: detail.localidad,
-    material: detail.material,
-  };
-  for (const key of ["cliente", "localidad", "material"] as const) {
-    const saved = from[key];
-    if (ctx[key].origin === "FALTA" && typeof saved === "string" && saved.trim()) {
-      filled[key] = { value: saved.trim(), origin: "BRIEF" };
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const bd = (detail.quote_breakdown ?? {}) as Record<string, unknown>;
+  for (const [key, saved] of [
+    ["cliente", text(detail.client_name)],
+    ["localidad", text(detail.localidad)],
+    ["plazo", text(bd.delivery_days)],
+    ["material", text(detail.material)],
+  ] as const) {
+    if (!saved) continue;
+    // Material solo completa lo que falta: el análisis lo trae más completo.
+    if (key === "material" && ctx[key].origin !== "FALTA") continue;
+    if (ctx[key].value !== saved) {
+      filled[key] = { value: saved, origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin };
     }
+  }
+  if (bd.anafe === true && !ctx.anafe.value) {
+    filled.anafe = { value: true, origin: "BRIEF" };
   }
   return filled;
 }

@@ -8063,6 +8063,10 @@ class AgentService:
                             "verified_context", "dual_read_planilla_m2",
                             "dual_read_crop_label", "files_v2",
                             "project_source",
+                            # El análisis del brief alimenta la pantalla Contexto: sin esto, al
+                            # calcular se perdía y Contexto mostraba todo en «FALTA».
+                            "context_analysis_pending", "verified_context_analysis",
+                            "brief_analysis", "brief_original",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
