@@ -7,10 +7,12 @@
 
 interface Props {
   pieceId: string;
+  /** Nombre de la pieza que ve el operador (no el id interno). */
+  label?: string;
   onOpen: () => void;
 }
 
-export function PieceChatButton({ pieceId, onOpen }: Props) {
+export function PieceChatButton({ pieceId, label, onOpen }: Props) {
   return (
     <div
       className="item"
@@ -25,7 +27,7 @@ export function PieceChatButton({ pieceId, onOpen }: Props) {
         }
       }}
     >
-      💬 Preguntar a Valentina sobre {pieceId}
+      💬 Preguntar a Valentina sobre {label || pieceId}
       <span className="desc">chat enfocado en esta pieza</span>
     </div>
   );
