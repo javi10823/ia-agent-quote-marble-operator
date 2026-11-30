@@ -147,6 +147,15 @@ async def list_requests(db: AsyncSession = Depends(get_db)):
     return [_serialize(m) for m in rows]
 
 
+@router.get("/reviewed")
+async def list_reviewed(db: AsyncSession = Depends(get_db)):
+    """Todo lo revisado (pedidos y no pedidos) con el veredicto de la IA, para auditar el clasificador."""
+    rows = (await db.execute(
+        select(GmailMessage).order_by(GmailMessage.received_at.desc()).limit(100)
+    )).scalars().all()
+    return [{**_serialize(m), "es_pedido": m.es_pedido} for m in rows]
+
+
 @router.post("/requests/{message_id}/dismiss")
 async def dismiss_request(message_id: str, db: AsyncSession = Depends(get_db)):
     m = await db.get(GmailMessage, message_id)
