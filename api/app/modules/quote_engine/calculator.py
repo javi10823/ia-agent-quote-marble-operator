@@ -1322,6 +1322,23 @@ def calculate_quote(input_data: dict) -> dict:
     pileta = input_data.get("pileta")
     pileta_qty = input_data.get("pileta_qty", 1)
     pileta_sku = input_data.get("pileta_sku")
+    # Varios modelos de pileta (ej. Dinale: 17 O340L + 2 E50/18): los pegados son el TOTAL de
+    # piletas y cada modelo se cotiza con el precio del catálogo. Lo declarado por el modelo
+    # (pileta_qty) no manda: manda la suma de los modelos.
+    _modelos = [
+        m for m in (input_data.get("pileta_modelos") or [])
+        if isinstance(m, dict) and m.get("sku") and int(m.get("quantity") or 0) > 0
+    ]
+    if pileta == "empotrada_johnson" and _modelos:
+        _total_modelos = sum(int(m["quantity"]) for m in _modelos)
+        if int(pileta_qty or 0) not in (0, 1, _total_modelos):
+            warnings.append(
+                f"La cantidad de piletas declarada ({pileta_qty}) no coincide con los modelos "
+                f"({_total_modelos}): se cobraron {_total_modelos}."
+            )
+        pileta_qty = _total_modelos
+    else:
+        _modelos = []
     anafe = input_data.get("anafe", False)
     # anafe_qty: explicit count of anafes (edificio multi-tipología).
     # Default 1 for residential; edificio operator passes the total.
@@ -1869,7 +1886,24 @@ def calculate_quote(input_data: dict) -> dict:
 
     # Sink product (physical sink, not just labor)
     sinks = []
-    if pileta == "empotrada_johnson":
+    if pileta == "empotrada_johnson" and _modelos:
+        from app.modules.agent.tools.catalog_tool import fuzzy_sink_lookup as _fuzzy_sink
+        for _m in _modelos:
+            _r = catalog_lookup("sinks", str(_m["sku"]))
+            if not _r or not _r.get("found"):
+                _r = _fuzzy_sink(str(_m["sku"]))
+            if _r and _r.get("found"):
+                sinks.append({
+                    "name": _r.get("name", str(_m["sku"])),
+                    "quantity": int(_m["quantity"]),
+                    "unit_price": _r.get("price_ars", 0),
+                })
+            else:
+                warnings.append(
+                    f"⚠️ Pileta '{_m['sku']}' no encontrada en catálogo. No se incluyó el producto "
+                    f"({_m['quantity']} u.); el pegado sí se cobró."
+                )
+    elif pileta == "empotrada_johnson":
         sink_result = None
         if pileta_sku:
             # Specific model requested — exact lookup first
