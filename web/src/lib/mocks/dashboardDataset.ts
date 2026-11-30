@@ -11,7 +11,8 @@
  * El resto son sintéticos coherentes con catalogos.
  */
 
-export type DashboardStatus = "draft" | "sent" | "expired" | "lost";
+/** draft/pending/validated/sent vienen del backend; expired/lost solo existen en los datos de ejemplo. */
+export type DashboardStatus = "draft" | "pending" | "validated" | "sent" | "expired" | "lost";
 export type DashboardCurrency = "ARS" | "USD";
 /** Canal de origen · "web" = generado por el cliente desde la web pública
  * (id `web-*`, Quote.source="web") · "operator" = cargado por Marina.
@@ -40,6 +41,8 @@ export interface DashboardQuote {
 export interface DashboardCounts {
   all: number;
   draft: number;
+  pending?: number;
+  validated?: number;
   sent: number;
   expired: number;
   lost: number;

@@ -2,8 +2,8 @@
  * Hook del dashboard.
  *
  * Coordina:
- *   - load inicial de quotes + KPIs (KPIs todavía expone counts para los
- *     chips · NO se rendereaa como KpiCard band)
+ *   - load inicial de quotes + contadores de los chips (calculados del listado
+ *     real, no de un dataset de ejemplo)
  *   - filtros multi-select por status (Set) + search
  *   - re-fetch cuando cambian filtros
  *   - AbortController por fetch en curso
@@ -15,42 +15,51 @@
  */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  getDashboardKpis,
   listQuotes,
-  type DashboardKpis,
   type DashboardQuote,
   type DashboardStatus,
+  type DashboardCounts,
   type ListQuotesFilters,
 } from "../api";
 
 export function useDashboard() {
   const [quotes, setQuotes] = useState<DashboardQuote[]>([]);
-  const [kpis, setKpis] = useState<DashboardKpis | null>(null);
+  const [allQuotes, setAllQuotes] = useState<DashboardQuote[] | null>(null);
   const [statuses, setStatuses] = useState<Set<DashboardStatus>>(new Set());
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const fetchAbortRef = useRef<AbortController | null>(null);
 
-  // KPIs sólo se cargan una vez al mount (counts para los chips · sin KPI band)
+  // Todo el listado, una sola vez al montar: de acá salen los contadores de los chips y el total.
+  // (Antes venían de un dataset de ejemplo: decía 47 con 111 presupuestos reales.)
   useEffect(() => {
     let aborted = false;
     const ctrl = new AbortController();
-    getDashboardKpis({ signal: ctrl.signal })
+    listQuotes(undefined, { signal: ctrl.signal })
       .then((data) => {
-        if (!aborted) setKpis(data);
+        if (!aborted) setAllQuotes(data);
       })
       .catch((err) => {
         if (aborted || (err instanceof DOMException && err.name === "AbortError")) return;
-        setError(err instanceof Error ? err.message : "Error KPIs");
+        setError(err instanceof Error ? err.message : "Error cargando quotes");
       });
     return () => {
       aborted = true;
       ctrl.abort();
     };
   }, []);
+
+  const counts = useMemo<DashboardCounts | null>(() => {
+    if (!allQuotes) return null;
+    const c: DashboardCounts = {
+      all: allQuotes.length, draft: 0, pending: 0, validated: 0, sent: 0, expired: 0, lost: 0,
+    };
+    for (const q of allQuotes) c[q.status] = (c[q.status] ?? 0) + 1;
+    return c;
+  }, [allQuotes]);
 
   // Quotes se re-fetchean ante cualquier cambio de filtros
   useEffect(() => {
@@ -99,7 +108,7 @@ export function useDashboard() {
 
   return {
     quotes,
-    kpis,
+    counts,
     statuses,
     search,
     loading,

@@ -49,6 +49,39 @@ test.describe("Header · 2 filas", () => {
   });
 });
 
+test.describe("Lista de presupuestos · uso diario", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("clic en cualquier celda de la fila abre el presupuesto (no solo el nombre)", async ({ page }) => {
+    await page.goto("/");
+    // La 2ª celda es el material: antes no hacía nada.
+    await page.locator('[data-testid="quote-row-PRES-2026-018"] td').nth(1).click();
+    await page.waitForURL("**/quotes/PRES-2026-018/contexto");
+  });
+
+  test("la lista scrollea por dentro en escritorio (el .page no scrollea)", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('[data-testid="quote-table"]')).toBeVisible();
+    const overflowY = await page
+      .locator(".dashboard-v2")
+      .evaluate((el) => getComputedStyle(el).overflowY);
+    expect(overflowY).toBe("auto");
+  });
+
+  test("el menú lateral no muestra números inventados", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".sidebar .badge, aside .badge")).toHaveCount(0);
+  });
+
+  test("los contadores de los chips salen de la lista real", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('[data-testid="quote-table"]')).toBeVisible();
+    const total = await page.locator('[data-testid="quote-table"] tbody tr').count();
+    const meta = await page.locator('[data-testid="dashboard-meta"]').innerText();
+    expect(meta).toContain(`Tenés ${total} presupuesto`);
+  });
+});
+
 test.describe("Filtro chips · multi-select", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

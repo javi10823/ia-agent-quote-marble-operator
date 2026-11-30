@@ -150,7 +150,7 @@ export interface QuoteHeader {
    *  backend no expone m². El componente lo renderiza vía toLocaleString que
    *  en un string devuelve el string tal cual → "— m²"). */
   m2: number;
-  status: "draft" | "sent" | "expired" | "lost";
+  status: DashboardStatus;
 }
 
 /* ─── Piezas / despiece (paso 3) ─────────────────────────────────── */
