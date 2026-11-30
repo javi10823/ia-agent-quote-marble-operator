@@ -12,7 +12,7 @@
  */
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pieceM2Total, pieceM2Unit, type Piece } from "@/lib/api";
 import { PieceCell } from "./PieceCell";
 import { PieceChatButton } from "./PieceChatButton";
@@ -50,6 +50,10 @@ export function PieceRow({
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [menuPos, setMenuPos] = useState<React.CSSProperties>({});
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  // Lo que ve el operador: el nombre de la pieza, no el id interno ("t2").
+  const name = piece.label || piece.id;
 
   // Valores iniciales de la sesión para resaltar celdas tocadas.
   const initial = useRef({
@@ -77,6 +81,38 @@ export function PieceRow({
     setMenuOpen(false);
     setConfirmDelete(false);
   }
+
+  // La tabla tiene overflow oculto: un menú absoluto dentro de la fila se corta en las
+  // últimas filas. Se posiciona fijo respecto del botón y se abre hacia arriba si abajo no entra.
+  function openMenu() {
+    const rect = menuBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const MENU_H = 190;
+      const openUp = rect.bottom + MENU_H > window.innerHeight && rect.top > MENU_H;
+      setMenuPos({
+        position: "fixed",
+        margin: 0,
+        zIndex: 60,
+        right: Math.max(8, window.innerWidth - rect.right),
+        ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      });
+    }
+    setMenuOpen(true);
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => {
+      setMenuOpen(false);
+      setConfirmDelete(false);
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menuOpen]);
 
   return (
     <div
@@ -154,16 +190,18 @@ export function PieceRow({
         <button
           type="button"
           style={RESET_BTN}
-          aria-label={`acciones de ${piece.id}`}
+          ref={menuBtnRef}
+          aria-label={`acciones de ${name}`}
           data-testid={`piece-menu-${piece.id}`}
-          onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
+          onClick={() => (menuOpen ? closeMenu() : openMenu())}
         >
           ⋯
         </button>
         {menuOpen && (
-          <div className="regen-menu open" role="menu">
+          <div className="regen-menu open" role="menu" style={menuPos}>
             <PieceChatButton
               pieceId={piece.id}
+              label={name}
               onOpen={() => {
                 onOpenChat(piece.id);
                 closeMenu();
@@ -204,7 +242,7 @@ export function PieceRow({
                   }
                 }}
               >
-                ¿Confirmar? eliminar {piece.id}
+                ¿Confirmar? eliminar {name}
                 <span className="desc">esta acción no se puede deshacer</span>
               </div>
             )}
