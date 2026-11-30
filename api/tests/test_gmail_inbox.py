@@ -145,3 +145,15 @@ async def test_endpoints_requieren_sesion(client_no_auth):
     for method, path in (("post", "/api/gmail/sync"), ("get", "/api/gmail/requests"),
                          ("post", "/api/gmail/requests/x/dismiss")):
         assert (await getattr(client_no_auth, method)(path)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_reviewed_lista_descartados_con_veredicto(client, db_session):
+    from app.models.gmail_message import GmailMessage
+    db_session.add(GmailMessage(id="m-no", subject="Promo", es_pedido=False, status="descartado"))
+    db_session.add(GmailMessage(id="m-si", subject="Pedido presupuesto", es_pedido=True, status="nuevo"))
+    await db_session.commit()
+    r = await client.get("/api/gmail/reviewed")
+    assert r.status_code == 200
+    by_id = {m["id"]: m for m in r.json()}
+    assert by_id["m-no"]["es_pedido"] is False and by_id["m-si"]["es_pedido"] is True
