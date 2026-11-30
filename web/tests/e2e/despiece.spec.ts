@@ -109,6 +109,24 @@ test("delete pieza — kebab → confirmación → pieza eliminada", async ({ pa
   await expect(page.locator('[data-testid^="piece-row-"]')).toHaveCount(4);
 });
 
+test("menú de pieza — muestra el nombre de la pieza y no se corta", async ({ page }) => {
+  await gotoLoaded(page);
+  const label = (
+    await page.locator('[data-testid="piece-row-R5"] .label-cell span').first().innerText()
+  ).trim();
+  await page.locator('[data-testid="piece-menu-R5"]').click();
+  const menu = page.locator(".regen-menu.open");
+  // El texto usa el nombre que ve el operador, no el id interno.
+  await expect(menu).toContainText(`Preguntar a Valentina sobre ${label}`);
+  await expect(menu).not.toContainText("sobre R5");
+  // La tabla tiene overflow oculto: el menú tiene que quedar entero dentro de la ventana.
+  const box = await menu.boundingBox();
+  const vh = page.viewportSize()!.height;
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(vh);
+  await expect(page.locator('[data-testid="piece-delete-R5"]')).toBeInViewport();
+});
+
 test("chat scoped paso — abrir, enviar, streaming", async ({ page }) => {
   await gotoLoaded(page);
   await expect(page.locator('[data-testid="chat-panel"]')).not.toBeVisible();
