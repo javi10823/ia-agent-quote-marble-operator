@@ -7259,6 +7259,20 @@ class AgentService:
                 inputs["pileta"] = "empotrada_johnson"
                 inputs["pileta_qty"] = sum(m["quantity"] for m in _modelos_brief)
 
+            # Guard 1c-bis: «bacha de apoyo» sin otro tipo de pileta → solo agujero (no pegado).
+            try:
+                from app.modules.quote_engine.pileta_tipo import forced_pileta_tipo
+                if forced_pileta_tipo(_pileta_all_text) == "apoyo" and inputs.get("pileta") != "apoyo":
+                    logging.warning(
+                        f"[brief-guard-pileta-tipo] {save_to_qid}: brief dice pileta de apoyo | "
+                        f"sonnet={inputs.get('pileta')!r} sku={inputs.get('pileta_sku')!r}"
+                    )
+                    inputs["pileta"] = "apoyo"
+                    inputs.pop("pileta_sku", None)
+                    inputs["pileta_qty"] = inputs.get("pileta_qty") or 1
+            except Exception as _e_pt:  # noqa: BLE001
+                logging.warning(f"[brief-guard-pileta-tipo] no se pudo evaluar: {_e_pt}")
+
             # Guard 1d: presupuesto de texto con varios materiales → el cálculo usa el despiece
             # confirmado y su material (el modelo, con 3 materiales en el brief, calculó con el último).
             try:
@@ -7285,6 +7299,17 @@ class AgentService:
                     inputs["skip_flete"] = False
             except Exception as _e_fl:  # noqa: BLE001
                 logging.warning(f"[brief-guard-flete] no se pudo evaluar: {_e_fl}")
+
+            # Guard 1f: obra con varios materiales → el flete se cobra una sola vez, en el presupuesto
+            # principal. Los demás lo dicen en una nota (config flete.una_vez_por_obra, default sí).
+            try:
+                if _cfg("flete.una_vez_por_obra", True) and not inputs.get("skip_flete"):
+                    _fl_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                    if _fl_q is not None and _fl_q.parent_quote_id and _fl_q.quote_kind == "obra_material":
+                        inputs["skip_flete"] = True
+                        logging.info(f"[brief-guard-flete-obra] {save_to_qid}: flete cobrado en el presupuesto principal")
+            except Exception as _e_fo:  # noqa: BLE001
+                logging.warning(f"[brief-guard-flete-obra] no se pudo evaluar: {_e_fo}")
 
             # Guard 2: Regrueso — comparar brief vs input.
             # Reglas (siguiendo feedback del review):
@@ -8035,6 +8060,11 @@ class AgentService:
                     }
                     if calc_result.get("is_edificio"):
                         _values["is_building"] = True
+                    # La localidad del cálculo (flete) también va a su columna: sin esto el
+                    # presupuesto quedaba con localidad vacía aunque el desglose dijera Funes.
+                    _loc_calc = str(_merged_bd.get("localidad") or "").strip()
+                    if _loc_calc and old_quote is not None and not (old_quote.localidad or "").strip():
+                        _values["localidad"] = _loc_calc[:200]
                     await db.execute(
                         update(Quote).where(Quote.id == save_to_qid).values(**_values)
                     )
