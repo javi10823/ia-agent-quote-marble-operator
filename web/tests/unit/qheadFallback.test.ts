@@ -68,30 +68,25 @@ describe("getQuoteDisplayName", () => {
 });
 
 describe("getQuoteDisplaySub", () => {
-  it("ambos válidos → 'id · material · m² m²'", () => {
-    expect(getQuoteDisplaySub(make(), "8,40")).toBe(
-      "PRES-2026-018 · Granito Negro Brasil · 8,40 m²",
-    );
+  it("ambos válidos → 'material · m² m²' (sin id)", () => {
+    expect(getQuoteDisplaySub(make(), "8,40")).toBe("Granito Negro Brasil · 8,40 m²");
   });
 
-  it("material em-dash + m² válido → 'id · m² m²'", () => {
-    expect(getQuoteDisplaySub(make({ material: "—" }), "8,40")).toBe("PRES-2026-018 · 8,40 m²");
+  it("material em-dash + m² válido → 'm² m²'", () => {
+    expect(getQuoteDisplaySub(make({ material: "—" }), "8,40")).toBe("8,40 m²");
   });
 
-  it("material válido + m² em-dash → 'id · material' (sin m²)", () => {
-    expect(getQuoteDisplaySub(make(), "—")).toBe("PRES-2026-018 · Granito Negro Brasil");
+  it("material válido + m² em-dash → 'material' (sin m²)", () => {
+    expect(getQuoteDisplaySub(make(), "—")).toBe("Granito Negro Brasil");
   });
 
-  it("ambos em-dash → solo el id", () => {
+  it("ambos em-dash → el id, acortado", () => {
     expect(getQuoteDisplaySub(make({ material: "—" }), "—")).toBe("PRES-2026-018");
   });
 
-  it("UUID en id se preserva (no se acorta como en el título)", () => {
-    expect(
-      getQuoteDisplaySub(
-        make({ id: "web-9543be47-1234-5678-9abc-def012345678", material: "—" }),
-        "—",
-      ),
-    ).toBe("web-9543be47-1234-5678-9abc-def012345678");
+  it("nunca muestra un UUID completo", () => {
+    const uuid = "78b343bb-9915-4f4c-8310-b6293375936b";
+    expect(getQuoteDisplaySub(make({ id: uuid }), "1,12")).not.toContain(uuid);
+    expect(getQuoteDisplaySub(make({ id: uuid, material: "—" }), "—")).toBe("78b343bb");
   });
 });

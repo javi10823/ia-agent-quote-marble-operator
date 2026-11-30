@@ -64,21 +64,13 @@ export function getQuoteCrumb(quote: QuoteHeader): string {
 }
 
 /**
- * Sub del Qhead · `{id} · {material} · {m2} m²`. Ocultá campos cuando son
- * em-dash. Siempre muestra el `id` (es el único garantizado por el routing).
- *
- * Casos posibles:
- *  - material + m² válidos → "ID · material · 6,50 m²"
- *  - material válido / m² no → "ID · material"
- *  - material no / m² válido → "ID · 6,50 m²"
- *  - ambos no → "ID"
- *
- * Recibe el `surfaceFmt` pre-formateado (el componente ya formateaba con
- * toLocaleString) para no duplicar la lógica de formato.
+ * Sub del Qhead · `{material} · {m2} m²`. El id NO se muestra (un UUID completo es larguísimo y
+ * no le sirve al operador): solo aparece, acortado, si no hay ni material ni m².
+ * Recibe el `surfaceFmt` pre-formateado para no duplicar la lógica de formato.
  */
 export function getQuoteDisplaySub(quote: QuoteHeader, surfaceFmt: string): string {
-  const parts: string[] = [quote.id];
+  const parts: string[] = [];
   if (isValid(quote.material)) parts.push(quote.material.trim());
   if (isValid(surfaceFmt)) parts.push(`${surfaceFmt} m²`);
-  return parts.join(" · ");
+  return parts.length > 0 ? parts.join(" · ") : shortenId(quote.id ?? "");
 }
