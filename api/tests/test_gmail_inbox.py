@@ -218,7 +218,10 @@ async def test_no_pedido_no_se_expone(client, db_session, conectado):
 
 @pytest.mark.asyncio
 async def test_vincular_presupuesto_saca_el_pedido_de_la_bandeja(client, db_session):
+    from app.models.quote import Quote, QuoteStatus
     await _pedido(db_session)
+    db_session.add(Quote(id="q-123", client_name="X", project="Y", messages=[], status=QuoteStatus.DRAFT))
+    await db_session.commit()
     r = await client.post("/api/gmail/requests/m1/quote", json={"quote_id": "q-123"})
     assert r.status_code == 200
     m = (await db_session.execute(select(GmailMessage).where(GmailMessage.id == "m1"))).scalar_one()
@@ -250,3 +253,17 @@ async def test_sync_clasifica_en_paralelo_con_tope_y_guarda_todo(client, db_sess
     assert 1 < activos["max"] <= sync.CONCURRENCY
     guardados = (await db_session.execute(select(GmailMessage.id))).scalars().all()
     assert sorted(guardados) == sorted(ids)
+
+
+@pytest.mark.asyncio
+async def test_pedido_cuyo_presupuesto_ya_no_existe_vuelve_a_la_bandeja(client, db_session):
+    from app.models.quote import Quote, QuoteStatus
+    db_session.add(Quote(id="q-vivo", client_name="X", project="Y", messages=[], status=QuoteStatus.DRAFT))
+    db_session.add(GmailMessage(id="huerfano", subject="A", es_pedido=True, status="presupuesto", quote_id="q-borrado"))
+    db_session.add(GmailMessage(id="convertido", subject="B", es_pedido=True, status="presupuesto", quote_id="q-vivo"))
+    await db_session.commit()
+    ids = [m["id"] for m in (await client.get("/api/gmail/requests")).json()]
+    assert ids == ["huerfano"]                       # el que tiene presupuesto vivo sigue fuera
+    m = (await db_session.execute(select(GmailMessage).where(GmailMessage.id == "huerfano"))).scalar_one()
+    await db_session.refresh(m)
+    assert (m.status, m.quote_id) == ("nuevo", None)
