@@ -19,6 +19,9 @@ export function absoluteFileUrl(path: string): string {
   }
 }
 
+/** ¿Hay un servidor al que consultar? (en modo de prueba no). */
+export const FILES_NEED_CHECK = API_URL !== "";
+
 export type FileCheck = "ok" | "missing" | "auth" | "error";
 
 /** ¿Se puede abrir el archivo? No lo descarga: corta apenas llegan los encabezados. */
