@@ -14,6 +14,7 @@ import {
   getContextForQuote,
   updateContextForQuote,
   patchQuoteProject,
+  patchQuoteFields,
   IS_REAL_API,
   type ContextData,
   type ContextResponse,
@@ -90,10 +91,42 @@ export function useContextForm(quoteId: string) {
         return;
       }
       if (IS_REAL_API) {
-        // Modo real: el resto de los campos no tiene endpoint · edición
-        // solo local (sin backend). `updateContextForQuote` es del mock y
+        // Cliente, localidad, plazo y anafe se guardan en el presupuesto; el resto
+        // de los campos es de edición local. `updateContextForQuote` es del mock y
         // vaciaría el form para un UUID real.
-        markEdited();
+        const persisted =
+          key === "cliente" && typeof value === "string" && value.trim()
+            ? { client_name: value.trim() }
+            : key === "localidad" && typeof value === "string" && value.trim()
+              ? { localidad: value.trim() }
+              : key === "plazo" && typeof value === "string" && value.trim()
+                ? { delivery_days: value.trim() }
+                : key === "anafe" && typeof value === "boolean"
+                  ? { anafe: value }
+                  : null;
+        if (!persisted) {
+          markEdited();
+          return;
+        }
+        setFieldError(null);
+        saveAbortRef.current?.abort();
+        const ctrl = new AbortController();
+        saveAbortRef.current = ctrl;
+        setState("saving");
+        try {
+          await patchQuoteFields(quoteId, persisted, { signal: ctrl.signal });
+          markEdited();
+          setState("idle");
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            if (saveAbortRef.current !== ctrl) return;
+            setState("idle");
+            setFieldError("El guardado tardó demasiado. Reintentá.");
+            return;
+          }
+          setState("idle");
+          setFieldError(err instanceof Error ? err.message : "No se pudo guardar el cambio");
+        }
         return;
       }
       saveAbortRef.current?.abort();
