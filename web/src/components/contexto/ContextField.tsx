@@ -132,7 +132,6 @@ export function ContextField({ name, label, hint, field, type = "text", maxLengt
           </span>
         )}
       </div>
-      <div className="cell action">⋯</div>
     </div>
   );
 }

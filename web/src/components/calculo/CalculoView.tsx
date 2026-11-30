@@ -25,6 +25,7 @@ import { CalcSectionMaterial } from "./CalcSectionMaterial";
 import { CalcSectionMerma } from "./CalcSectionMerma";
 import { CalcSectionPiletas } from "./CalcSectionPiletas";
 import { CalcToolbar } from "./CalcToolbar";
+import { OpcionesPresupuesto } from "./OpcionesPresupuesto";
 import { DatosPdfDetails } from "./DatosPdfDetails";
 import { GrandTotal } from "./GrandTotal";
 import { PatchErrorBanner } from "./PatchErrorBanner";
@@ -34,7 +35,7 @@ interface Props {
 }
 
 export function CalculoView({ quoteId }: Props) {
-  const { data, state, error, toggles, recalculate, applyFix, setToggle } = useCalculo(quoteId);
+  const { data, state, error, toggles, recalculate, refresh, applyFix, setToggle } = useCalculo(quoteId);
   const [chatOpen, setChatOpen] = useState(false);
   const router = useRouter();
 
@@ -104,12 +105,15 @@ export function CalculoView({ quoteId }: Props) {
               )}
             </h2>
           </div>
-          <CalcToolbar
-            toggles={toggles}
-            onChange={setToggle}
-            onRecalculate={recalculate}
-            busy={state === "loading"}
-          />
+          <div className="calc-actions" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginLeft: "auto" }}>
+            <OpcionesPresupuesto quoteId={quoteId} onSaved={refresh} />
+            <CalcToolbar
+              toggles={toggles}
+              onChange={setToggle}
+              onRecalculate={recalculate}
+              busy={state === "loading"}
+            />
+          </div>
         </div>
 
         <IaAuditBanner quoteId={quoteId} />

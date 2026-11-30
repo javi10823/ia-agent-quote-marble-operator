@@ -41,6 +41,7 @@ from app.modules.agent.schemas import (
     PieceListResponse,
     PieceEditRequest,
     PieceAddRequest,
+    QuoteOptionsRequest,
     PieceSchema,
     PieceOptionsSchema,
     CalculationResponse,
@@ -1065,6 +1066,89 @@ async def delete_piece_endpoint(quote_id: str, piece_id: str, db: AsyncSession =
 
     resp, _ = await _mutate_card(quote_id, db, lambda dr: remove_piece(dr, piece_id))
     return resp
+
+
+_OPTIONS_KEEP_KEYS = (
+    "dual_read_result", "verified_measurements", "verified_context", "dual_read_planilla_m2",
+    "dual_read_crop_label", "files_v2", "project_source", "context_analysis_pending",
+    "verified_context_analysis", "brief_analysis", "brief_original", "dual_read_ai_original",
+)
+
+
+def _pileta_modelos() -> list[dict]:
+    from app.modules.agent.tools.catalog_tool import _load_catalog
+
+    return [
+        {"sku": x.get("sku"), "name": x.get("name")}
+        for x in _load_catalog("sinks")
+        if x.get("category") == "sink" and x.get("sku")
+    ]
+
+
+@router.get("/quotes/{quote_id}/options")
+async def get_quote_options(quote_id: str, db: AsyncSession = Depends(get_db)):
+    """Opciones del presupuesto hoy (pileta, anafe, tomas, regrueso, colocación) + modelos de pileta."""
+    from app.modules.quote_engine.recalc_options import current_options
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    bd = quote.quote_breakdown or {}
+    calculated = bool(bd.get("mo_items") is not None and bd.get("material_name"))
+    return {"calculated": calculated, "options": current_options(bd) if calculated else None,
+            "pileta_modelos": _pileta_modelos()}
+
+
+@router.patch("/quotes/{quote_id}/options")
+async def patch_quote_options(
+    quote_id: str, body: QuoteOptionsRequest, db: AsyncSession = Depends(get_db)
+):
+    """Cambia opciones del presupuesto y recalcula por código con el calculador (sin modelo)."""
+    from app.modules.quote_engine.calculator import calculate_quote
+    from app.modules.quote_engine.products_only_detector import resolve_material_label_for_db
+    from app.modules.quote_engine.recalc_options import apply_options, current_options, rebuild_input
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    bd = dict(quote.quote_breakdown or {})
+    if not (bd.get("material_name") and bd.get("mo_items") is not None):
+        raise HTTPException(status_code=409, detail="sin_calculo")
+    calc_pieces = _extract_calc_pieces_from_dual_read(bd.get("dual_read_result"))
+    if not calc_pieces:
+        raise HTTPException(status_code=409, detail="despiece_pendiente")
+
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="sin_cambios")
+    data = rebuild_input(bd, calc_pieces)
+    err = apply_options(data, changes)
+    if err:
+        raise HTTPException(status_code=422, detail=err)
+    result = calculate_quote(data)
+    if not result.get("ok"):
+        raise HTTPException(status_code=422, detail=str(result.get("error") or "calculo_invalido")[:300])
+
+    new_bd = dict(result)
+    for k in _OPTIONS_KEEP_KEYS:
+        if k in bd and k not in new_bd:
+            new_bd[k] = bd[k]
+    await db.execute(
+        update(Quote).where(Quote.id == quote_id).values(
+            quote_breakdown=new_bd,
+            total_ars=result.get("total_ars"),
+            total_usd=result.get("total_usd"),
+            material=resolve_material_label_for_db(result),
+        )
+    )
+    await db.commit()
+    return {
+        "ok": True,
+        "options": current_options(new_bd),
+        "total_ars": result.get("total_ars"),
+        "total_usd": result.get("total_usd"),
+        "warnings": result.get("warnings") or [],
+    }
 
 
 # ── CALCULATION (read-only display · sub-PR calculation-real-wire) ─────────

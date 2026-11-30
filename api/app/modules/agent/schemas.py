@@ -280,6 +280,17 @@ class PieceAddRequest(BaseModel):
     quantity: int = Field(1, ge=1, le=999)
 
 
+class QuoteOptionsRequest(BaseModel):
+    """Opciones del presupuesto entero (no de una pieza). Solo se aplican las que vienen."""
+    pileta: Optional[str] = Field(None, max_length=30)      # empotrada_johnson | empotrada_cliente | apoyo | "" (sin pileta)
+    pileta_sku: Optional[str] = Field(None, max_length=120)
+    pileta_qty: Optional[int] = Field(None, ge=0, le=99)
+    anafe: Optional[bool] = None
+    tomas_qty: Optional[int] = Field(None, ge=0, le=99)
+    regrueso_ml: Optional[float] = Field(None, ge=0, le=500)
+    colocacion: Optional[bool] = None
+
+
 class PieceListResponse(BaseModel):
     pieces: list[PieceSchema] = Field(default_factory=list)
     status: str  # "pending" | "inferring" | "done" | "failed"
