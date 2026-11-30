@@ -7311,6 +7311,31 @@ class AgentService:
             except Exception as _e_fo:  # noqa: BLE001
                 logging.warning(f"[brief-guard-flete-obra] no se pudo evaluar: {_e_fo}")
 
+            # Guard 1g: el plazo que escribió el operador («Plazo: 30 días») manda sobre el que
+            # inventa el modelo (prueba 30/11: salía «30 días desde la toma de medidas» en 2 de 3).
+            try:
+                _plazo_brief = None
+                _user_texts = [current_user_message or ""]
+                for _m in (conversation_history or []):
+                    if _m.get("role") != "user":
+                        continue
+                    _c = _m.get("content", "")
+                    if isinstance(_c, str):
+                        _user_texts.append(_c)
+                    elif isinstance(_c, list):
+                        _user_texts.extend(b.get("text", "") for b in _c if isinstance(b, dict) and b.get("type") == "text")
+                for _t in _user_texts:
+                    _plazo_brief = (_extract_quote_info(_t) or {}).get("plazo")
+                    if _plazo_brief:
+                        break
+                if _plazo_brief and str(inputs.get("plazo") or "").strip() != str(_plazo_brief).strip():
+                    logging.warning(
+                        f"[brief-guard-plazo] {save_to_qid}: brief dice {_plazo_brief!r} | sonnet={inputs.get('plazo')!r}"
+                    )
+                    inputs["plazo"] = str(_plazo_brief).strip()
+            except Exception as _e_pz:  # noqa: BLE001
+                logging.warning(f"[brief-guard-plazo] no se pudo evaluar: {_e_pz}")
+
             # Guard 2: Regrueso — comparar brief vs input.
             # Reglas (siguiendo feedback del review):
             #   a) Brief tiene N + Sonnet pasó N → ✓ no-op.
