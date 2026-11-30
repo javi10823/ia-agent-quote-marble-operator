@@ -119,6 +119,17 @@ async def serve_file(file_path: str, db: AsyncSession = Depends(get_db)):
         except Exception as e:
             logging.warning(f"files_v2 lookup failed: {e}")
 
+        # 4. Respaldo por las columnas del presupuesto: el PDF y el Excel subidos a Drive por separado
+        # (drive_pdf_url / drive_excel_url). Los documentos generados desde la pantalla no tienen files_v2.
+        try:
+            q = (await db.execute(select(Quote).where(Quote.id == req_quote_id))).scalar_one_or_none()
+            if q:
+                for local_url, drive in ((q.pdf_url, q.drive_pdf_url), (q.excel_url, q.drive_excel_url)):
+                    if local_url and drive and urllib.parse.unquote(local_url).endswith("/" + req_filename):
+                        return RedirectResponse(url=drive, status_code=302)
+        except Exception as e:
+            logging.warning(f"drive columns lookup failed: {e}")
+
     raise HTTPException(status_code=404, detail="Archivo no encontrado")
 
 
@@ -1984,6 +1995,8 @@ async def regenerate_quote_docs(
         "pdf_url": pdf_url,
         "excel_url": excel_url,
         "drive_url": final_drive_url,
+        "drive_pdf_url": new_drive_pdf_url or quote.drive_pdf_url,
+        "drive_excel_url": new_drive_excel_url or quote.drive_excel_url,
         "regenerated_at": regenerated_at,
     }
 
@@ -2339,29 +2352,56 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     pdf_url = doc_result.get("pdf_url")
     excel_url = doc_result.get("excel_url")
 
-    # Upload to Drive
-    drive_url = None
+    # Upload to Drive: PDF y Excel como archivos SEPARADOS (igual que /regenerate y el camino del chat),
+    # para que cada uno tenga su propio enlace y se pueda recuperar si el disco del servidor se borra.
+    from app.core.static import OUTPUT_DIR as _OUT_DIR
+    from app.modules.agent.tools.drive_tool import upload_single_file_to_drive
+
+    drive_pdf_url = None
+    drive_excel_url = None
     drive_file_id = None
-    drive_result = await upload_to_drive(
-        quote_id,
-        doc_data["client_name"],
-        doc_data["material_name"],
-        doc_data["date"],
-    )
-    if drive_result.get("ok"):
-        drive_url = drive_result.get("drive_url")
-        drive_file_id = drive_result.get("drive_file_id")
+    filename_base = doc_result.get("filename_base")
+    subfolder = doc_data.get("client_name") or "Sin cliente"
+    if filename_base:
+        _quote_dir = _OUT_DIR / quote_id
+        try:
+            if (_quote_dir / f"{filename_base}.pdf").exists():
+                _r = await upload_single_file_to_drive(str(_quote_dir / f"{filename_base}.pdf"), subfolder)
+                if _r.get("ok"):
+                    drive_pdf_url = _r.get("drive_url")
+                    drive_file_id = _r.get("file_id")
+        except Exception as e:  # noqa: BLE001
+            logging.warning(f"[generate] PDF Drive upload failed: {e}")
+        try:
+            if (_quote_dir / f"{filename_base}.xlsx").exists():
+                _r = await upload_single_file_to_drive(str(_quote_dir / f"{filename_base}.xlsx"), subfolder)
+                if _r.get("ok"):
+                    drive_excel_url = _r.get("drive_url")
+        except Exception as e:  # noqa: BLE001
+            logging.warning(f"[generate] Excel Drive upload failed: {e}")
+    drive_url = drive_pdf_url or drive_excel_url
+    if not drive_url:
+        # Respaldo: el método anterior (sube la carpeta) por si la subida individual no anduvo.
+        drive_result = await upload_to_drive(
+            quote_id, doc_data["client_name"], doc_data["material_name"], doc_data["date"],
+        )
+        if drive_result.get("ok"):
+            drive_url = drive_result.get("drive_url")
+            drive_file_id = drive_result.get("drive_file_id")
 
     # Update quote with file URLs + status
-    await db.execute(
-        update(Quote).where(Quote.id == quote_id).values(
-            pdf_url=pdf_url,
-            excel_url=excel_url,
-            drive_url=drive_url,
-            drive_file_id=drive_file_id,
-            status=QuoteStatus.VALIDATED.value,
-        )
+    values = dict(
+        pdf_url=pdf_url,
+        excel_url=excel_url,
+        drive_url=drive_url,
+        drive_file_id=drive_file_id,
+        status=QuoteStatus.VALIDATED.value,
     )
+    if drive_pdf_url:
+        values["drive_pdf_url"] = drive_pdf_url
+    if drive_excel_url:
+        values["drive_excel_url"] = drive_excel_url
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
     await db.commit()
 
     logging.info(f"Generated documents for quote {quote_id}: pdf={pdf_url}, drive={drive_url}")
@@ -2371,6 +2411,8 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
         "pdf_url": pdf_url,
         "excel_url": excel_url,
         "drive_url": drive_url,
+        "drive_pdf_url": drive_pdf_url,
+        "drive_excel_url": drive_excel_url,
     }
 
 

@@ -18,9 +18,13 @@
 "use client";
 
 import { useState } from "react";
+import { absoluteFileUrl, checkFile, FILE_MESSAGES } from "@/lib/files";
+import { triggerPdfV2Generation } from "@/lib/api";
 import type { PdfGeneratedInfo, PdfTrace } from "@/lib/api";
 
 interface Props {
+  /** Presupuesto: hace falta para volver a generar los archivos si ya no están en el servidor. */
+  quoteId?: string;
   /** Filename base (sin extensión) · ej "Cueto-Heredia Arquitectura - Silestone Blanco Norte - 03.05.2026". */
   baseFilename: string;
   info: PdfGeneratedInfo;
@@ -29,22 +33,57 @@ interface Props {
   onCreateV2?: () => void;
 }
 
-export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: Props) {
+export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCreateV2 }: Props) {
   const [copied, setCopied] = useState(false);
+  const [fileError, setFileError] = useState<{ kind: "missing" | "auth" | "error" | "nodrive" } | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+
+  /** Abre el archivo contra la API (con tu sesión) o explica por qué no se puede. */
+  const openFile = async (path: string) => {
+    setFileError(null);
+    const check = await checkFile(path);
+    if (check === "ok") {
+      window.open(absoluteFileUrl(path), "_blank");
+    } else {
+      setFileError({ kind: check });
+    }
+  };
+  const regenerate = async () => {
+    if (!quoteId) return;
+    setRegenerating(true);
+    try {
+      await triggerPdfV2Generation(quoteId);
+      setFileError(null);
+      window.location.reload();
+    } catch {
+      setFileError({ kind: "error" });
+    } finally {
+      setRegenerating(false);
+    }
+  };
 
   const handleDownloadPdf = () => {
-    if (typeof window !== "undefined") window.open(info.pdfUrl, "_blank");
+    if (typeof window !== "undefined") void openFile(info.pdfUrl);
   };
   const handleDownloadExcel = () => {
-    if (typeof window !== "undefined") window.open(info.excelUrl, "_blank");
+    if (typeof window !== "undefined") void openFile(info.excelUrl);
   };
   const handleOpenDrive = () => {
     if (typeof window !== "undefined") window.open(info.driveUrl, "_blank");
   };
+  // Lo que se comparte con el cliente es el PDF en Drive: la dirección interna del archivo
+  // (/files/…) pide sesión y el cliente no podría abrirla.
+  const shareUrl = info.drivePdfUrl || info.driveUrl || "";
+  const needShareUrl = (): boolean => {
+    if (shareUrl) return true;
+    setFileError({ kind: "nodrive" });
+    return false;
+  };
   const handleCopyLink = async () => {
+    if (!needShareUrl()) return;
     try {
       if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(info.pdfUrl);
+        await navigator.clipboard.writeText(shareUrl);
       }
     } catch {
       // best-effort · ambientes sin clipboard API simplemente muestran el badge igual
@@ -53,15 +92,15 @@ export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: P
     setTimeout(() => setCopied(false), 1800);
   };
   const handleEmail = () => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && needShareUrl()) {
       const subject = encodeURIComponent("Presupuesto D'Angelo Marmolería");
-      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${info.pdfUrl}\n\nSaludos,\nMarmolería D'Angelo`);
+      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${shareUrl}\n\nSaludos,\nMarmolería D'Angelo`);
       window.open(`mailto:?subject=${subject}&body=${body}`, "_blank");
     }
   };
   const handleWhatsApp = () => {
-    if (typeof window !== "undefined") {
-      const msg = encodeURIComponent(`Hola, te paso el presupuesto: ${info.pdfUrl}`);
+    if (typeof window !== "undefined" && needShareUrl()) {
+      const msg = encodeURIComponent(`Hola, te paso el presupuesto: ${shareUrl}`);
       window.open(`https://wa.me/?text=${msg}`, "_blank");
     }
   };
@@ -112,6 +151,22 @@ export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: P
         <div className="ps-section" data-testid="ps-section-download">
           <div className="lbl">Descargar</div>
         </div>
+        {fileError && (
+          <div className="file-error" role="alert" data-testid="file-error">
+            <p>{FILE_MESSAGES[fileError.kind]}</p>
+            {(fileError.kind === "missing" || fileError.kind === "nodrive") && quoteId && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={regenerate}
+                disabled={regenerating}
+                data-testid="file-regenerate"
+              >
+                {regenerating ? "Generando…" : "Volver a generar"}
+              </button>
+            )}
+          </div>
+        )}
         <div className="action-stack">
           <button
             type="button"

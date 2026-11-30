@@ -452,6 +452,8 @@ export interface PdfGeneratedInfo {
   pdfUrl: string;
   excelUrl: string;
   driveUrl: string;
+  /** Enlace del PDF en Drive (el que se comparte con el cliente). Vacío si todavía no se subió. */
+  drivePdfUrl?: string;
   /** Ruta de carpeta de Drive · ej "/Presupuestos/2026/05-mayo/". */
   driveFolderPath: string;
   pdfSizeKb: number;
