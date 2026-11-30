@@ -143,7 +143,7 @@ export function ContextForm({
         <div className="text">
           {isDirty ? (
             <>
-              <em>Marina</em> editó {editedCount} campo{editedCount === 1 ? "" : "s"}.{" "}
+              Editaste {editedCount} campo{editedCount === 1 ? "" : "s"}.{" "}
               {IS_REAL_API
                 ? "La obra se guarda; los demás campos son solo visuales por ahora (corregilos por el chat con Valentina)."
                 : "Los cambios se aplican al cálculo del paso 3."}
@@ -153,9 +153,17 @@ export function ContextForm({
             </>
           ) : (
             <>
-              <em>Valentina</em> extrajo del brief:{" "}
-              {briefSummary ?? "extraje los datos del brief — revisalos y editá lo que haga falta"}.
-              Revisalo y editá lo que haga falta.
+              {briefSummary ? (
+                <>
+                  <em>Valentina</em> extrajo del brief: {briefSummary}. Revisalo y editá lo que
+                  haga falta.
+                </>
+              ) : (
+                <>
+                  <em>Valentina</em> extrajo los datos del brief. Revisalos y editá lo que haga
+                  falta.
+                </>
+              )}
               <div className="sub">
                 Click en cualquier campo para editar · Tab/Enter confirma · Esc cancela
               </div>
