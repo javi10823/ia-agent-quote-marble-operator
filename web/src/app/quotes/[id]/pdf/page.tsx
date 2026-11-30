@@ -19,9 +19,9 @@ import {
   listPiecesForQuote,
 } from "@/lib/api";
 import { getServerToken } from "@/lib/auth-server";
-import { getEnvioSeed } from "@/lib/pdfFormat";
+import { derivePdfExtras } from "@/lib/pdfPageData";
 import { PdfView } from "@/components/pdf/PdfView";
-import { PdfRetry } from "@/components/pdf/PdfRetry";
+import { PdfClientLoader } from "@/components/pdf/PdfClientLoader";
 
 export default async function PdfPage({ params }: { params: { id: string } }) {
   const bearerToken = getServerToken();
@@ -53,37 +53,20 @@ export default async function PdfPage({ params }: { params: { id: string } }) {
   ]);
 
   if (metaR.status === "rejected" || calcR.status === "rejected" || traceR.status === "rejected") {
-    return (
-      <div className="col" data-testid="pdf-error">
-        <div className="section-head">
-          <h2>No pude cargar el PDF preview</h2>
-        </div>
-        <p className="font-mono" style={{ fontSize: 12, color: "var(--error)" }}>
-          {bearerToken
-            ? "No se pudieron cargar los datos del presupuesto (quote, cálculo o detalle del PDF). Reintentá; si sigue igual, volvé al paso 4 y recalculá."
-            : "Tu sesión venció o no llegó al servidor, por eso no se pudieron cargar los datos. Volvé a iniciar sesión (las sesiones duran alrededor de una hora)."}
-        </p>
-        <PdfRetry quoteId={params.id} sinSesion={!bearerToken} />
-      </div>
-    );
+    // El servidor no pudo traer los datos (típicamente el token de la cookie venció, dura ~1 hora):
+    // se piden desde el navegador, donde la sesión sigue válida.
+    return <PdfClientLoader quoteId={params.id} />;
   }
 
   const quote = metaR.value;
   const calculation = calcR.value;
   const trace = traceR.value;
   const ctx = ctxR.status === "fulfilled" ? ctxR.value : null;
-  const envioSeed = ctx
-    ? getEnvioSeed({ cliente: ctx.cliente?.value ?? null, localidad: ctx.localidad?.value ?? null })
-    : "";
+
   // Fix-up #1: piezas para sub-filas row-piece + tipologia para campo
   // "Proyecto" del grid cliente (template HTML del backend).
   const pieces = piecesR.status === "fulfilled" ? piecesR.value.pieces : [];
-  // La obra (editable en /contexto) manda; después tipología, después cliente.
-  const proyecto =
-    (ctx?.project?.value && String(ctx.project.value)) ||
-    (ctx?.tipologia?.value && String(ctx.tipologia.value)) ||
-    quote.client ||
-    "";
+  const { envioSeed, proyecto } = derivePdfExtras(ctx, quote);
 
   // Sprint 4 paso-5 · `pdfDateIso` calculado server-side y pasado como
   // string al client → evita hydration mismatch por `new Date()` corriendo
