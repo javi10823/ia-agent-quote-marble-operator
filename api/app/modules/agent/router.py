@@ -465,10 +465,11 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                 except (TypeError, ValueError):
                     z_quantity = 1
                 lado = str(z.get("lado") or "").strip() or "trasero"
+                es_alzada = z.get("tipo") == "alzada"
                 pieces.append({
                     "id": f"{tramo_id}-z{idx + 1}",
-                    "type": "zocalo",
-                    "label": f"Zócalo {lado}",
+                    "type": "alzada" if es_alzada else "zocalo",
+                    "label": f"Alzada {lado}" if es_alzada else f"Zócalo {lado}",
                     "width_mm": round(ml_f * 1000, 2),
                     "depth_mm": round(alto_f * 1000, 2),
                     "quantity": z_quantity,
@@ -549,7 +550,8 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
                     continue
                 lado = str(z.get("lado") or "trasero").strip() or "trasero"
                 z_piece: dict = {
-                    "description": f"Zócalo {lado}",
+                    # La alzada se calcula como alzada (habilita las tomas de corriente), no como zócalo.
+                    "description": f"Alzada {lado}" if z.get("tipo") == "alzada" else f"Zócalo {lado}",
                     "largo": ml_f,
                     "alto": alto_f,
                 }
