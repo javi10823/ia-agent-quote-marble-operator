@@ -28,8 +28,10 @@ body { min-width: 0; }
 @media (max-width: 1180px) {
   aside.chat { max-width: calc(100vw - 32px); }
   /* La página vuelve a scrollear entera (en escritorio es una pantalla fija). */
-  body:not([data-print]) .page { display: block; height: auto; min-height: 100vh; overflow: visible; }
-  body:not([data-print]) .main { display: block; }
+  /* !important: entre 1024 y 1180 px las reglas de escritorio (alto fijo, sin scroll de ventana) tienen más
+     especificidad y dejaban la página sin poder scrollear. */
+  body:not([data-print]) .page { display: block !important; height: auto !important; min-height: 100vh; overflow: visible !important; }
+  body:not([data-print]) .main { display: block !important; }
   body:not([data-print]) .body {
     grid-template-columns: 1fr !important; padding-left: 16px; padding-right: 16px; overflow: visible !important;
   }
@@ -232,4 +234,24 @@ body { min-width: 0; }
   .opts-sheet { width: 100%; max-height: 92vh; border-radius: 24px 24px 0 0; border-bottom: 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .opts-grip { display: block; }
   .opts-actions .btn { flex: 1; }
+}
+
+/* ─── Pantalla PDF ─── */
+/* «Crear revisión v2»: estaba pensado para fondo claro y en el tema oscuro no se leía. */
+.v2-link {
+  background: transparent; color: var(--ink); border: 1px dashed var(--line-strong);
+  min-height: 48px; border-radius: 12px;
+}
+.v2-link:hover { background: var(--surface); }
+.v2-link strong { color: var(--ink); }
+.v2-link .v2-helper { color: var(--ink-mute); font-size: 12px; }
+.pdf-stage { padding: 16px; min-height: 0; }
+.pdf-stage .pdf-iframe-wrap { margin: 0; }
+
+/* Pantalla PDF en ventana angosta: la hoja arriba y el panel de descargas debajo (una columna).
+   La grilla de dos columnas está escrita en línea en PdfView, por eso hace falta !important. */
+@media (max-width: 900px) {
+  [data-testid="pdf-view"] { grid-template-columns: 1fr !important; }
+  [data-testid="pdf-view"] .pdf-sidebar { position: static; height: auto; max-height: none; overflow: visible; }
+  .pdf-stage { padding: 12px; }
 }

@@ -135,7 +135,7 @@ export function PdfConfirmModal({ pdfFilename, xlsxFilename, onCancel, onConfirm
               Drive <span className="mono-inline">/Presupuestos/2026/05-mayo/</span>
             </li>
             <li>
-              El presupuesto pasa al estado <strong>&quot;enviado&quot;</strong> — cambios futuros
+              El presupuesto pasa al estado <strong>&quot;generado&quot;</strong> — cambios futuros
               se registran como <strong>v2</strong>
             </li>
             <li>
