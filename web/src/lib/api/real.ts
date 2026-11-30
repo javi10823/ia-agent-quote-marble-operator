@@ -832,6 +832,8 @@ interface RealGenerateResponse {
   pdf_url?: string | null;
   excel_url?: string | null;
   drive_url?: string | null;
+  drive_pdf_url?: string | null;
+  drive_excel_url?: string | null;
   drive_file_id?: string | null;
   error?: string | null;
   detail?: string | null;
@@ -842,6 +844,8 @@ interface RealQuoteWithDocs {
   pdf_url?: string | null;
   excel_url?: string | null;
   drive_url?: string | null;
+  drive_pdf_url?: string | null;
+  drive_excel_url?: string | null;
   drive_file_id?: string | null;
   updated_at?: string | null;
   client_name?: string | null;
@@ -880,6 +884,7 @@ function _adaptToPdfInfo(
     pdfUrl,
     excelUrl: raw.excel_url ?? "",
     driveUrl: raw.drive_url ?? "",
+    drivePdfUrl: raw.drive_pdf_url ?? "",
     driveFolderPath: EM_DASH_STR,
     pdfSizeKb: 0,
     excelSizeKb: 0,
