@@ -4,6 +4,7 @@
  * navega al paso 2 contexto como el desktop.
  */
 import Link from "next/link";
+import { entryPath } from "@/lib/quoteProgress";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
 import { SourceTag } from "./SourceTag";
@@ -12,7 +13,7 @@ import { formatAmount, formatM2, resolveQuoteSource } from "./format";
 export function QuoteListItem({ quote }: { quote: DashboardQuote }) {
   return (
     <Link
-      href={`/quotes/${quote.id}/contexto`}
+      href={entryPath(quote)}
       className="mlist-item"
       data-testid={`mobile-item-${quote.id}`}
       data-status={quote.status}

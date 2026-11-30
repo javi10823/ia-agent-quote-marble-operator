@@ -26,7 +26,7 @@ interface FilterDef {
 const FILTERS: FilterDef[] = [
   { id: "draft", label: "Borrador" },
   { id: "pending", label: "Pendiente" },
-  { id: "validated", label: "Validado" },
+  { id: "validated", label: "Generado" },
   { id: "sent", label: "Enviado" },
   { id: "expired", label: "Vencido" },
   { id: "lost", label: "Perdido" },

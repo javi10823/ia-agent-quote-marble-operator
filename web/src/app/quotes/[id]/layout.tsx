@@ -34,7 +34,7 @@ export default async function QuoteLayout({
       <Sidebar />
       <main className="main">
         <QuoteHeaderLive initial={quote} />
-        <Stepper />
+        <Stepper status={quote.status} />
         <div className="body no-chat">{children}</div>
       </main>
     </div>

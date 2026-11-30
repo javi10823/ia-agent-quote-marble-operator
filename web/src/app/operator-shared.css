@@ -4002,7 +4002,7 @@ body[data-empty-prev] .stepper .step.pending.done .n::before,
 }
 .status-chip.pending .dot { background: oklch(0.72 0.14 80); }
 
-/* Validado: el operador confirmó el despiece y el cálculo. */
+/* Generado: ya se generaron el PDF y el Excel del presupuesto. */
 .status-chip.validated {
   color: oklch(0.78 0.10 230);
   background: oklch(0.32 0.07 230 / 0.20);
