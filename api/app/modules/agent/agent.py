@@ -7133,6 +7133,26 @@ class AgentService:
                 )
                 inputs["material"] = "Granito Gris Mara"
 
+            # Guard 1b (bidireccional): el brief pide una variante (Leather / Fiamatado)
+            # pegada al nombre del material y el pedido de Sonnet no la trae → forzarla.
+            # Caso Dux 7219/7220: brief "Granito Negro Brasil Leather", Sonnet pasó
+            # "GRANITO NEGRO BRASIL EXTRA" (otro SKU, ~10% más barato).
+            try:
+                from app.modules.quote_engine.calculator import _find_material as _fm_guard
+                from app.modules.quote_engine.material_variant_guard import (
+                    forced_material_variant as _forced_variant,
+                )
+                _forced_mat = _forced_variant(inputs.get("material"), _pileta_all_text, _fm_guard)
+            except Exception as _e_vg:  # noqa: BLE001
+                logging.warning(f"[brief-guard-variant] no se pudo evaluar: {_e_vg}")
+                _forced_mat = None
+            if _forced_mat:
+                logging.warning(
+                    f"[brief-guard-variant] variante forzada para {save_to_qid}: "
+                    f"brief pide variante | sonnet={inputs.get('material')!r} → {_forced_mat!r}"
+                )
+                inputs["material"] = _forced_mat
+
             # Guard 2: Regrueso — comparar brief vs input.
             # Reglas (siguiendo feedback del review):
             #   a) Brief tiene N + Sonnet pasó N → ✓ no-op.
