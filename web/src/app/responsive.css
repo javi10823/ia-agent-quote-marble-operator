@@ -43,9 +43,10 @@ body { min-width: 0; }
   }
   .sidebar .brand { margin: 0 10px 0 0; flex: none; }
   .sidebar .nav-h { display: none; }
-  .sidebar > div:not(.brand) { display: none; }
+  /* El bloque del usuario y los botones traen estilos en línea: hace falta !important. */
+  .sidebar > div:not(.brand) { display: none !important; }
   .sidebar .nav-i { flex: none; }
-  .sidebar > button.nav-i { width: auto; }
+  .sidebar > button.nav-i { width: auto !important; text-align: left !important; }
   .sidebar > button.nav-i:last-child { margin-left: auto; }
 
   /* Encabezado del presupuesto en filas, sin cortar el título */
@@ -76,8 +77,9 @@ body { min-width: 0; }
   }
   .sidebar .brand { display: none; }
   .sidebar .nav-i {
-    flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0; height: 60px;
-    padding: 0 4px; min-width: 0; font-size: 0; border-radius: 0; background: transparent; border: 0; text-align: center;
+    flex: 1 0 auto; flex-direction: column; justify-content: center !important; gap: 0; height: 60px;
+    padding: 0 4px !important; min-width: 0; font-size: 0 !important; border-radius: 0;
+    background: transparent !important; border: 0 !important; text-align: center !important; width: auto !important;
   }
   .sidebar .nav-i.on { color: var(--accent); }
   .sidebar .nav-i > * { display: none; }
@@ -87,6 +89,7 @@ body { min-width: 0; }
   }
   .sidebar .nav-i::after { font-size: 11px; line-height: 1.2; margin-top: 3px; }
   .sidebar > button.nav-i:last-child { margin-left: 0; }
+  .sidebar > button.nav-i { color: var(--ink-soft); }
   .sidebar a.nav-i:nth-of-type(1) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
   .sidebar a.nav-i:nth-of-type(1)::after { content: "Presup."; }
   .sidebar a.nav-i:nth-of-type(2) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6'/%3E%3C/svg%3E"); }
