@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { getQuoteMetadata, type QuoteHeader } from "@/lib/api";
 import { AuditTray } from "@/components/observability/AuditTray";
 import { Qhead } from "./Qhead";
+import { Stepper } from "./Stepper";
 import { Topbar } from "./Topbar";
 
 export function QuoteHeaderLive({ initial }: { initial: QuoteHeader }) {
@@ -39,6 +40,9 @@ export function QuoteHeaderLive({ initial }: { initial: QuoteHeader }) {
       {/* Sprint 3 observability · banner top global gateado por body[data-audit="on"]. */}
       <AuditTray quoteId={quote.id} />
       <Qhead quote={quote} />
+      {/* La barra de pasos usa el mismo dato corregido en el navegador: el del servidor no tiene tu
+          sesión y llega como «borrador», lo que dejaba el paso PDF pendiente en uno ya generado. */}
+      <Stepper status={quote.status} />
     </>
   );
 }

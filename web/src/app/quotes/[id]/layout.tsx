@@ -11,7 +11,6 @@
  */
 import { Sidebar } from "@/components/chrome/Sidebar";
 import { QuoteHeaderLive } from "@/components/chrome/QuoteHeaderLive";
-import { Stepper } from "@/components/chrome/Stepper";
 import { getQuoteMetadata } from "@/lib/api";
 import { getServerToken } from "@/lib/auth-server";
 
@@ -34,7 +33,6 @@ export default async function QuoteLayout({
       <Sidebar />
       <main className="main">
         <QuoteHeaderLive initial={quote} />
-        <Stepper status={quote.status} />
         <div className="body no-chat">{children}</div>
       </main>
     </div>
