@@ -1503,3 +1503,82 @@ export async function createQuoteFromGmail(id: string): Promise<string> {
   if (!link.ok) console.warn("[gmail] no se pudo marcar el pedido como presupuesto", link.status);
   return draft.id;
 }
+
+/* ─── Opciones del presupuesto (pileta, anafe, tomas, regrueso, colocación) ───────────
+   GET/PATCH /api/quotes/{id}/options · el recálculo lo hace el servidor por código. */
+
+export interface QuoteOptions {
+  pileta: string | null;
+  pileta_qty: number;
+  pileta_modelo: string | null;
+  anafe: boolean;
+  tomas_qty: number;
+  regrueso_ml: number;
+  colocacion: boolean;
+}
+
+export interface QuoteOptionsResponse {
+  calculated: boolean;
+  options: QuoteOptions | null;
+  pileta_modelos: Array<{ sku: string; name: string }>;
+}
+
+export async function getQuoteOptions(
+  quoteId: string,
+  options?: { signal?: AbortSignal },
+): Promise<QuoteOptionsResponse> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/options`,
+    { signal: options?.signal },
+    20_000,
+  );
+  if (!response.ok) {
+    throw new ApiError("OPTIONS_LOAD_FAILED", "No se pudieron cargar las opciones.", response.status);
+  }
+  return (await response.json()) as QuoteOptionsResponse;
+}
+
+export async function patchQuoteOptions(
+  quoteId: string,
+  changes: Partial<{
+    pileta: string;
+    pileta_sku: string;
+    pileta_qty: number;
+    anafe: boolean;
+    tomas_qty: number;
+    regrueso_ml: number;
+    colocacion: boolean;
+  }>,
+  options?: { signal?: AbortSignal },
+): Promise<{ total_ars: number | null; total_usd: number | null; warnings: string[] }> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/options`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+      signal: options?.signal,
+    },
+    30_000,
+  );
+  if (!response.ok) {
+    let detail = "No se pudieron guardar las opciones.";
+    try {
+      const err = await response.json();
+      if (typeof err?.detail === "string") detail = err.detail;
+    } catch {
+      /* sin cuerpo */
+    }
+    const friendly: Record<string, string> = {
+      sin_calculo: "Todavía no hay un cálculo para cambiarle las opciones.",
+      despiece_pendiente: "El despiece todavía no está confirmado.",
+      sin_cambios: "No cambiaste nada.",
+      falta_modelo_pileta: "Elegí el modelo de la pileta.",
+      cantidad_invalida: "La cantidad no es válida.",
+      medida_invalida: "La medida no es válida.",
+      pileta_invalida: "El tipo de pileta no es válido.",
+    };
+    throw new ApiError("OPTIONS_SAVE_FAILED", friendly[detail] ?? detail, response.status);
+  }
+  return await response.json();
+}

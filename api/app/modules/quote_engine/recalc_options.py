@@ -1,0 +1,127 @@
+"""Cambiar las opciones del presupuesto (pileta, anafe, tomas, regrueso, colocación) y recalcular por código.
+
+Esas opciones son del presupuesto entero, no de una pieza. Antes solo se podían cambiar pidiéndoselo al
+chat y que el modelo volviera a llamar al cálculo. Acá se reconstruye la entrada del cálculo a partir del
+desglose guardado + el despiece confirmado, se aplican los cambios del operador y se vuelve a llamar al
+calculador (determinístico). Sin cambios, el resultado tiene que ser idéntico al guardado.
+"""
+from __future__ import annotations
+
+import copy
+
+PILETA_TIPOS = ("empotrada_johnson", "empotrada_cliente", "apoyo")
+
+
+def current_options(bd: dict) -> dict:
+    """Las opciones tal como están hoy en el desglose calculado."""
+    tomas = 0
+    for m in bd.get("mo_items") or []:
+        desc = str(m.get("description", "")).lower()
+        if "toma" in desc and "corriente" in desc:        # no confundir con «Flete + toma medidas»
+            tomas += int(round(float(m.get("quantity") or 0)))
+    sinks = bd.get("sinks") or []
+    return {
+        "pileta": bd.get("pileta") if sinks or bd.get("pileta") else None,
+        "pileta_qty": sum(int(s.get("quantity") or 0) for s in sinks) or int(bd.get("pileta_qty") or 0),
+        "pileta_modelo": (sinks[0].get("name") if sinks else None),
+        "anafe": bool(bd.get("anafe")),
+        "tomas_qty": tomas,
+        "regrueso_ml": float(bd.get("regrueso_ml") or 0) if bd.get("regrueso") else 0.0,
+        "colocacion": bool(bd.get("colocacion")),
+    }
+
+
+def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
+    """Entrada de `calculate_quote` equivalente a la que produjo el desglose `bd`."""
+    opts = current_options(bd)
+    has_faldon = any("faldón" in str(p.get("description", "")).lower()
+                     or "faldon" in str(p.get("description", "")).lower() for p in calc_pieces)
+    data: dict = {
+        "client_name": bd.get("client_name"),
+        "project": bd.get("project"),
+        "material": bd.get("material_name"),
+        "localidad": bd.get("localidad"),
+        "plazo": bd.get("delivery_days") or "30 días",
+        "colocacion": opts["colocacion"],
+        "is_edificio": bool(bd.get("is_edificio")),
+        "pieces": copy.deepcopy(calc_pieces),
+        "anafe": opts["anafe"],
+        "skip_flete": bool(bd.get("skip_flete")),
+        "inglete": bool(bd.get("inglete")),
+        "pulido": bool(bd.get("pulido")),
+    }
+    if bd.get("discount_pct"):
+        data["discount_pct"] = bd["discount_pct"]
+    if bd.get("mo_discount_pct"):
+        data["mo_discount_pct"] = bd["mo_discount_pct"]
+    if opts["tomas_qty"]:
+        data["tomas_qty"] = opts["tomas_qty"]
+    if opts["regrueso_ml"]:
+        data["regrueso"] = True
+        data["regrueso_ml"] = opts["regrueso_ml"]
+    if bd.get("frentin") and not has_faldon:
+        data["frentin"] = True
+        if bd.get("frentin_ml"):
+            data["frentin_ml"] = bd["frentin_ml"]
+    if bd.get("pileta"):
+        data["pileta"] = bd["pileta"]
+        data["pileta_qty"] = opts["pileta_qty"] or 1
+        # El modelo ya elegido se vuelve a resolver contra el catálogo por su nombre.
+        if opts["pileta_modelo"] and bd["pileta"] == "empotrada_johnson":
+            data["pileta_sku"] = opts["pileta_modelo"]
+    return data
+
+
+def apply_options(data: dict, changes: dict) -> str | None:
+    """Aplica los cambios del operador sobre la entrada. Devuelve un error o None."""
+    if "anafe" in changes and changes["anafe"] is not None:
+        data["anafe"] = bool(changes["anafe"])
+    if "colocacion" in changes and changes["colocacion"] is not None:
+        data["colocacion"] = bool(changes["colocacion"])
+    if "tomas_qty" in changes and changes["tomas_qty"] is not None:
+        n = int(changes["tomas_qty"])
+        if n < 0:
+            return "cantidad_invalida"
+        if n:
+            data["tomas_qty"] = n
+        else:
+            data.pop("tomas_qty", None)
+    if "regrueso_ml" in changes and changes["regrueso_ml"] is not None:
+        ml = float(changes["regrueso_ml"])
+        if ml < 0:
+            return "medida_invalida"
+        if ml:
+            data["regrueso"] = True
+            data["regrueso_ml"] = ml
+        else:
+            data.pop("regrueso", None)
+            data.pop("regrueso_ml", None)
+    if "pileta" in changes:
+        tipo = changes["pileta"]
+        raw_qty = changes.get("pileta_qty")
+        qty = int(raw_qty) if raw_qty is not None else int(data.get("pileta_qty") or 1)
+        if qty < 1:
+            return "cantidad_invalida"
+        if tipo in (None, "", "ninguna"):
+            for k in ("pileta", "pileta_qty", "pileta_sku"):
+                data.pop(k, None)
+        elif tipo in PILETA_TIPOS:
+            data["pileta"] = tipo
+            data["pileta_qty"] = qty
+            if tipo == "empotrada_johnson":
+                sku = changes.get("pileta_sku")
+                if not sku:
+                    return "falta_modelo_pileta"
+                data["pileta_sku"] = sku
+            else:
+                data.pop("pileta_sku", None)
+        else:
+            return "pileta_invalida"
+    elif "pileta_qty" in changes and changes["pileta_qty"] is not None and data.get("pileta"):
+        qty = int(changes["pileta_qty"])
+        if qty < 1:
+            return "cantidad_invalida"
+        data["pileta_qty"] = qty
+        if not data.get("pileta_sku") and data.get("pileta") == "empotrada_johnson":
+            return "falta_modelo_pileta"
+    return None

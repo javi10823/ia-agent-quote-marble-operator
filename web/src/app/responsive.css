@@ -201,3 +201,35 @@ body { min-width: 0; }
   .confirm-bar .btn.ghost { min-height: 48px; }
   body:not([data-print]) .main > .body { padding-bottom: 150px; }
 }
+
+/* ─── Opciones del presupuesto: ventana en escritorio, hoja desde abajo en celular ─── */
+.opts-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(5, 8, 12, 0.62); display: grid; place-items: center; padding: 16px; }
+.opts-sheet {
+  width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+  background: var(--bg-muted); border: 1px solid var(--line-strong); border-radius: 18px;
+  padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px;
+}
+.opts-grip { display: none; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.opts-head { display: flex; align-items: center; gap: 8px; }
+.opts-head h2 { flex: 1; margin: 0; font: italic 500 22px var(--serif); }
+.opts-x { width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink-soft); font-size: 16px; cursor: pointer; }
+.opts-body { display: flex; flex-direction: column; gap: 14px; }
+.opts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.opts-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.opts-field > span { font: 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+.opts-field select, .opts-field input {
+  height: 48px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--bg);
+  color: var(--ink); padding: 0 12px; font-size: 16px; min-width: 0;
+}
+.opts-check { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 15px; border-top: 1px solid var(--line); }
+.opts-check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.opts-muted { margin: 0; color: var(--ink-mute); font-size: 13px; line-height: 1.4; }
+.opts-error { margin: 0; color: var(--error); font-size: 14px; border: 1px solid var(--error); border-radius: 12px; padding: 10px 12px; }
+.opts-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.opts-actions .btn { min-height: 48px; }
+@media (max-width: 700px) {
+  .opts-backdrop { place-items: end center; padding: 0; }
+  .opts-sheet { width: 100%; max-height: 92vh; border-radius: 24px 24px 0 0; border-bottom: 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .opts-grip { display: block; }
+  .opts-actions .btn { flex: 1; }
+}

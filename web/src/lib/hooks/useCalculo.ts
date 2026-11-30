@@ -71,6 +71,18 @@ export function useCalculo(quoteId: string) {
     }
   }, [quoteId]);
 
+  /** Vuelve a leer el cálculo guardado (después de cambiar opciones del presupuesto). */
+  const refresh = useCallback(async () => {
+    try {
+      const r = await getCalculationForQuote(quoteId);
+      setData(r);
+      setState(r.status === "error" ? "error" : "ok");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error al actualizar el cálculo");
+      setState("error");
+    }
+  }, [quoteId]);
+
   const applyFix = useCallback(async () => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
@@ -91,5 +103,5 @@ export function useCalculo(quoteId: string) {
     setToggles((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  return { data, state, error, toggles, recalculate, applyFix, setToggle };
+  return { data, state, error, toggles, recalculate, refresh, applyFix, setToggle };
 }
