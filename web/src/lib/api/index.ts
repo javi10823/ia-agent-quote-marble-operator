@@ -36,6 +36,9 @@ export const updateContextForQuote = mocks.updateContextForQuote;
    /api/quotes/{id}); el resto de los campos es edición local sin backend
    (deuda · ver useContextForm). */
 export const IS_REAL_API = USE_REAL_API;
+export const getQuoteOptions = real.getQuoteOptions;
+export const patchQuoteOptions = real.patchQuoteOptions;
+export type { QuoteOptions, QuoteOptionsResponse } from "./real";
 export const patchQuoteFields = USE_REAL_API ? real.patchQuoteFields : mocks.patchQuoteFields;
 export const patchQuoteProject = USE_REAL_API ? real.patchQuoteProject : mocks.patchQuoteProject;
 export const getDashboardKpis = mocks.getDashboardKpis;
