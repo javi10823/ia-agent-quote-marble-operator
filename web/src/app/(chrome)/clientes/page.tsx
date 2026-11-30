@@ -13,9 +13,9 @@ export default function ClientesPage() {
         </div>
       </div>
       <div className="body" data-testid="clientes-placeholder">
-        <p>Próximamente · UI de gestión de clientes.</p>
+        <p>La gestión de clientes todavía no está disponible.</p>
         <p style={{ color: "var(--ink-mute)", fontSize: 12, marginTop: 8 }}>
-          Backend sin endpoints de clientes todavía · sub-PR posterior los agrega.
+          Por ahora el cliente se carga en cada presupuesto, en el paso Contexto.
         </p>
       </div>
     </>

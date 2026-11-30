@@ -560,7 +560,29 @@ export async function getContextForQuote(
   const detail = (await response.json()) as RealQuoteDetailResponse;
   // Adapter tolera breakdown null/undefined → devuelve todos los fields
   // como FALTA (preserva el current "—" behavior del UI).
-  return breakdownToContext(detail.quote_breakdown ?? null, detail.project ?? null);
+  const ctx = breakdownToContext(detail.quote_breakdown ?? null, detail.project ?? null);
+  return fillMissingFromQuote(ctx, detail);
+}
+
+/** Presupuestos ya armados (sin el análisis del brief guardado) mostraban Cliente y Localidad como
+ * «FALTA» aunque el presupuesto los tiene. Se completan con lo que el presupuesto guarda. */
+function fillMissingFromQuote(
+  ctx: ContextResponse,
+  detail: RealQuoteDetailResponse,
+): ContextResponse {
+  const filled: ContextResponse = { ...ctx };
+  const from: Partial<Record<"cliente" | "localidad" | "material", unknown>> = {
+    cliente: detail.client_name,
+    localidad: detail.localidad,
+    material: detail.material,
+  };
+  for (const key of ["cliente", "localidad", "material"] as const) {
+    const saved = from[key];
+    if (ctx[key].origin === "FALTA" && typeof saved === "string" && saved.trim()) {
+      filled[key] = { value: saved.trim(), origin: "BRIEF" };
+    }
+  }
+  return filled;
 }
 
 /* ─── getCatalogConfig / updateCatalogConfig · sub-PR 22.2.a ──────────

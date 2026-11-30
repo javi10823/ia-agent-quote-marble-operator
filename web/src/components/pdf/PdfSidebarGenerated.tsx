@@ -55,7 +55,7 @@ export function PdfSidebarGenerated({ baseFilename, info, trace, onCreateV2 }: P
   const handleEmail = () => {
     if (typeof window !== "undefined") {
       const subject = encodeURIComponent("Presupuesto D'Angelo Marmolería");
-      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${info.pdfUrl}\n\nSaludos,\nMarina`);
+      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${info.pdfUrl}\n\nSaludos,\nMarmolería D'Angelo`);
       window.open(`mailto:?subject=${subject}&body=${body}`, "_blank");
     }
   };
