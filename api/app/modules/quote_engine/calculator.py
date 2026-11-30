@@ -9,6 +9,16 @@ from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
 
 
+def _is_faldon_desc(desc) -> bool:
+    d = (desc or "").lower()
+    return any(kw in d for kw in ("faldón", "faldon", "frentín", "frentin"))
+
+
+def _faldon_suma_material() -> bool:
+    """¿Los m² del faldón/frentín suman al material? Sí por defecto (como Dux)."""
+    return bool(cfg("frentin.suma_material", True))
+
+
 def _round_half_up(value: float, decimals: int = 2) -> float:
     """Redondeo half-up (1.575 → 1.58, no 1.57 como hace Python por float).
 
@@ -800,8 +810,10 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
             raw_m2 = largo * dim2
             used_override = False
 
-        # Faldón/frentín: contribuye SOLO a MO (armado frentín × ml), no al
-        # m² de material. Caso DINALE 14/04/2026: la planilla del comitente
+        # Faldón/frentín: por defecto SUMA m² al material y además cobra MO
+        # (FALDON + CORTE45 por ml), como los presupuestos reales de Dux
+        # (7222, 7253, 7254; 30/11/2026). `frentin.suma_material=false` vuelve a la
+        # regla anterior (solo MO). Esa regla nació así: Caso DINALE 14/04/2026: la planilla del comitente
         # ya trae los m² con zócalo/frente incluidos; al listar el frentín
         # como pieza aparte, sumar su m² al material lo duplica. La regla
         # del negocio: los ml del frentín van al SKU FALDON (MO), no al
@@ -818,8 +830,9 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
         # total coincida con la suma visual — antes total_m2 usaba los raw
         # floats (1.5749...), generando inconsistencias entre display (5.34)
         # y precio calculado (5.33 × USD → cobraba menos de lo mostrado).
-        m2_piece_2d = _round_half_up(raw_m2, 2) if not is_frentin_piece else 0
-        if not is_frentin_piece:
+        _cuenta_m2 = (not is_frentin_piece) or _faldon_suma_material()
+        m2_piece_2d = _round_half_up(raw_m2, 2) if _cuenta_m2 else 0
+        if _cuenta_m2:
             total += m2_piece_2d * qty_in  # respect input quantity
         raw_details.append({
             "description": p.get("description", ""),
@@ -1299,6 +1312,13 @@ def calculate_quote(input_data: dict) -> dict:
     # Default 1 for residential; edificio operator passes the total.
     anafe_qty = int(input_data.get("anafe_qty", 1) or 1)
     frentin = input_data.get("frentin", False)
+    if "frentin" not in input_data and any(
+        _is_faldon_desc((pp if isinstance(pp, dict) else pp.model_dump()).get("description"))
+        for pp in pieces
+    ):
+        # Hay una pieza de faldón y nadie dijo nada del frentín: se cobra su mano de obra
+        # (FALDON por ml). Un faldón sin MO es plata que se pierde (Dux siempre lo cobra).
+        frentin = True
     inglete = input_data.get("inglete", False)
     pulido = input_data.get("pulido", False)
     plazo = input_data["plazo"]
@@ -1383,7 +1403,7 @@ def calculate_quote(input_data: dict) -> dict:
         # Auto-calculate frentin_ml from piece descriptions if not provided
         if frentin and not input_data.get("frentin_ml"):
             auto_ml = sum(
-                p.get("largo", 0)
+                p.get("largo", 0) * (p.get("quantity") or 1)
                 for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
                 if any(kw in (p.get("description") or "").lower() for kw in ["faldón", "faldon", "frentín", "frentin"])
             )
@@ -1596,7 +1616,7 @@ def calculate_quote(input_data: dict) -> dict:
         # Agrupar m² por ambiente leyendo descriptions de las piezas finales
         ambientes_m2: dict[str, float] = {}
         for pd in piece_details:
-            if pd.get("_is_frentin"):
+            if pd.get("_is_frentin") and not _faldon_suma_material():
                 continue
             amb = _detect_ambiente(pd.get("description", ""))
             if amb is None:
@@ -1633,7 +1653,7 @@ def calculate_quote(input_data: dict) -> dict:
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):
             desc = (p.get("description") or "").lower()
             if any(kw in desc for kw in ["faldón", "faldon", "frentín", "frentin"]):
-                frentin_ml += p.get("largo", 0)
+                frentin_ml += p.get("largo", 0) * (p.get("quantity") or 1)
         if frentin_ml <= 0:
             frentin_ml = 1  # Fallback: at least 1 ml
             warnings.append(
@@ -2199,7 +2219,7 @@ def build_deterministic_paso2(calc: dict) -> str:
     lines.append("|---|---|---|---|")
     _sum_disp = 0.0
     for p in pieces:
-        if p.get("_is_frentin"):
+        if p.get("_is_frentin") and not _faldon_suma_material():
             continue
         desc = p.get("description", "") or ""
         # Alzadas: colapsar a "Alzada" — el detalle del operador
