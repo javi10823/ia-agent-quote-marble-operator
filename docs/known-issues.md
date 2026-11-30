@@ -23,6 +23,25 @@ Reglas:
 **Hoy:** `rules/commercial-conditions.md` dice 40 días "parametrizable" y excepciones por m² (<1 m² 10-15 d · >15 m² 60-70 d); `CONTEXT.md` habla de tiers por m²; `catalog/config.json → delivery_days` tiene `tiers` pero `range_enabled=false` y `default: 30`, así que los tramos no se aplican. Tres fuentes, tres respuestas.
 **Quién decide:** Marina / Javi. Cuando se decida: dejar UNA fuente (config) y editarla desde el panel.
 
+### dux-30-11-2026 · ARCHITECTURE · Integrar DUX como fuente de catálogo y precios, y destino de presupuestos (ÚLTIMO paso antes de producción)
+
+**Pedido de Javi (30/11/2026):** dejar de exportar/importar JSON o CSV. Leer materiales, servicios, precios y clientes directo de DUX, y generar los presupuestos aprobados directo en DUX. Va **al final**, cuando el sistema ya funcione bien, como último paso antes de producción. No empezar antes.
+
+**Qué hay:** el handoff técnico completo está en `docs/integraciones/dux-handoff.md` (API REST v2 verificada documentalmente, contrato parcial de `POST /presupuestos`, arquitectura, fases, pruebas y pendientes).
+
+**Reglas que ya están acordadas:**
+- La IA interpreta y extrae medidas; **el código calcula**; DUX registra. La IA no fija precios ni impuestos ni aprueba escrituras.
+- Primero modo mock / solo lectura. Escrituras reales solo con autorización explícita y una cuenta o procedimiento de prueba acordado (`DUX_MODE=mock`, `DUX_WRITE_ENABLED=false` por defecto).
+- Token solo en el backend (gestor de secretos). Nunca en Git, prompts, logs ni frontend.
+- Antes de escribir: recuperar el esquema real de `items[]` de `POST /presupuestos` (no está confirmado); no mandar JSON inventado a producción.
+- Un presupuesto por versión aprobada; si el POST queda en resultado incierto, reconciliar antes de repetir.
+
+**Bloqueos / pendientes:** plan y permisos de API de la cuenta; sandbox o empresa de prueba; IDs de empresa, sucursal, personal y lista de precios; cómo están cargados servicios, unidades y moneda en DUX; si DUX devuelve el PDF oficial (si no, se conserva el generador propio).
+
+**Dato útil ya relevado (30/11):** los presupuestos finales de D'Angelo salen de DUX (ej. 7254, 6521, 7219, 7220, 7222, 7253). Sirven como respuesta correcta para medir el despiece (ingeniería inversa). En DUX las piezas de faldón entran en los m² de material; en el calculador del sistema el faldón cobra solo mano de obra: regla a definir con Javi.
+
+**Quién decide:** Javi.
+
 ### cierre-27-11-2026 · MAJOR · No todas las reglas de negocio viven en el panel /configuracion
 
 **Pedido de Javi:** todas las reglas de negocio deben vivir en una página del panel de configuración.
