@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { syncSessionCookie } from "../../src/lib/session-sync";
 
 function stubSession(value: string | null) {
-  // getSession() se desactiva sin `window` (SSR): en el entorno de test hay que simularlo.
-  vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => (k === "op_session_v1" ? value : null),
     setItem: () => {},
