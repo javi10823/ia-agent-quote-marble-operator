@@ -255,3 +255,6 @@ body { min-width: 0; }
   [data-testid="pdf-view"] .pdf-sidebar { position: static; height: auto; max-height: none; overflow: visible; }
   .pdf-stage { padding: 12px; }
 }
+
+/* El engranaje de la barra de arriba es un enlace (antes un botón que no hacía nada). */
+a.ico-btn { text-decoration: none; }

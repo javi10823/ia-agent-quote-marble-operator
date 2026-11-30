@@ -5,10 +5,9 @@
  * Reusa clases legacy `.topbar`, `.crumbs`, `.right`, `.ico-btn`,
  * `.status-chip` de operator-shared.css.
  *
- * Sprint 2: ico-buttons sin onClick, status chip estático del
- * `quote.status`. Interactividad real (notificaciones, ajustes,
- * cambio de status) en sub-PRs siguientes.
+ * El engranaje lleva a Configuración. Sin botones de adorno: lo que no hace nada no se muestra.
  */
+import Link from "next/link";
 import type { QuoteHeader } from "@/lib/api";
 import { AuditToggle } from "@/components/observability/AuditToggle";
 import { AuditCopyButton } from "@/components/observability/AuditCopyButton";
@@ -47,8 +46,8 @@ export function Topbar({ quote }: TopbarProps) {
         {/* Status chip — `.status-chip.draft` (color amarillento muted) */}
         <StatusChip status={quote.status} />
 
-        {/* Ico button · notificaciones (placeholder, no onClick) */}
-        <button type="button" className="ico-btn" title="Notificaciones">
+        {/* Ajustes: lleva a Configuración. (La campana de notificaciones se sacó: no había nada detrás.) */}
+        <Link href="/configuracion" className="ico-btn" aria-label="Configuración" title="Configuración" data-testid="topbar-settings">
           <svg
             width="14"
             height="14"
@@ -56,25 +55,12 @@ export function Topbar({ quote }: TopbarProps) {
             fill="none"
             stroke="currentColor"
             strokeWidth="1.6"
-          >
-            <path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9zM10 21a2 2 0 004 0" />
-          </svg>
-        </button>
-
-        {/* Ico button · ajustes (placeholder, no onClick) */}
-        <button type="button" className="ico-btn" title="Ajustes">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
+            aria-hidden="true"
           >
             <circle cx="12" cy="12" r="3" />
             <path d="M19 12a7 7 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.6a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.6a7 7 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" />
           </svg>
-        </button>
+        </Link>
       </div>
     </div>
   );
