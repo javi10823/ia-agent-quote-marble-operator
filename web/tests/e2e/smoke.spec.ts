@@ -35,6 +35,15 @@ test("stepper se actualiza al navegar entre rutas", async ({ page }) => {
   await expect(page.locator(".stepper")).toHaveAttribute("data-current-step", "calculo");
   await expect(page.locator('.stepper .step[data-step="calculo"]')).toHaveClass(/now/);
   await expect(page.locator('.stepper .step[data-step="despiece"]')).toHaveClass(/done/);
+  // PRES-2026-018 está «enviado»: ya se generó el PDF, así que todos los pasos están hechos.
+  await expect(page.locator('.stepper .step[data-step="pdf"]')).toHaveClass(/done/);
+});
+
+test("stepper de un borrador: los pasos que faltan quedan pendientes", async ({ page }) => {
+  // Un id que no está en el dataset cae al encabezado genérico: estado «borrador».
+  await page.goto("/quotes/PRES-BORRADOR-1/calculo");
+  await expect(page.locator('.stepper .step[data-step="calculo"]')).toHaveClass(/now/);
+  await expect(page.locator('.stepper .step[data-step="despiece"]')).toHaveClass(/done/);
   await expect(page.locator('.stepper .step[data-step="pdf"]')).not.toHaveClass(/done|now/);
 });
 

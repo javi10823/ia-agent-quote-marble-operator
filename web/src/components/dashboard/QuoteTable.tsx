@@ -7,6 +7,7 @@
 "use client";
 
 import Link from "next/link";
+import { entryPath } from "@/lib/quoteProgress";
 import { useRouter } from "next/navigation";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
@@ -63,12 +64,12 @@ export function QuoteTable({ quotes, loading }: Props) {
             // botones de adentro siguen con su propio comportamiento.
             onClick={(e) => {
               if ((e.target as HTMLElement).closest("a, button, input, select")) return;
-              router.push(`/quotes/${q.id}/contexto`);
+              router.push(entryPath(q));
             }}
           >
             <td>
               <Link
-                href={`/quotes/${q.id}/contexto`}
+                href={entryPath(q)}
                 style={{ display: "block", color: "inherit" }}
                 data-testid={`quote-link-${q.id}`}
               >
