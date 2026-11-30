@@ -52,6 +52,12 @@ Cantidad (`quantity`) — PR #405:
   El cálculo `m² total = largo × prof × quantity` lo hace el calculator
   downstream — vos solo extraés la cantidad como número aparte.
 
+Material por pieza (`material`) — SOLO cuando hay más de un material:
+- Si el texto asigna materiales distintos a piezas distintas (ej: "parrilla en Negro
+  Brasil Leather: ... aparte, en Negro Brasil Extra: ..."), poné en CADA pieza, zócalos
+  incluidos, el nombre del material que le corresponde.
+- Si hay un solo material, NO incluyas el campo `material`.
+
 Detectar también:
 - pileta: "Johnson" o "johnson" → "empotrada_johnson", "empotrada" o "bajo mesada" → "empotrada_cliente", "apoyo" → "apoyo"
 - anafe: si menciona anafe/hornalla → true
@@ -162,7 +168,50 @@ def _field(valor: float) -> dict:
     return {"opus": None, "sonnet": None, "valor": valor, "status": "CONFIRMADO"}
 
 
-def parsed_pieces_to_card(parsed: dict) -> dict | None:
+def _norm_material(m) -> str:
+    return " ".join(str(m or "").lower().split())
+
+
+def _same_material(a, b) -> bool:
+    na, nb = _norm_material(a), _norm_material(b)
+    return bool(na and nb and (na == nb or na in nb or nb in na))
+
+
+def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[dict], list[dict]]:
+    """Separa las piezas del material principal de las de otros materiales.
+
+    El modelo etiqueta `material` en cada pieza solo si el texto nombra más de uno; el
+    código decide. Este presupuesto calcula un único material, así que las piezas de
+    otro material NO se mezclan (se calcularían con el precio equivocado): se devuelven
+    aparte para avisarle al operador. Sin etiquetas, o con una sola, no cambia nada.
+    """
+    labels: list[str] = []
+    for p in pieces:
+        m = p.get("material")
+        if m and str(m).strip() and not any(_same_material(m, l) for l in labels):
+            labels.append(str(m).strip())
+    if len(labels) < 2:
+        return pieces, []
+    primary = next((l for l in labels if _same_material(l, material)), labels[0])
+    keep: list[dict] = []
+    others: dict[str, list[dict]] = {}
+    for p in pieces:
+        m = p.get("material")
+        if not m or _same_material(m, primary):
+            keep.append(p)
+            continue
+        label = next(l for l in labels if _same_material(l, m))
+        others.setdefault(label, []).append({
+            "descripcion": p.get("description") or "",
+            "largo": p.get("largo"),
+            "prof": p.get("prof"),
+            "alto": p.get("alto"),
+            "quantity": p.get("quantity") or 1,
+        })
+    return keep, [{"material": k, "piezas": v} for k, v in others.items()]
+
+
+def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | None:
     """Adapter: transforma el output de `parse_measurements()` a la misma
     shape que emite `_run_dual_read()` para que el frontend renderice la
     card editable igual que para un plano.
@@ -186,7 +235,8 @@ def parsed_pieces_to_card(parsed: dict) -> dict | None:
 
     tramos: list[dict] = []
     pending_zocalos: list[dict] = []
-    for p in parsed["pieces"]:
+    pieces, otros_materiales = split_by_material(parsed["pieces"], material)
+    for p in pieces:
         largo = p.get("largo")
         if not isinstance(largo, (int, float)) or largo <= 0:
             continue
@@ -344,7 +394,8 @@ def parsed_pieces_to_card(parsed: dict) -> dict | None:
 
     return {
         "sectores": [sector],
-        "requires_human_review": False,
+        "requires_human_review": bool(otros_materiales),
+        "otros_materiales": otros_materiales,
         "conflict_fields": [],
         "source": "TEXT",
         "view_type": "texto",
@@ -361,4 +412,4 @@ async def parse_brief_to_card(notes: str, material: str, project: str = "") -> d
     parsed = await parse_measurements(notes, material, project)
     if not parsed:
         return None
-    return parsed_pieces_to_card(parsed)
+    return parsed_pieces_to_card(parsed, material)

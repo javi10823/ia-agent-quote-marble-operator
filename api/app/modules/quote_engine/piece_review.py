@@ -55,4 +55,30 @@ def plan_warnings(dual_read: dict | None) -> list[str]:
     area = area_warning(dual_read)
     if area:
         warnings.append(area)
+    warnings.extend(_otros_materiales_warnings(dual_read))
     return warnings
+
+
+def _fmt_m(v) -> str:
+    if not isinstance(v, (int, float)):
+        return "?"
+    txt = f"{float(v):.3f}"
+    if txt.endswith("0"):  # 0.100 -> 0,10 · 0.805 se conserva
+        txt = txt[:-1]
+    return txt.replace(".", ",")
+
+
+def _otros_materiales_warnings(dual_read: dict | None) -> list[str]:
+    """El brief nombró otro material para algunas piezas: este presupuesto calcula uno solo."""
+    out = []
+    for o in (dual_read or {}).get("otros_materiales") or []:
+        piezas = ", ".join(
+            f"{_fmt_m(p.get('largo'))} x {_fmt_m(p.get('prof') if p.get('prof') else p.get('alto'))}"
+            + (f" (x{p['quantity']})" if (p.get("quantity") or 1) > 1 else "")
+            for p in o.get("piezas") or []
+        )
+        out.append(
+            f"El brief también pide {o.get('material')}: esas piezas ({piezas}) NO están en este "
+            "presupuesto, que calcula un solo material. Hacé un presupuesto aparte para ese material."
+        )
+    return out
