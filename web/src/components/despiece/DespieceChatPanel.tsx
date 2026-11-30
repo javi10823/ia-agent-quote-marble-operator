@@ -46,7 +46,11 @@ const STEP_SUGGESTIONS = [
   "¿El zócalo va por separado?",
 ];
 
-const PIECE_SUGGESTIONS = ["¿La bacha entra en este ancho?", "¿Qué bacha asumiste?", "Ver corte"];
+/** Sugerencias para una pieza concreta: las de bacha solo tienen sentido en una mesada. */
+function pieceSuggestions(type: string): string[] {
+  const base = ["¿De dónde sale esta medida?", "¿La editó alguien?"];
+  return type === "encimera" ? [...base, "¿Qué bacha asumiste?"] : base;
+}
 
 export function DespieceChatPanel({
   quoteId,
@@ -94,7 +98,7 @@ export function DespieceChatPanel({
     setDraft("");
   }
 
-  const suggestions = focused ? PIECE_SUGGESTIONS : STEP_SUGGESTIONS;
+  const suggestions = focused ? pieceSuggestions(focusedPiece.type) : STEP_SUGGESTIONS;
 
   return (
     <aside
@@ -107,7 +111,7 @@ export function DespieceChatPanel({
         <div className="vbubble" />
         <div>
           <div className="title">
-            {focused ? `${focusedPiece.id} · ${focusedPiece.label}` : "Ayuda con Despiece"}
+            {focused ? focusedPiece.label : "Ayuda con Despiece"}
           </div>
           <div className="sub">
             {flaggedPreset ? (
@@ -139,7 +143,7 @@ export function DespieceChatPanel({
         <span className="lbl">Lo que veo</span>
         {focused ? (
           <span className="pill scope-pill-focus" data-testid="chat-scope-focus">
-            {focusedPiece.id} · {focusedPiece.width_mm / 10}×{focusedPiece.depth_mm / 10}
+            {focusedPiece.width_mm / 10} × {focusedPiece.depth_mm / 10} cm
           </span>
         ) : (
           <span className="pill">Despiece · {pieceCount} piezas</span>
@@ -157,7 +161,7 @@ export function DespieceChatPanel({
             data-testid="chat-empty"
           >
             {focused
-              ? `Preguntá lo que quieras sobre ${focusedPiece.id}.`
+              ? "Preguntá lo que quieras sobre esta pieza."
               : "Hacé una pregunta o usá una sugerencia."}
           </div>
         )}
@@ -217,7 +221,7 @@ export function DespieceChatPanel({
             type="text"
             className={flaggedPreset && draft ? "prefill" : undefined}
             placeholder={
-              focused ? `Preguntá sobre ${focusedPiece.id}…` : "Preguntá sobre el despiece…"
+              focused ? "Preguntá sobre esta pieza…" : "Preguntá sobre el despiece…"
             }
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
