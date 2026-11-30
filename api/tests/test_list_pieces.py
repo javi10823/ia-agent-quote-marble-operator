@@ -619,3 +619,52 @@ class TestCorte45SiempreConFaldon:
             {"description": "Faldón", "largo": 1.2, "alto": 0.1},
         ])
         assert self._corte(r) == []
+
+
+class TestFaldonMlDesdeLasPiezas:
+    """Dux 7254 (Dinale): los metros del faldón salen de las piezas, no de lo que mande el modelo."""
+
+    PIEZAS = [
+        {"description": "Mesada c/faldón h:25cm", "largo": 0.8, "prof": 0.5, "quantity": 3},
+        {"description": "Faldón h:25cm", "largo": 0.8, "alto": 0.25, "quantity": 3},
+        {"description": "Mesada c/faldón h:25cm", "largo": 2.02, "prof": 0.5, "quantity": 4},
+        {"description": "Faldón h:25cm", "largo": 2.02, "alto": 0.25, "quantity": 4},
+        {"description": "Mesada c/faldón h:25cm", "largo": 1.9, "prof": 0.41},
+        {"description": "Faldón h:25cm", "largo": 1.9, "alto": 0.25},
+    ]
+
+    def _q(self, **extra):
+        from app.modules.quote_engine.calculator import calculate_quote
+        return calculate_quote({
+            "client_name": "T", "project": "Dinale", "material": "GRANITO GRIS PERLA 2 ESP",
+            "pieces": self.PIEZAS, "localidad": "rosario", "plazo": "40 dias", "colocacion": False, **extra,
+        })
+
+    def _mo(self, r, name):
+        return [i for i in r["mo_items"] if i["description"] == name]
+
+    def test_el_modelo_manda_4_72_y_se_usan_los_12_38_de_las_piezas(self):
+        r = self._q(frentin=True, frentin_ml=4.72, inglete=True)
+        (f,) = self._mo(r, "Armado frentín")
+        (c,) = self._mo(r, "Corte 45")
+        assert f["quantity"] == 12.38 and c["quantity"] == 24.76   # Dux: 12,38 y 24,76
+        assert any("no coinciden" in w for w in r.get("warnings", []))
+
+    def test_la_mesada_que_lleva_faldon_no_cuenta_como_faldon(self):
+        r = self._q()
+        (f,) = self._mo(r, "Armado frentín")
+        assert f["quantity"] == 12.38                                # no 24,76 por duplicar
+
+    def test_si_el_modelo_acierta_no_hay_aviso(self):
+        r = self._q(frentin=True, frentin_ml=12.38)
+        assert not any("no coinciden" in w for w in r.get("warnings", []))
+
+    def test_sin_piezas_de_faldon_se_respeta_lo_declarado(self):
+        from app.modules.quote_engine.calculator import calculate_quote
+        r = calculate_quote({
+            "client_name": "T", "project": "X", "material": "GRANITO GRIS PERLA 2 ESP",
+            "pieces": [{"description": "Mesada", "largo": 2.0, "prof": 0.6}],
+            "localidad": "rosario", "plazo": "30", "colocacion": False, "frentin": True, "frentin_ml": 2.9,
+        })
+        (f,) = self._mo(r, "Armado frentín")
+        assert f["quantity"] == 2.9
