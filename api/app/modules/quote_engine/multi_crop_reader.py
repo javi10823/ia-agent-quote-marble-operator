@@ -1241,8 +1241,22 @@ def _apply_guardrails(
     # — típicamente agarra el ancho 0.60 y lo reporta como largo también.
     # Eso es basura: un tramo de mesada no tiene largo < 1m.
     # Preferimos None honesto que número falso con apariencia válida.
+    # Excepción: una mesada corta es posible (0,92 m, 0,60 m). Si el largo es una
+    # cota impresa del plano (está en el ranking de largos) y NO es una copia del
+    # ancho, se conserva: el fallback silencioso repite el ancho o inventa un valor
+    # que ninguna cota respalda.
+    def _printed_short_length() -> bool:
+        try:
+            lv = float(largo)
+            av = float(ancho) if ancho is not None else None
+        except (TypeError, ValueError):
+            return False
+        if av is not None and abs(lv - av) <= 0.02:
+            return False
+        return any(abs(float(r["value"]) - lv) <= 0.02 for r in (ranking.get("length") or []))
+
     try:
-        if largo is not None and float(largo) < 1.0:
+        if largo is not None and float(largo) < 1.0 and not _printed_short_length():
             suspicious.append(
                 f"largo {largo}m < 1.0m — implausible como largo de tramo, invalidado"
             )
