@@ -7171,6 +7171,33 @@ class AgentService:
                 inputs["pileta"] = "empotrada_johnson"
                 inputs["pileta_qty"] = sum(m["quantity"] for m in _modelos_brief)
 
+            # Guard 1d: presupuesto de texto con varios materiales → el cálculo usa el despiece
+            # confirmado y su material (el modelo, con 3 materiales en el brief, calculó con el último).
+            try:
+                from app.modules.agent.router import _extract_calc_pieces_from_dual_read as _card_pieces
+                from app.modules.quote_engine.multi_material_guard import enforce_text_card
+                _mm_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _mm_notes = enforce_text_card(
+                    inputs,
+                    ((_mm_q.quote_breakdown or {}).get("dual_read_result") if _mm_q else None),
+                    (_mm_q.material if _mm_q else None),
+                    _card_pieces,
+                )
+                if _mm_notes:
+                    logging.warning(f"[brief-guard-multi-material] {save_to_qid}: " + " | ".join(_mm_notes))
+            except Exception as _e_mm:  # noqa: BLE001
+                logging.warning(f"[brief-guard-multi-material] no se pudo evaluar: {_e_mm}")
+
+            # Guard 1e: skip_flete solo si el operador dijo que el cliente retira / sin flete.
+            try:
+                from app.modules.quote_engine.flete_authority import authorize_skip_flete
+                _skip, _skip_msg = authorize_skip_flete(inputs.get("skip_flete"), _pileta_all_text)
+                if inputs.get("skip_flete") and not _skip:
+                    logging.warning(f"[brief-guard-flete] {save_to_qid}: skip_flete descartado ({_skip_msg})")
+                    inputs["skip_flete"] = False
+            except Exception as _e_fl:  # noqa: BLE001
+                logging.warning(f"[brief-guard-flete] no se pudo evaluar: {_e_fl}")
+
             # Guard 2: Regrueso — comparar brief vs input.
             # Reglas (siguiendo feedback del review):
             #   a) Brief tiene N + Sonnet pasó N → ✓ no-op.
