@@ -202,14 +202,21 @@ def detect_edificio(user_message: str, tables: list[list[list]]) -> DetectionRes
         )
 
     # Signal 1: operator says "edificio" or similar (strong)
-    if any(kw in msg_lower for kw in [
+    # "unidades", "planos", "láminas" y "cocinas" sueltas NO son señal: aparecen en
+    # cualquier cocina particular ("3 unidades de 0,80 x 0,50", "adjunto planos").
+    # Solo cuentan con una cantidad grande delante ("309 cocinas", "24 unidades").
+    # Caso Dux 7254 (Dinale): "x3 unidades" lo volvía edificio y no se cobraba colocación.
+    _strong_hit = any(kw in msg_lower for kw in [
         "edificio", "edificios", "building", "concesionario",
-        "departamento", "departamentos", "unidades",
+        "departamento", "departamentos",
         "torre", "torres", "constructora", "consorcio",
         "obra nueva", "fideicomiso",
-        "planos", "láminas", "laminas", "tipología", "tipologia",
-        "cocinas",  # "309 cocinas" = building, not single kitchen
-    ]):
+        "tipología", "tipologia",
+    ])
+    _counted_hit = bool(re.search(
+        r"\b\d{2,}\s*(?:unidades|cocinas|planos|l[áa]minas)\b", msg_lower
+    ))
+    if _strong_hit or _counted_hit:
         reasons.append("operador indicó edificio en el enunciado")
         confidence += 0.5
 
