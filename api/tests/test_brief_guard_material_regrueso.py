@@ -146,30 +146,10 @@ class TestBriefMentionsVariant:
 # ═══════════════════════════════════════════════════════════════════════
 
 
-@pytest.mark.xfail(
-    reason=(
-        "PR #413 deuda documentada: el guard de Gris Mara es asimétrico. "
-        "Solo dispara cuando brief NO tiene variante. Caso inverso (brief "
-        "tiene 'Fiamatado' y Sonnet droppea a base) NO está cubierto. "
-        "Cuando aparezca el caso real, ampliar a bidireccional. Mientras "
-        "tanto este xfail mantiene visible la deuda."
-    ),
-    strict=True,
-)
-def test_brief_has_variant_sonnet_drops_NOT_FIXED_doc_only():
-    """Caso reverso: brief explícito 'Fiamatado' pero Sonnet pasa
-    'Granito Gris Mara' base. Hoy el guard NO lo corrige.
-
-    Si este xfail empieza a pasar (reason=PASSED), significa que
-    alguien arregló la asimetría y se puede borrar el xfail.
-    """
-    from app.modules.agent.agent import _brief_mentions_gris_mara_variant
+def test_brief_has_variant_sonnet_drops_now_fixed():
+    """Caso reverso (antes xfail del PR #413): brief con 'Fiamatado' y Sonnet pasa la base.
+    Ahora lo cubre `forced_material_variant` (Guard 1b)."""
+    from app.modules.quote_engine.calculator import _find_material
+    from app.modules.quote_engine.material_variant_guard import forced_material_variant
     brief = "Material: Granito Gris Mara Fiamatado 20mm"
-    sonnet_input_material = "Granito Gris Mara"
-    # Lo que esperaría un guard simétrico:
-    variant = _brief_mentions_gris_mara_variant(brief)
-    assert variant == "fiamatado"
-    # Y el guard debería forzar que `inputs["material"]` incluya
-    # "fiamatado" — pero hoy NO lo hace. Por eso xfail.
-    # Simulación: el guard actual no toca cuando brief tiene variante.
-    assert "fiamatado" in sonnet_input_material.lower()  # ← falla intencional
+    assert forced_material_variant("Granito Gris Mara", brief, _find_material) == "Granito Gris Mara Fiamatado"
