@@ -103,8 +103,10 @@ class TestTokenBudget:
         # sprint-4/project-inferred — bump 55_500 → 55_700 para acomodar las dos
         # frases de excepción "PROYECTO/OBRA YA DEFINIDO" en CONTEXT.md
         # (~100 tokens). Mismo criterio que PR #401: guardrail defensivo.
-        assert raw_tokens < 55_700, (
-            f"Raw prompt exceeds 55.7K token limit: {raw_tokens} tokens ({total_chars} chars)"
+        # pileta_modelos (varios modelos de pileta en un pedido) — bump 55_700 → 55_900 para acomodar
+        # el campo del tool schema de calculate_quote (~80 tokens). Mismo criterio: guardrail defensivo.
+        assert raw_tokens < 55_900, (
+            f"Raw prompt exceeds 55.9K token limit: {raw_tokens} tokens ({total_chars} chars)"
         )
 
     def test_dynamic_examples_capped_at_2(self):
