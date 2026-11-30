@@ -82,6 +82,7 @@ class QuoteCompareItem(BaseModel):
     excel_url: Optional[str] = None
     drive_url: Optional[str] = None
     quote_breakdown: Optional[dict] = None
+    quote_kind: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

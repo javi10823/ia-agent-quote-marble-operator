@@ -635,7 +635,7 @@ export function DespieceView({ quoteId }: Props) {
                 {" "}
                 ·{" "}
                 <strong className="t-human">
-                  {editedCount} edición{editedCount === 1 ? "" : "es"}
+                  {editedCount} {editedCount === 1 ? "edición" : "ediciones"}
                 </strong>{" "}
                 tuyas
               </>

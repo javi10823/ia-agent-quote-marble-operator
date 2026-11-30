@@ -46,11 +46,15 @@ export function QuoteVariants({ quoteId }: { quoteId: string }) {
 
   if (variants.length < 2) return null;
 
+  // Presupuestos de una misma obra con distinto material no son alternativas: no se comparan.
+  const mismaObra = variants.every((v) => v.quote_kind === "obra_material");
+
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-    <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <span className="qv">
+    <label className="qv-label">
       Variantes
       <select
+        className="qv-select"
         data-testid="quote-variants"
         value={quoteId}
         onChange={(e) => {
@@ -64,14 +68,17 @@ export function QuoteVariants({ quoteId }: { quoteId: string }) {
         ))}
       </select>
     </label>
+    {!mismaObra && (
     <button
       type="button"
+      className="qv-btn"
       data-testid="quote-variants-pdf"
       disabled={pdfBusy}
       onClick={openComparePdf}
     >
       {pdfBusy ? "Generando…" : pdfError ? "Reintentar PDF" : "PDF comparativo"}
     </button>
+    )}
     </span>
   );
 }

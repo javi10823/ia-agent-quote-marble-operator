@@ -1245,6 +1245,8 @@ export interface QuoteVariant {
   total_ars: number;
   total_usd: number;
   status: string;
+  /** "obra_material" = presupuestos de la misma obra con distinto material (no son alternativas). */
+  quote_kind?: string | null;
 }
 
 /** GET /api/quotes/{id}/compare/pdf · PDF comparativo de todas las variantes. */
@@ -1307,6 +1309,7 @@ export async function listQuoteVariants(
     total_ars: typeof q.total_ars === "number" ? q.total_ars : 0,
     total_usd: typeof q.total_usd === "number" ? q.total_usd : 0,
     status: typeof q.status === "string" ? q.status : "",
+    quote_kind: typeof q.quote_kind === "string" ? q.quote_kind : null,
   }));
 }
 

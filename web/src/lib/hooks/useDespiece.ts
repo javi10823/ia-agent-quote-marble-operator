@@ -139,7 +139,7 @@ export function useDespiece(quoteId: string) {
     (p) => p.edited === true || p.origin === "EDITADO" || p.origin === "AGREGADO_MANUAL",
   );
   const editedCount = pieces.filter(
-    (p) => p.edited === true || p.origin === "AGREGADO_MANUAL",
+    (p) => p.edited === true || p.origin === "EDITADO" || p.origin === "AGREGADO_MANUAL",
   ).length;
 
   // Sprint 3 error-states · flags del PieceList propagados al UI.
