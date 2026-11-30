@@ -3,7 +3,8 @@ import logging
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,12 +12,17 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.gmail_connection import GmailConnection
 from app.models.gmail_message import GmailMessage
-from app.modules.gmail import client as gmail_client, oauth, sync
+from app.modules.gmail import client as gmail_client, oauth, parse, sync
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/gmail", tags=["gmail"])
 
 CONNECTION_ID = "default"
+
+# Mismos límites que la subida de planos del operador.
+PLAN_MIMES = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
+MAX_PLAN_BYTES = 10 * 1024 * 1024
+MAX_PLAN_FILES = 5
 
 
 def _configured() -> bool:
@@ -162,5 +168,91 @@ async def dismiss_request(message_id: str, db: AsyncSession = Depends(get_db)):
     if not m:
         raise HTTPException(status_code=404, detail="No existe")
     m.status = "descartado"
+    await db.commit()
+    return {"ok": True}
+
+
+async def _access_token(db: AsyncSession) -> str:
+    conn = await db.get(GmailConnection, CONNECTION_ID)
+    if not conn:
+        raise HTTPException(status_code=409, detail="Gmail no está conectado")
+    refresh = oauth.decrypt_token(conn.refresh_token_enc, settings.SECRET_KEY)
+    if not refresh:
+        raise HTTPException(status_code=409, detail="reconectar")
+    try:
+        return await gmail_client.access_token_from_refresh(
+            refresh, settings.GOOGLE_OAUTH_CLIENT_ID, settings.GOOGLE_OAUTH_CLIENT_SECRET,
+        )
+    except gmail_client.ReconnectNeeded:
+        raise HTTPException(status_code=409, detail="reconectar")
+
+
+def usable_attachments(attachments: list[dict]) -> list[dict]:
+    """Adjuntos que el flujo de planos acepta (PDF/imagen, <=10 MB), con su posición en el mail."""
+    out = []
+    for i, a in enumerate(attachments):
+        if a.get("mime") in PLAN_MIMES and 0 < int(a.get("size") or 0) <= MAX_PLAN_BYTES:
+            out.append({"index": i, "filename": a["filename"], "mime": a["mime"], "size": a["size"]})
+    return out[:MAX_PLAN_FILES]
+
+
+def build_brief(parsed: dict) -> str:
+    """Texto que se le pasa a la IA como brief: el mail tal cual, sin interpretarlo."""
+    head = f"Pedido recibido por mail de {parsed['from_name'] or parsed['from_email']}"
+    if parsed["subject"]:
+        head += f" (asunto: {parsed['subject']})"
+    return f"{head}.\n\n{parsed['body'] or parsed['snippet']}".strip()
+
+
+async def _load_request(db: AsyncSession, message_id: str) -> tuple[GmailMessage, dict, str]:
+    m = await db.get(GmailMessage, message_id)
+    if not m or not m.es_pedido:
+        raise HTTPException(status_code=404, detail="No existe ese pedido")
+    access = await _access_token(db)
+    try:
+        parsed = parse.parse_message(await gmail_client.get_message(access, message_id))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[gmail] no se pudo leer el mail ({type(e).__name__})")
+        raise HTTPException(status_code=502, detail="No se pudo leer el mail. Probá de nuevo.")
+    return m, parsed, access
+
+
+@router.get("/requests/{message_id}/brief")
+async def request_brief(message_id: str, db: AsyncSession = Depends(get_db)):
+    """Texto del mail y adjuntos aptos para armar el presupuesto."""
+    _m, parsed, _access = await _load_request(db, message_id)
+    return {
+        "brief_text": build_brief(parsed),
+        "attachments": usable_attachments(parsed["attachments"]),
+    }
+
+
+@router.get("/requests/{message_id}/attachments/{index}")
+async def request_attachment(message_id: str, index: int, db: AsyncSession = Depends(get_db)):
+    _m, parsed, access = await _load_request(db, message_id)
+    allowed = {a["index"] for a in usable_attachments(parsed["attachments"])}
+    if index not in allowed:
+        raise HTTPException(status_code=404, detail="Adjunto no disponible")
+    att = parsed["attachments"][index]
+    try:
+        data = await gmail_client.get_attachment(access, message_id, att["attachment_id"])
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[gmail] no se pudo bajar el adjunto ({type(e).__name__})")
+        raise HTTPException(status_code=502, detail="No se pudo bajar el adjunto. Probá de nuevo.")
+    return Response(content=data, media_type=att["mime"])
+
+
+class LinkQuote(BaseModel):
+    quote_id: str
+
+
+@router.post("/requests/{message_id}/quote")
+async def link_quote(message_id: str, body: LinkQuote, db: AsyncSession = Depends(get_db)):
+    """Marca el pedido como ya convertido en presupuesto (sale de la bandeja)."""
+    m = await db.get(GmailMessage, message_id)
+    if not m:
+        raise HTTPException(status_code=404, detail="No existe")
+    m.status = "presupuesto"
+    m.quote_id = body.quote_id
     await db.commit()
     return {"ok": True}

@@ -43,3 +43,15 @@ async def get_message(access_token: str, message_id: str) -> dict:
         )
     r.raise_for_status()
     return r.json()
+
+
+async def get_attachment(access_token: str, message_id: str, attachment_id: str) -> bytes:
+    import base64
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.get(
+            f"{API}/messages/{message_id}/attachments/{attachment_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+    r.raise_for_status()
+    data = r.json().get("data") or ""
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))

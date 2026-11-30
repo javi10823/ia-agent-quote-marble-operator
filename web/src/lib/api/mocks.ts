@@ -1493,3 +1493,7 @@ export async function syncGmail(): Promise<import("./real").GmailSyncResult> {
   return { revisados: 0, pedidos_nuevos: 0, sin_clasificar: 0, pendientes: 0 };
 }
 export async function dismissGmailRequest(_id: string): Promise<void> {}
+
+export async function createQuoteFromGmail(_id: string): Promise<string> {
+  return "mock-quote";
+}
