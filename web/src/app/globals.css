@@ -89,6 +89,15 @@
 .dashboard-v2 {
   padding: 32px 24px 24px;
 }
+/* En escritorio el .page tiene el alto de la ventana y no scrollea: la home tiene que scrollear
+   por dentro (como el Catálogo con su .body), si no solo se alcanzan las primeras filas. */
+@media (min-width: 1024px) {
+  body:not([data-print]):not([data-mobile]) .dashboard-v2 {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
 .dashboard-v2 .row-greet-actions {
   display: flex;
   align-items: flex-end;

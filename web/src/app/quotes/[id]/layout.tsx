@@ -10,10 +10,8 @@
  * y Topbar siempre mostraran datos de PRES-018 sin importar la URL.
  */
 import { Sidebar } from "@/components/chrome/Sidebar";
-import { Topbar } from "@/components/chrome/Topbar";
-import { Qhead } from "@/components/chrome/Qhead";
+import { QuoteHeaderLive } from "@/components/chrome/QuoteHeaderLive";
 import { Stepper } from "@/components/chrome/Stepper";
-import { AuditTray } from "@/components/observability/AuditTray";
 import { getQuoteMetadata } from "@/lib/api";
 import { getServerToken } from "@/lib/auth-server";
 
@@ -35,11 +33,7 @@ export default async function QuoteLayout({
     <div className="page">
       <Sidebar />
       <main className="main">
-        <Topbar quote={quote} />
-        {/* Sprint 3 observability · banner top global gateado por
-            body[data-audit="on"] (CSS · useAuditMode). */}
-        <AuditTray quoteId={params.id} />
-        <Qhead quote={quote} />
+        <QuoteHeaderLive initial={quote} />
         <Stepper />
         <div className="body no-chat">{children}</div>
       </main>

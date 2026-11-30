@@ -57,6 +57,12 @@ function shortenId(id: string): string {
   return id;
 }
 
+/** Breadcrumb del Topbar: id corto + cliente, sin el "—" suelto cuando falta el cliente. */
+export function getQuoteCrumb(quote: QuoteHeader): string {
+  const id = shortenId(quote.id ?? "");
+  return isValid(quote.client) ? `${id} · ${quote.client.trim()}` : id;
+}
+
 /**
  * Sub del Qhead · `{id} · {material} · {m2} m²`. Ocultá campos cuando son
  * em-dash. Siempre muestra el `id` (es el único garantizado por el routing).
