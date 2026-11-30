@@ -1605,6 +1605,40 @@ def _build_inferred_project_block(quote) -> Optional[dict]:
 
 
 def _extract_quote_info(user_message: str) -> dict:
+    """Extrae cliente, obra y material del mensaje, respetando los chips de «Nuevo presupuesto».
+
+    La pantalla de entrada antepone una primera línea «Cliente: X · Ambiente: Y · Plazo: Z». Esa línea
+    se lee aparte: antes el extractor la trataba como parte del brief y el cliente quedaba como
+    «X · Ambiente:». El ambiente del chip es la obra salvo que el texto traiga «Obra:» / «Proyecto:».
+    """
+    import re as _re
+    msg = (user_message or "").strip()
+    chips: dict = {}
+    # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
+    # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
+    first, sep, rest = msg.partition("\n\n")
+    segs = [x.strip() for x in first.split(" · ")]
+    if (
+        sep
+        and "\n" not in first
+        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):\s*\S", x) for x in segs)
+        and not _re.search(r"(?i)\b(obra|proyecto|material|tel|tel[eé]fono|e-?mail)\s*:", first.split(":", 1)[1])
+    ):
+        for x in segs:
+            k, _, v = x.partition(":")
+            chips[k.strip().lower()] = v.strip()
+        msg = rest.strip()
+    info = _extract_quote_info_raw(msg)
+    if chips.get("cliente"):
+        info["client_name"] = chips["cliente"]
+    if chips.get("ambiente") and not info.get("project"):
+        info["project"] = chips["ambiente"]
+    if chips.get("plazo"):
+        info["plazo"] = chips["plazo"]
+    return info
+
+
+def _extract_quote_info_raw(user_message: str) -> dict:
     """Extract client name, project (obra) and material from user message.
 
     Reconoce múltiples formatos típicos del operador:
@@ -1678,8 +1712,10 @@ def _extract_quote_info(user_message: str) -> dict:
     # 2) "Proyecto: Y" / "Obra: Y" (ambos aceptados).
     # PR #410 — cortar también por `material:` (mismo bug de header
     # en una sola línea: `OBRA: ... MATERIAL: ...` no cortaba antes).
+    # «Obra en Funes (casa nueva)…» es prosa, no un título de obra: sin dos puntos, «obra» /
+    # «proyecto» seguidos de una preposición no abren un nombre de obra.
     proj_match = re.search(
-        r"(?:proyecto|obra)[:\s]+(.+?)(?:\s+material[:\s]|\n|,|$)",
+        r"(?:proyecto|obra)(?::\s*|\s+(?!(?:en|de|del|nueva|nuevo|para|a|con|particular)\b))(.+?)(?:\s+material[:\s]|\n|,|$)",
         msg, re.IGNORECASE,
     )
     if proj_match:
