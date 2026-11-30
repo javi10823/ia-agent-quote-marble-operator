@@ -83,7 +83,8 @@ _AMBIENTE_KEYWORDS = {
     "baño": "Baño",
     "bano": "Baño",
     "vanitory": "Vanitory",
-    "isla": "Isla",
+    # «isla» NO es un ambiente: es una pieza de la cocina. Contarla partía la colocación en
+    # «cocina» + «isla» (prueba 30/11: 8,69 m² en dos líneas en vez de 9,02 en una).
     "barra": "Barra",
     "bar": "Barra",
 }
