@@ -12,7 +12,7 @@
  */
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pieceM2Total, pieceM2Unit, type Piece } from "@/lib/api";
 import { PieceCell } from "./PieceCell";
 import { PieceChatButton } from "./PieceChatButton";
@@ -52,6 +52,7 @@ export function PieceRow({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [menuPos, setMenuPos] = useState<React.CSSProperties>({});
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   // Lo que ve el operador: el nombre de la pieza, no el id interno ("t2").
   const name = piece.label || piece.id;
 
@@ -83,33 +84,53 @@ export function PieceRow({
   }
 
   // La tabla tiene overflow oculto: un menú absoluto dentro de la fila se corta en las
-  // últimas filas. Se posiciona fijo respecto del botón y se abre hacia arriba si abajo no entra.
-  function computeMenuPos(): React.CSSProperties | null {
+  // últimas filas. Se posiciona fijo respecto del botón: hacia abajo si entra, hacia arriba si
+  // no, y si no entra ni arriba ni abajo se apoya contra el borde de la ventana. Usa la altura
+  // REAL del menú (una estimación fija lo dejaba afuera: «Eliminar pieza» quedaba fuera de pantalla).
+  function computeMenuPos(menuH: number): React.CSSProperties | null {
     const rect = menuBtnRef.current?.getBoundingClientRect();
     if (!rect) return null;
-    const MENU_H = 190;
-    const openUp = rect.bottom + MENU_H > window.innerHeight && rect.top > MENU_H;
+    const MARGIN = 8;
+    const fitsBelow = menuH <= window.innerHeight - rect.bottom - MARGIN;
+    const fitsAbove = menuH <= rect.top - MARGIN;
+    // Preferencia: debajo del botón; si no entra, encima; si no, contra el borde de la ventana.
+    const wanted = fitsBelow ? rect.bottom + 4 : fitsAbove ? rect.top - 4 - menuH : window.innerHeight;
+    // Siempre entero dentro de la ventana, aunque el botón esté pegado al borde o fuera de pantalla.
+    const top = Math.min(Math.max(MARGIN, wanted), window.innerHeight - menuH - MARGIN);
     return {
       position: "fixed",
       margin: 0,
       zIndex: 60,
-      right: Math.max(8, window.innerWidth - rect.right),
-      ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      top,
+      right: Math.max(MARGIN, window.innerWidth - rect.right),
     };
   }
 
+  function currentMenuHeight(): number {
+    return menuRef.current?.offsetHeight ?? 230; // primera pasada: estimación; después, la real
+  }
+
   function openMenu() {
-    const pos = computeMenuPos();
+    const pos = computeMenuPos(currentMenuHeight());
     if (pos) setMenuPos(pos);
     setMenuOpen(true);
   }
+
+  // Ya abierto (y cuando cambia el contenido, ej. «¿Confirmar?»): se re-acomoda con la altura real.
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const pos = computeMenuPos(currentMenuHeight());
+    if (pos) setMenuPos(pos);
+    // computeMenuPos solo lee refs y el tamaño de la ventana.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen, confirmDelete]);
 
   // Con la tabla scrolleando, el menú sigue al botón (no se cierra: cerrarlo con cada scroll
   // rompía hasta el clic en "Eliminar pieza", porque el propio clic hace scroll).
   useEffect(() => {
     if (!menuOpen) return;
     const follow = () => {
-      const pos = computeMenuPos();
+      const pos = computeMenuPos(currentMenuHeight());
       if (pos) setMenuPos(pos);
     };
     window.addEventListener("scroll", follow, true);
@@ -206,7 +227,7 @@ export function PieceRow({
           ⋯
         </button>
         {menuOpen && (
-          <div className="regen-menu open" role="menu" style={menuPos}>
+          <div className="regen-menu open" role="menu" style={menuPos} ref={menuRef}>
             <PieceChatButton
               pieceId={piece.id}
               label={name}
