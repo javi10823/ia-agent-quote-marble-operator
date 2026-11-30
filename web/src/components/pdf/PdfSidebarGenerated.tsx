@@ -18,7 +18,7 @@
 "use client";
 
 import { useState } from "react";
-import { absoluteFileUrl, checkFile, FILE_MESSAGES } from "@/lib/files";
+import { absoluteFileUrl, checkFile, FILE_MESSAGES, FILES_NEED_CHECK } from "@/lib/files";
 import { IS_REAL_API, triggerPdfV2Generation } from "@/lib/api";
 import type { PdfGeneratedInfo, PdfTrace } from "@/lib/api";
 
@@ -41,10 +41,19 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
   /** Abre el archivo contra la API (con tu sesión) o explica por qué no se puede. */
   const openFile = async (path: string) => {
     setFileError(null);
+    if (!FILES_NEED_CHECK) {
+      window.open(absoluteFileUrl(path), "_blank");
+      return;
+    }
+    // La pestaña se abre ya, en el mismo instante del clic: si se abriera después de esperar la
+    // comprobación, el navegador la tomaría por una ventana emergente y la bloquearía.
+    const win = window.open("", "_blank");
     const check = await checkFile(path);
     if (check === "ok") {
-      window.open(absoluteFileUrl(path), "_blank");
+      if (win) win.location.href = absoluteFileUrl(path);
+      else window.open(absoluteFileUrl(path), "_blank");
     } else {
+      win?.close();
       setFileError({ kind: check });
     }
   };
