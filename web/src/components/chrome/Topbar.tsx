@@ -8,7 +8,7 @@
  * El engranaje lleva a Configuración. Sin botones de adorno: lo que no hace nada no se muestra.
  */
 import Link from "next/link";
-import type { QuoteHeader } from "@/lib/api";
+import { IS_REAL_API, type QuoteHeader } from "@/lib/api";
 import { AuditToggle } from "@/components/observability/AuditToggle";
 import { AuditCopyButton } from "@/components/observability/AuditCopyButton";
 import { DeriveMaterialButton } from "@/components/quote/DeriveMaterialButton";
@@ -41,7 +41,8 @@ export function Topbar({ quote }: TopbarProps) {
         <AuditCopyButton quoteId={quote.id} />
 
         {/* Sprint 3 observability · audit toggle global (refactor decisión Javi C). */}
-        <AuditToggle />
+        {/* Maqueta: en producción no muestra nada con datos reales. */}
+        {!IS_REAL_API && <AuditToggle />}
 
         {/* Status chip — `.status-chip.draft` (color amarillento muted) */}
         <StatusChip status={quote.status} />

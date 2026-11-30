@@ -17,6 +17,10 @@ import { useRouter } from "next/navigation";
 import { streamChat, IS_REAL_API, type ContextData, type ContextResponse } from "@/lib/api";
 import { ContextField } from "./ContextField";
 
+// Maqueta: en producción solo estos campos se guardan y llegan al cálculo.
+// Los demás se muestran de solo lectura (se corrigen por el chat).
+const SAVED_FIELDS: ReadonlyArray<keyof ContextData> = ["cliente", "localidad", "plazo", "anafe", "project"];
+
 export interface FieldDef {
   name: keyof ContextData;
   label: string;
@@ -147,7 +151,7 @@ export function ContextForm({
             <>
               Editaste {editedCount} campo{editedCount === 1 ? "" : "s"}.{" "}
               {IS_REAL_API
-                ? "La obra se guarda; los demás campos son solo visuales por ahora (corregilos por el chat con Valentina)."
+                ? "Cliente, localidad, plazo, anafe y obra se guardan al editarlos. Lo demás se corrige por el chat con Valentina."
                 : "Los cambios se aplican al cálculo del paso 3."}
               <div className="sub">
                 Click en cualquier campo para seguir editando · ✏ marca los editados
@@ -205,6 +209,7 @@ export function ContextForm({
                 label={f.label}
                 hint={f.hint}
                 type={f.type}
+                readOnly={IS_REAL_API && !SAVED_FIELDS.includes(f.name)}
                 maxLength={f.name === "project" ? 500 : undefined}
                 field={context[f.name]}
                 originLabel={

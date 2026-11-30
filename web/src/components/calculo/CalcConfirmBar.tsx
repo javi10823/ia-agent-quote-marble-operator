@@ -5,6 +5,7 @@
 "use client";
 
 import { useState } from "react";
+import { IS_REAL_API } from "@/lib/api";
 
 interface Props {
   quoteId: string;
@@ -32,27 +33,32 @@ export function CalcConfirmBar({
           </span>
         ) : (
           <>
-            Vigencia
-            <input
-              className="vig-input"
-              type="text"
-              value={vigencia}
-              onChange={(e) => setVigencia(e.target.value)}
-              data-testid="vig-input"
-              style={{
-                margin: "0 6px",
-                padding: "3px 8px",
-                width: 50,
-                background: "var(--surface-2)",
-                border: "1px solid var(--line)",
-                borderRadius: "var(--r-sm)",
-                color: "var(--ink)",
-                fontFamily: "var(--mono)",
-                fontSize: 13,
-                textAlign: "center",
-              }}
-            />
-            días · listo para generar PDF
+            {/* Maqueta: en producción no hace nada, se oculta (la vigencia es solo local, el PDF no la usa). */}
+            {!IS_REAL_API && (
+              <>
+                Vigencia
+                <input
+                  className="vig-input"
+                  type="text"
+                  value={vigencia}
+                  onChange={(e) => setVigencia(e.target.value)}
+                  data-testid="vig-input"
+                  style={{
+                    margin: "0 6px",
+                    padding: "3px 8px",
+                    width: 50,
+                    background: "var(--surface-2)",
+                    border: "1px solid var(--line)",
+                    borderRadius: "var(--r-sm)",
+                    color: "var(--ink)",
+                    fontFamily: "var(--mono)",
+                    fontSize: 13,
+                    textAlign: "center",
+                  }}
+                />
+              </>
+            )}
+            {IS_REAL_API ? "Listo para generar PDF" : "días · listo para generar PDF"}
           </>
         )}
       </div>

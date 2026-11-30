@@ -1,3 +1,4 @@
 api/.env
 api/dev.db
 web/.env.local
+node_modules

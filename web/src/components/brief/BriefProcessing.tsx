@@ -37,6 +37,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { IS_REAL_API } from "@/lib/api";
 
 interface Props {
   onCancel: () => void;
@@ -122,7 +123,8 @@ export function BriefProcessing({ onCancel, planName }: Props) {
             </span>
           )}
           <span className="spacer" />
-          {showPartialCommit && (
+          {/* Maqueta: en producción no hace nada (solo un aviso de "próximamente"). */}
+          {!IS_REAL_API && showPartialCommit && (
             <button
               type="button"
               className="btn ghost"
