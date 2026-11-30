@@ -7,7 +7,7 @@ import type { DashboardStatus } from "@/lib/api";
 const LABELS: Record<DashboardStatus, string> = {
   draft: "Borrador",
   pending: "Pendiente",
-  validated: "Validado",
+  validated: "Generado",
   sent: "Enviado",
   expired: "Vencido",
   lost: "Perdido",
