@@ -42,6 +42,8 @@ Reglas de medidas:
 - Faldón: pieza vertical del borde frontal (dice "faldón", "FALDON" o "frentín"). NO es un
   zócalo aunque tenga largo × alto: devolvelo con `"tipo": "faldon"`, `largo` (ml) y `alto`.
   Los zócalos van SIN `tipo`.
+- Regrueso ("regrueso", "REGRUESO frente 6,50 ml"): NO es un faldón ni una pieza: es un servicio que
+  se cobra por metro lineal. No lo incluyas en `pieces`.
 
 Cantidad (`quantity`) — PR #405:
 - Por DEFECTO `quantity=1` (cocinas particulares, una mesada por pieza).
@@ -177,6 +179,11 @@ def is_faldon(p: dict) -> bool:
 
     Lo marca el modelo con `tipo`, pero el código también lo reconoce por la descripción.
     """
+    desc0 = str(p.get("description") or "").lower()
+    if "regrueso" in desc0:
+        # El regrueso es otro servicio (MO por metro lineal): nunca es un faldón, aunque el modelo
+        # lo haya marcado así (prueba 30/11: «regrueso frente 6,50 ml» salió como faldón de 650 x 2).
+        return False
     if str(p.get("tipo") or "").lower() in ("faldon", "faldón", "frentin", "frentín"):
         return True
     desc = str(p.get("description") or "").lower()
@@ -441,6 +448,9 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         "sectores": [sector],
         "requires_human_review": bool(otros_materiales),
         "otros_materiales": otros_materiales,
+        "material_principal": (
+            next((str(p["material"]).strip() for p in pieces if p.get("material")), None) or material
+        ) if otros_materiales else None,
         "conflict_fields": [],
         "source": "TEXT",
         "view_type": "texto",
