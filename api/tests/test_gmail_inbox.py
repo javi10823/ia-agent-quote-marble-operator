@@ -225,3 +225,28 @@ async def test_vincular_presupuesto_saca_el_pedido_de_la_bandeja(client, db_sess
     await db_session.refresh(m)
     assert (m.status, m.quote_id) == ("presupuesto", "q-123")
     assert (await client.get("/api/gmail/requests")).json() == []
+
+
+@pytest.mark.asyncio
+async def test_sync_clasifica_en_paralelo_con_tope_y_guarda_todo(client, db_session, conectado):
+    import asyncio
+    await conectado()
+    ids = [f"p{i}" for i in range(12)]
+    activos = {"now": 0, "max": 0}
+
+    async def lenta(msg):
+        activos["now"] += 1
+        activos["max"] = max(activos["max"], activos["now"])
+        await asyncio.sleep(0.02)
+        activos["now"] -= 1
+        return {"es_pedido": False, "resumen": "no"}
+
+    with patch.object(client_mod(), "access_token_from_refresh", AsyncMock(return_value="tok")), \
+         patch.object(client_mod(), "list_message_ids", AsyncMock(return_value=ids)), \
+         patch.object(client_mod(), "get_message", AsyncMock(side_effect=lambda t, mid: _raw(mid))), \
+         patch.object(classify, "classify_message", side_effect=lenta):
+        r = await client.post("/api/gmail/sync")
+    assert r.json()["revisados"] == 12
+    assert 1 < activos["max"] <= sync.CONCURRENCY
+    guardados = (await db_session.execute(select(GmailMessage.id))).scalars().all()
+    assert sorted(guardados) == sorted(ids)

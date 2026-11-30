@@ -1,6 +1,8 @@
 """Revisar la casilla: trae los mails nuevos, la IA los clasifica, el código deduplica."""
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +10,7 @@ from app.models.gmail_message import GmailMessage
 from app.modules.gmail import classify, client, parse
 
 MAX_NEW_PER_SYNC = 25  # tope de costo: el resto se procesa en la próxima actualización
+CONCURRENCY = 5  # mails que se leen y clasifican a la vez
 
 
 def pick_new_ids(listed: list[str], known: set[str], limit: int = MAX_NEW_PER_SYNC) -> list[str]:
@@ -28,9 +31,16 @@ async def sync_inbox(db: AsyncSession, access_token: str) -> dict:
     known = set((await db.execute(select(GmailMessage.id).where(GmailMessage.id.in_(listed)))).scalars()) if listed else set()
     new_ids = pick_new_ids(listed, known)
     nuevos = pedidos = sin_clasificar = 0
-    for mid in new_ids:
-        msg = parse.parse_message(await client.get_message(access_token, mid))
-        verdict = await classify.classify_message(msg)
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def _one(mid: str):
+        async with sem:
+            msg = parse.parse_message(await client.get_message(access_token, mid))
+            return msg, await classify.classify_message(msg)
+
+    # Se leen y clasifican en paralelo; la base se escribe después, de a uno y en orden.
+    results = await asyncio.gather(*(_one(mid) for mid in new_ids))
+    for mid, (msg, verdict) in zip(new_ids, results):
         if verdict is None:
             sin_clasificar += 1  # no se guarda: se reintenta
             continue
