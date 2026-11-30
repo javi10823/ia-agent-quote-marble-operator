@@ -98,6 +98,13 @@
     scrollbar-width: thin;
   }
 }
+/* El estilo viejo del encabezado lo dejaba en fila: saludo, Gmail y «Tenés N presupuestos» quedaban
+   uno al lado del otro. Se apilan. */
+.dashboard-v2 .dashboard-head {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
 .dashboard-v2 .row-greet-actions {
   display: flex;
   align-items: flex-end;

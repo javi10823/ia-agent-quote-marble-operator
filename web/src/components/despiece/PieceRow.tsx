@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pieceM2Total, pieceM2Unit, type Piece } from "@/lib/api";
 import { PieceCell } from "./PieceCell";
 import { PieceChatButton } from "./PieceChatButton";
+import { displayPieceNumber } from "@/lib/pieceNumber";
 
 interface Props {
   piece: Piece;
@@ -150,7 +151,7 @@ export function PieceRow({
       data-origin={piece.origin}
       data-edited={isEdited}
     >
-      <div className="cell">{piece.id}</div>
+      <div className="cell" title={piece.id}>{displayPieceNumber(piece.id)}</div>
 
       <div className="cell label-cell">
         <span>{piece.label}</span>
