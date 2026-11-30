@@ -134,6 +134,12 @@ export async function updateContextForQuote(
   return result;
 }
 
+export async function patchQuoteFields(
+  _quoteId: string,
+  _fields: Record<string, unknown>,
+  _options?: { signal?: AbortSignal },
+): Promise<void> {}
+
 export async function patchQuoteProject(
   quoteId: string,
   project: string,

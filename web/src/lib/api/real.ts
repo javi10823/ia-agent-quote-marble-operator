@@ -1309,6 +1309,22 @@ export async function patchQuoteProject(
   project: string,
   options?: { signal?: AbortSignal },
 ): Promise<void> {
+  return patchQuoteFields(quoteId, { project }, options);
+}
+
+/** PATCH /api/quotes/{id} con los campos del Contexto que sí se guardan:
+ * cliente, localidad, plazo (delivery_days), anafe y obra. */
+export async function patchQuoteFields(
+  quoteId: string,
+  fields: {
+    project?: string;
+    client_name?: string;
+    localidad?: string;
+    delivery_days?: string;
+    anafe?: boolean;
+  },
+  options?: { signal?: AbortSignal },
+): Promise<void> {
   let response: Response;
   try {
     response = await apiFetch(
@@ -1316,7 +1332,7 @@ export async function patchQuoteProject(
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project }),
+        body: JSON.stringify(fields),
         signal: options?.signal,
       },
       30_000,
