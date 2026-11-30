@@ -35,7 +35,7 @@ interface Props {
 
 export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCreateV2 }: Props) {
   const [copied, setCopied] = useState(false);
-  const [fileError, setFileError] = useState<{ kind: "missing" | "auth" | "error" } | null>(null);
+  const [fileError, setFileError] = useState<{ kind: "missing" | "auth" | "error" | "nodrive" } | null>(null);
   const [regenerating, setRegenerating] = useState(false);
 
   /** Abre el archivo contra la API (con tu sesión) o explica por qué no se puede. */
@@ -71,10 +71,19 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
   const handleOpenDrive = () => {
     if (typeof window !== "undefined") window.open(info.driveUrl, "_blank");
   };
+  // Lo que se comparte con el cliente es el PDF en Drive: la dirección interna del archivo
+  // (/files/…) pide sesión y el cliente no podría abrirla.
+  const shareUrl = info.drivePdfUrl || info.driveUrl || "";
+  const needShareUrl = (): boolean => {
+    if (shareUrl) return true;
+    setFileError({ kind: "nodrive" });
+    return false;
+  };
   const handleCopyLink = async () => {
+    if (!needShareUrl()) return;
     try {
       if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(info.pdfUrl);
+        await navigator.clipboard.writeText(shareUrl);
       }
     } catch {
       // best-effort · ambientes sin clipboard API simplemente muestran el badge igual
@@ -83,15 +92,15 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
     setTimeout(() => setCopied(false), 1800);
   };
   const handleEmail = () => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && needShareUrl()) {
       const subject = encodeURIComponent("Presupuesto D'Angelo Marmolería");
-      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${info.pdfUrl}\n\nSaludos,\nMarmolería D'Angelo`);
+      const body = encodeURIComponent(`Hola,\n\nTe paso el presupuesto:\n${shareUrl}\n\nSaludos,\nMarmolería D'Angelo`);
       window.open(`mailto:?subject=${subject}&body=${body}`, "_blank");
     }
   };
   const handleWhatsApp = () => {
-    if (typeof window !== "undefined") {
-      const msg = encodeURIComponent(`Hola, te paso el presupuesto: ${info.pdfUrl}`);
+    if (typeof window !== "undefined" && needShareUrl()) {
+      const msg = encodeURIComponent(`Hola, te paso el presupuesto: ${shareUrl}`);
       window.open(`https://wa.me/?text=${msg}`, "_blank");
     }
   };
@@ -145,7 +154,7 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
         {fileError && (
           <div className="file-error" role="alert" data-testid="file-error">
             <p>{FILE_MESSAGES[fileError.kind]}</p>
-            {fileError.kind === "missing" && quoteId && (
+            {(fileError.kind === "missing" || fileError.kind === "nodrive") && quoteId && (
               <button
                 type="button"
                 className="btn primary"

@@ -64,6 +64,9 @@ async def test_generate_sube_pdf_y_excel_por_separado_y_guarda_cada_enlace(clien
     r = await client.post(f"/api/quotes/{qid}/generate")
     assert r.status_code == 200, r.text
     assert sorted(x[0] for x in subidos) == ["base.pdf", "base.xlsx"] and subidos[0][1] == "Estudio Prueba"
+    # La respuesta trae el enlace del PDF (es el que se comparte con el cliente) y el del Excel.
+    j = r.json()
+    assert j["drive_pdf_url"] == "https://drive.google.com/pdf" and j["drive_excel_url"] == "https://drive.google.com/xlsx"
     q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
     await db_session.refresh(q)
     assert q.drive_pdf_url == "https://drive.google.com/pdf" and q.drive_excel_url == "https://drive.google.com/xlsx"

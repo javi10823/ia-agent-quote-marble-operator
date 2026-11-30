@@ -42,9 +42,11 @@ export async function checkFile(path: string): Promise<FileCheck> {
   }
 }
 
-export const FILE_MESSAGES: Record<Exclude<FileCheck, "ok">, string> = {
+export const FILE_MESSAGES: Record<Exclude<FileCheck, "ok"> | "nodrive", string> = {
   missing:
     "Este archivo ya no está en el servidor (se borra cuando se actualiza el sistema). Generalo de nuevo y vas a poder descargarlo.",
+  nodrive:
+    "Este PDF todavía no está en Drive, así que no hay un enlace para compartir. Generalo de nuevo y se sube solo.",
   auth: "Tu sesión venció. Volvé a iniciar sesión para descargar el archivo.",
   error: "No se pudo abrir el archivo ahora. Probá de nuevo en un momento.",
 };

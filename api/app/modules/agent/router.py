@@ -1995,6 +1995,8 @@ async def regenerate_quote_docs(
         "pdf_url": pdf_url,
         "excel_url": excel_url,
         "drive_url": final_drive_url,
+        "drive_pdf_url": new_drive_pdf_url or quote.drive_pdf_url,
+        "drive_excel_url": new_drive_excel_url or quote.drive_excel_url,
         "regenerated_at": regenerated_at,
     }
 
@@ -2409,6 +2411,8 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
         "pdf_url": pdf_url,
         "excel_url": excel_url,
         "drive_url": drive_url,
+        "drive_pdf_url": drive_pdf_url,
+        "drive_excel_url": drive_excel_url,
     }
 
 
