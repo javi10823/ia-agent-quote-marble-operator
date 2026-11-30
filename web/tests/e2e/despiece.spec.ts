@@ -153,7 +153,9 @@ test("chat scoped R2 — enfocado en la bacha", async ({ page }) => {
   await page.locator('[data-testid="piece-chat-R2"]').click();
   await expect(page.locator('[data-testid="chat-panel"]')).toBeVisible();
   await expect(page.locator('[data-testid="chat-panel"]')).toHaveAttribute("data-scope", "piece");
-  await expect(page.locator('[data-testid="chat-scope-focus"]')).toContainText("R2");
+  // El chat no muestra el id interno de la pieza: muestra sus medidas.
+  await expect(page.locator('[data-testid="chat-scope-focus"]')).toContainText("cm");
+  await expect(page.locator('[data-testid="chat-scope-focus"]')).not.toContainText("R2");
 
   await page.locator('[data-testid="chat-input"]').fill("¿La bacha entra en 65cm de ancho?");
   await page.locator('[data-testid="chat-send"]').click();
