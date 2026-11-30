@@ -22,12 +22,16 @@ interface FilterDef {
   label: string;
 }
 
+/** Estados del backend: siempre visibles. Vencido/Perdido solo si hay presupuestos así. */
 const FILTERS: FilterDef[] = [
   { id: "draft", label: "Borrador" },
+  { id: "pending", label: "Pendiente" },
+  { id: "validated", label: "Validado" },
   { id: "sent", label: "Enviado" },
   { id: "expired", label: "Vencido" },
   { id: "lost", label: "Perdido" },
 ];
+const OPCIONALES = new Set<DashboardStatus>(["expired", "lost"]);
 
 interface Props {
   counts: DashboardCounts;
@@ -38,7 +42,7 @@ interface Props {
 export function FilterChips({ counts, active, onToggle }: Props) {
   return (
     <div className="mfilter-chips" data-testid="filter-chips">
-      {FILTERS.map((f) => {
+      {FILTERS.filter((f) => !OPCIONALES.has(f.id) || (counts[f.id] ?? 0) > 0 || active.has(f.id)).map((f) => {
         const isActive = active.has(f.id);
         return (
           <button
@@ -51,7 +55,7 @@ export function FilterChips({ counts, active, onToggle }: Props) {
             onClick={() => onToggle(f.id)}
           >
             {f.label}
-            <span className="count">{counts[f.id]}</span>
+            <span className="count">{counts[f.id] ?? 0}</span>
           </button>
         );
       })}

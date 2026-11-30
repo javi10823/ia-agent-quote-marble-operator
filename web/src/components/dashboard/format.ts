@@ -21,6 +21,8 @@ export function formatAmount(amount: number, currency: "ARS" | "USD"): string {
 }
 
 export function formatM2(value: number): string {
+  // El listado real no trae m²: se muestra un guion, sin el "m²" que quedaba partido en dos líneas.
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
   return `${value.toLocaleString("es-AR", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -38,4 +40,11 @@ export function resolveQuoteSource(quote: {
 }): DashboardSource {
   if (quote.source === "web" || quote.source === "operator") return quote.source;
   return quote.id.startsWith("web-") ? "web" : "operator";
+}
+
+/** "hoy" / "hace 3 d"; con el dato faltante, un guion. */
+export function formatActivity(days: number | undefined | null): string {
+  if (typeof days !== "number" || !Number.isFinite(days)) return "—";
+  if (days <= 0) return "hoy";
+  return `hace ${days} d`;
 }

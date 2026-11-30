@@ -36,7 +36,7 @@ import { QuoteTable } from "./QuoteTable";
 export function DashboardView() {
   const {
     quotes,
-    kpis,
+    counts: realCounts,
     statuses,
     search,
     loading,
@@ -56,7 +56,7 @@ export function DashboardView() {
   }
 
   // Counts seguros para los chips mientras KPIs cargan (evita layout shift)
-  const counts = kpis?.counts ?? { all: 0, draft: 0, sent: 0, expired: 0, lost: 0 };
+  const counts = realCounts ?? { all: 0, draft: 0, pending: 0, validated: 0, sent: 0, expired: 0, lost: 0 };
 
   return (
     <section data-testid="dashboard" className="dashboard-v2">
@@ -96,7 +96,7 @@ export function DashboardView() {
           <GmailConnect />
         </div>
         {/* Fila 2: meta count */}
-        {kpis && (
+        {realCounts && (
           <div
             className="dh-meta"
             data-testid="dashboard-meta"

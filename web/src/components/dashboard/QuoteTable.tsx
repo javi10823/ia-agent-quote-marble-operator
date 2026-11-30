@@ -7,10 +7,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
 import { SourceTag } from "./SourceTag";
-import { formatAmount, formatM2, resolveQuoteSource } from "./format";
+import { formatActivity, formatAmount, formatM2, resolveQuoteSource } from "./format";
 
 interface Props {
   quotes: DashboardQuote[];
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function QuoteTable({ quotes, loading }: Props) {
+  const router = useRouter();
   if (loading && quotes.length === 0) {
     return (
       <div className="ph-rows" data-testid="quote-table-loading">
@@ -57,6 +59,12 @@ export function QuoteTable({ quotes, loading }: Props) {
             data-testid={`quote-row-${q.id}`}
             data-status={q.status}
             style={{ cursor: "pointer" }}
+            // Toda la fila abre el presupuesto (antes solo el nombre del cliente). Los enlaces y
+            // botones de adentro siguen con su propio comportamiento.
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("a, button, input, select")) return;
+              router.push(`/quotes/${q.id}/contexto`);
+            }}
           >
             <td>
               <Link
@@ -77,7 +85,7 @@ export function QuoteTable({ quotes, loading }: Props) {
               <StatusChip status={q.status} />
             </td>
             <td className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
-              hace {q.lastActivityDays}d
+              {formatActivity(q.lastActivityDays)}
             </td>
           </tr>
         ))}

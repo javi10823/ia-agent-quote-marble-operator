@@ -14,6 +14,8 @@ import { AuditToggle } from "@/components/observability/AuditToggle";
 import { AuditCopyButton } from "@/components/observability/AuditCopyButton";
 import { DeriveMaterialButton } from "@/components/quote/DeriveMaterialButton";
 import { QuoteVariants } from "@/components/quote/QuoteVariants";
+import { StatusChip } from "@/components/dashboard/StatusChip";
+import { getQuoteCrumb } from "@/lib/qheadFallback";
 
 interface TopbarProps {
   quote: QuoteHeader;
@@ -25,9 +27,7 @@ export function Topbar({ quote }: TopbarProps) {
       <div className="crumbs">
         <span>Presupuestos</span>
         <span className="sep">/</span>
-        <span className="now">
-          {quote.id} · {quote.client}
-        </span>
+        <span className="now">{getQuoteCrumb(quote)}</span>
       </div>
 
       <div className="right">
@@ -45,10 +45,7 @@ export function Topbar({ quote }: TopbarProps) {
         <AuditToggle />
 
         {/* Status chip — `.status-chip.draft` (color amarillento muted) */}
-        <span className={`status-chip ${quote.status}`}>
-          <span className="dot" />
-          {quote.status}
-        </span>
+        <StatusChip status={quote.status} />
 
         {/* Ico button · notificaciones (placeholder, no onClick) */}
         <button type="button" className="ico-btn" title="Notificaciones">

@@ -81,11 +81,24 @@ interface RealQuoteListItem {
   total_usd: number | null;
   status: string;
   created_at: string;
+  updated_at?: string | null;
   source?: string | null;
 }
 
+/** Los estados reales del backend se muestran tal cual (antes "pending" y "validated" salían
+ * como "Borrador"). Lo desconocido cae en borrador. */
 function adaptStatus(s: string): DashboardStatus {
-  return (["draft", "sent", "expired", "lost"].includes(s) ? s : "draft") as DashboardStatus;
+  return (["draft", "pending", "validated", "sent", "expired", "lost"].includes(s)
+    ? s
+    : "draft") as DashboardStatus;
+}
+
+/** Días desde la última actividad (updated_at, o created_at si falta). */
+function daysSince(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86_400_000));
 }
 
 /** El backend no expone m2/actividad/vigencia → degradación a em dash. */
@@ -107,7 +120,7 @@ function adaptListItem(item: RealQuoteListItem): DashboardQuote {
     amount,
     amountSecondary: null,
     status: adaptStatus(item.status),
-    lastActivityDays: EM_DASH, // backend no expone updated_at en el listado
+    lastActivityDays: (daysSince(item.updated_at ?? item.created_at) ?? EM_DASH) as number,
     daysToExpire: EM_DASH, // sin policy de vigencia en backend
     sentDate: null,
   } as unknown as DashboardQuote;
