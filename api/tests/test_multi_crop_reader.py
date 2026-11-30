@@ -4666,3 +4666,28 @@ class TestGuardrailOverride:
             f"Post-override confidence debe quedar ≤ 0.5 (DUDOSO). "
             f"Got {result['confidence']}"
         )
+
+
+class TestLargoCortoRespaldadoPorCota:
+    """Un largo < 1 m es válido si es una cota impresa y no copia el ancho."""
+
+    @staticmethod
+    def _ranking(*lengths):
+        return {
+            "length": [{"value": v, "score": 80, "bucket": "preferred", "reasons": []} for v in lengths],
+            "depth": [{"value": 0.40, "score": 75, "bucket": "preferred", "reasons": []}],
+            "excluded_hard": [],
+        }
+
+    def test_largo_092_impreso_se_conserva(self):
+        out = _apply_guardrails({"largo_m": 0.92, "ancho_m": 0.40, "confidence": 0.9}, self._ranking(0.92))
+        assert out["largo_m"] == 0.92
+        assert not any("implausible" in s for s in out.get("suspicious_reasons", []))
+
+    def test_largo_corto_sin_cota_que_lo_respalde_se_invalida(self):
+        out = _apply_guardrails({"largo_m": 0.92, "ancho_m": 0.40, "confidence": 0.9}, self._ranking(2.35))
+        assert out["largo_m"] is None
+
+    def test_largo_igual_al_ancho_sigue_siendo_fallback(self):
+        out = _apply_guardrails({"largo_m": 0.60, "ancho_m": 0.60, "confidence": 0.9}, self._ranking(0.60))
+        assert out["largo_m"] is None
