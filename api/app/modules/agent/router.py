@@ -5,6 +5,7 @@ from sqlalchemy import select, update
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
+import copy
 import json
 import logging
 import re
@@ -38,6 +39,8 @@ from app.modules.agent.schemas import (
     QuotePatchRequest,
     DeriveMaterialRequest,
     PieceListResponse,
+    PieceEditRequest,
+    PieceAddRequest,
     PieceSchema,
     PieceOptionsSchema,
     CalculationResponse,
@@ -469,12 +472,13 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                 pieces.append({
                     "id": f"{tramo_id}-z{idx + 1}",
                     "type": "alzada" if es_alzada else "zocalo",
-                    "label": f"Alzada {lado}" if es_alzada else f"Zócalo {lado}",
+                    "label": str(z.get("nombre") or "").strip()
+                    or (f"Alzada {lado}" if es_alzada else f"Zócalo {lado}"),
                     "width_mm": round(ml_f * 1000, 2),
                     "depth_mm": round(alto_f * 1000, 2),
                     "quantity": z_quantity,
                     "options": {},
-                    "origin": "IA",
+                    "origin": "EDITADO" if z.get("_manual") else "IA",
                     "edited": False,
                     **_review_fields(zocalo_review_reason(z)),
                 })
@@ -493,12 +497,12 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                 pieces.append({
                     "id": f"{tramo_id}-f{idx + 1}",
                     "type": "faldon",
-                    "label": f"Faldón {f_lado}",
+                    "label": str(f.get("nombre") or "").strip() or f"Faldón {f_lado}",
                     "width_mm": round(f_ml * 1000, 2),
                     "depth_mm": round(f_alto * 1000, 2),
                     "quantity": f_qty,
                     "options": {},
-                    "origin": "IA",
+                    "origin": "EDITADO" if f.get("_manual") else "IA",
                     "edited": False,
                     **_review_fields(None),
                 })
@@ -997,6 +1001,70 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         timeline=[],
         warnings=plan_warnings(dual_read),
     )
+
+
+async def _mutate_card(quote_id: str, db: AsyncSession, fn):
+    """Aplica `fn(dr)` al despiece por código. Si el presupuesto ya estaba calculado, el cambio
+    descarta ese cálculo (vuelve al paso 1), igual que cuando se editaba por el chat."""
+    from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    bd = dict(quote.quote_breakdown or {})
+    dr = bd.get("dual_read_result")
+    if not dr:
+        raise HTTPException(status_code=409, detail="despiece_pendiente")
+    dr = copy.deepcopy(dr)
+    out = fn(dr)
+    error = out[1] if isinstance(out, tuple) else out
+    if error:
+        code = 404 if error == "pieza_no_encontrada" else 422
+        raise HTTPException(status_code=code, detail=error)
+    reverting = is_paso2_confirmed(bd)
+    new_bd = reset_quote_to_paso1(bd) if reverting else dict(bd)
+    new_bd["dual_read_result"] = dr
+    values = {"quote_breakdown": new_bd}
+    if reverting:
+        values.update(total_ars=None, total_usd=None)
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    await db.commit()
+    pieces = _serialize_dual_read_to_pieces(dr)
+    return PieceListResponse(
+        pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
+    ), (out[0] if isinstance(out, tuple) else None)
+
+
+@router.patch("/quotes/{quote_id}/pieces/{piece_id}", response_model=PieceListResponse)
+async def edit_piece_endpoint(
+    quote_id: str, piece_id: str, body: PieceEditRequest, db: AsyncSession = Depends(get_db)
+):
+    """Edita una pieza del despiece (nombre, medidas, cantidad, tipo) por código, sin modelo."""
+    from app.modules.quote_engine.piece_edit import edit_piece
+
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="sin_cambios")
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: edit_piece(dr, piece_id, changes))
+    return resp
+
+
+@router.post("/quotes/{quote_id}/pieces", response_model=PieceListResponse)
+async def add_piece_endpoint(quote_id: str, body: PieceAddRequest, db: AsyncSession = Depends(get_db)):
+    """Agrega una pieza al despiece (mesada, zócalo, alzada o faldón) por código."""
+    from app.modules.quote_engine.piece_edit import add_piece
+
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()))
+    return resp
+
+
+@router.delete("/quotes/{quote_id}/pieces/{piece_id}", response_model=PieceListResponse)
+async def delete_piece_endpoint(quote_id: str, piece_id: str, db: AsyncSession = Depends(get_db)):
+    """Elimina una pieza del despiece por código."""
+    from app.modules.quote_engine.piece_edit import remove_piece
+
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: remove_piece(dr, piece_id))
+    return resp
 
 
 # ── CALCULATION (read-only display · sub-PR calculation-real-wire) ─────────

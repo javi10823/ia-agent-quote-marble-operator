@@ -263,6 +263,23 @@ class PieceSchema(BaseModel):
     review_reason: Optional[str] = None
 
 
+class PieceEditRequest(BaseModel):
+    """Cambios a una pieza del despiece, aplicados por código (sin modelo)."""
+    label: Optional[str] = Field(None, max_length=200)
+    width_mm: Optional[float] = Field(None, gt=0, le=20000)
+    depth_mm: Optional[float] = Field(None, gt=0, le=20000)
+    quantity: Optional[int] = Field(None, ge=1, le=999)
+    type: Optional[str] = Field(None, max_length=30)
+
+
+class PieceAddRequest(BaseModel):
+    type: str = Field("encimera", max_length=30)
+    label: Optional[str] = Field(None, max_length=200)
+    width_mm: float = Field(..., gt=0, le=20000)
+    depth_mm: Optional[float] = Field(None, gt=0, le=20000)
+    quantity: int = Field(1, ge=1, le=999)
+
+
 class PieceListResponse(BaseModel):
     pieces: list[PieceSchema] = Field(default_factory=list)
     status: str  # "pending" | "inferring" | "done" | "failed"
