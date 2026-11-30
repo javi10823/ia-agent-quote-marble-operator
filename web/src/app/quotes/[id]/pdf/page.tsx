@@ -21,6 +21,7 @@ import {
 import { getServerToken } from "@/lib/auth-server";
 import { getEnvioSeed } from "@/lib/pdfFormat";
 import { PdfView } from "@/components/pdf/PdfView";
+import { PdfRetry } from "@/components/pdf/PdfRetry";
 
 export default async function PdfPage({ params }: { params: { id: string } }) {
   const bearerToken = getServerToken();
@@ -58,9 +59,11 @@ export default async function PdfPage({ params }: { params: { id: string } }) {
           <h2>No pude cargar el PDF preview</h2>
         </div>
         <p className="font-mono" style={{ fontSize: 12, color: "var(--error)" }}>
-          Faltó alguna de las cargas previas (quote / cálculo / trace). Volvé al paso 4 para
-          recalcular o reintentá esta página.
+          {bearerToken
+            ? "No se pudieron cargar los datos del presupuesto (quote, cálculo o detalle del PDF). Reintentá; si sigue igual, volvé al paso 4 y recalculá."
+            : "Tu sesión no llegó al servidor, por eso no se pudieron cargar los datos. Volvé a iniciar sesión."}
         </p>
+        <PdfRetry quoteId={params.id} sinSesion={!bearerToken} />
       </div>
     );
   }

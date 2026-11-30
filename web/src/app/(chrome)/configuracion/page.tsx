@@ -23,8 +23,8 @@ export default function ConfiguracionPage() {
           <div className="section-head">
             <h2>Defaults operativos</h2>
             <span className="meta">
-              Aplican cuando el brief no especifica · editás y guardás · Marina puede sobrescribir
-              manualmente en cada presupuesto desde /contexto.
+              Aplican cuando el brief no especifica · editás y guardás · en cada presupuesto los
+              podés sobrescribir a mano desde el paso Contexto.
             </span>
           </div>
           <ConfigForm />

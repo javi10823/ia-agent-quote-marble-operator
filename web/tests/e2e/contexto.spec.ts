@@ -63,7 +63,7 @@ test("estado A → B — editar 1 campo aplica row-edited + chip EDITADO", async
   // Form cambia a estado B
   await expect(page.locator('[data-testid="context-form"]')).toHaveAttribute("data-state", "B");
   // Banner se vuelve muted con copy distinto
-  await expect(page.locator('[data-testid="context-banner"]')).toContainText("Marina");
+  await expect(page.locator('[data-testid="context-banner"]')).toContainText("Editaste 1 campo");
 });
 
 test("obra / proyecto — chip SUGERIDO; editar → EDITADO; vacío no cambia", async ({ page }) => {
