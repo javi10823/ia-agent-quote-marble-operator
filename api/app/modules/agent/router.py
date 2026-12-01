@@ -2375,6 +2375,68 @@ async def patch_quote(
     }
 
 
+# ── LEER PLANOS (pedidos del chatbot con planos adjuntos) ────────────────────
+
+_READING_PLANS: set[str] = set()
+
+
+def plan_files_on_disk(quote_id: str, source_files: list | None) -> list[dict]:
+    """Los archivos adjuntos del pedido que siguen en el servidor (PDF o imagen)."""
+    from pathlib import Path
+    from app.core.static import OUTPUT_DIR
+
+    found = []
+    for f in source_files or []:
+        name = (f or {}).get("filename")
+        if not name:
+            continue
+        for base in (OUTPUT_DIR, Path("/tmp/output")):
+            if (base / quote_id / "sources" / name).exists():
+                found.append(f)
+                break
+    return found
+
+
+@router.post("/quotes/{quote_id}/read-plans", status_code=202)
+async def read_plans(quote_id: str, db: AsyncSession = Depends(get_db)):
+    """El operador pide que Valentina lea los planos que el cliente adjuntó en el chat.
+
+    Corre en segundo plano (puede tardar un minuto): arma las piezas y calcula, igual que cuando se
+    crea un presupuesto desde un mail. No genera PDF ni Excel. Solo si todavía no hay cálculo.
+    """
+    result = await db.execute(select(Quote).where(Quote.id == quote_id))
+    quote = result.scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if quote.quote_breakdown:
+        raise HTTPException(status_code=409, detail="Este pedido ya tiene cálculo.")
+    if not quote.source_files:
+        raise HTTPException(status_code=422, detail="Este pedido no trae planos adjuntos.")
+    files = plan_files_on_disk(quote_id, quote.source_files)
+    if not files:
+        raise HTTPException(
+            status_code=410,
+            detail="Los planos ya no están en el servidor. Pedile al cliente que los vuelva a adjuntar.",
+        )
+    if quote_id in _READING_PLANS:
+        return {"started": False, "reading": True}
+    _READING_PLANS.add(quote_id)
+
+    from app.modules.quote_engine.router import _schedule_agent_background_processing
+
+    try:
+        _schedule_agent_background_processing(
+            quote_id, quote, files[0], [f["filename"] for f in files[1:]]
+        )
+    except Exception:
+        _READING_PLANS.discard(quote_id)
+        raise
+    # Se libera a los 10 minutos: si la lectura falló, se puede volver a pedir.
+    import asyncio
+    asyncio.get_running_loop().call_later(600, _READING_PLANS.discard, quote_id)
+    return {"started": True, "files": len(files)}
+
+
 # ── MARK QUOTE AS READ ───────────────────────────────────────────────────────
 
 @router.patch("/quotes/{quote_id}/read")

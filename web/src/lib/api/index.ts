@@ -39,6 +39,8 @@ export const IS_REAL_API = USE_REAL_API;
 export const getQuoteOptions = real.getQuoteOptions;
 export const deleteQuotes = real.deleteQuotes;
 export const markQuoteRead = real.markQuoteRead;
+export const getPlansStatus = real.getPlansStatus;
+export const readPlans = real.readPlans;
 export const getBusinessRulesOverview = real.getBusinessRulesOverview;
 export type { BusinessRule, BusinessRulesSection } from "./real";
 export const patchQuoteOptions = real.patchQuoteOptions;

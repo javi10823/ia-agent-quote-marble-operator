@@ -1358,6 +1358,23 @@ export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]
   return data.sections;
 }
 
+/** Planos que el cliente adjuntó y si el pedido ya tiene cálculo (para el botón «Leer planos»). */
+export async function getPlansStatus(id: string): Promise<{ files: number; hasCalc: boolean }> {
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
+  if (!response.ok) throw new ApiError("PLANS_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  const q = (await response.json()) as { source_files?: unknown[] | null; quote_breakdown?: unknown };
+  return { files: Array.isArray(q.source_files) ? q.source_files.length : 0, hasCalc: !!q.quote_breakdown };
+}
+
+/** Le pide a Valentina que lea los planos adjuntos (corre en segundo plano). Lanza con el motivo si no se puede. */
+export async function readPlans(id: string): Promise<void> {
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read-plans`, { method: "POST" });
+  if (!response.ok) {
+    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
+    throw new ApiError("READ_PLANS_FAILED", detail || `HTTP ${response.status}`, response.status);
+  }
+}
+
 /** Marca un presupuesto/pedido como visto por el equipo (PATCH /api/quotes/{id}/read). */
 export async function markQuoteRead(id: string): Promise<void> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, { method: "PATCH" });
