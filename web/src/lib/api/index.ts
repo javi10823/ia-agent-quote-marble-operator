@@ -38,6 +38,7 @@ export const updateContextForQuote = mocks.updateContextForQuote;
 export const IS_REAL_API = USE_REAL_API;
 export const getQuoteOptions = real.getQuoteOptions;
 export const deleteQuotes = real.deleteQuotes;
+export const markQuoteRead = real.markQuoteRead;
 export const getBusinessRulesOverview = real.getBusinessRulesOverview;
 export type { BusinessRule, BusinessRulesSection } from "./real";
 export const patchQuoteOptions = real.patchQuoteOptions;

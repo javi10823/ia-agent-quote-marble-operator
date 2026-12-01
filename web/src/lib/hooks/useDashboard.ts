@@ -23,6 +23,7 @@ import {
   type DashboardCounts,
   type ListQuotesFilters,
 } from "../api";
+import { isWebRequest } from "../webRequests";
 
 export function useDashboard() {
   const [quotes, setQuotes] = useState<DashboardQuote[]>([]);
@@ -53,12 +54,16 @@ export function useDashboard() {
     };
   }, [reloadKey]);
 
+  // Pedidos del chatbot (sin abrir): van a su propia bandeja, no cuentan como presupuestos.
+  const requests = useMemo(() => (allQuotes ?? []).filter(isWebRequest), [allQuotes]);
+
   const counts = useMemo<DashboardCounts | null>(() => {
     if (!allQuotes) return null;
+    const real = allQuotes.filter((q) => !isWebRequest(q));
     const c: DashboardCounts = {
-      all: allQuotes.length, draft: 0, pending: 0, validated: 0, sent: 0, expired: 0, lost: 0,
+      all: real.length, draft: 0, pending: 0, validated: 0, sent: 0, expired: 0, lost: 0,
     };
-    for (const q of allQuotes) c[q.status] = (c[q.status] ?? 0) + 1;
+    for (const q of real) c[q.status] = (c[q.status] ?? 0) + 1;
     return c;
   }, [allQuotes]);
 
@@ -77,7 +82,7 @@ export function useDashboard() {
 
     listQuotes(filters, { signal: ctrl.signal })
       .then((data) => {
-        setQuotes(data);
+        setQuotes(data.filter((q) => !isWebRequest(q)));
         setLoading(false);
       })
       .catch((err) => {
@@ -109,6 +114,7 @@ export function useDashboard() {
 
   return {
     quotes,
+    requests,
     counts,
     statuses,
     search,

@@ -83,6 +83,7 @@ interface RealQuoteListItem {
   created_at: string;
   updated_at?: string | null;
   source?: string | null;
+  is_read?: boolean | null;
 }
 
 /** Los estados reales del backend se muestran tal cual (antes "pending" y "validated" salían
@@ -112,6 +113,7 @@ function adaptListItem(item: RealQuoteListItem): DashboardQuote {
     // Quote.source del backend ("web" | "operator"). Si el backend no lo
     // manda, resolveQuoteSource cae al prefijo del id (`web-*`).
     source: item.source === "web" ? "web" : item.source === "operator" ? "operator" : undefined,
+    isRead: item.is_read !== false,
     client: item.client_name || "Cliente sin identificar",
     clientFull: item.client_name || item.project || "—",
     material: item.material || "—",
@@ -1342,6 +1344,12 @@ export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]
   }
   const data = (await response.json()) as { sections: BusinessRulesSection[] };
   return data.sections;
+}
+
+/** Marca un presupuesto/pedido como visto por el equipo (PATCH /api/quotes/{id}/read). */
+export async function markQuoteRead(id: string): Promise<void> {
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+  if (!response.ok) throw new ApiError("MARK_READ_FAILED", `HTTP ${response.status}`, response.status);
 }
 
 /**
