@@ -85,9 +85,15 @@ export function PdfPreviewDoc({
   // Igual que el PDF generado: el Total PESOS incluye piletas y flete, no solo la mano de obra.
   const totalPesos = IS_REAL_API ? calculation.totals.ars.value : calculation.labor.subtotal;
 
-  const formaPago = isValidText(state.anticipoPct)
-    ? `${String(state.anticipoPct).replace(/\s*%\s*$/, "")}% anticipo · ${calculation.datosPdf.saldo}`
-    : calculation.datosPdf.saldo;
+  // El generador real imprime «CONTADO EFVO» sea cual sea el anticipo cargado en el formulario.
+  const formaPago = IS_REAL_API
+    ? "CONTADO EFVO"
+    : isValidText(state.anticipoPct)
+      ? `${String(state.anticipoPct).replace(/\s*%\s*$/, "")}% anticipo · ${calculation.datosPdf.saldo}`
+      : calculation.datosPdf.saldo;
+  // Material en dólares (importado) o en pesos (granito nacional): cambia las etiquetas y el total.
+  const isUsd = !IS_REAL_API || (materialRow?.unit ?? "").startsWith("USD");
+  const matCurrency = isUsd ? "USD" : "ARS";
 
   return (
     <div className="pdf-doc-inline" data-testid="pdf-doc-inline">
@@ -205,7 +211,7 @@ export function PdfPreviewDoc({
             {/* ── Subtotal material ── */}
             <tr className="row-subtotal">
               <td colSpan={2} />
-              <td>Total USD</td>
+              <td>Total {matCurrency}</td>
               <td data-testid="pdf-subtotal-usd">{calculation.material.subtotal}</td>
             </tr>
 
@@ -224,7 +230,7 @@ export function PdfPreviewDoc({
                 </tr>
                 <tr className="row-subtotal">
                   <td colSpan={2} />
-                  <td>Total USD</td>
+                  <td>Total {matCurrency}</td>
                   <td>{sobranteRow.total}</td>
                 </tr>
                 <tr className="row-spacer">
@@ -256,7 +262,7 @@ export function PdfPreviewDoc({
               <tr className="row-labor" key={r.sku} data-testid="pdf-row-labor">
                 <td>{r.label}</td>
                 <td className="right">{r.qty}</td>
-                <td className="right">{r.basePrice}</td>
+                <td className="right">{IS_REAL_API && r.unitPrice ? r.unitPrice : r.basePrice}</td>
                 <td className="right">{r.total}</td>
               </tr>
             ))}
@@ -279,8 +285,8 @@ export function PdfPreviewDoc({
         </table>
 
         <div className="grand-total" data-testid="pdf-grand-total">
-          PRESUPUESTO TOTAL: {calculation.totals.ars.value} mano de obra +{" "}
-          {calculation.totals.usd.value} material
+          PRESUPUESTO TOTAL: {calculation.totals.ars.value}
+          {isUsd && <> mano de obra + {calculation.totals.usd.value} material</>}
         </div>
 
         {/* FOOTER · copy LITERAL del template */}

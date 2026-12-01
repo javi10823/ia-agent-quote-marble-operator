@@ -329,6 +329,8 @@ class LaborRowDataSchema(BaseModel):
     sub: Optional[str] = None
     qty: str
     basePrice: str
+    # Precio unitario con IVA, el que imprime el PDF (cantidad × unitario = total).
+    unitPrice: Optional[str] = None
     iva: str
     total: str
     audit: Optional[list[AuditEntrySchema]] = None
