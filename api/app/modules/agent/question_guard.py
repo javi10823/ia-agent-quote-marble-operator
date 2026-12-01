@@ -38,3 +38,10 @@ def is_pure_question(message: str | None) -> bool:
     if _ORDER.search(text):
         return False
     return "?" in text or bool(_QUESTION_START.search(text))
+
+
+def with_question_addendum(system_prompt):
+    """El prompt del sistema es una lista de bloques (con cache_control); a veces un texto. Suma el aviso sin romper el caché."""
+    if isinstance(system_prompt, list):
+        return [*system_prompt, {"type": "text", "text": QUESTION_ADDENDUM.strip()}]
+    return f"{system_prompt or ''}{QUESTION_ADDENDUM}"

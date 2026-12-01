@@ -2136,7 +2136,7 @@ class _PR402SkipMerges(Exception):
 
 # ── AGENT SERVICE ─────────────────────────────────────────────────────────────
 
-from app.modules.agent.question_guard import MUTATING_TOOLS, QUESTION_ADDENDUM, is_pure_question
+from app.modules.agent.question_guard import MUTATING_TOOLS, is_pure_question, with_question_addendum
 
 
 class AgentService:
@@ -5104,7 +5104,7 @@ class AgentService:
                     async with self.client.messages.stream(
                         model=current_model,
                         max_tokens=_max_tokens,
-                        system=(system_prompt + QUESTION_ADDENDUM) if _is_question else system_prompt,
+                        system=with_question_addendum(system_prompt) if _is_question else system_prompt,
                         messages=msgs_for_api + _compact_tool_results(assistant_messages),
                         tools=active_tools,
                     ) as stream:
