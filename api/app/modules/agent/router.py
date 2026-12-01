@@ -938,6 +938,18 @@ async def get_quote(quote_id: str, db: AsyncSession = Depends(get_db)):
         if bd_email and not (quote.client_email or "").strip():
             quote.client_email = bd_email[:200]
             bd_changed = True
+    # Presupuestos del chatbot viejos (o sin los campos nuevos): el contacto que el cliente escribió
+    # en la conversación se completa una sola vez, solo si falta.
+    if (quote.source or "") == "web" and (not (quote.client_phone or "").strip() or not (quote.client_email or "").strip()):
+        from app.modules.quote_engine.web_contact import contact_from_conversation
+        conv = (quote.web_input or {}).get("conversation") or quote.messages
+        c_phone, c_email = contact_from_conversation(conv if isinstance(conv, list) else None)
+        if c_phone and not (quote.client_phone or "").strip():
+            quote.client_phone = c_phone[:100]
+            bd_changed = True
+        if c_email and not (quote.client_email or "").strip():
+            quote.client_email = c_email[:200]
+            bd_changed = True
     if bd_changed:
         await db.commit()
         await db.refresh(quote)

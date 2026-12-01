@@ -605,8 +605,20 @@ function fillMissingFromQuote(
       filled[key] = { value: saved, origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin };
     }
   }
-  if (bd.anafe === true && !ctx.anafe.value) {
+  if ((bd.anafe === true || detail.anafe === true) && !ctx.anafe.value) {
     filled.anafe = { value: true, origin: "BRIEF" };
+  }
+  // Pedidos del chatbot: sin análisis todavía, los datos están en las columnas y en lo que mandó el bot.
+  if (ctx.contacto.origin === "FALTA") {
+    const parts = [
+      text(detail.client_phone) ? `Tel: ${text(detail.client_phone)}` : null,
+      text(detail.client_email) ? `Email: ${text(detail.client_email)}` : null,
+    ].filter(Boolean);
+    if (parts.length > 0) filled.contacto = { value: parts.join(" · "), origin: "BRIEF" };
+  }
+  const webInput = (detail.web_input ?? {}) as Record<string, unknown>;
+  if (ctx.plazo.origin === "FALTA" && text(webInput.plazo)) {
+    filled.plazo = { value: text(webInput.plazo), origin: "BRIEF" };
   }
   return filled;
 }
