@@ -134,9 +134,6 @@ export function DashboardView() {
             </Link>
           </div>
         </div>
-        <div style={{ marginTop: 8 }}>
-          <GmailConnect />
-        </div>
         {/* Fila 2: meta count */}
         {realCounts && (
           <div
@@ -296,6 +293,11 @@ export function DashboardView() {
           />
         ))}
       </div>
+
+      {/* Estado de Gmail: configuración, no urgencia → al pie. */}
+      <footer className="dashboard-foot" data-testid="dashboard-foot">
+        <GmailConnect />
+      </footer>
     </section>
   );
 }
