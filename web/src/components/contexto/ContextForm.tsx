@@ -76,6 +76,8 @@ interface Props {
   fieldError?: string | null;
   onUpdateField: <K extends keyof ContextData>(key: K, value: ContextData[K]) => void;
   onOpenChat: () => void;
+  /** Corregir un campo de solo lectura: abre el chat apuntando a ese campo. */
+  onAskField?: (label: string, displayValue: string) => void;
   chatOpen: boolean;
 }
 
@@ -89,6 +91,7 @@ export function ContextForm({
   fieldError,
   onUpdateField,
   onOpenChat,
+  onAskField,
   chatOpen,
 }: Props) {
   const router = useRouter();
@@ -151,7 +154,7 @@ export function ContextForm({
             <>
               Editaste {editedCount} campo{editedCount === 1 ? "" : "s"}.{" "}
               {IS_REAL_API
-                ? "Cliente, localidad, plazo, anafe y obra se guardan al editarlos. Lo demás se corrige por el chat con Valentina."
+                ? "Cliente, localidad, plazo, anafe y obra se guardan al editarlos. Lo demás se corrige tocando «corregir con Valentina» en cada fila."
                 : "Los cambios se aplican al cálculo del paso 3."}
               <div className="sub">
                 Click en cualquier campo para seguir editando · ✏ marca los editados
@@ -172,7 +175,7 @@ export function ContextForm({
               )}
               <div className="sub">
                 {IS_REAL_API
-                  ? "Cliente, localidad, plazo, obra y anafe se editan acá (Tab/Enter confirma · Esc cancela). Lo demás se corrige por el chat con Valentina."
+                  ? "Cliente, localidad, plazo, obra y anafe se editan acá (Tab/Enter confirma · Esc cancela). Lo demás se corrige tocando «corregir con Valentina» en cada fila."
                   : "Click en cualquier campo para editar · Tab/Enter confirma · Esc cancela"}
               </div>
             </>
@@ -212,6 +215,7 @@ export function ContextForm({
                 hint={f.hint}
                 type={f.type}
                 readOnly={IS_REAL_API && !SAVED_FIELDS.includes(f.name)}
+                onAskChat={onAskField}
                 maxLength={f.name === "project" ? 500 : undefined}
                 field={context[f.name]}
                 originLabel={
