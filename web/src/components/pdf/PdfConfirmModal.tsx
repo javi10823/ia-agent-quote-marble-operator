@@ -24,6 +24,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/types";
+import { IS_REAL_API } from "@/lib/api";
 
 /** Sub-PR paso-5-pdf-real-wire · mapeo de códigos de error backend a
  * mensajes user-friendly en español. El adapter `_mapPdfError` en
@@ -131,8 +132,14 @@ export function PdfConfirmModal({ pdfFilename, xlsxFilename, onCancel, onConfirm
 
           <ul className="modal-ul">
             <li>
-              Se guardan en <span className="mono-inline">/quotes/2026/</span> local y se suben a
-              Drive <span className="mono-inline">/Presupuestos/2026/05-mayo/</span>
+              {IS_REAL_API ? (
+                "Se suben a Drive automáticamente, en la carpeta de presupuestos del año."
+              ) : (
+                <>
+                  Se guardan en <span className="mono-inline">/quotes/2026/</span> local y se suben a
+                  Drive <span className="mono-inline">/Presupuestos/2026/05-mayo/</span>
+                </>
+              )}
             </li>
             <li>
               El presupuesto pasa al estado <strong>&quot;generado&quot;</strong> — cambios futuros

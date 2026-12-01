@@ -19,6 +19,7 @@
 
 import { useEffect, useState } from "react";
 import type { PdfV2ChangeSummary } from "@/lib/api/types";
+import { IS_REAL_API } from "@/lib/api";
 
 interface Props {
   /** PDF filename con suffix " v2.pdf". */
@@ -100,8 +101,14 @@ export function PdfConfirmV2Modal({
 
           <ul className="modal-ul">
             <li>
-              Se generan nuevos PDF + Excel y se suben a Drive{" "}
-              <span className="mono-inline">/Presupuestos/2026/05-mayo/</span>
+              {IS_REAL_API ? (
+                "Se generan nuevos PDF + Excel y se suben a Drive."
+              ) : (
+                <>
+                  Se generan nuevos PDF + Excel y se suben a Drive{" "}
+                  <span className="mono-inline">/Presupuestos/2026/05-mayo/</span>
+                </>
+              )}
             </li>
             <li>
               <strong>v1 queda intacta</strong> en historial inmutable — sigue accesible
