@@ -30,6 +30,7 @@
  */
 "use client";
 
+import { IS_REAL_API } from "@/lib/api";
 import type { CalculationResult, Piece, PdfTrace, QuoteHeader } from "@/lib/api";
 import type { PdfFormState } from "@/lib/hooks/usePdfForm";
 import { DANGELO_LOGO_SVG } from "./dangeloLogoSvg";
@@ -72,6 +73,17 @@ export function PdfPreviewDoc({
   const sobranteRow = mermaAplica ? calculation.merma.rows?.[0] : undefined;
 
   const piletaInfo = calculation.piletas.variant === "info" ? calculation.piletas : null;
+  // «PILETA JOHNSON LUXOR S171 × 1 · $268.048,00» → nombre y precio en sus columnas.
+  const [piletaLabel, piletaTotal] = piletaInfo
+    ? (() => {
+        const txt = piletaInfo.sub ?? piletaInfo.chipLabel;
+        const i = txt.lastIndexOf(" · ");
+        return i > 0 ? [txt.slice(0, i), txt.slice(i + 3)] : [txt, ""];
+      })()
+    : ["", ""];
+  const hasFlete = IS_REAL_API && !!calculation.flete.total && calculation.flete.total !== "—";
+  // Igual que el PDF generado: el Total PESOS incluye piletas y flete, no solo la mano de obra.
+  const totalPesos = IS_REAL_API ? calculation.totals.ars.value : calculation.labor.subtotal;
 
   const formaPago = isValidText(state.anticipoPct)
     ? `${String(state.anticipoPct).replace(/\s*%\s*$/, "")}% anticipo · ${calculation.datosPdf.saldo}`
@@ -225,10 +237,10 @@ export function PdfPreviewDoc({
             {piletaInfo && (
               <>
                 <tr className="row-pileta" data-testid="pdf-row-pileta">
-                  <td>{piletaInfo.chipLabel}</td>
+                  <td>{piletaLabel}</td>
                   <td className="right" />
                   <td className="right" />
-                  <td className="right" />
+                  <td className="right">{piletaTotal}</td>
                 </tr>
                 <tr className="row-spacer">
                   <td colSpan={4} />
@@ -249,10 +261,19 @@ export function PdfPreviewDoc({
               </tr>
             ))}
 
+            {hasFlete && (
+              <tr className="row-labor" data-testid="pdf-row-flete">
+                <td>Flete + toma medidas {calculation.flete.zona}</td>
+                <td className="right">{calculation.flete.qty}</td>
+                <td className="right">{calculation.flete.basePrice}</td>
+                <td className="right">{calculation.flete.total}</td>
+              </tr>
+            )}
+
             <tr className="row-total-pesos">
               <td colSpan={2} />
               <td>Total PESOS</td>
-              <td data-testid="pdf-subtotal-ars">{calculation.labor.subtotal}</td>
+              <td data-testid="pdf-subtotal-ars">{totalPesos}</td>
             </tr>
           </tbody>
         </table>
