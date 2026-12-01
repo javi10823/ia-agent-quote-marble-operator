@@ -274,6 +274,8 @@ export interface LaborRowData {
   sub?: string;
   qty: string; // ej "6,50 m²" o "1" o "4,98 ml"
   basePrice: string; // ej "$49.698"
+  /** Precio unitario con IVA (el del PDF generado). */
+  unitPrice?: string;
   iva: string; // ej "×1,21"
   total: string; // ej "$390.875"
   audit?: AuditEntry[];

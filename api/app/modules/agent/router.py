@@ -603,6 +603,17 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
 #   - piece_details: [{description, largo, dim2, m2, quantity, override, _is_frentin}]
 
 
+def _format_qty_ar(value) -> str:
+    """Cantidad con coma decimal, igual que el PDF: 9,02 · 2,4 → 2,40 · 1."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if v == int(v):
+        return str(int(v))
+    return f"{v:.2f}".replace(".", ",")
+
+
 def _format_ars(value: float | int | None) -> str:
     """Locale es-AR · "$1.234,56" (separador miles "." · decimal ",")."""
     if value is None:
@@ -734,8 +745,9 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
             LaborRowDataSchema(
                 sku="MO",
                 label=str(item.get("description") or ""),
-                qty=str(item.get("quantity") or 1),
+                qty=_format_qty_ar(item.get("quantity") or 1),
                 basePrice=_format_ars(item.get("base_price")),
+                unitPrice=_format_ars(item.get("unit_price")) if item.get("unit_price") is not None else None,
                 iva="×1,21",
                 total=_format_ars(item_total),
             )
