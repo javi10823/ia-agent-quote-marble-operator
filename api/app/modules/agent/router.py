@@ -676,7 +676,11 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
         MaterialRowSchema(
             label=material_name,
             qty=_format_qty_m2(material_m2),
-            unit=f"{material_currency} {int(material_price_unit)}",
+            unit=(
+                f"{material_currency} {int(material_price_unit)}"
+                if material_currency == "USD"
+                else _format_ars(material_price_unit)
+            ),
             total=_fmt_money(material_total_bruto),
         )
     ]

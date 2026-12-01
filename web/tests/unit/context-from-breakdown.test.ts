@@ -400,12 +400,12 @@ describe("breakdownToContext · canon real PRES-2026-018 shape", () => {
 // ─────────────────────────────────────────────────────────────────────
 
 describe("Bug 7 · frentin/regrueso ternary · matriz combinación", () => {
-  test("null/null → null + FALTA", () => {
+  test("null/null → «No lleva» como supuesto (DEFAULT), no FALTA", () => {
     const ctx = breakdownToContext({
       _brief_analysis_raw: { frentin: null, regrueso: null },
     });
-    expect(ctx.regrueso.value).toBeNull();
-    expect(ctx.regrueso.origin).toBe("FALTA");
+    expect(ctx.regrueso.value).toBe("No lleva");
+    expect(ctx.regrueso.origin).toBe("DEFAULT");
   });
 
   test("no/no → 'No lleva' + BRIEF", () => {

@@ -175,6 +175,14 @@ class TestSerializeResidential:
         assert resp.datosPdf.envio == "Incluye flete"
         assert resp.datosPdf.notas == "Cliente trae bacha"
 
+    def test_precio_unitario_en_pesos_con_formato(self):
+        """Granito en pesos: el precio unitario sale «$224.825,00», no «ARS 224825»."""
+        bd = _hugo_zimaro_breakdown()
+        bd["material_currency"] = "ARS"
+        bd["material_price_unit"] = 224825
+        resp = _serialize_residential_calc(bd, _FakeQuote("granito-ars"))
+        assert resp.material["rows"][0]["unit"] == "$224.825,00"
+
     def test_merma_no_aplica(self):
         bd = _hugo_zimaro_breakdown()
         bd["merma"] = {"aplica": False, "motivo": "Negro Brasil — nunca merma"}
