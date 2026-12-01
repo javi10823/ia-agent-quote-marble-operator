@@ -1,0 +1,264 @@
+1
+00:00:00,300 --> 00:00:04,883
+This is Valentina, a quoting agent running in production at a marble
+
+2
+00:00:04,933 --> 00:00:09,515
+workshop. Before I touch the screen, here is how it's built, because
+
+3
+00:00:09,565 --> 00:00:13,126
+the interesting part is where we chose not to use AI.
+
+4
+00:00:14,076 --> 00:00:16,604
+One rule drives the architecture:
+
+5
+00:00:16,654 --> 00:00:19,651
+the model reasons, the code calculates.
+
+6
+00:00:19,701 --> 00:00:25,041
+Claude reads the brief and the blueprint, and explains its decisions.
+
+7
+00:00:25,091 --> 00:00:27,072
+It never produces a price.
+
+8
+00:00:27,122 --> 00:00:31,525
+Prices come from versioned catalogs, through a tool call.
+
+9
+00:00:31,575 --> 00:00:37,306
+Square meters, labor, tax and totals come from a deterministic calculator.
+
+10
+00:00:37,356 --> 00:00:40,040
+And the PDF, from a fixed template.
+
+11
+00:00:40,990 --> 00:00:43,219
+The agent itself is a plain loop.
+
+12
+00:00:43,269 --> 00:00:47,983
+Claude streams, calls a tool, reads the result, and continues, capped
+
+13
+00:00:48,033 --> 00:00:52,609
+at fifteen iterations. The system prompt carries the business rules
+
+14
+00:00:52,659 --> 00:00:56,407
+and is cached, so each turn only pays for what changed.
+
+15
+00:00:57,357 --> 00:00:59,281
+Models are routed by task.
+
+16
+00:00:59,331 --> 00:01:01,558
+Haiku parses context, cheaply.
+
+17
+00:01:01,608 --> 00:01:03,607
+Sonnet runs the agent loop.
+
+18
+00:01:03,657 --> 00:01:08,465
+Opus is called only for vision, when a blueprint has to be read,
+
+19
+00:01:08,515 --> 00:01:12,639
+and a second, independent pass checks the measurements.
+
+20
+00:01:13,589 --> 00:01:18,196
+Models fail in specific ways, so every failure we saw in production
+
+21
+00:01:18,246 --> 00:01:22,644
+became a guard in code. A retry limit, so the model can't invent
+
+22
+00:01:22,694 --> 00:01:24,798
+values to get past a validator.
+
+23
+00:01:24,848 --> 00:01:29,176
+Authority rules: discounts and freight come from the operator's
+
+24
+00:01:29,226 --> 00:01:31,122
+words, never from the model.
+
+25
+00:01:31,172 --> 00:01:34,945
+Over twenty-seven hundred backend tests hold that line.
+
+26
+00:01:35,895 --> 00:01:38,234
+Here is a real-shaped request:
+
+27
+00:01:38,284 --> 00:01:42,934
+one client, three rooms, three materials, a dozen services.
+
+28
+00:01:42,984 --> 00:01:44,925
+I paste it as plain text.
+
+29
+00:01:46,161 --> 00:01:50,465
+Twenty seconds later, it's three quotes, one per material.
+
+30
+00:01:50,515 --> 00:01:53,093
+The model only groups line numbers.
+
+31
+00:01:53,143 --> 00:01:58,047
+Code checks that every line lands in exactly one group, so nothing
+
+32
+00:01:58,097 --> 00:02:00,599
+is rewritten, and nothing is lost.
+
+33
+00:02:01,549 --> 00:02:06,608
+Context is extracted, and every field is editable in place.
+
+34
+00:02:06,658 --> 00:02:09,985
+What's missing is flagged, not guessed.
+
+35
+00:02:10,935 --> 00:02:13,242
+This is the human checkpoint:
+
+36
+00:02:13,292 --> 00:02:15,761
+six pieces, exactly as briefed.
+
+37
+00:02:15,811 --> 00:02:20,962
+Any correction asks for a reason, and that log is our evaluation
+
+38
+00:02:21,012 --> 00:02:24,132
+data for where the model gets it wrong.
+
+39
+00:02:25,082 --> 00:02:30,169
+From here on, no AI. Every line traces to a catalog entry and a
+
+40
+00:02:30,219 --> 00:02:34,980
+formula, and the total matches our golden test to the peso.
+
+41
+00:02:35,030 --> 00:02:39,629
+Freight is charged once per job, across the three quotes.
+
+42
+00:02:40,579 --> 00:02:42,652
+I can ask why a line is there.
+
+43
+00:02:42,702 --> 00:02:45,271
+A question is answered, not executed:
+
+44
+00:02:45,321 --> 00:02:49,730
+when the message is a question, the tools that modify the quote
+
+45
+00:02:49,780 --> 00:02:52,349
+are removed from the model's toolset.
+
+46
+00:02:52,399 --> 00:02:55,392
+That's enforced in code, not in the prompt.
+
+47
+00:02:56,342 --> 00:03:00,862
+One click renders the PDF and the spreadsheet, and files them in
+
+48
+00:03:00,912 --> 00:03:01,290
+Drive.
+
+49
+00:03:03,496 --> 00:03:07,803
+Every model turn and every tool call lands in an audit trail.
+
+50
+00:03:07,853 --> 00:03:12,660
+This quote: twenty-one events, eighteen thousand tokens, forty cents
+
+51
+00:03:12,710 --> 00:03:17,374
+in model calls. And its input is only the kitchen lines, after the
+
+52
+00:03:17,424 --> 00:03:17,802
+split.
+
+53
+00:03:19,452 --> 00:03:23,357
+Second case: no measurements in the text, just a scanned drawing.
+
+54
+00:03:23,407 --> 00:03:24,939
+The model has only pixels.
+
+55
+00:03:24,989 --> 00:03:28,894
+It reads the outer dimensions, two hundred eighty centimeters and
+
+56
+00:03:28,944 --> 00:03:33,032
+one hundred eighty, with a depth of sixty-two, and counts the corner
+
+57
+00:03:33,082 --> 00:03:36,500
+of the L once, so the second leg is one hundred eighteen.
+
+58
+00:03:36,550 --> 00:03:40,638
+Because that number is derived, it's marked verify, and the operator
+
+59
+00:03:40,688 --> 00:03:42,463
+checks it against the drawing.
+
+60
+00:03:42,513 --> 00:03:44,106
+Then the rules run in code:
+
+61
+00:03:44,156 --> 00:03:48,183
+this granite never carries waste, and the client supplies the sink.
+
+62
+00:03:49,133 --> 00:03:53,157
+In production, complex quotes that took thirty to sixty minutes
+
+63
+00:03:53,207 --> 00:03:57,490
+now take under five. And the workshop issues more than sixty quotes
+
+64
+00:03:57,540 --> 00:04:00,077
+a month, so that's dozens of hours back.
+
+65
+00:04:01,027 --> 00:04:04,215
+AI where language and vision are needed.
+
+66
+00:04:04,265 --> 00:04:07,373
+Code wherever a number has to be right.
+
