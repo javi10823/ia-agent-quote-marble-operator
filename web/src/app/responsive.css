@@ -296,7 +296,25 @@ a.ico-btn { text-decoration: none; }
 @media (max-width: 700px) {
   .etable.cols-mo .colh,
   .etable.cols-mo .row,
-  .etable.cols-mo .row.subtotal-mo { grid-template-columns: minmax(0, 1fr) 48px 118px 8px; }
-  .etable.cols-mo .colh > :nth-child(4), .etable.cols-mo .row > :nth-child(4) { display: none; }
+  .etable.cols-mo .row.subtotal-mo { grid-template-columns: minmax(0, 1fr) 48px 118px; }
+  /* Base s/IVA y la columna de acciones (vacía) no entran en el celular. */
+  .etable.cols-mo .colh > :nth-child(4), .etable.cols-mo .row > :nth-child(4),
+  .etable.cols-mo .colh > :nth-child(7), .etable.cols-mo .row > :nth-child(7) { display: none; }
   .etable.cols-mo .cell { padding: 12px 8px; }
+}
+
+/* ── Cálculo: material, flete y descuento (filas de 4 valores) y barra de confirmar ─────────────── */
+@media (max-width: 900px) {
+  .calc-section .sb .row-line { grid-template-columns: minmax(0, 1fr) 84px 108px 100px; gap: 10px; }
+}
+@media (max-width: 700px) {
+  /* El nombre ocupa toda la línea y los tres valores van debajo, sin partir el nombre palabra por palabra. */
+  .calc-section .sb { padding: 12px 14px; }
+  .calc-section .sb .row-line { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+  .calc-section .sb .row-line > :first-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .calc-section .sb .row-line .num, .calc-section .sb .row-line .total { white-space: nowrap; }
+  /* «Ayuda con esta sección» pasa a ser solo el ícono: el botón principal necesita el ancho para su texto. */
+  .confirm-bar .btn.ghost[data-testid="open-chat"] { font-size: 0; width: 48px; padding: 0; margin-right: 0 !important; flex: none; }
+  .confirm-bar .btn.ghost[data-testid="open-chat"]::before { content: "💬"; font-size: 20px; }
+  .confirm-bar .btn.primary { white-space: normal; line-height: 1.2; text-align: center; }
 }
