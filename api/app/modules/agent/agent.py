@@ -7454,15 +7454,9 @@ class AgentService:
                 # flete', 'ya no lleva flete') además de las iniciales.
                 # Antes 'sacar flete' (frase natural) no matcheaba y el flete
                 # re-aparecía silenciosamente al recalcular.
-                _skip_phrases = [
-                    "lo retiro", "retiro yo", "retiro en", "voy a buscar", "lo busco",
-                    "retira en fábrica", "retira en fabrica", "sin flete", "no necesita flete",
-                    # Frases de modificación
-                    "sacar flete", "quitar flete", "remover flete", "eliminar flete",
-                    "sacar el flete", "quitar el flete", "ya no lleva flete",
-                    "sin el flete",
-                ]
-                if any(phrase in _all_user_text for phrase in _skip_phrases):
+                from app.modules.quote_engine.skip_flete_text import should_skip_flete
+
+                if should_skip_flete(_all_user_text):
                     inputs["skip_flete"] = True
                     logging.info(f"Auto-set skip_flete=True from conversation keywords for {save_to_qid}")
 
