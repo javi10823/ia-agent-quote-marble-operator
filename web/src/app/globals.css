@@ -88,6 +88,7 @@
    ───────────────────────────────────────────────────────── */
 .dashboard-v2 {
   padding: 32px 24px 24px;
+  --dash-px: 24px; /* margen lateral común de los bloques del listado */
 }
 /* En escritorio el .page tiene el alto de la ventana y no scrollea: la home tiene que scrollear
    por dentro (como el Catálogo con su .body), si no solo se alcanzan las primeras filas. */
@@ -158,10 +159,32 @@
 @media (max-width: 767px) {
   .dashboard-v2 {
     padding: 20px 0 80px;
+    --dash-px: 16px;
+  }
+  /* Todos los bloques arrancan en el mismo margen (antes cada uno tenía el suyo: 16, 24 y 32 px). */
+  .dashboard-v2 .dashboard-head {
+    padding: 0 16px 12px;
   }
   .dashboard-v2 .row-greet-actions {
-    padding: 0 16px;
+    padding: 0;
     gap: 12px;
+  }
+  .dashboard-v2 .dashboard-filterbar {
+    padding: 0 16px;
+    overflow-x: auto;
+  }
+  /* Pedido de Gmail: el texto usa todo el ancho y los botones van abajo, uno al lado del otro. */
+  .dashboard-v2 .gmail-req {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .dashboard-v2 .gmail-req-actions {
+    width: 100%;
+  }
+  .dashboard-v2 .gmail-req-actions .btn {
+    flex: 1;
+    min-height: 44px;
   }
   .dashboard-v2 .dh-actions {
     width: 100%;
@@ -171,7 +194,7 @@
     min-width: 0;
   }
   .dashboard-v2 .dh-meta {
-    padding: 0 16px;
+    padding: 0;
   }
   .dashboard-v2 .dashboard-results-meta {
     padding: 12px 16px 8px !important;

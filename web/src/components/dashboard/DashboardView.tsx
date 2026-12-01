@@ -174,7 +174,7 @@ export function DashboardView() {
       <div
         className="dashboard-results-meta"
         style={{
-          padding: "12px 24px 8px",
+          padding: "12px var(--dash-px, 24px) 8px",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "baseline",
@@ -206,7 +206,7 @@ export function DashboardView() {
       </div>
 
       {deleteMsg && (
-        <div role="status" data-testid="delete-msg" style={{ padding: "0 24px 8px", fontSize: 13, color: "var(--ink-soft)" }}>
+        <div role="status" data-testid="delete-msg" style={{ padding: "0 var(--dash-px, 24px) 8px", fontSize: 13, color: "var(--ink-soft)" }}>
           {deleteMsg}
         </div>
       )}
@@ -215,7 +215,7 @@ export function DashboardView() {
         <div
           data-testid="delete-bar"
           style={{
-            margin: "0 24px 12px", padding: "12px 14px", border: "1px solid var(--line)", borderRadius: 10,
+            margin: "0 var(--dash-px, 24px) 12px", padding: "12px 14px", border: "1px solid var(--line)", borderRadius: 10,
             background: "var(--surface)", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center",
           }}
         >

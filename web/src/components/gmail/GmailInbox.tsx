@@ -95,7 +95,7 @@ export function GmailInbox() {
   if (!connected) return null;
 
   return (
-    <section data-testid="gmail-inbox" style={{ padding: "12px 24px", borderBottom: "1px solid var(--line, #2a2f2c)" }}>
+    <section data-testid="gmail-inbox" style={{ padding: "12px var(--dash-px, 24px)", borderBottom: "1px solid var(--line, #2a2f2c)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div className="eyebrow">Pedidos en tu Gmail</div>
         <button type="button" className="btn ghost sm" onClick={sync} disabled={busy} data-testid="gmail-sync">
@@ -117,6 +117,7 @@ export function GmailInbox() {
             <li
               key={r.id}
               data-testid="gmail-request"
+              className="gmail-req"
               style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}
             >
               <div style={{ minWidth: 0 }}>
@@ -134,7 +135,7 @@ export function GmailInbox() {
                       .join(", ")}`}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+              <div className="gmail-req-actions" style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                 <button
                   type="button"
                   className="btn sm"

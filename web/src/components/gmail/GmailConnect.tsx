@@ -65,7 +65,7 @@ export function GmailConnect() {
   if (!status) return null;
 
   return (
-    <div data-testid="gmail-connect" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+    <div data-testid="gmail-connect" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, flexWrap: "wrap" }}>
       {status.connected ? (
         <>
           <span style={{ color: "var(--ink-soft)" }} data-testid="gmail-connected">
