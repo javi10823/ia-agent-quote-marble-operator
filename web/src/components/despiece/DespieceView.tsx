@@ -542,8 +542,8 @@ export function DespieceView({ quoteId }: Props) {
               </>
             ) : (
               <>
-                <em>Valentina</em> propuso <strong>{pieces.length} piezas</strong> leyendo el plano
-                en 4 pasadas.
+                <em>Valentina</em> armó <strong>{pieces.length} piezas</strong> con la información del
+                pedido (brief o plano).
                 <div className="sub">
                   Valentina lee, no propone alternativas · click cualquier celda para editar
                 </div>

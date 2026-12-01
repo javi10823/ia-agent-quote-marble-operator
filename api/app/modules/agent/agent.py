@@ -2136,6 +2136,9 @@ class _PR402SkipMerges(Exception):
 
 # ── AGENT SERVICE ─────────────────────────────────────────────────────────────
 
+from app.modules.agent.question_guard import MUTATING_TOOLS, QUESTION_ADDENDUM, is_pure_question
+
+
 class AgentService:
     def __init__(self):
         self.client = anthropic.AsyncAnthropic(
@@ -5084,6 +5087,11 @@ class AgentService:
                     # data comes from deterministic pipeline, not list_pieces
                     active_tools = [t for t in TOOLS if t["name"] != "list_pieces"] if is_building else TOOLS
 
+                    # Una pregunta del operador se responde; no se ejecuta (ver question_guard.py).
+                    _is_question = is_pure_question(user_message)
+                    if _is_question:
+                        active_tools = [t for t in active_tools if t["name"] not in MUTATING_TOOLS]
+
                     # Visual building: remove read_plan on first iteration to force JSON extraction
                     # Claude must use native vision on the PDF document, not call read_plan
                     # read_plan comes back in later iterations if needed for corrections/zoom
@@ -5096,7 +5104,7 @@ class AgentService:
                     async with self.client.messages.stream(
                         model=current_model,
                         max_tokens=_max_tokens,
-                        system=system_prompt,
+                        system=(system_prompt + QUESTION_ADDENDUM) if _is_question else system_prompt,
                         messages=msgs_for_api + _compact_tool_results(assistant_messages),
                         tools=active_tools,
                     ) as stream:

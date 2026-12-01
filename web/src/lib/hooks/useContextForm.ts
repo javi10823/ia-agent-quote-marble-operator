@@ -15,11 +15,21 @@ import {
   updateContextForQuote,
   patchQuoteProject,
   patchQuoteFields,
+  saveContextNote,
   IS_REAL_API,
   type ContextData,
   type ContextResponse,
 } from "../api";
 import type { ContextFormState } from "../types";
+import { parseContact } from "../contactParse";
+
+const NOTE_LABELS: Record<string, string> = {
+  tipologia: "Tipología",
+  tipo_obra: "Tipo de obra",
+  pileta: "Pileta",
+  zocalo: "Zócalo",
+  regrueso: "Frentín / Regrueso",
+};
 
 export function useContextForm(quoteId: string) {
   const [context, setContext] = useState<ContextResponse | null>(null);
@@ -103,8 +113,23 @@ export function useContextForm(quoteId: string) {
                 ? { delivery_days: value.trim() }
                 : key === "anafe" && typeof value === "boolean"
                   ? { anafe: value }
-                  : null;
+                  : key === "material" && typeof value === "string" && value.trim()
+                    ? { material: value.trim() }
+                    : key === "contacto" && typeof value === "string" && parseContact(value)
+                      ? parseContact(value)
+                      : null;
         if (!persisted) {
+          // Tipología, tipo de obra, pileta, zócalo y frentín no tienen columna propia: se guardan como una
+          // línea en las notas del presupuesto, para que la corrección no se pierda.
+          const noteLabel = NOTE_LABELS[key as string];
+          if (noteLabel && value !== null && value !== undefined) {
+            try {
+              await saveContextNote(quoteId, noteLabel, String(value));
+            } catch (err) {
+              setFieldError(err instanceof Error ? err.message : "No se pudo guardar el cambio");
+              return;
+            }
+          }
           markEdited();
           return;
         }
