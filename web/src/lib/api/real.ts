@@ -1369,6 +1369,13 @@ export async function saveContextNote(id: string, label: string, value: string):
   await patchQuoteFields(id, { notes: lines.join("\n") });
 }
 
+/** El presupuesto tal como lo devuelve el backend (para el reporte de copiar todo). */
+export async function getQuoteRaw(id: string): Promise<Record<string, unknown>> {
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
+  if (!response.ok) throw new ApiError("QUOTE_RAW_FAILED", `HTTP ${response.status}`, response.status);
+  return (await response.json()) as Record<string, unknown>;
+}
+
 /** Planos que el cliente adjuntó y si el pedido ya tiene cálculo (para el botón «Leer planos»). */
 export async function getPlansStatus(id: string): Promise<{ files: number; hasCalc: boolean }> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
