@@ -8,7 +8,7 @@
  * Scope CSS: `.config-v2` wrapper · ver globals.css (~15-20 LOC media
  * query) · operator-shared.css INTACTO.
  */
-import { ConfigForm } from "@/components/config/ConfigForm";
+import { ConfigTabs } from "@/components/config/ConfigTabs";
 
 export default function ConfiguracionPage() {
   return (
@@ -20,14 +20,7 @@ export default function ConfiguracionPage() {
       </div>
       <div className="body" data-testid="configuracion-page">
         <div className="col">
-          <div className="section-head">
-            <h2>Defaults operativos</h2>
-            <span className="meta">
-              Aplican cuando el brief no especifica · editás y guardás · en cada presupuesto los
-              podés sobrescribir a mano desde el paso Contexto.
-            </span>
-          </div>
-          <ConfigForm />
+          <ConfigTabs />
         </div>
       </div>
     </div>

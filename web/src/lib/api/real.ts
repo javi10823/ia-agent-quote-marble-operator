@@ -1321,6 +1321,29 @@ export async function patchQuoteProject(
 
 /** PATCH /api/quotes/{id} con los campos del Contexto que sí se guardan:
  * cliente, localidad, plazo (delivery_days), anafe y obra. */
+/* ─── Reglas de negocio (Configuración · solo lectura) ─────────────────── */
+
+export interface BusinessRule {
+  text: string;
+  /** «valor»: dato configurable · «codigo»: regla fija del código. */
+  kind: "valor" | "codigo";
+}
+export interface BusinessRulesSection {
+  id: string;
+  title: string;
+  intro?: string;
+  rules: BusinessRule[];
+}
+
+export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]> {
+  const response = await apiFetch("/api/reglas-de-negocio");
+  if (!response.ok) {
+    throw new ApiError("BUSINESS_RULES_FAILED", `GET /api/reglas-de-negocio ${response.status}`, response.status);
+  }
+  const data = (await response.json()) as { sections: BusinessRulesSection[] };
+  return data.sections;
+}
+
 /**
  * Borra presupuestos del sistema (DELETE /api/quotes/{id}). Borrar uno borra también los de su misma
  * obra (hermanos por material); por eso un 404 de un id ya borrado en la tanda cuenta como hecho.
