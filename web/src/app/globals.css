@@ -488,3 +488,31 @@
     overflow-y: auto;
   }
 }
+
+/* ── Home minimalista: una zona «Para revisar», solapas de estado, Gmail al pie ── */
+.dashboard-v2 .review-sec { padding: 20px var(--dash-px, 24px) 4px; border-bottom: 0; }
+.dashboard-v2 .review-sec .eyebrow { color: var(--ink-mute); }
+.dashboard-v2 .review-item {
+  padding: 12px 0; border-top: 1px solid var(--line);
+  min-height: 60px; align-items: center !important;
+}
+.dashboard-v2 .review-sec ul { margin-top: 6px !important; gap: 0 !important; }
+.dashboard-v2 .review-clamp {
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.dashboard-v2 .review-item .btn.ghost { border-color: transparent; color: var(--ink-mute); }
+.dashboard-v2 .review-item .btn { min-height: 44px; }
+.dashboard-v2 .dashboard-filterbar { margin-top: 28px; padding: 0 var(--dash-px, 24px); }
+.dashboard-v2 .mfilter-chips { gap: 22px; padding: 0; border-bottom: 0; }
+.dashboard-v2 .mfilter-chip {
+  min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; background: transparent; font-size: 14px;
+}
+.dashboard-v2 .mfilter-chip.active { background: transparent; border-bottom-color: var(--accent); color: var(--ink); }
+.dashboard-v2 .mfilter-chip.active .count { color: var(--ink-soft); }
+.dashboard-v2 .dashboard-foot {
+  margin-top: 32px; padding: 16px var(--dash-px, 24px) 0; border-top: 1px solid var(--line); color: var(--ink-mute);
+}
+@media (max-width: 767px) {
+  .dashboard-v2 .mfilter-chips { gap: 18px; }
+}

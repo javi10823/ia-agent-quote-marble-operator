@@ -40,7 +40,7 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
   return (
     <section
       data-testid="web-requests-inbox"
-      style={{ padding: "12px var(--dash-px, 24px)", borderBottom: "1px solid var(--line, #2a2f2c)" }}
+      className="review-sec"
     >
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div className="eyebrow">Pedidos del chatbot · {requests.length}</div>
@@ -55,6 +55,7 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
           <li
             key={q.id}
             data-testid="web-request"
+            className="review-item"
             style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}
           >
             <div style={{ minWidth: 0 }}>
