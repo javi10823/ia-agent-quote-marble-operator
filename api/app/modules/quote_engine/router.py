@@ -407,7 +407,9 @@ async def upload_source_files(
 # resto del event loop).
 
 
-def _schedule_agent_background_processing(quote_id: str, quote: Quote, first_file: dict) -> None:
+def _schedule_agent_background_processing(
+    quote_id: str, quote: Quote, first_file: dict, extra_filenames: list[str] | None = None
+) -> None:
     """Programa la corrida asíncrona de Valentina sobre un archivo recién
     subido (lee plano → extrae piezas → `calculate_quote` → persiste
     breakdown). Fire-and-forget: la response del endpoint sale inmediata
@@ -498,6 +500,15 @@ def _schedule_agent_background_processing(quote_id: str, quote: Quote, first_fil
                 )
                 return
 
+            # Planos adicionales (ej: cocina + barra + lavadero en PDFs separados).
+            extras: list[tuple[bytes, str]] = []
+            for _name in extra_filenames or []:
+                _p = _OUTDIR / qid / "sources" / _name
+                if not _p.exists():
+                    _p = Path("/tmp/output") / qid / "sources" / _name
+                if _p.exists():
+                    extras.append((_p.read_bytes(), _name))
+
             agent = AgentService()
             async with AsyncSessionLocal() as bg_db:
                 async for _ in agent.stream_chat(
@@ -506,6 +517,7 @@ def _schedule_agent_background_processing(quote_id: str, quote: Quote, first_fil
                     user_message=auto_message,
                     plan_bytes=plan_data,
                     plan_filename=file_info["filename"] if plan_data else None,
+                    extra_files=extras or None,
                     db=bg_db,
                 ):
                     pass  # Consume stream — only care about side effects (DB updates)

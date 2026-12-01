@@ -12,7 +12,8 @@
 import { useEffect, useState } from "react";
 import { useContextForm } from "@/lib/hooks/useContextForm";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
-import { getValentinaBriefSummary } from "@/lib/api";
+import { getValentinaBriefSummary, IS_REAL_API } from "@/lib/api";
+import { ReadPlansBanner } from "./ReadPlansBanner";
 import { ContextForm, GROUPS } from "./ContextForm";
 import { formatForDisplay } from "./ContextField";
 import { ChatPanel } from "./ChatPanel";
@@ -126,6 +127,8 @@ export function ContextView({ quoteId }: Props) {
         minHeight: 0,
       }}
     >
+      <div style={{ minWidth: 0 }}>
+      {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
       <ContextForm
         quoteId={quoteId}
         context={context}
@@ -139,6 +142,7 @@ export function ContextView({ quoteId }: Props) {
         onAskField={askAboutField}
         chatOpen={chatOpen}
       />
+      </div>
       {chatOpen && (
         <ChatPanel
           messages={chat.messages}
