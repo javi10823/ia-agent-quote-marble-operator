@@ -86,3 +86,36 @@ def test_no_agrega_pata_si_la_mesada_ya_cierra_o_no_hay_cota_que_sirva():
 def test_la_superficie_debe_figurar_entre_los_m2_del_plano():
     d = {"mesadas": [{"nombre": "M", "superficie_impresa_m2": 9.9, "tramos": [{"largo": [1.36], "ancho": [0.6]}]}]}
     assert len(_tramos(build_dual_result(d, COTAS, AREAS))) == 1
+
+
+# ── L con cotas exteriores (plano de prueba 01/12: 280 / 180 / 62) ──
+COTAS_L = [2.8, 0.62, 1.8]
+
+
+def _l(menos):
+    tramo2 = {"largo": [1.8], "ancho": [0.62]}
+    if menos is not None:
+        tramo2["menos"] = menos
+    return {"mesadas": [{"nombre": "Mesada L", "tramos": [{"largo": [2.8], "ancho": [0.62]}, tramo2]}]}
+
+
+def test_l_con_cotas_exteriores_no_cuenta_la_esquina_dos_veces():
+    t = _tramos(build_dual_result(_l([0.62]), COTAS_L))
+    assert [(x["largo_m"]["valor"], x["ancho_m"]["valor"]) for x in t] == [(2.8, 0.62), (1.18, 0.62)]
+    assert "menos 0.62" in tramo_review_reason(t[1])
+    assert tramo_review_reason(t[0]) is None
+
+
+def test_menos_con_numero_fuera_de_las_cotas_se_ignora():
+    t = _tramos(build_dual_result(_l([0.5]), COTAS_L))
+    assert t[1]["largo_m"]["valor"] == 1.8 and t[1]["largo_m"]["status"] == "CONFIRMADO"
+
+
+def test_menos_que_deja_el_largo_en_cero_se_ignora():
+    r = build_dual_result({"mesadas": [{"tramos": [{"largo": [0.62], "menos": [0.62], "ancho": [0.62]}]}]}, COTAS_L)
+    assert _tramos(r)[0]["largo_m"]["valor"] == 0.62
+
+
+def test_sin_menos_todo_sigue_igual():
+    t = _tramos(build_dual_result(_l(None), COTAS_L))
+    assert t[1]["largo_m"]["valor"] == 1.8

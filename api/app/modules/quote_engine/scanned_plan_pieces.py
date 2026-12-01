@@ -29,8 +29,12 @@ Devolvé SOLO JSON:
 {{"mesadas": [{{"nombre": "Mesada 1", "con_pileta": true, "superficie_impresa_m2": 1.53,
   "tramos": [{{"largo": [1.36], "ancho": [0.60]}}, {{"largo": [0.59, 0.60], "ancho": [0.60]}}]}}]}}
 
+Si la segunda pata de una L está acotada por afuera (la cota recorre todo el lado de la L e incluye la esquina que ya cubre el primer tramo), ponela así, con "menos" = la profundidad del primer tramo:
+{{"largo": [1.80], "menos": [0.62], "ancho": [0.62]}}
+
 Reglas:
 - Cada mesada es una pieza dibujada. Si tiene forma de L o U, partila en tramos rectangulares (uno por pata) y que NO se superpongan.
+- En una L con cotas exteriores, la esquina se cuenta UNA sola vez: el primer tramo la incluye (largo completo × su profundidad) y la otra pata va con "menos" = esa profundidad. Sin "menos", la esquina quedaría contada dos veces.
 - "largo" y "ancho" son listas de cotas de la lista de arriba. Un solo número si la medida está escrita tal cual. Si el lado está acotado en dos o tres cotas seguidas (ej. 0,59 y 0,60 una detrás de la otra), poné esas cotas y yo las sumo.
 - NUNCA pongas un número que no esté en la lista de cotas. Si no podés determinar una medida, dejá la lista vacía [].
 - Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
@@ -66,6 +70,31 @@ def _field(parts, cotas: list[float]) -> tuple[dict, bool]:
     return {
         "opus": None, "sonnet": None, "valor": total, "status": "UNANCHORED",
         "unanchored_reason": f"Suma de cotas del plano ({suma} = {total:.2f}): verificá que sean seguidas",
+    }, True
+
+
+def _apply_menos(field: dict, menos, cotas: list[float]) -> tuple[dict, bool]:
+    """Resta del largo la esquina que otro tramo ya cubre (L con cotas exteriores).
+    `menos` es una lista de cotas leídas. El resultado queda para verificar."""
+    nums = []
+    for p in menos if isinstance(menos, list) else []:
+        v = _num_or_none(p)
+        m = _match(v, cotas) if v is not None else None
+        if m is None:
+            return field, False
+        nums.append(m)
+    if not nums or len(nums) > 2 or field.get("valor") is None:
+        return field, False
+    valor = round(field["valor"] - sum(nums), 3)
+    if valor <= 0:
+        return field, False
+    resta = " + ".join(f"{n:.2f}" for n in nums)
+    return {
+        "opus": None, "sonnet": None, "valor": valor, "status": "UNANCHORED",
+        "unanchored_reason": (
+            f"Cota exterior {field['valor']:.2f} menos {resta} de la esquina que ya cubre "
+            f"el otro tramo = {valor:.2f}: verificá que la esquina no se cuente dos veces"
+        ),
     }, True
 
 
@@ -130,6 +159,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 continue
             largo, suma_l = _field(t.get("largo"), cotas)
             ancho, suma_a = _field(t.get("ancho"), cotas)
+            largo, resta_l = _apply_menos(largo, t.get("menos"), cotas)
+            suma_l = suma_l or resta_l
             n_tramos = len(mesada.get("tramos") or [])
             desc = nombre + (f" — tramo {j}" if n_tramos > 1 else "")
             if pileta and j == 1:
