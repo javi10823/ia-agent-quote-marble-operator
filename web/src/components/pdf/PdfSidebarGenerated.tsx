@@ -205,7 +205,7 @@ export function PdfSidebarGenerated({ quoteId, baseFilename, info, trace, onCrea
             <span className="ab-content">
               <span className="ab-lbl">Descargar Excel</span>
               <span className="ab-helper">
-                {info.excelSizeKb > 0 ? `${info.excelSizeKb} KB · ` : ""}taller · Sergio/Agos pueden modificar
+                {info.excelSizeKb > 0 ? `${info.excelSizeKb} KB · ` : ""}archivo .xlsx
               </span>
             </span>
           </button>
