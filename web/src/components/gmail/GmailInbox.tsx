@@ -95,7 +95,7 @@ export function GmailInbox() {
   if (!connected) return null;
 
   return (
-    <section data-testid="gmail-inbox" style={{ padding: "12px var(--dash-px, 24px)", borderBottom: "1px solid var(--line, #2a2f2c)" }}>
+    <section data-testid="gmail-inbox" className="review-sec">
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div className="eyebrow">Pedidos en tu Gmail</div>
         <button type="button" className="btn ghost sm" onClick={sync} disabled={busy} data-testid="gmail-sync">
@@ -117,14 +117,14 @@ export function GmailInbox() {
             <li
               key={r.id}
               data-testid="gmail-request"
-              className="gmail-req"
+              className="gmail-req review-item"
               style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}
             >
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 14 }}>
                   <strong>{r.from_name || r.from_email}</strong> · {r.subject || "(sin asunto)"}
                 </div>
-                <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>
+                <div className="review-clamp" style={{ fontSize: 12, color: "var(--ink-soft)" }}>
                   {r.resumen || r.snippet}
                 </div>
                 <div style={{ fontSize: 11, color: "var(--ink-mute)" }}>
