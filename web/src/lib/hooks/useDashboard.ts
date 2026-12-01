@@ -31,6 +31,7 @@ export function useDashboard() {
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const fetchAbortRef = useRef<AbortController | null>(null);
 
   // Todo el listado, una sola vez al montar: de acá salen los contadores de los chips y el total.
@@ -50,7 +51,7 @@ export function useDashboard() {
       aborted = true;
       ctrl.abort();
     };
-  }, []);
+  }, [reloadKey]);
 
   const counts = useMemo<DashboardCounts | null>(() => {
     if (!allQuotes) return null;
@@ -86,7 +87,7 @@ export function useDashboard() {
       });
 
     return () => ctrl.abort();
-  }, [statuses, search]);
+  }, [statuses, search, reloadKey]);
 
   const toggleStatus = useCallback((status: DashboardStatus) => {
     setStatuses((prev) => {
@@ -117,5 +118,7 @@ export function useDashboard() {
     setSearch,
     toggleStatus,
     clearAll,
+    /** Vuelve a leer el listado (por ejemplo después de borrar). */
+    reload: () => setReloadKey((k) => k + 1),
   };
 }

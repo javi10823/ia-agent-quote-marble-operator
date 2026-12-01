@@ -10,7 +10,40 @@ import { StatusChip } from "./StatusChip";
 import { SourceTag } from "./SourceTag";
 import { formatAmount, formatM2, resolveQuoteSource } from "./format";
 
-export function QuoteListItem({ quote }: { quote: DashboardQuote }) {
+interface Props {
+  quote: DashboardQuote;
+  /** Modo «Seleccionar»: la tarjeta marca/desmarca en vez de abrir el presupuesto. */
+  selecting?: { checked: boolean; onToggle: () => void };
+}
+
+export function QuoteListItem({ quote, selecting }: Props) {
+  if (selecting) {
+    return (
+      <label
+        className="mlist-item"
+        data-testid={`mobile-item-${quote.id}`}
+        style={{
+          display: "flex", alignItems: "center", gap: 12, padding: "14px 16px",
+          borderBottom: "1px solid var(--line)", cursor: "pointer",
+        }}
+      >
+        <input
+          type="checkbox"
+          aria-label={`Seleccionar ${quote.client}`}
+          data-testid={`select-${quote.id}`}
+          checked={selecting.checked}
+          onChange={selecting.onToggle}
+          style={{ width: 20, height: 20, flex: "none" }}
+        />
+        <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <span style={{ fontSize: 14, color: "var(--ink)" }}>{quote.client}</span>
+          <span className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
+            {quote.material} · {formatAmount(quote.amount, quote.currency)}
+          </span>
+        </span>
+      </label>
+    );
+  }
   return (
     <Link
       href={entryPath(quote)}

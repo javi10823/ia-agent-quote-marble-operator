@@ -1321,6 +1321,28 @@ export async function patchQuoteProject(
 
 /** PATCH /api/quotes/{id} con los campos del Contexto que sí se guardan:
  * cliente, localidad, plazo (delivery_days), anafe y obra. */
+/**
+ * Borra presupuestos del sistema (DELETE /api/quotes/{id}). Borrar uno borra también los de su misma
+ * obra (hermanos por material); por eso un 404 de un id ya borrado en la tanda cuenta como hecho.
+ * Los archivos de Google Drive NO se tocan (`keep_drive=true`). Devuelve cuántos pedidos se borraron.
+ */
+export async function deleteQuotes(ids: string[]): Promise<{ deleted: number; failed: string[] }> {
+  let deleted = 0;
+  const failed: string[] = [];
+  for (const id of ids) {
+    try {
+      const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}?keep_drive=true`, {
+        method: "DELETE",
+      });
+      if (response.ok || response.status === 404) deleted += 1;
+      else failed.push(id);
+    } catch {
+      failed.push(id);
+    }
+  }
+  return { deleted, failed };
+}
+
 export async function patchQuoteFields(
   quoteId: string,
   fields: {

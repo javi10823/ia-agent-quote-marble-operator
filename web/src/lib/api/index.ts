@@ -37,6 +37,7 @@ export const updateContextForQuote = mocks.updateContextForQuote;
    (deuda · ver useContextForm). */
 export const IS_REAL_API = USE_REAL_API;
 export const getQuoteOptions = real.getQuoteOptions;
+export const deleteQuotes = real.deleteQuotes;
 export const patchQuoteOptions = real.patchQuoteOptions;
 export type { QuoteOptions, QuoteOptionsResponse } from "./real";
 export const patchQuoteFields = USE_REAL_API ? real.patchQuoteFields : mocks.patchQuoteFields;
