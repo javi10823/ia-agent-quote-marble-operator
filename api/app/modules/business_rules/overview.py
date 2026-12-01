@@ -1,0 +1,179 @@
+"""Reglas de negocio en lenguaje de operador, para mostrarlas en Configuración (solo lectura).
+
+Las reglas que ya no viven en la cabeza de una persona sino en el sistema: cuáles son los valores
+vigentes y qué hace el código en cada paso. Los números se leen EN VIVO de `catalog/config.json`
+(`company_config`), así lo que se muestra no puede quedar desactualizado respecto de lo que se calcula.
+Cada regla indica si es un valor configurable (`valor`) o una regla fija del código (`codigo`).
+
+Si se cambia una regla en el calculador o en las guardas del agente, hay que cambiarla también acá
+(hay un test que obliga a que cada sección tenga reglas y a que los valores salgan de la config).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.core import company_config
+
+VALOR = "valor"      # número o dato configurable (vive en config.json)
+CODIGO = "codigo"    # regla fija del código: se cambia con una modificación del sistema
+
+
+def _num(value: Any) -> str:
+    """12 → «12», 1.5 → «1,5» (formato argentino)."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return str(int(v)) if v == int(v) else str(v).replace(".", ",")
+
+
+def _cm(metros: Any) -> str:
+    try:
+        return _num(round(float(metros) * 100, 1)) + " cm"
+    except (TypeError, ValueError):
+        return str(metros)
+
+
+def _lista(items: Any) -> str:
+    return ", ".join(str(i).capitalize() for i in (items or [])) or "—"
+
+
+def _r(text: str, kind: str) -> dict:
+    return {"text": text, "kind": kind}
+
+
+def build_overview() -> dict:
+    g = company_config.get
+    iva = g("iva.multiplier", 1.21)
+    iva_pct = g("iva.percentage", 21)
+    zonas = g("zone_aliases", {}) or {}
+    zonas_cercanas = sorted(z for z, v in zonas.items() if isinstance(v, dict) and not v.get("pulido_extra"))
+    tiers = g("delivery_days.tiers", []) or []
+    plate = g("plate_sizes", {}) or {}
+    est, esp = plate.get("estandar", {}), plate.get("especial", {})
+
+    sections = [
+        {
+            "id": "quien-hace-que",
+            "title": "Quién hace qué",
+            "intro": "La IA lee y propone; el código calcula y valida; vos confirmás cada paso.",
+            "rules": [
+                _r("Valentina (la IA) interpreta el pedido: separa los materiales, extrae cliente, localidad, plazo, "
+                   "obra y servicios, y propone el despiece. No decide ningún precio ni total.", CODIGO),
+                _r("El cálculo (material, mano de obra, piletas, flete, descuentos, totales) lo hace código determinístico: "
+                   "con los mismos datos da siempre el mismo resultado.", CODIGO),
+                _r("Nada se calcula sin que confirmes el contexto y el despiece. Si editás una pieza o un dato que "
+                   "cambia el cálculo, el cálculo se descarta y hay que confirmar de nuevo.", CODIGO),
+                _r("Antes de generar el PDF y el Excel el sistema valida el cálculo (que los m² cierren con las piezas, "
+                   "que los totales sumen). Con errores no genera.", CODIGO),
+            ],
+        },
+        {
+            "id": "precios-y-redondeo",
+            "title": "Precios, IVA y redondeo",
+            "rules": [
+                _r(f"IVA: {_num(iva_pct)} % (multiplicador {_num(iva)}). Los precios de los PDF incluyen IVA.", VALOR),
+                _r(f"Material en dólares: precio unitario = lista × {_num(iva)} redondeado hacia abajo "
+                   f"({g('pricing.usd_rounding', 'floor')}); total del material = m² × ese unitario, redondeado al entero.", VALOR),
+                _r(f"Mano de obra y flete en pesos: base × {_num(iva)}, redondeado al entero "
+                   f"({g('pricing.ars_rounding', 'round')}).", VALOR),
+                _r("Los m² de cada pieza no se redondean; el total de m² se redondea a 2 decimales.", CODIGO),
+                _r("Total en pesos = mano de obra + piletas + flete (y el material si es nacional en pesos). "
+                   "Total en dólares = material importado. Se muestran separados.", CODIGO),
+            ],
+        },
+        {
+            "id": "piezas-y-medidas",
+            "title": "Piezas y medidas",
+            "rules": [
+                _r("Mesada, zócalo, alzada y faldón son piezas separadas en el despiece; cada zócalo va en su línea, "
+                   "no se suman los metros de varios en una sola.", CODIGO),
+                _r(f"Si el pedido no dice la profundidad: {_cm(g('measurements.default_depth', 0.6))}. "
+                   f"Alto de zócalo por defecto: {_cm(g('measurements.default_zocalo_height', 0.05))}; "
+                   f"alto de alzada por defecto: {_cm(g('measurements.default_alzada_height', 0.6))}.", VALOR),
+                _r("Formas no rectangulares se miden por el rectángulo que las envuelve (largo máximo × ancho máximo).", CODIGO),
+                _r("Los agujeros (pileta, anafe, tomas) no descuentan m² de material.", CODIGO),
+                _r("Un faldón con medidas (largo × alto) suma sus m² al material y además cobra su mano de obra.", CODIGO),
+                _r("Un pedido con varios materiales genera un presupuesto por material, de la misma obra y el mismo cliente.", CODIGO),
+            ],
+        },
+        {
+            "id": "merma",
+            "title": "Merma y sobrante",
+            "rules": [
+                _r(f"Solo los materiales sintéticos tienen merma: {_lista(g('materials.sinteticos'))}. "
+                   "La piedra natural (granito, mármol) nunca; el Granito Negro Brasil jamás, sin excepción.", VALOR),
+                _r(f"Se compara con media placa en: {_lista(g('materials.merma_media_placa'))}; "
+                   f"con placa entera en: {_lista(g('materials.merma_placa_entera'))}.", VALOR),
+                _r(f"Placa estándar {_num(est.get('largo'))} × {_num(est.get('ancho'))} m ({_num(est.get('m2'))} m²); "
+                   f"placa especial {_num(esp.get('largo'))} × {_num(esp.get('ancho'))} m ({_num(esp.get('m2'))} m²).", VALOR),
+                _r(f"Desperdicio = m² de referencia − m² necesarios. Si es menor que {_num(g('merma.small_piece_threshold_m2', 1.0))} m² "
+                   "no hay sobrante: se cobran los m² exactos. Si es igual o mayor, se agrega una línea SOBRANTE "
+                   "por la mitad del desperdicio, al mismo precio del material.", VALOR),
+                _r("Si el material está en stock (y la pieza alcanza) no se aplica merma.", CODIGO),
+            ],
+        },
+        {
+            "id": "descuentos",
+            "title": "Descuentos",
+            "intro": "Se aplica uno solo, en este orden de prioridad. Siempre sobre el material: nunca sobre la mano de obra ni el flete.",
+            "rules": [
+                _r("1) El descuento que dice el pedido (por ejemplo «descuento 5 % arquitecta») manda sobre todos.", CODIGO),
+                _r(f"2) Cliente que figura en la lista de arquitectos: {_num(g('discount.imported_percentage', 5))} % si el "
+                   f"material es importado (dólares), {_num(g('discount.national_percentage', 8))} % si es nacional (pesos).", VALOR),
+                _r(f"3) Obra de edificio con más de {_num(g('discount.building_min_m2_threshold', 15))} m² en total "
+                   f"(sumando todos los materiales): {_num(g('discount.building_percentage', 18))} %.", VALOR),
+                _r(f"4) Cliente común con más de {_num(g('discount.min_m2_threshold', 6))} m²: "
+                   f"{_num(g('discount.imported_percentage', 5))} % importado, {_num(g('discount.national_percentage', 8))} % nacional.", VALOR),
+            ],
+        },
+        {
+            "id": "mano-de-obra",
+            "title": "Mano de obra y servicios",
+            "rules": [
+                _r(f"Colocación: se cobra sobre el total de m² (con zócalos), con un mínimo de {_num(g('colocacion.min_quantity', 1.0))} m². "
+                   "En obras de edificio, por defecto, no se cobra colocación.", VALOR),
+                _r("Pileta empotrada o bajo mesada: producto Johnson (si se compra en D'Angelo) + «agujero y pegado». "
+                   "Pileta de apoyo: solo «agujero de apoyo» (no se cobra pegado ni producto).", CODIGO),
+                _r("Pileta que trae el cliente: " + ("se cobra el agujero." if g("defaults.sin_pileta_cobra_agujero", True)
+                                                     else "no se cobra el agujero."), VALOR),
+                _r("Anafe: solo si el pedido o el plano lo mencionan; una cocina no lleva anafe automático. Tomas de corriente: por unidad.", CODIGO),
+                _r("Regrueso (granito, mármol, Silestone, Purastone): mano de obra «regrueso» por metro lineal, y si el despiece "
+                   "no trae piezas de regrueso se suman 5 cm × los metros al material.", CODIGO),
+                _r("Faldón: «armado de frentín» por metro lineal + «corte a 45» por 2 veces los metros. "
+                   "En materiales sinterizados (Dekton, Neolith, Laminatto, Puraprima) usan sus SKU propios.", CODIGO),
+            ],
+        },
+        {
+            "id": "flete-y-plazo",
+            "title": "Flete y plazo de entrega",
+            "rules": [
+                _r(f"El flete depende de la localidad del pedido ({len(zonas)} localidades cargadas). "
+                   f"Si no se indica, se usa la zona por defecto ({g('defaults.delivery_zone_sku', 'ENVIOROS')}).", VALOR),
+                _r("En todas las localidades salvo " + ", ".join(z.title() for z in zonas_cercanas)
+                   + ", si hay colocación se suma un pulido de cantos igual a la mitad del flete.", VALOR),
+                _r("En una obra con varios materiales el flete se cobra una sola vez, en el presupuesto principal; "
+                   "los demás lo aclaran en una nota del PDF.", CODIGO),
+                _r("Sin flete solo si el operador lo pide: «sin flete», «sacar el flete», o que el cliente retira en fábrica "
+                   "(«lo retiro yo», «retira en fábrica»). Un «retiro» de la mesada vieja en obra no saca el flete.", CODIGO),
+                _r(f"Edificio: un viaje de flete cada {_num(g('building.flete_mesadas_per_trip', 6))} mesadas.", VALOR),
+                _r(f"Plazo por defecto: {g('delivery_days.display', '30 días desde la toma de medidas')}. "
+                   "Si el pedido escribe un plazo, ese manda.", VALOR),
+                _r("Plazo por tramos de m²: " + (", ".join(f"hasta {_num(t.get('max_m2'))} m² → {t.get('days')} días" for t in tiers if t.get("max_m2", 999) < 999)
+                                                  + f", más → {tiers[-1].get('days')} días" if tiers else "sin tramos")
+                   + (" (activo)." if g("delivery_days.range_enabled", False) else " (hoy desactivado: se usa el plazo por defecto)."), VALOR),
+            ],
+        },
+        {
+            "id": "documentos",
+            "title": "PDF y Excel",
+            "rules": [
+                _r(f"Forma de pago del PDF: {g('defaults.forma_pago', 'Contado')} (CONTADO EFVO).", VALOR),
+                _r("Generar crea el PDF para el cliente y el Excel para el taller, con el mismo nombre, y los sube a Drive. "
+                   "Si después editás algo que aparece en el PDF (cliente, obra, plazo, piezas, localidad…), el presupuesto vuelve a Borrador y hay que generarlo de nuevo.", CODIGO),
+                _r("Las condiciones y formas de pago que lleva el PDF salen de la configuración de la empresa "
+                   "(textos de «Condiciones» y «Formas de pago»).", VALOR),
+            ],
+        },
+    ]
+    return {"version": "2026-12-01", "sections": sections}

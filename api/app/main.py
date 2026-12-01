@@ -197,7 +197,9 @@ app.include_router(quote_engine_router, prefix="/api")
 app.include_router(observability_router, prefix="/api")
 # PR #398 — endpoint público de reglas de negocio v0 para el bot web.
 from app.modules.business_rules.router import router as business_rules_router
+from app.modules.business_rules.overview_router import router as business_rules_overview_router
 app.include_router(business_rules_router, prefix="/api")
+app.include_router(business_rules_overview_router, prefix="/api")
 from app.modules.gmail.router import router as gmail_router
 app.include_router(gmail_router, prefix="/api")
 # Authenticated file serving (replaces unauthenticated StaticFiles mount)
