@@ -14,12 +14,20 @@ import { StatusChip } from "./StatusChip";
 import { SourceTag } from "./SourceTag";
 import { formatActivity, formatAmount, formatM2, resolveQuoteSource } from "./format";
 
+/** Modo «Seleccionar» (para borrar): casillas por fila y una general. */
+export interface RowSelection {
+  selected: Set<string>;
+  onToggle: (id: string) => void;
+  onToggleAll: () => void;
+}
+
 interface Props {
   quotes: DashboardQuote[];
   loading: boolean;
+  selection?: RowSelection;
 }
 
-export function QuoteTable({ quotes, loading }: Props) {
+export function QuoteTable({ quotes, loading, selection }: Props) {
   const router = useRouter();
   if (loading && quotes.length === 0) {
     return (
@@ -45,6 +53,17 @@ export function QuoteTable({ quotes, loading }: Props) {
     <table className="quote-table" data-testid="quote-table">
       <thead>
         <tr>
+          {selection && (
+            <th style={{ width: 36 }}>
+              <input
+                type="checkbox"
+                aria-label="Seleccionar todos"
+                data-testid="select-all"
+                checked={quotes.length > 0 && quotes.every((q) => selection.selected.has(q.id))}
+                onChange={selection.onToggleAll}
+              />
+            </th>
+          )}
           <th>Cliente</th>
           <th>Material</th>
           <th className="right">m²</th>
@@ -64,9 +83,24 @@ export function QuoteTable({ quotes, loading }: Props) {
             // botones de adentro siguen con su propio comportamiento.
             onClick={(e) => {
               if ((e.target as HTMLElement).closest("a, button, input, select")) return;
+              if (selection) {
+                selection.onToggle(q.id);
+                return;
+              }
               router.push(entryPath(q));
             }}
           >
+            {selection && (
+              <td>
+                <input
+                  type="checkbox"
+                  aria-label={`Seleccionar ${q.client}`}
+                  data-testid={`select-${q.id}`}
+                  checked={selection.selected.has(q.id)}
+                  onChange={() => selection.onToggle(q.id)}
+                />
+              </td>
+            )}
             <td>
               <Link
                 href={entryPath(q)}
