@@ -272,3 +272,25 @@ body { min-width: 0; }
 
 /* El engranaje de la barra de arriba es un enlace (antes un botón que no hacía nada). */
 a.ico-btn { text-decoration: none; }
+
+/* ── Tabla de mano de obra del Cálculo: ya no se corta el texto ──────────────────────────────────
+   Las columnas fijas sumaban 580 px: en un panel angosto la descripción quedaba sin lugar y se
+   pisaba con la cantidad, y el total se cortaba. Columnas más chicas; y cuando falta ancho se
+   ocultan las que no aportan (SKU «MO», «×1,21», luego la base sin IVA). */
+.etable.cols-mo .colh,
+.etable.cols-mo .row { grid-template-columns: 56px minmax(0, 1fr) 60px 96px 64px 116px 28px; }
+.etable.cols-mo .cell { padding: 12px 10px; }
+.etable.cols-mo .cell.num { white-space: nowrap; }
+.etable.cols-mo .colh > div { padding: 0 2px; }
+@media (max-width: 1180px) {
+  .etable.cols-mo .colh,
+  .etable.cols-mo .row { grid-template-columns: minmax(0, 1fr) 60px 96px 116px 28px; }
+  .etable.cols-mo .colh > :nth-child(1), .etable.cols-mo .colh > :nth-child(5),
+  .etable.cols-mo .row > :nth-child(1), .etable.cols-mo .row > :nth-child(5) { display: none; }
+}
+@media (max-width: 700px) {
+  .etable.cols-mo .colh,
+  .etable.cols-mo .row { grid-template-columns: minmax(0, 1fr) 48px 104px 8px; }
+  .etable.cols-mo .colh > :nth-child(4), .etable.cols-mo .row > :nth-child(4) { display: none; }
+  .etable.cols-mo .cell { padding: 12px 8px; }
+}
