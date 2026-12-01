@@ -44,6 +44,12 @@ async def create_quote_api(body: QuoteInput, db: AsyncSession = Depends(get_db))
     # JSON serializable`.
     _raw_web_input = body.model_dump(mode="json")
 
+    # Contacto: lo que mande el bot; si no, lo que el cliente escribió en la conversación.
+    from app.modules.quote_engine.web_contact import contact_from_conversation
+    _conv_phone, _conv_email = contact_from_conversation(body.conversation)
+    _client_phone = (body.client_phone or "").strip() or _conv_phone
+    _client_email = (body.client_email or "").strip() or _conv_email
+
     # Normalize material to list
     materials = body.material if isinstance(body.material, list) else [body.material]
 
@@ -123,6 +129,8 @@ async def create_quote_api(body: QuoteInput, db: AsyncSession = Depends(get_db))
                 status=QuoteStatus.PENDING if has_notes else QuoteStatus.DRAFT,
                 source="web",
                 is_read=False,
+                client_phone=_client_phone,
+                client_email=_client_email,
                 notes=body.notes,
                 localidad=body.localidad,
                 colocacion=body.colocacion,
@@ -214,6 +222,8 @@ async def create_quote_api(body: QuoteInput, db: AsyncSession = Depends(get_db))
             status=QuoteStatus.PENDING,
             source="web",
             is_read=False,
+            client_phone=_client_phone,
+            client_email=_client_email,
             notes=quote_notes,
             localidad=body.localidad,
             colocacion=body.colocacion,

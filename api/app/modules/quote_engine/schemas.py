@@ -48,6 +48,8 @@ class QuoteInput(BaseModel):
     date: Optional[str] = Field(default=None, description="DD/MM/YYYY o DD.MM.YYYY")
     conversation: Optional[list[dict]] = Field(default=None, description="Chat history from web chatbot [{role, content}]")
     notes: Optional[str] = Field(default=None, description="Notas u observaciones del cliente para el operador")
+    client_phone: Optional[str] = Field(default=None, max_length=100, description="WhatsApp/teléfono del cliente (si no viene, se lee de la conversación)")
+    client_email: Optional[str] = Field(default=None, max_length=200, description="Email del cliente (si no viene, se lee de la conversación)")
 
 
 class MOItemOutput(BaseModel):
