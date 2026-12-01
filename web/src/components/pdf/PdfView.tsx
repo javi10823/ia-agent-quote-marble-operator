@@ -38,6 +38,7 @@ import { PdfConfirmV2Modal } from "./PdfConfirmV2Modal";
 import { PdfDiffDrawer } from "./PdfDiffDrawer";
 import { PdfGenBanner } from "./PdfGenBanner";
 import { PdfSidebarGenerated } from "./PdfSidebarGenerated";
+import { notifyQuoteChanged } from "@/lib/quoteEvents";
 import { IaAuditBanner } from "@/components/observability/IaAuditBanner";
 
 interface Props {
@@ -312,6 +313,7 @@ export function PdfView({
           onConfirm={async () => {
             const info = await triggerPdfV2Generation(quoteId);
             setGenerated(info);
+            notifyQuoteChanged();
             setRevising(false);
             setConfirmV2Open(false);
           }}
@@ -331,6 +333,7 @@ export function PdfView({
             // banner error + Reintentar.
             const info = await triggerPdfGeneration(quoteId);
             setGenerated(info);
+            notifyQuoteChanged();
             setConfirmOpen(false);
           }}
         />

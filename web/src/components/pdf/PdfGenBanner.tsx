@@ -53,15 +53,19 @@ export function PdfGenBanner({
           <>
             <strong>v1 generado correctamente.</strong>
             <span className="gb-sub">
-              {generatedBy} · {generatedAtDisplay} · logueado en audit log
+              {[generatedBy, generatedAtDisplay, "logueado en audit log"]
+                .filter((v) => v && v !== "—")
+                .join(" · ")}
             </span>
           </>
         )}
       </div>
       <div className="gb-spacer" />
-      <div className="gb-meta" data-testid="gen-banner-trace">
-        {isAmber ? `v1 trace · ${traceId}` : `trace_id · ${traceId}`}
-      </div>
+      {traceId && traceId !== "—" && (
+        <div className="gb-meta" data-testid="gen-banner-trace">
+          {isAmber ? `v1 trace · ${traceId}` : `trace_id · ${traceId}`}
+        </div>
+      )}
     </div>
   );
 }
