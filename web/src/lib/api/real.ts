@@ -1358,6 +1358,17 @@ export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]
   return data.sections;
 }
 
+/** Guarda una corrección del Contexto como línea «[Contexto] Etiqueta: valor» en las notas (reemplaza la anterior). */
+export async function saveContextNote(id: string, label: string, value: string): Promise<void> {
+  const res = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new ApiError("NOTE_LOAD_FAILED", `HTTP ${res.status}`, res.status);
+  const q = (await res.json()) as { notes?: string | null };
+  const prefix = `[Contexto] ${label}:`;
+  const lines = (q.notes ?? "").split("\n").filter((l) => l.trim() && !l.startsWith(prefix));
+  lines.push(`${prefix} ${value.trim()}`);
+  await patchQuoteFields(id, { notes: lines.join("\n") });
+}
+
 /** Planos que el cliente adjuntó y si el pedido ya tiene cálculo (para el botón «Leer planos»). */
 export async function getPlansStatus(id: string): Promise<{ files: number; hasCalc: boolean }> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
@@ -1406,6 +1417,10 @@ export async function deleteQuotes(ids: string[]): Promise<{ deleted: number; fa
 export async function patchQuoteFields(
   quoteId: string,
   fields: {
+    client_phone?: string;
+    client_email?: string;
+    material?: string;
+    notes?: string;
     project?: string;
     client_name?: string;
     localidad?: string;

@@ -17,7 +17,6 @@ import { ReadPlansBanner } from "./ReadPlansBanner";
 import { ContextForm, GROUPS } from "./ContextForm";
 import { formatForDisplay } from "./ContextField";
 import { ChatPanel } from "./ChatPanel";
-import { fieldChatDraft } from "@/lib/contextChat";
 import {
   registerSnapshot,
   unregisterSnapshot,
@@ -35,10 +34,6 @@ export function ContextView({ quoteId }: Props) {
   // Texto que se carga en el chat al tocar «corregir con Valentina» en una fila: nombra el campo
   // y el valor actual, así Valentina sabe exactamente qué dato se corrige (no lo adivina).
   const [chatDraft, setChatDraft] = useState("");
-  const askAboutField = (label: string, displayValue: string) => {
-    chat.open();
-    setChatDraft(fieldChatDraft(label, displayValue));
-  };
 
   // Sprint 2.5 fix-up #2: banner Valentina deriva del lookup por quoteId
   // en BRIEF_SUMMARY_BY_QUOTE_ID (antes hardcodeado a Cueto-Heredia).
@@ -139,7 +134,6 @@ export function ContextView({ quoteId }: Props) {
         fieldError={fieldError}
         onUpdateField={updateField}
         onOpenChat={chat.open}
-        onAskField={askAboutField}
         chatOpen={chatOpen}
       />
       </div>

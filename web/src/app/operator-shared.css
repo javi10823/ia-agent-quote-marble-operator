@@ -604,16 +604,6 @@ body { min-width: 1200px; }
   outline-offset: -1px;
   box-shadow: 0 0 0 4px oklch(0.70 0.09 300 / 0.15);
 }
-.etable .cell.typing::before {
-  content: "";
-  position: absolute;
-  right: 36px; top: 50%;
-  width: 1.5px; height: 14px;
-  background: var(--human);
-  transform: translateY(-50%);
-  animation: cursor-blink 1s step-end infinite;
-  z-index: 2;
-}
 @keyframes cursor-blink {
   0%, 50% { opacity: 1; }
   51%, 100% { opacity: 0; }
