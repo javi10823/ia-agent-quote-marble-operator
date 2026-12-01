@@ -27,10 +27,12 @@ interface Props {
   originLabel?: string;
   /** Solo lectura (maqueta: en producción no se guarda). Sin edición ni chip EDITADO. */
   readOnly?: boolean;
+  /** En solo lectura: abre el chat de Valentina ya apuntando a este campo. */
+  onAskChat?: (label: string, displayValue: string) => void;
   onCommit: (value: string | number | boolean | null) => void;
 }
 
-export function ContextField({ name, label, hint, field, type = "text", maxLength, originLabel, readOnly = false, onCommit }: Props) {
+export function ContextField({ name, label, hint, field, type = "text", maxLength, originLabel, readOnly = false, onAskChat, onCommit }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => formatForInput(field.value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -88,7 +90,19 @@ export function ContextField({ name, label, hint, field, type = "text", maxLengt
         {readOnly ? (
           <span data-testid={`context-value-${name}`}>
             {displayValue}
-            <span className="sub"> · se corrige por el chat</span>
+            {onAskChat ? (
+              <button
+                type="button"
+                className="sub"
+                data-testid={`context-ask-${name}`}
+                onClick={() => onAskChat(label, displayValue)}
+                style={{ cursor: "pointer", background: "none", border: 0, padding: "0 0 0 6px", textDecoration: "underline", color: "inherit" }}
+              >
+                · corregir con Valentina
+              </button>
+            ) : (
+              <span className="sub"> · se corrige por el chat</span>
+            )}
           </span>
         ) : editing ? (
           <input

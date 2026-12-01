@@ -22,6 +22,9 @@ interface Props {
   editedCount: number;
   onSend: (text: string) => void;
   onClose: () => void;
+  /** Texto a precargar en el campo de escritura (corregir un campo puntual). */
+  initialDraft?: string;
+  onDraftUsed?: () => void;
 }
 
 const SUGGESTIONS = [
@@ -30,8 +33,16 @@ const SUGGESTIONS = [
   "Apoyo vs empotrada en cocina",
 ];
 
-export function ChatPanel({ messages, panelState, editedCount, onSend, onClose }: Props) {
+export function ChatPanel({ messages, panelState, editedCount, onSend, onClose, initialDraft, onDraftUsed }: Props) {
   const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!initialDraft) return;
+    setDraft(initialDraft);
+    onDraftUsed?.();
+    inputRef.current?.focus();
+  }, [initialDraft, onDraftUsed]);
   const streamRef = useRef<HTMLDivElement>(null);
   const isStreaming = panelState === "streaming";
 
@@ -118,6 +129,7 @@ export function ChatPanel({ messages, panelState, editedCount, onSend, onClose }
       <div className="composer">
         <div className="field">
           <input
+            ref={inputRef}
             type="text"
             placeholder="Preguntale algo a Valentina sobre el contexto…"
             value={draft}
