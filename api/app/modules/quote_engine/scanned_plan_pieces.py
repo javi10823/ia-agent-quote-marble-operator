@@ -220,11 +220,43 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
     }
 
 
+def parse_json_object(text: str) -> dict:
+    """El JSON del modelo, aunque venga entre ``` o con texto antes o después.
+    Toma el primer objeto {...} balanceado; si no hay ninguno, falla como json.loads."""
+    s = re.sub(r"^```(?:json)?\s*", "", (text or "").strip())
+    s = re.sub(r"\s*```$", "", s)
+    start = s.find("{")
+    if start == -1:
+        return json.loads(s)
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(s)):
+        ch = s[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(s[start:i + 1])
+    return json.loads(s[start:])
+
+
 async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[float],
                          brief_text: str = "", model: str | None = None,
                          debug: dict | None = None) -> dict | None:
     """Pide el armado de piezas y lo valida. None ante cualquier falla.
     `debug` (opcional) recibe lo que respondió el modelo o el error, para diagnóstico."""
+    text = ""
     try:
         import anthropic
         from app.core.config import settings
@@ -252,9 +284,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             timeout=TIMEOUT_SECONDS,
         )
         text = "".join(getattr(b, "text", "") for b in response.content).strip()
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-        data = json.loads(text)
+        data = parse_json_object(text)
         if debug is not None:
             debug["respuesta"] = data
         return build_dual_result(data, cotas, areas)
@@ -262,6 +292,8 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         logger.warning(f"[scanned-pieces] falló ({type(e).__name__}): {e}")
         if debug is not None:
             debug["error"] = f"{type(e).__name__}: {e}"[:300]
+            if text:
+                debug["texto_del_modelo"] = text[:400]
         return None
 
 
