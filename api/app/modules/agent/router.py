@@ -603,6 +603,23 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
 #   - piece_details: [{description, largo, dim2, m2, quantity, override, _is_frentin}]
 
 
+FLETE_EN_PRINCIPAL_NOTA = (
+    "El flete de la obra se cobra una sola vez, en el presupuesto principal: este presupuesto no lo incluye."
+)
+
+
+def notes_for_pdf(notes: str | None, bd: dict | None) -> str | None:
+    """Notas del operador + la aclaración del flete en los presupuestos que no lo cobran.
+
+    Los presupuestos hermanos de una obra con varios materiales no incluyen el flete (se cobra en el
+    principal); el cliente que recibe ese PDF tiene que poder leerlo (revisión Opus 01/12).
+    """
+    dr = (bd or {}).get("dual_read_result") or {}
+    if dr.get("flete_en_principal") and FLETE_EN_PRINCIPAL_NOTA not in (notes or ""):
+        return f"{notes.strip()}\n{FLETE_EN_PRINCIPAL_NOTA}" if (notes or "").strip() else FLETE_EN_PRINCIPAL_NOTA
+    return notes
+
+
 def _format_qty_ar(value) -> str:
     """Cantidad con coma decimal, igual que el PDF: 9,02 · 2,4 → 2,40 · 1."""
     try:
@@ -1844,7 +1861,7 @@ def _build_regenerate_doc_data(quote: Quote, bd: dict) -> dict:
     # regenerated PDF/Excel reflects the latest values.
     doc_data["client_name"] = quote.client_name
     doc_data["project"] = quote.project
-    doc_data["notes"] = quote.notes
+    doc_data["notes"] = notes_for_pdf(quote.notes, bd)
     doc_data.setdefault("material_name", quote.material)
     doc_data.setdefault("total_ars", quote.total_ars)
     doc_data.setdefault("total_usd", quote.total_usd)
@@ -2191,6 +2208,13 @@ async def derive_material(
 
 # ── PATCH QUOTE (admin) ──────────────────────────────────────────────────────
 
+# Campos del PATCH que aparecen en el PDF / el cálculo (ver patch_quote).
+_PATCH_STALES_CALCULATION = {"localidad", "anafe", "colocacion", "pileta"}
+_PATCH_STALES_DOCUMENT = _PATCH_STALES_CALCULATION | {
+    "client_name", "project", "delivery_days", "material", "notes", "pieces", "sink_type",
+}
+
+
 @router.patch("/quotes/{quote_id}")
 async def patch_quote(
     quote_id: str,
@@ -2291,6 +2315,24 @@ async def patch_quote(
         else:
             updates["quote_breakdown"] = bd
 
+    # Editar un dato que está en el cálculo o en el PDF deja desactualizado lo ya hecho (revisión Opus
+    # 01/12): el PDF «Generado» vuelve a Borrador (un presupuesto «Enviado» no se toca) y, si el dato
+    # cambia el cálculo (localidad → flete, anafe, colocación, pileta), se descarta ese cálculo igual
+    # que cuando se edita una pieza: hay que confirmar y recalcular.
+    if "status" not in _original_patch_keys:
+        from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+
+        _cur = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+        if _cur is not None:
+            if _original_patch_keys & _PATCH_STALES_DOCUMENT and _cur.status == QuoteStatus.VALIDATED:
+                updates["status"] = QuoteStatus.DRAFT
+            if _original_patch_keys & _PATCH_STALES_CALCULATION:
+                _bd_now = dict(updates.get("quote_breakdown") or _cur.quote_breakdown or {})
+                if is_paso2_confirmed(_bd_now):
+                    updates["quote_breakdown"] = reset_quote_to_paso1(_bd_now)
+                    updates["total_ars"] = None
+                    updates["total_usd"] = None
+
     if updates:
         await db.execute(update(Quote).where(Quote.id == quote_id).values(**updates))
         # Audit: quote.patched. Solo registramos las keys del patch
@@ -2363,7 +2405,7 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # Notes vienen del Quote DB (no del breakdown) · cierra deuda PR #439.
     # El operador puede editar notas después del cálculo · el breakdown
     # podría tener una versión vieja o no tenerlas.
-    doc_data["notes"] = quote.notes
+    doc_data["notes"] = notes_for_pdf(quote.notes, bd)
 
     # Mismas guardas que el camino del chat: un presupuesto con errores de validación
     # (m² que no cierran, totales inconsistentes) no se genera. Antes este botón no validaba
