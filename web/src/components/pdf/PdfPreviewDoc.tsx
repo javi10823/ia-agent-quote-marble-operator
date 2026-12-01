@@ -271,7 +271,8 @@ export function PdfPreviewDoc({
               <tr className="row-labor" data-testid="pdf-row-flete">
                 <td>Flete + toma medidas {calculation.flete.zona}</td>
                 <td className="right">{calculation.flete.qty}</td>
-                <td className="right">{calculation.flete.basePrice}</td>
+                {/* El PDF imprime el flete con IVA: 1 viaje × unitario = total. */}
+                <td className="right">{calculation.flete.total}</td>
                 <td className="right">{calculation.flete.total}</td>
               </tr>
             )}
