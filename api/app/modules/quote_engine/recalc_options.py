@@ -31,6 +31,25 @@ def current_options(bd: dict) -> dict:
     }
 
 
+def carry_service_options(bd: dict, calc_input: dict) -> None:
+    """Completa la entrada de un recálculo con lo que el desglose ya cobraba y que no vive en
+    columnas ni en claves sueltas: tomas de corriente, cantidad de piletas y el modelo elegido.
+
+    Sin esto, «recotizar con otro material» perdía la pileta y las tomas (cobraba de menos).
+    """
+    opts = current_options(bd)
+    if opts["tomas_qty"] and not calc_input.get("tomas_qty"):
+        calc_input["tomas_qty"] = opts["tomas_qty"]
+    if calc_input.get("pileta") and not calc_input.get("pileta_qty"):
+        calc_input["pileta_qty"] = opts["pileta_qty"] or 1
+    if (
+        calc_input.get("pileta") == "empotrada_johnson"
+        and opts["pileta_modelo"]
+        and not calc_input.get("pileta_sku")
+    ):
+        calc_input["pileta_sku"] = opts["pileta_modelo"]
+
+
 def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
     """Entrada de `calculate_quote` equivalente a la que produjo el desglose `bd`."""
     opts = current_options(bd)
