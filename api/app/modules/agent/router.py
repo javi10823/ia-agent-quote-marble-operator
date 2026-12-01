@@ -2112,6 +2112,11 @@ async def derive_material(
             if val:
                 calc_input[key] = val
 
+    # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
+    from app.modules.quote_engine.recalc_options import carry_service_options
+
+    carry_service_options(_bd, calc_input)
+
     # ── Calculate ──
     calc_result = calculate_quote(calc_input)
     if not calc_result.get("ok"):
@@ -2347,6 +2352,18 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # El operador puede editar notas después del cálculo · el breakdown
     # podría tener una versión vieja o no tenerlas.
     doc_data["notes"] = quote.notes
+
+    # Mismas guardas que el camino del chat: un presupuesto con errores de validación
+    # (m² que no cierran, totales inconsistentes) no se genera. Antes este botón no validaba
+    # y salía un PDF con un error abierto (revisión Opus 01/12).
+    from app.modules.agent.tools.validation_tool import validate_despiece
+
+    _deep = validate_despiece(doc_data)
+    if _deep.errors:
+        raise HTTPException(
+            status_code=422,
+            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep.errors),
+        )
 
     # Generate PDF + Excel
     doc_result = await generate_documents(quote_id, doc_data)

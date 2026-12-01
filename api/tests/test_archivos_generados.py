@@ -71,3 +71,27 @@ async def test_generate_sube_pdf_y_excel_por_separado_y_guarda_cada_enlace(clien
     await db_session.refresh(q)
     assert q.drive_pdf_url == "https://drive.google.com/pdf" and q.drive_excel_url == "https://drive.google.com/xlsx"
     assert q.drive_url == "https://drive.google.com/pdf" and q.status == QuoteStatus.VALIDATED
+
+
+@pytest.mark.asyncio
+async def test_generate_no_genera_si_el_calculo_tiene_errores_de_validacion(client, db_session, monkeypatch):
+    """Revisión Opus 01/12: el botón generaba aunque los m² no cerraran."""
+    qid = str(uuid.uuid4())
+    db_session.add(Quote(
+        id=qid, client_name="Estudio Prueba", project="P", material="Granito", status=QuoteStatus.DRAFT,
+        quote_breakdown={
+            "material_name": "GRANITO", "mo_items": [], "material_m2": 5.0,
+            "piece_details": [{"description": "Mesada", "largo": 2.0, "dim2": 0.6, "m2": 1.2, "quantity": 1}],
+        },
+    ))
+    await db_session.commit()
+    llamado = []
+
+    async def fake_generate(quote_id, data):
+        llamado.append(quote_id)
+        return {"ok": True}
+
+    monkeypatch.setattr("app.modules.agent.tools.document_tool.generate_documents", fake_generate)
+    r = await client.post(f"/api/quotes/{qid}/generate")
+    assert r.status_code == 422 and "no coincide con suma de piezas" in r.json()["detail"]
+    assert llamado == []

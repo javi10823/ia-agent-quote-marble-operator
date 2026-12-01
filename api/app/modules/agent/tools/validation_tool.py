@@ -267,6 +267,15 @@ def _check_piece_m2(qdata: dict) -> tuple[list[str], list[str]]:
                 )
         total_m2 += m2 * qty
 
+    # El calculador suma a propósito regrueso_ml × 0.05 m² al material cuando el regrueso está
+    # declarado SIN piezas de regrueso en el despiece (caso #417). Sin descontarlo acá, todo
+    # brief con «regrueso X ml» daba un error falso que bloqueaba generar.
+    if qdata.get("regrueso") and (qdata.get("regrueso_ml") or 0) > 0:
+        from app.modules.quote_engine.regrueso_detect import sum_regrueso_pieces_m2
+
+        if sum_regrueso_pieces_m2(pieces) < 0.001:
+            total_m2 += round(qdata["regrueso_ml"] * 0.05, 4)
+
     declared_m2 = qdata.get("material_m2")
     if declared_m2 is not None:
         expected_total = round(total_m2, 2)
