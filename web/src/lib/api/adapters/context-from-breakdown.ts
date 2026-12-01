@@ -331,12 +331,14 @@ export function breakdownToContext(
   //
   // Razón: en casos disjoint el formato explícito previene que Marina
   // confunda cuál campo dijo qué. Ambos visibles siempre.
-  const regrueso = field<string | null>(
-    combineFrentinRegrueso(raw.frentin ?? null, raw.regrueso ?? null),
-    raw.frentin === undefined && raw.regrueso === undefined ? "FALTA"
-      : raw.frentin === null && raw.regrueso === null ? "FALTA"
-        : "BRIEF",
-  );
+  // Sin dato del análisis (undefined) = FALTA. Análisis hecho y el brief no menciona ni frentín ni
+  // regrueso (null/null) = «No lleva» como supuesto (igual que el anafe), no una alerta falsa.
+  const regrueso =
+    raw.frentin === undefined && raw.regrueso === undefined
+      ? field<string | null>(null, "FALTA")
+      : raw.frentin == null && raw.regrueso == null
+        ? field<string | null>("No lleva", "DEFAULT")
+        : field<string | null>(combineFrentinRegrueso(raw.frentin ?? null, raw.regrueso ?? null), "BRIEF");
 
   // ── Anafe · boolean directo
   //
