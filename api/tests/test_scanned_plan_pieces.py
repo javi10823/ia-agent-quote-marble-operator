@@ -1,6 +1,6 @@
 """Despiece de plano escaneado armado con cotas transcriptas (plano real COT-01)."""
 from app.modules.quote_engine.piece_review import plan_warnings, tramo_review_reason
-from app.modules.quote_engine.scanned_plan_pieces import acceptable, build_dual_result
+from app.modules.quote_engine.scanned_plan_pieces import acceptable, build_dual_result, parse_json_object
 
 COTAS = [0.6, 0.64, 0.42, 1.36, 0.59, 0.98]
 AREAS = [1.53, 0.59, 2.12]
@@ -119,3 +119,26 @@ def test_menos_que_deja_el_largo_en_cero_se_ignora():
 def test_sin_menos_todo_sigue_igual():
     t = _tramos(build_dual_result(_l(None), COTAS_L))
     assert t[1]["largo_m"]["valor"] == 1.8
+
+
+# ── el modelo a veces rodea el JSON de texto (prod 01/12: JSONDecodeError y se descartaba el armado) ──
+def test_json_con_texto_antes_y_despues():
+    d = parse_json_object('Acá está el despiece:\n{"mesadas": [{"nombre": "M {1}", "tramos": []}]}\nListo.')
+    assert d["mesadas"][0]["nombre"] == "M {1}"
+
+
+def test_json_entre_backticks():
+    assert parse_json_object('```json\n{"mesadas": []}\n```') == {"mesadas": []}
+
+
+def test_json_limpio_y_anidado():
+    assert parse_json_object('{"a": {"b": [1, 2]}}') == {"a": {"b": [1, 2]}}
+
+
+def test_sin_json_sigue_fallando():
+    import json
+    import pytest
+    with pytest.raises(json.JSONDecodeError):
+        parse_json_object("No puedo ver el plano.")
+    with pytest.raises(json.JSONDecodeError):
+        parse_json_object("")
