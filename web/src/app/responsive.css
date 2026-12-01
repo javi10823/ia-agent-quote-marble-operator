@@ -12,10 +12,16 @@ body { min-width: 0; }
 .qv { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
 .qv-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-mute); min-width: 0; }
 .qv-select {
-  height: 32px; max-width: 260px; min-width: 0;
-  background: var(--surface); color: var(--ink);
+  height: 32px; max-width: min(360px, 100%); min-width: 0;
+  background-color: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: 8px;
-  padding: 0 10px; font: inherit; font-size: 12px; cursor: pointer;
+  /* Flecha propia: con la nativa el texto largo se cortaba pisando la flecha. Ahora el texto lleva
+     «…» y deja lugar a la flecha. */
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  padding: 0 30px 0 10px; font: inherit; font-size: 12px; cursor: pointer;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
 }
 .qv-btn {
   height: 32px; background: transparent; color: var(--ink);
