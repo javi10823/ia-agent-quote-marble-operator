@@ -281,7 +281,10 @@ a.ico-btn { text-decoration: none; }
 .etable.cols-mo .row { grid-template-columns: 56px minmax(0, 1fr) 60px 96px 64px 116px 28px; }
 .etable.cols-mo .cell { padding: 12px 10px; }
 .etable.cols-mo .cell.num { white-space: nowrap; }
-.etable.cols-mo .colh > div { padding: 0 2px; }
+.etable.cols-mo .colh > div { padding: 0 10px; }
+.etable.cols-mo .colh { padding: 12px 0; }
+/* La regla general de tablas pide 640 px de ancho mínimo (para deslizar); esta tabla se adapta sola. */
+.etable.cols-mo .row, .etable.cols-mo .colh { min-width: 0 !important; }
 @media (max-width: 1180px) {
   .etable.cols-mo .colh,
   .etable.cols-mo .row { grid-template-columns: minmax(0, 1fr) 60px 96px 116px 28px; }
