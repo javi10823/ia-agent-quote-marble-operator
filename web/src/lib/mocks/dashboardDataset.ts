@@ -22,6 +22,8 @@ export type DashboardSource = "web" | "operator";
 export interface DashboardQuote {
   readonly id: string;
   readonly source?: DashboardSource;
+  /** False = nadie del equipo lo abrió todavía (pedido nuevo del chatbot). */
+  readonly isRead?: boolean;
   readonly client: string;
   readonly clientFull: string;
   readonly material: string;

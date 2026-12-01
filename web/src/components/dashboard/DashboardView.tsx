@@ -34,10 +34,12 @@ import { GmailInbox } from "@/components/gmail/GmailInbox";
 import { FilterChips } from "./FilterChips";
 import { QuoteListItem } from "./QuoteListItem";
 import { QuoteTable } from "./QuoteTable";
+import { WebRequestsInbox } from "./WebRequestsInbox";
 
 export function DashboardView() {
   const {
     quotes,
+    requests,
     counts: realCounts,
     statuses,
     search,
@@ -152,6 +154,7 @@ export function DashboardView() {
         )}
       </header>
 
+      <WebRequestsInbox requests={requests} onChanged={reload} />
       <GmailInbox />
 
       {/* ─────── FILTRO chips + Limpiar ─────── */}
