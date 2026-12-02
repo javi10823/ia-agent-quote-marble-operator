@@ -283,3 +283,56 @@ class TestCotaEnteraEnMetros:
         page = _FakePage([_w("0,92", 200, 300), _w("1", 250, 500)])
         valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
         assert 1.0 not in valores
+
+
+class TestSuperficieNoEsLargo:
+    """COT 01: "1,53 m2" se leyó como un largo de 153 cm."""
+
+    BASE = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400), _w("1,36", 400, 400)]
+
+    def test_numero_con_m2_al_lado_se_excluye(self):
+        page = _FakePage(self.BASE + [_w("1,53", 500, 500), _w("m2", 530, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.53 not in valores and 1.36 in valores
+
+    def test_mismo_numero_sin_m2_si_es_cota(self):
+        page = _FakePage(self.BASE + [_w("0,59", 500, 500), _w("m2", 530, 500), _w("0,59", 150, 600)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert valores.count(0.59) == 1
+
+    def test_superindice_m_cuadrado(self):
+        page = _FakePage(self.BASE + [_w("2,12", 500, 500), _w("m²", 530, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 2.12 not in valores
+
+
+class _PageConChars(_FakePage):
+    def __init__(self, chars):
+        super().__init__([])
+        self._chars = chars
+
+    @property
+    def chars(self):
+        return self._chars
+
+
+def _vertical(texto, x0, top_inicial, paso=5.0):
+    """Texto girado: los caracteres bajan en 'top' a medida que se leen hacia arriba."""
+    out = []
+    t = top_inicial
+    for ch in texto:
+        out.append({"text": ch, "x0": x0, "x1": x0 + 6, "top": t, "bottom": t + 4.5, "upright": False})
+        t -= paso
+    return out
+
+
+class TestCotasVerticalesEnLaMismaColumna:
+    """COT 01: tres cotas giradas (0,59 / 0,98 / 0,60) en la misma columna se pegaban en un solo texto."""
+
+    def test_se_separan_por_el_hueco_vertical(self):
+        chars = _vertical("0,59", 404, 250) + _vertical("0,98", 404, 450) + _vertical("0,60", 404, 340)
+        horiz = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400)]
+        page = _PageConChars(chars)
+        page._w = horiz
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert 0.59 in valores and 0.98 in valores and valores.count(0.6) == 2

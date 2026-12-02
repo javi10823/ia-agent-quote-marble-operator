@@ -2516,6 +2516,18 @@ def _aggregate(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+READER_CACHE_VERSION = "2026-12-02a"  # subir al cambiar el lector o sus prompts
+
+
+def topology_cache_key(plan_hash: str | None) -> str | None:
+    """Clave de la memoria de lecturas: hash del plano + versión del lector (cabe en 32 caracteres)."""
+    if not plan_hash:
+        return plan_hash
+    import hashlib
+
+    return hashlib.sha256(f"{plan_hash}|{READER_CACHE_VERSION}".encode()).hexdigest()[:32]
+
+
 # Plan B — Cache global por plan_hash + retry condicional + instability
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -2845,9 +2857,10 @@ async def read_plan_multi_crop(
 
     logger.info(f"[multi-crop] starting — image {img_size}, {len(cotas)} cotas")
 
-    # Fase 1: topología (con cache/retry de Plan B)
+    # Fase 1: topología (con cache/retry de Plan B). La clave lleva la versión del lector:
+    # un cambio de código o de prompt deja de reusar lecturas viejas (que congelaban errores).
     topology, topology_meta = await _get_or_build_topology(
-        db, plan_hash, quote_id, image_bytes, brief_text, _model,
+        db, topology_cache_key(plan_hash), quote_id, image_bytes, brief_text, _model,
     )
     if topology.get("error"):
         logger.warning(f"[multi-crop] global topology failed: {topology['error']}")
