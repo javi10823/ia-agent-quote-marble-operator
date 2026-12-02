@@ -23,3 +23,10 @@ def forced_pileta_tipo(text: str | None) -> str | None:
     if _APOYO.search(t) and not _OTRA.search(t):
         return "apoyo"
     return None
+
+
+def notas_del_plano_text(quote_breakdown: dict | None) -> str:
+    """Notas escritas en un plano escaneado (guardadas por la lectura), en minúscula, para sumarlas al texto del pedido."""
+    dual = (quote_breakdown or {}).get("dual_read_result") or {}
+    notas = dual.get("notas_del_plano") if isinstance(dual, dict) else None
+    return " ".join(str(n) for n in notas or []).lower()

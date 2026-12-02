@@ -28,10 +28,12 @@ _PROMPT = """Sos un transcriptor de números de planos de marmolería. NO interp
 
 Devolvé SOLO JSON con este formato:
 {"cotas": [{"texto": "1,36", "x": 0.31, "y": 0.18, "vertical": false}],
- "areas_m2": [{"texto": "1,53", "etiqueta": "Mesada 1"}]}
+ "areas_m2": [{"texto": "1,53", "etiqueta": "Mesada 1"}],
+ "notas": ["Pileta de apoyo", "Zócalo 7 cm"]}
 
 - "cotas": cada medida lineal escrita sobre el dibujo, en metros (ej. 1,36 / 0,60 / 1,19 / 0,98). Incluí TODAS, también las que están giradas. "x" e "y" son la posición del centro del número como fracción 0-1 del ancho y del alto de la imagen (0,0 = arriba a la izquierda). "vertical": true si el número está escrito girado.
 - "areas_m2": SOLO los números que traen la unidad m2 / m² (ej. "1,53 m2", "TOTAL 2,12 m2"). Un número con m2 va únicamente acá y NUNCA en "cotas".
+- "notas": los textos escritos en el dibujo que hablan de pileta, anafe, zócalo, frentín, regrueso, corte a 45°, colocación o material (ej. "Pileta de apoyo", "Zócalo trasero 70 mm"). Copialos tal cual, uno por ítem, máximo 10. Si no hay, lista vacía.
 - Si una medida está en cm o mm, convertila a metros solo si la unidad está escrita.
 - NO incluyas teléfonos, fechas, escalas (1:50), números de plano ni medidas de artefactos (pileta, anafe) como cotas de mesada.
 - Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
@@ -140,7 +142,19 @@ def _enlarge_for_reading(img, original: bytes, target: int = 2400) -> bytes:
     return out.getvalue()
 
 
-async def transcribe_cotas(image_bytes: bytes, model: str | None = None) -> tuple[list[Cota], list[float]]:
+def parse_notas(data: dict) -> list[str]:
+    """Textos escritos en el plano (pileta, zócalo, frentín…), tal cual los transcribió el modelo."""
+    out: list[str] = []
+    for n in (data or {}).get("notas") or []:
+        t = re.sub(r"\s+", " ", str(n or "")).strip()
+        if t and t not in out:
+            out.append(t[:120])
+    return out[:10]
+
+
+async def transcribe_cotas(
+    image_bytes: bytes, model: str | None = None, notas_out: list[str] | None = None
+) -> tuple[list[Cota], list[float]]:
     """Lee por visión las cotas y los m² impresos. Ante cualquier falla devuelve
     ([], []) y el flujo sigue como antes."""
     try:
@@ -170,7 +184,10 @@ async def transcribe_cotas(image_bytes: bytes, model: str | None = None) -> tupl
         text = "".join(getattr(b, "text", "") for b in response.content).strip()
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
-        return parse_transcription(json.loads(text), size)
+        data = json.loads(text)
+        if notas_out is not None:
+            notas_out.extend(parse_notas(data))
+        return parse_transcription(data, size)
     except Exception as e:  # noqa: BLE001 — falla no fatal, el flujo sigue
         logger.warning(f"[vision-cotas] transcripción falló ({type(e).__name__}): {e}")
         return [], []

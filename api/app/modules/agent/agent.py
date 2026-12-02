@@ -501,10 +501,11 @@ async def _run_dual_read(
         # las cotas y los m² impresos; el lector asigna roles y el código chequea.
         _sin_texto = not extracted_cota_values
         _plan_areas: list[float] = []
+        _plan_notas: list[str] = []
         _sp_debug: dict = {}
         if _sin_texto and not extracted_cotas:
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
-            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes)
+            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas)
             if _vis_cotas:
                 extracted_cotas = _vis_cotas
                 extracted_cota_values = [c.value for c in _vis_cotas]
@@ -574,6 +575,8 @@ async def _run_dual_read(
             _dual_result["sin_texto_en_plano"] = True
             if _plan_areas:
                 _dual_result["plan_areas_m2"] = _plan_areas
+            if _plan_notas:
+                _dual_result["notas_del_plano"] = _plan_notas
             if extracted_cota_values:
                 _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
             if _sp_debug.get("descartado"):
@@ -7095,6 +7098,14 @@ class AgentService:
                             for blk in c:
                                 if isinstance(blk, dict) and blk.get("type") == "text":
                                     _pileta_all_text += " " + blk.get("text", "").lower()
+
+            # Lo escrito en el plano escaneado ("Pileta de apoyo") cuenta como texto del pedido.
+            try:
+                from app.modules.quote_engine.pileta_tipo import notas_del_plano_text
+                _nq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _pileta_all_text += " " + notas_del_plano_text(getattr(_nq, "quote_breakdown", None))
+            except Exception as _e_np:  # noqa: BLE001
+                logging.warning(f"[plan-notas] no se pudieron leer las notas del plano: {_e_np}")
 
             # ⛔ LITERAL RULE: if operator says "sin producto de pileta" / "sin pileta
             # producto" / "cliente trae la pileta" / "D'Angelo no provee la pileta"
