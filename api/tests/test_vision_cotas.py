@@ -80,3 +80,13 @@ def test_agranda_planos_chicos_y_deja_los_grandes():
     out = Image.open(io.BytesIO(_enlarge_for_reading(Image.open(io.BytesIO(small)), small)))
     assert max(out.size) == 2400 and out.size[0] / out.size[1] == 800 / 600
     assert _enlarge_for_reading(Image.open(io.BytesIO(big)), big) == big
+
+
+def test_parse_notas_limpia_duplicados_y_limita():
+    from app.modules.quote_engine.vision_cotas import parse_notas
+
+    data = {"notas": ["Pileta  de apoyo", "Pileta de apoyo", "", None] + [f"nota {i}" for i in range(20)]}
+    notas = parse_notas(data)
+    assert notas[0] == "Pileta de apoyo"
+    assert len(notas) == 10
+    assert parse_notas({}) == [] and parse_notas({"notas": None}) == []

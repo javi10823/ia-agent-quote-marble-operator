@@ -36,6 +36,9 @@ Reglas:
 - Cada mesada es una pieza dibujada. Si tiene forma de L o U, partila en tramos rectangulares (uno por pata) y que NO se superpongan.
 - En una L con cotas exteriores, la esquina se cuenta UNA sola vez: el primer tramo la incluye (largo completo × su profundidad) y la otra pata va con "menos" = esa profundidad. Sin "menos", la esquina quedaría contada dos veces.
 - "largo" y "ancho" son listas de cotas de la lista de arriba. Un solo número si la medida está escrita tal cual. Si el lado está acotado en dos o tres cotas seguidas (ej. 0,59 y 0,60 una detrás de la otra), poné esas cotas y yo las sumo.
+- La profundidad (ancho) de una mesada es la cota CHICA (típicamente 0,45 a 0,70 m) que se repite en las patas. Si una misma cota chica figura dos veces (ej. 0,50 y 0,50), esa es la profundidad de las dos patas.
+- Dos cotas seguidas sobre el mismo lado (ej. 0,59 y 0,60) son UN solo largo (su suma, 1,19): nunca uses una sola de las dos como medida de una pieza, ni como profundidad.
+- Si la pata de una L está acotada con cotas seguidas por afuera, su largo es esa suma menos la profundidad del otro tramo: {{"largo": [0.59, 0.60], "menos": [0.50], "ancho": [0.50]}}.
 - NUNCA pongas un número que no esté en la lista de cotas. Si no podés determinar una medida, dejá la lista vacía [].
 - Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
