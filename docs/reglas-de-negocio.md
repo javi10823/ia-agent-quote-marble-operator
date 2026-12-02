@@ -13,6 +13,13 @@ Las reglas fuente (prompt del LLM, con tope de tokens: test_token_budget) están
 - Un descuento manual del operador gana sobre el automático. Edificio exige que el operador lo haya dicho
   (`edificio_authority.py`).
 
+## Corte a 45° con faldón — decidido por Javi el 02/12/2026
+- Todo faldón cobra su corte a 45°, y los metros son **el doble** de los del faldón.
+- Evidencia: presupuesto real N° 6751 (faldón 3,79 ml → CORTE45 7,58 ml).
+- Config: `frentin.corte45_siempre` (default `true`; en `false` solo se cobra si el pedido dice inglete / 45°).
+- Código: `calculate_quote` (`_corte45_siempre_con_faldon`, ítem "Corte 45" = ml × 2). SKU `CORTE45DEKTON/NEOLITH` en sinterizados.
+- Tests: `api/tests/test_list_pieces.py` (corte 45 con faldón y con la regla apagada).
+
 ## "Sin pileta" — regla configurable (27/11/2026)
 - Config: `defaults.sin_pileta_cobra_agujero` (panel → Defaults operativos). Default `true`.
 - `true` (histórico): "sin pileta" / "sacar pileta" / "quitar pileta" a secas = el cliente la trae → no se cobra el

@@ -9,6 +9,51 @@ Reglas:
 
 ## Issues abiertos
 
+### planos-02-12-2026 · FEATURE v2 · Varios planos → un solo presupuesto
+
+**Origen:** obra real Mastrodicasa (presupuesto N° 6751, 15/09/2026): 3 planos (baño H, M y C) cotizados en UN presupuesto. Hoy el brief acepta un archivo (`web/src/components/brief/BriefForm.tsx`: `maxFiles: 1`, `multiple: false`) y `_run_dual_read` (`api/app/modules/agent/agent.py`) lee un plano por llamada. El operador tendría que armar 3 presupuestos y el flete saldría 3 veces.
+
+**Propuesta v2:**
+- **Front:** dropzone con varios PDF/imágenes (hasta 6), lista de archivos con nombre editable ("Baño H") y orden; "Reemplazar" y "Quitar" por archivo.
+- **Lectura:** cada plano se lee por separado con su propio flujo actual (cotas, validación contra SUS cotas, m² impresos, memoria por hash de ESE plano). Se corren en paralelo con límite (2-3) y una falla no frena a los otros: queda avisada en el despiece.
+- **Unión:** un solo `dual_read_result` con los sectores de todos los planos, cada uno con `origen_plano` (archivo y página) e ids con prefijo por plano para que no choquen. Nunca se mezclan las cotas de dos planos en una misma validación.
+- **Despiece:** agrupado por plano ("Baño H · 7 piezas"); el chat de pieza sabe de qué plano sale.
+- **Cálculo:** un presupuesto, un material (la regla de siempre; con varios materiales siguen las familias), servicios sumados (2 piletas integradas + 3 agujeros de apoyo) y **flete una sola vez**.
+- **Archivos:** todos en `files_v2` y en Drive.
+- **Verificar antes:** qué pasa hoy con un PDF de varias páginas (si solo se lee la primera, entra en este mismo cambio: cada página es un plano).
+- **Tests:** 3 planos → 1 despiece con 3 grupos; el mismo plano dos veces se detecta; un plano ilegible + dos buenos → dos grupos y un aviso; flete 1 vez.
+- **Hecho cuando:** el caso Mastrodicasa (3 planos) da un presupuesto con 3 grupos, flete una vez y se compara con el N° 6751.
+
+**Quién decide:** Javi (alcance y límite de archivos).
+
+### planos-02-12-2026 · MAJOR · Lectura de planos reales: el lector visual decide las piezas en PDF con texto
+
+**Medido el 02/12** con 11 planos reales del taller (`docs/qa-runs/2026-12-02-planos-escaneados.md`): solo ~2 de 10 dieron piezas razonables. En PDF con texto las piezas las decide el lector multi-recorte (visión); las cotas exactas solo marcan VERIFICAR.
+
+**Hecho:** PR 641 (cota entera "1" = 1,00 m), PR 642 (cotas verticales apiladas en la misma columna se separan, números con m² fuera de los largos, memoria de lecturas con versión). COT 01 pasó de 136×60 + 153×60 a 136×60 + 98×60 (falta 119×60).
+
+**Pendiente (orden recomendado, revisado con una consulta técnica externa):**
+1. Set de evaluación con planos reales y el despiece del taller (hoy 2: Marina N° 7209, Mastrodicasa N° 6751). Meta: 40.
+2. Armado por cotas también en PDF con texto (el que dio 21/24 en escaneados), aceptado solo si cada medida existe entre las cotas y cierra con los m² impresos; si no, lector viejo.
+3. Geometría del PDF (líneas de cota y bordes) para saber qué borde mide cada cota: total vs parcial.
+
+**Casos abiertos:**
+- `04.M1920`: pasó de 55×60 a 0×60 tras PR 642 (regresión sin causa todavía).
+- `Plano de marmolería 01/02`: los números son trazos, no texto: 0 cotas; deberían ir por el camino de escaneados y salen 909×0.
+- Bachas armadas (pileta integrada): el taller agrega piezas propias (120×58, 90×25, 50×10 ×2, 40×50) que no están dibujadas; definir si el sistema las propone desde una regla o las agrega el operador.
+
+**Quién decide:** Javi (prioridad); el set de evaluación necesita presupuestos finales con su plano.
+
+### planos-02-12-2026 · DEUDA-PREGUNTA · "Sin pileta" en un baño sin pileta dibujada
+
+**Caso Marina** (N° 7209): el presupuesto real no cobra pileta. En la prueba el brief decía "Sin pileta ni anafe" (frase mía, no del cliente) y se cobró "Agujero y pegado pileta" ($65.147). Es la regla configurada (`defaults.sin_pileta_cobra_agujero = true`: "sin pileta" a secas = la trae el cliente), no un error del código.
+**Pregunta para Javi:** cuando el plano no dibuja pileta y el pedido no la menciona, ¿se cobra algo? Sin mención, hoy el sistema pregunta.
+
+### planos-02-12-2026 · MINOR · Flete y colocación contra presupuestos reales
+
+Caso Marina: flete Rosario $63.000 en el real vs $52.000 en el sistema; colocación $63.142 vs $60.135. Revisar si los precios del catálogo están al día.
+
+
 ### cierre-27-11-2026 · DEUDA-PREGUNTA · Refuerzo MDF en sinterizados con frentín
 
 **Pregunta para Marina/Javi:** ¿el refuerzo MDF (SKU `MDF`, $167.628, 1 por trabajo) se cobra **automáticamente** cuando hay frentín en Dekton/Neolith/Puraprima/Laminatto, o lo agrega el operador a mano?
@@ -336,6 +381,10 @@ El handoff fue diseñado asumiendo desktop ≥1440. El target real (operador usa
 ---
 
 ## Resueltos
+
+### planos-02-12-2026 · Corte 45 = doble de los metros de faldón (decidido)
+Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml → corte 45 7,58 ml). Ya era lo que hacía el calculador; quedó en `docs/reglas-de-negocio.md`.
+
 
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
