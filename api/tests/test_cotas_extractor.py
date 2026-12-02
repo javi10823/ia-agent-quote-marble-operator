@@ -242,3 +242,44 @@ class TestFallbackAndFormatting:
         ]
         out = format_cotas_for_prompt(cotas)
         assert "prefix=Z" in out
+
+
+class _FakePage:
+    height = 1000
+    width = 1000
+
+    def __init__(self, words):
+        self._w = words
+
+    def extract_words(self, use_text_flow=True):
+        return [dict(w) for w in self._w]
+
+    @property
+    def chars(self):
+        return []
+
+
+def _w(text, x0, top):
+    return {"text": text, "x0": x0, "x1": x0 + 6 * len(text), "top": top, "bottom": top + 10}
+
+
+class TestCotaEnteraEnMetros:
+    """Caso Mesada de Marina: el largo total estaba escrito "1" (=1,00 m) y se perdía."""
+
+    BASE = [_w("0,92", 200, 300), _w("0,40", 100, 400), _w("0,65", 400, 300), _w("0,60", 300, 200)]
+
+    def test_entero_suelto_se_toma_como_metros(self):
+        page = _FakePage(self.BASE + [_w("1", 250, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.0 in valores
+
+    def test_entero_dentro_de_una_frase_no_es_cota(self):
+        frase = [_w("espesor:", 100, 600), _w("2", 160, 600), _w("cm", 170, 600)]
+        page = _FakePage(self.BASE + frase)
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 2.0 not in valores
+
+    def test_con_pocas_cotas_decimales_no_se_toman_enteros(self):
+        page = _FakePage([_w("0,92", 200, 300), _w("1", 250, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.0 not in valores

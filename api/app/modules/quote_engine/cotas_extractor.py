@@ -31,6 +31,11 @@ logger = logging.getLogger(__name__)
 # to avoid capturing codes, scales, etc.)
 COTA_REGEX = re.compile(r'^\d+[.,]\d+$')
 
+# Cota entera en metros: "1" escrito por "1,00" (caso Mesada de Marina: el largo total
+# era "1" y el extractor lo perdía, entonces el sistema usaba la parcial 0,92).
+INT_COTA_REGEX = re.compile(r'^[1-9]$')
+MIN_DECIMAL_COTAS_FOR_INT = 4
+
 # Known prefixes that mark zócalo / alto cotas
 PREFIX_PATTERNS = [
     (re.compile(r'^Z=?', re.IGNORECASE), 'Z'),
@@ -61,6 +66,26 @@ def _normalize_value(text: str) -> Optional[float]:
         return float(text.replace(',', '.'))
     except ValueError:
         return None
+
+
+def _is_standalone(w: dict, words: list[dict], gap: float = 25.0) -> bool:
+    """True si ningún otro texto comparte la línea cerca: una cota suelta, no un número dentro de una frase."""
+    for o in words:
+        if o is w or (o.get('text') == w.get('text') and o.get('x0') == w.get('x0') and o.get('top') == w.get('top')):
+            continue
+        if abs(o.get('top', 0) - w.get('top', 0)) <= 3:
+            if o.get('x0', 0) - w.get('x1', 0) <= gap and w.get('x0', 0) - o.get('x1', 0) <= gap:
+                return False
+    return True
+
+
+def _overlaps_any(w: dict, others: list[dict], margin: float = 2.0) -> bool:
+    """True si la palabra cae dentro de otra (fragmentos de una cota ya leída)."""
+    for o in others:
+        if (w.get('x0', 0) >= o.get('x0', 0) - margin and w.get('x1', 0) <= o.get('x1', 0) + margin
+                and w.get('top', 0) >= o.get('top', 0) - margin and w.get('bottom', 0) <= o.get('bottom', 0) + margin):
+            return True
+    return False
 
 
 def _detect_prefix(text: str) -> tuple[Optional[str], str]:
@@ -244,6 +269,7 @@ def extract_cotas_from_drawing(
 
     # Parse each word into a Cota (if valid)
     raw_cotas: list[tuple[dict, float, Optional[str]]] = []
+    int_words: list[dict] = []  # cotas enteras en metros ("1" = 1,00 m), se suman al final
     for w in drawing_words:
         text = str(w.get('text', '')).strip()
         if not text:
@@ -251,6 +277,8 @@ def extract_cotas_from_drawing(
         prefix, rest = _detect_prefix(text)
         value = _normalize_value(rest)
         if value is None:
+            if prefix is None and INT_COTA_REGEX.match(rest) and not w.get('_rotated'):
+                int_words.append(w)
             continue
         # Out-of-range filter (pre-heuristic): allow 0.04-10 (m) and 40-10000 (mm)
         if not (0.04 <= value <= 10000):
@@ -264,6 +292,14 @@ def extract_cotas_from_drawing(
     # Apply mm → m heuristic on all values at once (consistent conversion)
     values = [v for _, v, _ in raw_cotas]
     converted, was_mm = _apply_mm_heuristic(values)
+
+    # Enteros 1-9 como metros: solo en un plano en metros (no mm) con varias cotas decimales,
+    # para no tomar números de lámina o de ítem de un plano en otra unidad.
+    if int_words and not was_mm and len(raw_cotas) >= MIN_DECIMAL_COTAS_FOR_INT:
+        solos = [w for w in int_words if _is_standalone(w, all_words) and not _overlaps_any(w, [r[0] for r in raw_cotas])]
+        for w in solos:
+            raw_cotas.append((w, float(str(w.get('text')).strip()), None))
+        converted = list(converted) + [float(str(w.get('text')).strip()) for w in solos]
 
     # Build final Cotas with coordinates in crop-pixel space
     scale = dpi / 72.0
