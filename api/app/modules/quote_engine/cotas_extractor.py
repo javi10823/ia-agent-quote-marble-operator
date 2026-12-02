@@ -35,6 +35,7 @@ COTA_REGEX = re.compile(r'^\d+[.,]\d+$')
 # era "1" y el extractor lo perdía, entonces el sistema usaba la parcial 0,92).
 INT_COTA_REGEX = re.compile(r'^[1-9]$')
 MIN_DECIMAL_COTAS_FOR_INT = 4
+ROTATED_GAP_PT = 4.0  # hueco vertical que separa dos cotas giradas en la misma columna
 
 # Known prefixes that mark zócalo / alto cotas
 PREFIX_PATTERNS = [
@@ -66,6 +67,21 @@ def _normalize_value(text: str) -> Optional[float]:
         return float(text.replace(',', '.'))
     except ValueError:
         return None
+
+
+AREA_UNIT_REGEX = re.compile(r'^(m2|m²|m\^2|mt2|mts2)$', re.IGNORECASE)
+
+
+def _is_area_value(w: dict, words: list[dict], gap: float = 14.0) -> bool:
+    """True si el número lleva la unidad m2/m² al lado en la misma línea: es una superficie, no un largo."""
+    for o in words:
+        if o is w:
+            continue
+        if not AREA_UNIT_REGEX.match(str(o.get('text', '')).strip()):
+            continue
+        if abs(o.get('top', 0) - w.get('top', 0)) <= 3 and -1 <= o.get('x0', 0) - w.get('x1', 0) <= gap:
+            return True
+    return False
 
 
 def _is_standalone(w: dict, words: list[dict], gap: float = 25.0) -> bool:
@@ -170,27 +186,34 @@ def _extract_rotated_cotas(page, table_x0: float) -> list[dict]:
         cols[key].append(c)
 
     pseudo_words: list[dict] = []
-    for _, chars in cols.items():
-        if len(chars) < 2:
-            continue
-        # Rotated 90° CW: top→bottom in PDF = right→left when read.
-        # Sorting by top DESC reconstructs the left-to-right reading order.
-        chars_sorted = sorted(chars, key=lambda c: -c.get('top', 0))
-        text = ''.join(c.get('text', '') for c in chars_sorted)
-        if not text.strip():
-            continue
-        xs = [c.get('x0', 0) for c in chars]
-        x1s = [c.get('x1', 0) for c in chars]
-        tops = [c.get('top', 0) for c in chars]
-        bottoms = [c.get('bottom', 0) for c in chars]
-        pseudo_words.append({
-            'text': text,
-            'x0': min(xs),
-            'x1': max(x1s),
-            'top': min(tops),
-            'bottom': max(bottoms),
-            '_rotated': True,
-        })
+    for _, col_chars in cols.items():
+        # Varias cotas pueden compartir columna (cadena de cotas verticales): se separan donde
+        # hay un hueco vertical entre caracteres, si no "0,59"+"0,98"+"0,60" se pegan en un solo texto.
+        ordered = sorted(col_chars, key=lambda c: -c.get('top', 0))
+        groups: list[list] = []
+        for c in ordered:
+            if groups and groups[-1][-1].get('top', 0) - c.get('bottom', 0) <= ROTATED_GAP_PT:
+                groups[-1].append(c)
+            else:
+                groups.append([c])
+        for chars in groups:
+            if len(chars) < 2:
+                continue
+            text = ''.join(c.get('text', '') for c in chars)
+            if not text.strip():
+                continue
+            xs = [c.get('x0', 0) for c in chars]
+            x1s = [c.get('x1', 0) for c in chars]
+            tops = [c.get('top', 0) for c in chars]
+            bottoms = [c.get('bottom', 0) for c in chars]
+            pseudo_words.append({
+                'text': text,
+                'x0': min(xs),
+                'x1': max(x1s),
+                'top': min(tops),
+                'bottom': max(bottoms),
+                '_rotated': True,
+            })
 
     return pseudo_words
 
@@ -269,6 +292,7 @@ def extract_cotas_from_drawing(
 
     # Parse each word into a Cota (if valid)
     raw_cotas: list[tuple[dict, float, Optional[str]]] = []
+    areas_excluidas: list[str] = []
     int_words: list[dict] = []  # cotas enteras en metros ("1" = 1,00 m), se suman al final
     for w in drawing_words:
         text = str(w.get('text', '')).strip()
@@ -276,6 +300,9 @@ def extract_cotas_from_drawing(
             continue
         prefix, rest = _detect_prefix(text)
         value = _normalize_value(rest)
+        if not w.get('_rotated') and _is_area_value(w, [o for o in all_words if not o.get('_rotated')]):
+            areas_excluidas.append(text)  # "1,53 m2": superficie impresa, nunca un largo
+            continue
         if value is None:
             if prefix is None and INT_COTA_REGEX.match(rest) and not w.get('_rotated'):
                 int_words.append(w)
@@ -331,6 +358,8 @@ def extract_cotas_from_drawing(
     # Sort top-left → bottom-right for predictable output
     cotas.sort(key=lambda c: (c.y, c.x))
 
+    if areas_excluidas:
+        logger.info(f"[cotas] superficies m2 excluidas de los largos: {areas_excluidas}")
     logger.info(
         f"[cotas] Extracted {len(cotas)} cotas from drawing "
         f"(mm_heuristic={was_mm}, dpi={dpi}): "

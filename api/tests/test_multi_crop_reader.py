@@ -4691,3 +4691,13 @@ class TestLargoCortoRespaldadoPorCota:
     def test_largo_igual_al_ancho_sigue_siendo_fallback(self):
         out = _apply_guardrails({"largo_m": 0.60, "ancho_m": 0.60, "confidence": 0.9}, self._ranking(0.60))
         assert out["largo_m"] is None
+
+
+def test_clave_de_memoria_cambia_con_la_version_y_cabe_en_la_columna(monkeypatch):
+    from app.modules.quote_engine import multi_crop_reader as mc
+
+    a = mc.topology_cache_key("753731eb3b85dcb0")
+    monkeypatch.setattr(mc, "READER_CACHE_VERSION", "otra-version")
+    b = mc.topology_cache_key("753731eb3b85dcb0")
+    assert a != b and len(a) == len(b) == 32
+    assert mc.topology_cache_key(None) is None
