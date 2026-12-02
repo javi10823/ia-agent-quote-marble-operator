@@ -44,13 +44,10 @@ Reglas:
 
 **Quién decide:** Javi (prioridad); el set de evaluación necesita presupuestos finales con su plano.
 
-### planos-02-12-2026 · MAJOR · "Sin pileta" en el brief y aun así cobra agujero y pegado
+### planos-02-12-2026 · DEUDA-PREGUNTA · "Sin pileta" en un baño sin pileta dibujada
 
-**Caso Marina** (N° 7209): el brief dice "Sin pileta ni anafe" y el cálculo cobró "Agujero y pegado pileta" ($65.147). El presupuesto real no la cobra. Revisar el default de pileta en baño cuando el texto la niega.
-
-### planos-02-12-2026 · DEUDA-PREGUNTA · Corte 45 = doble de los metros de faldón
-
-**Evidencia real:** en el N° 6751 el faldón es 3,79 ml y el corte a 45° 7,58 ml (exactamente el doble). Es lo que hoy hace el calculador. Falta que Javi confirme si es la regla siempre; si sí, pasa a `docs/reglas-de-negocio.md` con test.
+**Caso Marina** (N° 7209): el presupuesto real no cobra pileta. En la prueba el brief decía "Sin pileta ni anafe" (frase mía, no del cliente) y se cobró "Agujero y pegado pileta" ($65.147). Es la regla configurada (`defaults.sin_pileta_cobra_agujero = true`: "sin pileta" a secas = la trae el cliente), no un error del código.
+**Pregunta para Javi:** cuando el plano no dibuja pileta y el pedido no la menciona, ¿se cobra algo? Sin mención, hoy el sistema pregunta.
 
 ### planos-02-12-2026 · MINOR · Flete y colocación contra presupuestos reales
 
@@ -384,6 +381,10 @@ El handoff fue diseñado asumiendo desktop ≥1440. El target real (operador usa
 ---
 
 ## Resueltos
+
+### planos-02-12-2026 · Corte 45 = doble de los metros de faldón (decidido)
+Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml → corte 45 7,58 ml). Ya era lo que hacía el calculador; quedó en `docs/reglas-de-negocio.md`.
+
 
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
