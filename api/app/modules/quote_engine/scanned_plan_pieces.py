@@ -44,7 +44,7 @@ Reglas:
 - Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos.
-- Un recuadro rotulado "revestimiento", "símil madera" o "existente" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
+- Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
 - Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm). "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje."""
 
 
@@ -233,8 +233,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         tramo = tramos[idx] if 0 <= idx < len(tramos) else tramos[0]
         lado = re.sub(r"\s+", " ", str(e.get("lado") or "")).strip()[:40] or (
             "frente" if tipo == "faldon" else "trasero")
-        lado_txt = str(e.get("lado") or "")
-        if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado_txt):
+        if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado):
             ambiguedades.append(
                 f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
                 "(no es piedra). Si en realidad es una pieza, cargala a mano")

@@ -54,9 +54,9 @@ Reglas:
 Caso Marina: flete Rosario $63.000 en el real vs $52.000 en el sistema; colocación $63.142 vs $60.135. Revisar si los precios del catálogo están al día.
 
 
-### planos-03-12-2026 · MAJOR · Caso Silvina/Paloma (foto de CAD, cocina en L + lavadero + isla)
+### planos-03-12-2026 · MAJOR · Foto de CAD: cocina en L + lavadero + isla (3 opciones de material)
 
-Corrida 14 en producción (presupuesto `68d30eb6-61b4-406b-aa42-57ad295ab6a3`) contra el presupuesto real N° 6088 del taller. Detalle de piezas en el informe del PR.
+Medido en producción contra un presupuesto real del taller (03/12/2026). Los datos del cliente no se guardan en el repo.
 
 - **Arreglado (este PR):** el recuadro "revestimiento símil madera" de la isla entraba como faldón 0,97 × 0,78 (+0,76 m² de piedra que no existe). Ahora se descarta si el plano nombra un revestimiento (el lateral de isla se conserva).
 - **Abierto 1 · L con un brazo sin cota:** el plano acota 2,16 / 1,54 / 0,55 pero no el largo del brazo horizontal; el taller cortó 1,90 × 0,55 (solo se deduce por escala) y 1,56 × 0,55. El sistema armó 2,16 × 0,55 + "1,54 − 0,55 = 0,99 × 0,55", que además coincide con la cota de la tapa de isla. Faltan ≈ 0,8 m² de mesada. **Recomendación:** si una pata de la L no tiene cota propia, que el sistema NO invente un largo: dejar la pieza en blanco con aviso "falta cota" para que el operador la cargue.

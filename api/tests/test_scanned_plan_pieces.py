@@ -232,3 +232,24 @@ def test_revestimiento_no_entra_como_faldon_pero_el_lateral_de_isla_si():
 def test_sin_nota_de_revestimiento_el_faldon_alto_se_conserva():
     r = _isla([{"tipo": "faldon", "largo": [0.97], "alto": 0.78, "lado": "frente"}], ["LATERAL de mármol"])
     assert len(_tramos(r)[0]["frentin"]) == 1
+
+
+def test_hay_revestimiento_detecta_las_variantes():
+    from app.modules.quote_engine.scanned_plan_pieces import hay_revestimiento
+    assert hay_revestimiento(["Revestimiento similmadera"])
+    assert hay_revestimiento(["revestimiento simil madera"])
+    assert not hay_revestimiento(["LATERAL de mármol", "Zócalo 0,05"])
+    assert not hay_revestimiento(None)
+
+
+def test_con_revestimiento_un_faldon_bajo_o_un_lateral_se_conserva():
+    r = _isla([
+        {"tipo": "faldon", "largo": [0.97], "alto": 0.10, "lado": "frente"},
+        {"tipo": "faldon", "largo": [0.71], "alto": 0.90, "lado": "pata"},
+    ], NOTAS_REV + ["Faldón 0,10"])
+    assert len(_tramos(r)[0]["frentin"]) == 2
+
+
+def test_con_revestimiento_un_faldon_alto_sin_lado_se_descarta():
+    r = _isla([{"tipo": "faldon", "largo": [0.97], "alto": 0.78}], NOTAS_REV)
+    assert _tramos(r)[0]["frentin"] == []
