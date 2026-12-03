@@ -34,6 +34,7 @@ Si la segunda pata de una L está acotada por afuera (la cota recorre todo el la
 {{"largo": [1.80], "menos": [0.62], "ancho": [0.62]}}
 
 Reglas:
+- Cada pata necesita una cota en SU propio eje. Las cotas que recorren el mismo eje que otra pata (ej. 2,16 y 1,54 verticales, una por afuera y otra por adentro de la misma pata vertical) NO son el largo de la pata que corre en el otro eje. Si una pata no tiene cota propia, dejá su "largo" vacío []: el operador lo carga. No lo calcules restando cotas de otro eje.
 - Cada mesada es una pieza dibujada. Si tiene forma de L o U, partila en tramos rectangulares (uno por pata) y que NO se superpongan.
 - En una L con cotas exteriores, la esquina se cuenta UNA sola vez: el primer tramo la incluye (largo completo × su profundidad) y la otra pata va con "menos" = esa profundidad. Sin "menos", la esquina quedaría contada dos veces.
 - "largo" y "ancho" son listas de cotas de la lista de arriba. Un solo número si la medida está escrita tal cual. Si el lado está acotado en dos o tres cotas seguidas (ej. 0,59 y 0,60 una detrás de la otra), poné esas cotas y yo las sumo.
@@ -279,6 +280,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
         nombre = str(mesada.get("nombre") or f"Mesada {i}")[:40]
         pileta = bool(mesada.get("con_pileta"))
         mesada_vals: list[tuple[float, float]] = []
+        pata_en_blanco = False
         first_tramo_idx = len(tramos)
         for j, t in enumerate(mesada.get("tramos") or [], start=1):
             if not isinstance(t, dict):
@@ -303,13 +305,18 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 "features": {"touches_wall": True, "sink_simple": pileta and j == 1},
                 "suggested_candidates": [],
             }
+            if largo["valor"] is None or ancho["valor"] is None:
+                pata_en_blanco = True
+                faltante = "largo" if largo["valor"] is None else "ancho"
+                notas.append(f"{desc}: falta la cota del {faltante} en el plano, cargala a mano")
             if suma_l or suma_a:
                 notas.append(f"{desc}: medida armada sumando cotas del plano")
             tramos.append(tramo)
             if tramo["largo_m"]["valor"] and tramo["ancho_m"]["valor"]:
                 mesada_vals.append((tramo["largo_m"]["valor"], tramo["ancho_m"]["valor"]))
         area = _num_or_none(mesada.get("superficie_impresa_m2"))
-        if area and areas and any(abs(area - a) <= 0.015 for a in areas) and mesada_vals:
+        if (area and areas and any(abs(area - a) <= 0.015 for a in areas) and mesada_vals
+                and not pata_en_blanco):
             found = complete_missing_leg(mesada_vals, area, cotas)
             if found:
                 length, ancho, parts = found

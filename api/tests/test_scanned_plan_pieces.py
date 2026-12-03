@@ -290,3 +290,31 @@ def test_dos_zocalos_iguales_en_lados_distintos_se_conservan():
     e1 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "izquierdo"}
     e2 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "derecho"}
     assert len(_tramos(_con_extras([e1, e2]))[0]["zocalos"]) == 2
+
+# ── Pata de la L sin cota propia: queda en blanco con aviso ─────────────────
+def test_pata_sin_cota_queda_en_blanco_con_aviso_falta_cota():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [], "ancho": [0.55]},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55])
+    t = _tramos(r)
+    assert t[1]["largo_m"]["valor"] is None and t[1]["largo_m"]["status"] == "DUDOSO"
+    assert t[1]["m2"]["valor"] is None
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("falta la cota del largo" in x for x in textos)
+
+
+def test_prompt_prohibe_restar_cotas_de_otro_eje():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
+    assert "mismo eje" in _PROMPT and "dejá su \"largo\" vacío" in _PROMPT
+
+
+def test_pata_en_blanco_no_se_completa_con_los_m2_impresos():
+    data = {"mesadas": [{"nombre": "Cocina", "superficie_impresa_m2": 2.17, "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [], "ancho": [0.55]},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55, 0.99], [2.17])
+    t = _tramos(r)
+    assert len(t) == 2 and t[1]["largo_m"]["valor"] is None
