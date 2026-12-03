@@ -45,7 +45,7 @@ Reglas:
 - Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos.
-- Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
+- Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral", "largo" = la profundidad de la isla (ej. 0,71) y "alto" = la cota de altura que figura en la vista lateral de la isla (ej. 0,90); no lo dejes con "alto": null.
 - Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje.
 - Zócalos DIBUJADOS sin rótulo: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) pegada al borde de la mesada que da contra la pared, por fuera del contorno, a veces con la cota chica (ej. 0,05) a su lado. Mirá la imagen lado por lado de cada mesada: si hay una barra así, agregá un extra "zocalo" con "largo" = las cotas del lado que acompaña la barra (una, o varias seguidas), "alto": null y "tramo" = el tramo al que está pegada. Una barra por lado; no la confundas con la mesada, el revestimiento ni el contorno de la pileta.{finas}"""
 
@@ -176,6 +176,8 @@ MAX_EXTRA_ALTO_M = 1.2
 # faldón "alto" (0,78 m) se descarta. Un lateral/pata de isla (alto ≈ altura de mesada) sí se conserva.
 MAX_FALDON_ALTO_M = 0.30
 _NO_PIEDRA_RE = re.compile(r"revestimiento|s[ií]mil\s*madera", re.I)
+# Un zócalo más corto que esto no es un zócalo: es la cota del espesor (0,05) leída como largo.
+MIN_ZOCALO_LARGO_M = 0.30
 _LADO_PIEDRA_RE = re.compile(r"lateral|pata|costado", re.I)
 
 
@@ -244,6 +246,10 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         ml = largo.get("valor")
         if not ml:
             ambiguedades.append(f"El plano nombra un {tipo} pero no se pudo leer su largo: cargalo a mano")
+            continue
+        if tipo == "zocalo" and ml < MIN_ZOCALO_LARGO_M:
+            ambiguedades.append(
+                f"Se descartó un zócalo de {ml:.2f} m: es demasiado corto, parece la cota del espesor leída como largo")
             continue
         alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas, tipo)
         nota_alto = "" if alto is None or alto_leido else "; el alto no figura entre las medidas leídas"
