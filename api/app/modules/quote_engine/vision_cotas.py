@@ -33,7 +33,7 @@ Devolvé SOLO JSON con este formato:
 
 - "cotas": cada medida lineal escrita sobre el dibujo, en metros (ej. 1,36 / 0,60 / 1,19 / 0,98). Incluí TODAS, también las que están giradas. "x" e "y" son la posición del centro del número como fracción 0-1 del ancho y del alto de la imagen (0,0 = arriba a la izquierda). "vertical": true si el número está escrito girado.
 - "areas_m2": SOLO los números que traen la unidad m2 / m² (ej. "1,53 m2", "TOTAL 2,12 m2"). Un número con m2 va únicamente acá y NUNCA en "cotas".
-- "notas": los textos escritos en el dibujo que hablan de pileta, anafe, zócalo, frentín, regrueso, corte a 45°, colocación o material (ej. "Pileta de apoyo", "Zócalo trasero 70 mm"). Copialos tal cual, uno por ítem, máximo 10. Si no hay, lista vacía.
+- "notas": los textos escritos en el dibujo que hablan de pileta, anafe, zócalo, frentín, regrueso, corte a 45°, colocación o material (ej. "Pileta de apoyo", "Zócalo trasero 70 mm"). Copialos tal cual, con su medida, uno por ítem, máximo 20. Incluí SIEMPRE los que nombran zócalo, faldón/frentín o alzada (ej. \"Zócalo de granito 0,10\", \"Alzada\", \"Faldón\"). Si no hay, lista vacía.
 - Si una medida está en cm o mm, convertila a metros solo si la unidad está escrita.
 - NO incluyas teléfonos, fechas, escalas (1:50), números de plano ni medidas de artefactos (pileta, anafe) como cotas de mesada.
 - Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
@@ -149,7 +149,7 @@ def parse_notas(data: dict) -> list[str]:
         t = re.sub(r"\s+", " ", str(n or "")).strip()
         if t and t not in out:
             out.append(t[:120])
-    return out[:10]
+    return out[:20]
 
 
 async def transcribe_cotas(
