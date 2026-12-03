@@ -47,7 +47,7 @@ Reglas:
 - La pileta, el anafe y las medidas de artefactos no son tramos.
 - Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral", "largo" = la profundidad de la isla (ej. 0,71) y "alto" = la cota de altura que figura en la vista lateral de la isla (ej. 0,90); no lo dejes con "alto": null.
 - Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Solo agregá un extra si hay un texto del plano que lo nombra; no lo infieras del dibujo. Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje.
-- Zócalos DIBUJADOS sin rótulo: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) pegada al borde de la mesada que da contra la pared, por fuera del contorno, a veces con la cota chica (ej. 0,05) a su lado. Mirá la imagen lado por lado de cada mesada: si hay una barra así, agregá un extra "zocalo" con "largo" = las cotas del lado que acompaña la barra (una, o varias seguidas), "alto": null y "tramo" = el tramo al que está pegada. Una barra por lado; no la confundas con la mesada, el revestimiento ni el contorno de la pileta.{finas}"""
+- Zócalos DIBUJADOS sin rótulo: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) pegada al borde de la mesada que da contra la pared, por fuera del contorno, a veces con la cota chica (ej. 0,05) a su lado. Mirá la imagen lado por lado de cada mesada: si hay una barra así, agregá un extra "zocalo" con "largo" = las cotas del lado que acompaña la barra (una, o varias seguidas), "alto": null y "tramo" = el tramo al que está pegada. Una barra por lado; no la confundas con la mesada, el revestimiento ni el contorno de la pileta. NO te quedes con el lado más largo: recorré el contorno COMPLETO de cada mesada y agregá un extra "zocalo" por CADA lado contra pared que tenga barra dibujada (en una L: el lado largo de cada brazo, el fondo/cabecera de cada brazo contra la pared y el costado del retorno; una mesada puede tener 2, 3 o 4 zócalos). El "largo" de cada lado es su propia cota (o cotas seguidas), nunca la suma de otros lados; no repitas un mismo lado y no agregues lados libres (sin barra, ej. el frente o el borde que da al paso).{finas}"""
 
 
 MAX_BARRA_FINA_M = 0.08
@@ -389,6 +389,12 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 notas.append(f"{nombre}: se agregó una pata para completar los m² impresos")
         build_extras(mesada.get("extras"), cotas, altos_notas, tramos[first_tramo_idx:], notas, sin_piedra,
                      textos_plano)
+        propios = tramos[first_tramo_idx:]
+        n_zoc = sum(len(t["zocalos"]) for t in propios)
+        if len(propios) >= 2 and n_zoc == 1:
+            notas.append(
+                f"{nombre}: es una L con un solo zócalo leído; si el plano dibuja barra en otros lados "
+                "contra pared (fondo de cada brazo, retorno), faltan zócalos: revisalos a mano")
     if not tramos:
         return None
     finas = cotas_barra_fina(cotas)
