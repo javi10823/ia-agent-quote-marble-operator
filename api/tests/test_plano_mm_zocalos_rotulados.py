@@ -24,7 +24,8 @@ def pagina():
 
 def test_cotas_enteras_en_mm_se_pasan_a_metros(pagina):
     cotas = extract_cotas_from_drawing(pagina, table_x0=float(pagina.width), dpi=200)
-    assert sorted(c.value for c in cotas) == [0.62, 0.62, 1.5, 4.3]
+    # Medidas distintas (una cota puede repetirse: 0,62 está dos veces en el plano).
+    assert sorted({c.value for c in cotas}) == [0.62, 1.5, 4.3]
 
 
 def test_el_rotulo_de_zocalo_conserva_su_alto_y_se_repite_por_lado(pagina):

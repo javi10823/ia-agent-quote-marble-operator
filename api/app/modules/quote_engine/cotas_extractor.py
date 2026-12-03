@@ -341,7 +341,15 @@ def extract_cotas_from_drawing(
     cm_solos = [w for w in cm_words if w.get('_rotated') or _is_standalone(w, horizontales)]
     en_cm = len(cm_solos) >= MIN_CM_COTAS and len(cm_solos) >= CM_SOBRE_DECIMALES * len(raw_cotas)
 
-    mm_solos = [w for w in mm_words if w.get('_rotated') or _is_standalone(w, horizontales)]
+    mm_solos: list[dict] = []
+    for w in mm_words:
+        if not (w.get('_rotated') or _is_standalone(w, horizontales)):
+            continue
+        # La misma cota vertical puede venir dos veces (texto girado y letra por letra según la versión de pdfplumber).
+        if any(o.get('text') == w.get('text') and abs(o.get('x0', 0) - w.get('x0', 0)) < 8
+               and abs(o.get('top', 0) - w.get('top', 0)) < 40 for o in mm_solos):
+            continue
+        mm_solos.append(w)
     en_mm = (not en_cm and len(mm_solos) >= MIN_MM_COTAS
              and any(int(str(w.get('text')).strip()) >= MM_MIN_GRANDE for w in mm_solos)
              and len(mm_solos) >= CM_SOBRE_DECIMALES * len(raw_cotas))
