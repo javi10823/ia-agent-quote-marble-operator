@@ -208,7 +208,7 @@ def test_tipo_desconocido_se_ignora():
     assert _tramos(_con_extras([{"tipo": "pileta", "largo": [1.65], "alto": 0.1}]))[0]["zocalos"] == []
 
 
-# ── Revestimiento (no es piedra): caso Silvina ──────────────────────────────
+# ── Revestimiento (no es piedra): caso isla en L ──────────────────────────────
 COTAS_ISLA = [0.71, 0.99, 0.90, 0.78, 0.97, 1.01]
 NOTAS_REV = ["LATERAL de mármol", "mesada - DEFINIR", "revestimiento simil madera"]
 
