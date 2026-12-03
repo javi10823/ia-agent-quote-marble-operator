@@ -10,6 +10,7 @@ Planos reales con el resultado que cobró el taller (`esperado.json`). Sirve par
 | `c03-vivienda-cuatro-sectores` | cocina, baños, lavadero y galería; alzadas y faldón | imagen sin texto |
 | `c04-cocina-a-mano` | dos mesadas dibujadas a mano, foto girada | foto sin texto |
 | `c05-mesada-chica-mensulas` | mesada chica, sin pileta ni anafe | PDF con texto |
+| `c09-cocina-l-mm` | L acotada en milímetros (4300, 1500, 620), «ZOCALOS 6 CMS ALTO» escrito en 3 lados (uno en vertical) | PDF con texto |
 | `c06-bano-h`, `c07-bano-m`, `c08-bano-c` | desarrollos de baño con detalle de bacha | PDF con texto |
 
 ## Cómo se agrega un caso nuevo (de a uno)

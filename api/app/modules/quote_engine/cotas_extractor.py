@@ -43,6 +43,12 @@ CM_COTA_REGEX = re.compile(r'^[1-9]\d{1,2}$')
 CM_RANGO = (10, 600)  # 10 cm a 6 m
 MIN_CM_COTAS = 6
 CM_SOBRE_DECIMALES = 2  # al menos el doble de enteros en cm que de cotas decimales
+# Plano acotado en milímetros ("4300", "1500", "620"): enteros de 3-4 cifras. Se toman como mm solo si
+# el plano no está en cm, hay al menos 3 y alguna llega a 1 m o más (un plano en cm no pasa de 600).
+MM_COTA_REGEX = re.compile(r'^[1-9]\d{2,3}$')
+MM_RANGO = (100, 9999)  # 10 cm a 10 m
+MIN_MM_COTAS = 3
+MM_MIN_GRANDE = 1000
 ROTATED_GAP_PT = 4.0  # hueco vertical que separa dos cotas giradas en la misma columna
 
 # Known prefixes that mark zócalo / alto cotas
@@ -308,6 +314,7 @@ def extract_cotas_from_drawing(
     areas_excluidas: list[str] = []
     int_words: list[dict] = []  # cotas enteras en metros ("1" = 1,00 m), se suman al final
     cm_words: list[dict] = []  # enteros de 2-3 cifras: cotas en cm si el plano está en cm
+    mm_words: list[dict] = []  # enteros de 3-4 cifras: cotas en mm si el plano está en mm
     for w in drawing_words:
         text = str(w.get('text', '')).strip()
         if not text:
@@ -318,6 +325,8 @@ def extract_cotas_from_drawing(
             areas_excluidas.append(text)  # "1,53 m2": superficie impresa, nunca un largo
             continue
         if value is None:
+            if prefix is None and MM_COTA_REGEX.match(rest) and MM_RANGO[0] <= int(rest) <= MM_RANGO[1]:
+                mm_words.append(w)
             if prefix is None and INT_COTA_REGEX.match(rest) and not w.get('_rotated'):
                 int_words.append(w)
             elif prefix is None and CM_COTA_REGEX.match(rest) and CM_RANGO[0] <= int(rest) <= CM_RANGO[1]:
@@ -332,7 +341,12 @@ def extract_cotas_from_drawing(
     cm_solos = [w for w in cm_words if w.get('_rotated') or _is_standalone(w, horizontales)]
     en_cm = len(cm_solos) >= MIN_CM_COTAS and len(cm_solos) >= CM_SOBRE_DECIMALES * len(raw_cotas)
 
-    if not raw_cotas and not en_cm:
+    mm_solos = [w for w in mm_words if w.get('_rotated') or _is_standalone(w, horizontales)]
+    en_mm = (not en_cm and len(mm_solos) >= MIN_MM_COTAS
+             and any(int(str(w.get('text')).strip()) >= MM_MIN_GRANDE for w in mm_solos)
+             and len(mm_solos) >= CM_SOBRE_DECIMALES * len(raw_cotas))
+
+    if not raw_cotas and not en_cm and not en_mm:
         logger.info("[cotas] No decimal cotas found in drawing area")
         return []
 
@@ -347,6 +361,13 @@ def extract_cotas_from_drawing(
                     f"se descartan los decimales {[w.get('text') for w, _, _ in raw_cotas]}")
         raw_cotas = [(w, int(str(w.get('text')).strip()), None) for w in cm_solos]
         converted = [int(str(w.get('text')).strip()) / 100 for w in cm_solos]
+
+    if en_mm and not en_cm:
+        logger.info(f"[cotas] plano en mm: {[w.get('text') for w in mm_solos]}; "
+                    f"se descartan los decimales {[w.get('text') for w, _, _ in raw_cotas]}")
+        raw_cotas = [(w, int(str(w.get('text')).strip()), None) for w in mm_solos]
+        converted = [int(str(w.get('text')).strip()) / 1000 for w in mm_solos]
+        was_mm = True
 
     # Enteros 1-9 como metros: solo en un plano en metros (no mm) con varias cotas decimales,
     # para no tomar números de lámina o de ítem de un plano en otra unidad.
@@ -463,6 +484,34 @@ def _is_spec_line(text: str) -> bool:
     return any(k in t for k in _SPEC_KEYS)
 
 
+MAX_ZOCALOS_REPETIDOS = 5
+
+
+def _rotated_spec_lines(page, table_x0: float) -> list[str]:
+    """Texto escrito en vertical (de abajo hacia arriba) como líneas: pdfplumber lo entrega letra por letra."""
+    try:
+        chars = [c for c in (page.chars or []) if not c.get("upright", True)
+                 and str(c.get("text", "")).strip() and c.get("x0", 0) < table_x0]
+    except Exception:
+        return []
+    columnas: dict[int, list[dict]] = {}
+    for c in chars:
+        columnas.setdefault(round(c.get("x0", 0) / 2), []).append(c)
+    lineas: list[str] = []
+    for col in columnas.values():
+        col.sort(key=lambda c: -c.get("top", 0))
+        txt, prev = "", None
+        for c in col:
+            size = float(c.get("size") or 8)
+            if prev is not None and prev.get("top", 0) - c.get("bottom", 0) > 0.35 * size:
+                txt += " "
+            txt += str(c.get("text", ""))
+            prev = c
+        if _is_spec_line(txt):
+            lineas.append(txt.strip())
+    return lineas
+
+
 def _group_words_into_lines(words: list[dict], y_tolerance: float = 3.0) -> list[str]:
     """Agrupa words por línea (misma `top` ± tolerancia) y ordena x0."""
     if not words:
@@ -512,15 +561,32 @@ def extract_specs_from_table(page, table_x0: float) -> list[str]:
         and any(k in str(w.get("text", "")).lower() for k in _SPEC_KEYS)
     ]
 
-    lines = _group_words_into_lines(table_words + drawing_words_with_spec_kw)
+    # La palabra clave sola pierde el resto de la línea («ZOCALOS» sin «6 CMS ALTO»): se suman las
+    # palabras que siguen pegadas a la derecha en la misma línea.
+    en_dibujo = [w for w in raw_words if w.get("x0", 0) < table_x0]
+    con_resto: list[dict] = list(drawing_words_with_spec_kw)
+    for kw in drawing_words_with_spec_kw:
+        ultimo = kw
+        for o in sorted((o for o in en_dibujo if abs(o.get("top", 0) - kw.get("top", 0)) < 3 and o.get("x0", 0) > kw.get("x0", 0)),
+                        key=lambda o: o.get("x0", 0)):
+            if o.get("x0", 0) - ultimo.get("x1", 0) > 14:
+                break
+            con_resto.append(o)
+            ultimo = o
+    unicos = {id(w): w for w in table_words + con_resto}
+    lines = _group_words_into_lines(list(unicos.values())) + _rotated_spec_lines(page, table_x0)
     specs = [ln for ln in lines if _is_spec_line(ln)]
-    # Dedup preservando orden
+    # Dedup preservando orden; el texto de zócalo repetido se conserva (uno por lado donde está escrito).
     seen: set[str] = set()
     out: list[str] = []
+    repetidos = 0
     for s in specs:
         key = s.lower().strip()
         if key not in seen:
             seen.add(key)
+            out.append(s.strip())
+        elif "zocalo" in key.replace("ó", "o") and repetidos < MAX_ZOCALOS_REPETIDOS:
+            repetidos += 1
             out.append(s.strip())
     logger.info(f"[specs] Extracted {len(out)} spec lines from table/legend: {out}")
     return out
