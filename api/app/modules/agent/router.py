@@ -993,7 +993,7 @@ async def save_despiece_feedback(
     """Guarda el motivo con que el operador corrigió una pieza (un clic)."""
     from app.modules.quote_engine.correction_feedback import InvalidFeedback, append_entry, build_entry
 
-    result = await db.execute(select(Quote).where(Quote.id == quote_id))
+    result = await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())
     quote = result.scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="quote_not_found")
@@ -1301,7 +1301,7 @@ async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request,
     presupuesto sincronizadas y auditoría. Si ya tenía PDF («Generado») vuelve a Borrador."""
     from app.modules.quote_engine.calc_edit import InvalidEdit, is_supported
 
-    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())).scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="quote_not_found")
     bd = dict(quote.quote_breakdown or {})

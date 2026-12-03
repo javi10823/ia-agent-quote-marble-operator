@@ -284,3 +284,14 @@ def test_una_cantidad_corregida_no_se_filtra_a_las_opciones_del_recalculo():
     clean = current_options(calc_edit.without_edits(edited))
     assert clean["tomas_qty"] == 3 and clean["pileta_qty"] == 1
     assert calc_edit.without_edits(bd) is bd  # sin ediciones, no copia nada
+
+
+def test_tope_de_valores_y_material_eliminado_sin_sobrante():
+    with pytest.raises(calc_edit.InvalidEdit):
+        calc_edit.apply_edit(_bd(), "mo-0", "set_price", 1e300)
+    bd = _bd()
+    bd.update(sobrante_m2=1.0, sobrante_total=250)
+    bd.update(compute_mo_totals(bd["mo_items"], bd["sinks"], 10, "USD", bd["material_total"], 250))
+    out = calc_edit.apply_edit(bd, "material", "delete")
+    assert out["sobrante_total"] == 0 and out["total_usd"] == 0
+    assert calc_edit.restore_line(out)["total_usd"] == bd["total_usd"]

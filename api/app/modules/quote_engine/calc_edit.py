@@ -41,6 +41,10 @@ _SIG_FIELDS = (
 )
 
 
+# Tope de cantidades y precios (evita totales absurdos / desbordes por un dedo de más).
+MAX_VALUE = 1_000_000_000
+
+
 class InvalidEdit(ValueError):
     """Edición inválida; el mensaje es un código corto para el endpoint."""
 
@@ -98,7 +102,7 @@ def _num(v: Any) -> float:
         f = float(v)
     except (TypeError, ValueError):
         raise InvalidEdit("valor_invalido")
-    if not math.isfinite(f) or f < 0:
+    if not math.isfinite(f) or f < 0 or f > MAX_VALUE:
         raise InvalidEdit("valor_invalido")
     return int(f) if f == int(f) else round(f, 4)
 
@@ -127,7 +131,8 @@ def _effective(base: dict, edits: dict, currency: str, mo_discount_pct: float, d
     net = bruto - disc_amount
 
     es = edits.get("sobrante", {})
-    if es.get("delete") or not base["sobrante_m2"]:
+    # Sin material no hay sobrante recuperable que cobrar.
+    if es.get("delete") or mat_deleted or not base["sobrante_m2"]:
         sob_m2, sob_total = 0, 0
     else:
         sob_m2 = es.get("qty", base["sobrante_m2"])
