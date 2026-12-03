@@ -240,6 +240,16 @@ Consecuencias:
 - **Cocina entera:** hornallas arriba + puerta rectangular (horno) visible
   por abajo, forma un cubo independiente junto a la mesada → NO lleva
   agujero anafe.
+- **Criterio decisivo: ¿las hornallas caen DENTRO de una pieza de mesada?**
+  Mirá el relleno/color del material en el plano. Si los círculos de
+  hornallas están FUERA de toda pieza coloreada (en un hueco entre dos
+  tramos, o con una botonera de perillas al costado, o un contorno de
+  electrodoméstico propio) → es una cocina entera: `anafe = False`, aunque
+  se vean 4 círculos. Solo lleva anafe si los círculos están adentro del
+  contorno de una pieza de mesada.
+  Ejemplo medido (Muniagurria, c10): hornallas dibujadas entre el tramo de
+  1,46×0,61 y el de 0,63×0,35, fuera del relleno del material, con botonera
+  de perillas → cocina entera; el taller NO cobró agujero de anafe.
 
 ⚠️ Esto aplica **solo cuando no hay MO exhaustiva listada** (ver CONTEXT.md
 §"MANO DE OBRA LISTADA ES EXHAUSTIVA"). Si el operador listó la MO ítem por
