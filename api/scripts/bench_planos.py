@@ -9,7 +9,8 @@ Dos tipos de caso, según los archivos de la carpeta:
 Los dos llevan `esperado.json` (m2_mesadas, zocalo_ml, tramos_en_blanco y, opcional,
 faldones). Sirve para medir un cambio ANTES de mergearlo: ningún plano debería empeorar.
 
-Los planos son de clientes y NO van al repo: viven en `bench-planos/` (gitignored).
+Los casos viven en `bench-planos/` (en el repo, ANONIMIZADOS: ver `bench-planos/README.md`).
+Las corridas se guardan en `bench-planos/resultados/` (gitignored).
 
 Cómo se llena: cuando un plano sale mal en producción y tenemos el presupuesto real del
 taller, se agrega ANTES de arreglarlo. Para uno sin texto, `etapa1.json` sale del
@@ -17,7 +18,7 @@ dual_read_result del presupuesto (cotas_leidas_por_vision, plan_areas_m2, notas_
 
 Uso (desde api/, con ANTHROPIC_API_KEY; el modelo es PLANOS_MODEL, o el de la config):
     python scripts/bench_planos.py --n 2           # 2 corridas por plano
-    python scripts/bench_planos.py --n 2 leo       # solo Leo
+    python scripts/bench_planos.py --n 2 c02       # solo el caso c02-cocina-u-cad
     PLANOS_MODEL=claude-opus-5-5 python scripts/bench_planos.py --n 2
 Costo con Sonnet 5.5: ~7 mil tokens de entrada + ~2 mil de salida por plano y corrida
 (unos 3 centavos de dólar).
@@ -166,8 +167,11 @@ async def main() -> None:
     ap.add_argument("--etiqueta", default="")
     args = ap.parse_args()
     base = Path(args.dir)
-    casos = args.casos or sorted(p.name for p in base.iterdir()
-                                 if (p / "etapa1.json").exists() or (p / "caso.json").exists())
+    todos = sorted(p.name for p in base.iterdir() if (p / "etapa1.json").exists() or (p / "caso.json").exists())
+    # Alcanza con el prefijo del caso: `c02` es `c02-cocina-u-cad`.
+    casos = [c for pedido in args.casos for c in todos if c == pedido or c.startswith(pedido)] if args.casos else todos
+    if args.casos and not casos:
+        sys.exit(f"Ningún caso coincide con {args.casos}. Casos: {', '.join(todos)}")
     _contar_tokens()
     t0 = time.time()
     trabajos = [(c, i) for c in casos for i in range(args.n)]
@@ -175,7 +179,7 @@ async def main() -> None:
     filas = []
     for (caso, i), m in zip(trabajos, resultados):
         e = json.loads((base / caso / "esperado.json").read_text())
-        print(f"{caso:8s} #{i}  " + (m.get("error") or _err(m, e)))
+        print(f"{caso:30s} #{i}  " + (m.get("error") or _err(m, e)))
         for p in m["piezas"]:
             print("           ", p)
         filas.append({"caso": caso, "corrida": i, **m})

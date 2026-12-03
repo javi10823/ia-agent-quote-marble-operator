@@ -1,0 +1,25 @@
+# Banco de regresión de lectura de planos
+
+Planos reales con el resultado que cobró el taller (`esperado.json`). Sirve para medir un cambio
+**antes** de mergearlo: ningún caso debería empeorar. Se corre con `api/scripts/bench_planos.py`.
+
+| Caso | Qué es | Tipo |
+|---|---|---|
+| `c01-cocina-l-isla-lavadero` | L sin cota en un brazo + lavadero + isla, 3 opciones de material | foto sin texto |
+| `c02-cocina-u-cad` | cocina en U, CAD exportado a imagen | imagen sin texto |
+| `c03-vivienda-cuatro-sectores` | cocina, baños, lavadero y galería; alzadas y faldón | imagen sin texto |
+| `c04-cocina-a-mano` | dos mesadas dibujadas a mano, foto girada | foto sin texto |
+| `c05-mesada-chica-mensulas` | mesada chica, sin pileta ni anafe | PDF con texto |
+| `c06-bano-h`, `c07-bano-m`, `c08-bano-c` | desarrollos de baño con detalle de bacha | PDF con texto |
+
+## Cómo se agrega un caso nuevo (de a uno)
+1. Plano + presupuesto final del taller → `esperado.json` (`m2_mesadas`, `zocalo_ml`, `tramos_en_blanco`, opcional `faldones`).
+2. Plano sin texto: `plano.jpg` + `etapa1.json` (sale del `dual_read_result`). Con texto: `plano.pdf` + `caso.json`.
+3. Correr el banco, arreglar, y volver a correrlo entero antes de mergear.
+
+## Anonimización (obligatoria antes de commitear)
+- Nada de nombres de cliente, obra, empresa ni dirección en el nombre de la carpeta, los JSON ni el plano.
+- En el plano se tapan logos, carátula, comitente, ubicación, teléfono, mail y web. Se verificó que las
+  cotas y las leyendas que lee el extractor de texto quedan idénticas al original.
+- Sin metadatos (EXIF, autor, producto) en los archivos.
+- Los briefs no llevan nombres ni localidades distintas de la ciudad del taller.
