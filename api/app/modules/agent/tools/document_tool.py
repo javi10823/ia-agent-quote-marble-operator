@@ -1852,6 +1852,12 @@ def _generate_excel(output_path: Path, data: dict) -> None:
         # Zebra row 0 (material header) — no fill
         _apply_zebra(22)
         _zebra_done()
+    else:
+        # Sin material (eliminado a mano, products_only): la fila 22 del
+        # template trae un material de ejemplo (nombre, m², precio, total).
+        # Si no se limpia, el Excel imprime un material que el PDF omite.
+        for _col in range(1, 7):
+            ws.cell(22, _col).value = None
 
     # ── ONLY replace .value — NEVER touch .font, .fill, .alignment, .border ──
     # The template has all formatting correct. We just swap the data.
