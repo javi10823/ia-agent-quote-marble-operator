@@ -272,6 +272,42 @@ async def test_el_excel_y_el_pdf_salen_con_las_lineas_editadas():
         shutil.rmtree(OUTPUT_DIR / qid, ignore_errors=True)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("currency", ["USD", "ARS"])
+async def test_con_el_material_eliminado_pdf_y_excel_omiten_el_bloque_y_coinciden_en_el_total(currency):
+    """Material en 0 m²: ni el PDF ni el Excel imprimen material ni su descuento, y ambos
+    muestran el mismo total que el breakdown (el Excel traía el material de ejemplo del template)."""
+    import re
+    import shutil
+    import zipfile
+    import pdfplumber
+    from app.modules.agent.router import _build_regenerate_doc_data
+    from app.modules.agent.tools.document_tool import OUTPUT_DIR, _fmt_ars, generate_documents
+
+    bd = calc_edit.apply_edit(_bd(currency), "material", "delete")
+    bd["sectors"] = [{"label": "Cocina", "pieces": ["2.00 × 0.60 Mesada"]}]
+    bd["client_name"], bd["project"] = "Cliente Test", "Cocina"
+    q = Quote(id="x", client_name="Cliente Test", project="Cocina", notes=None, total_ars=bd["total_ars"], total_usd=bd["total_usd"])
+    qid = f"test-calc-edit-sin-material-{currency}"
+    try:
+        res = await generate_documents(qid, _build_regenerate_doc_data(q, bd))
+        assert res["ok"], res
+        with zipfile.ZipFile(next((OUTPUT_DIR / qid).glob("*.xlsx"))) as z:
+            sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8", "ignore")
+        with pdfplumber.open(next((OUTPUT_DIR / qid).glob("*.pdf"))) as pdf:
+            pdf_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
+        xl_text = re.sub(r"<[^>]+>", " ", sheet)
+        total = _fmt_ars(bd["total_ars"])
+        for name, text in (("pdf", pdf_text), ("excel", xl_text)):
+            assert "Silestone" not in text and "SILESTONE" not in text, name
+            assert "Descuento 5%" not in text, name  # el descuento del material no queda huérfano
+            assert "3.733" not in text and "USD519" not in text, name  # valores de ejemplo del template
+            assert total in text, name  # mismo total que el breakdown
+        assert "Colocación" in pdf_text and "Colocación" in xl_text
+    finally:
+        shutil.rmtree(OUTPUT_DIR / qid, ignore_errors=True)
+
+
 def test_una_cantidad_corregida_no_se_filtra_a_las_opciones_del_recalculo():
     from app.modules.quote_engine.recalc_options import current_options
 
