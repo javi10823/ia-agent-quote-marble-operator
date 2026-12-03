@@ -1185,7 +1185,7 @@ async def get_quote_options(quote_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="quote_not_found")
     bd = quote.quote_breakdown or {}
     calculated = bool(bd.get("mo_items") is not None and bd.get("material_name"))
-    return {"calculated": calculated, "options": current_options(bd) if calculated else None,
+    return {"calculated": calculated, "options": current_options(__import__("app.modules.quote_engine.calc_edit", fromlist=["without_edits"]).without_edits(bd)) if calculated else None,
             "pileta_modelos": _pileta_modelos()}
 
 
