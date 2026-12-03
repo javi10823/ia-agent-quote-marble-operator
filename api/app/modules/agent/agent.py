@@ -8129,6 +8129,7 @@ class AgentService:
                             # calcular se perdía y Contexto mostraba todo en «FALTA».
                             "context_analysis_pending", "verified_context_analysis",
                             "brief_analysis", "brief_original",
+                            "opciones_material",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
@@ -8184,7 +8185,13 @@ class AgentService:
                         )
                         from app.modules.quote_engine.calculator import calculate_quote as _calc_opt
                         _obd = old_quote.quote_breakdown if old_quote and isinstance(old_quote.quote_breakdown, dict) else {}
-                        if old_quote is not None and not _merged_bd.get("opciones_material"):
+                        _es_obra_edificio = str(getattr(old_quote, "quote_kind", "") or "").startswith("building")
+                        _es_opcion_hija = bool(
+                            old_quote is not None and old_quote.comparison_group_id
+                            and old_quote.comparison_group_id != old_quote.id
+                        )
+                        if old_quote is not None and not _merged_bd.get("opciones_material") \
+                                and not _es_obra_edificio and not _es_opcion_hija:
                             _otxt = "\n".join([
                                 str(_obd.get("brief_original") or ""), current_user_message or "",
                                 "\n".join(str(n) for n in ((_obd.get("dual_read_result") or {}).get("notas_del_plano") or [])),
@@ -8205,6 +8212,10 @@ class AgentService:
                                 calc_result["_opciones_material"] = _merged_bd["opciones_material"]
                     except Exception as _e_opt:  # noqa: BLE001
                         logging.warning(f"[material-options] no se pudieron crear: {_e_opt}")
+                        try:
+                            await db.rollback()
+                        except Exception:  # noqa: BLE001
+                            pass
                     # PR #385 — diff del breakdown post-calculate_quote. Clave
                     # para detectar qué piezas/totales se persistieron vs qué
                     # había antes. Si acá el input del tool dice isla=1.80 pero

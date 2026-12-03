@@ -15,6 +15,7 @@ import re
 import uuid
 from typing import Callable
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.quote import Quote, QuoteStatus
@@ -62,6 +63,10 @@ async def create_option_quotes(
     skipped: list[str] = []
     base_mat = _norm(base_breakdown.get("material_name") or base.material)
     seen = {base_mat}
+    # Materiales que el grupo ya tiene: reintentar nunca duplica.
+    gid = base.comparison_group_id or base.id
+    ya = (await db.execute(select(Quote.material).where(Quote.comparison_group_id == gid))).scalars().all()
+    seen |= {_norm(m) for m in ya if m}
     for name in options:
         if _norm(name) in seen:
             continue
@@ -77,6 +82,7 @@ async def create_option_quotes(
             continue
         mat = res.get("material_name") or name
         if _norm(mat) in seen:
+            skipped.append(name)  # resolvió a un material que ya está cotizado
             continue
         seen.add(_norm(mat))
         bd = dict(res)

@@ -49,3 +49,16 @@ async def test_el_selector_de_variantes_lista_el_grupo_sin_parent(client, db_ses
     r = await client.get("/api/quotes/g1/compare")
     assert r.status_code == 200
     assert {q["id"] for q in r.json()["quotes"]} == {"g0", "g1"}
+
+
+async def test_reintentar_no_duplica_las_opciones(db_session):
+    base = Quote(id="r1", client_name="C", project="P", material="PURASTONE PRIMA", status="draft", messages=[])
+    db_session.add(base)
+    await db_session.commit()
+    bd = {"material_name": "PURASTONE PRIMA"}
+    ops = ["PURASTONE PRIMA", "PURASTONE blanco paloma"]
+    c1, _ = await create_option_quotes(db_session, base, {"material": "x"}, bd, ops, calculate=_calc)
+    await db_session.commit()
+    c2, _ = await create_option_quotes(db_session, base, {"material": "x"}, bd, ops, calculate=_calc)
+    await db_session.commit()
+    assert len(c1) == 1 and c2 == []
