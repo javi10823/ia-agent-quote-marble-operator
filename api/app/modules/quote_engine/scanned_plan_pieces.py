@@ -63,8 +63,8 @@ def hint_barras_finas(cotas: list[float]) -> str:
     if not finas:
         return ""
     txt = ", ".join(f"{c:.2f}" for c in finas)
-    return (f"\n- Se leyeron cotas de {txt} m: es el espesor de una barra fina dibujada (zócalo). "
-            "Buscá esa barra en el dibujo y agregala en \"extras\".")
+    return (f"\n- Se leyeron cotas de {txt} m: puede ser el espesor de una barra fina dibujada (zócalo). "
+            "Buscá esa barra en el dibujo y agregala en \"extras\" solo si realmente la ves dibujada.")
 
 
 def _match(value: float, cotas: list[float]) -> float | None:
@@ -359,7 +359,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
     if not tramos:
         return None
     finas = cotas_barra_fina(cotas)
-    if finas and not any(t["zocalos"] for t in tramos):
+    if finas and not any(t["zocalos"] or t["frentin"] for t in tramos):
         notas.append(
             f"El plano trae cotas de {', '.join(f'{c:.2f}' for c in finas)} m que suelen ser el espesor de "
             "zócalos dibujados como barra fina, y no se pudo armar ninguno: revisá el plano y cargalos a mano")

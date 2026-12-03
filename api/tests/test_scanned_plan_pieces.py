@@ -345,3 +345,17 @@ def test_prompt_pide_buscar_barras_finas_y_las_cotas_chicas():
     from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
     assert "barra fina" in _PROMPT and "{finas}" in _PROMPT
     assert "0.05" in hint_barras_finas([1.0, 0.05]) and hint_barras_finas([1.0, 0.6]) == ""
+
+
+def test_prompt_se_formatea_con_y_sin_cotas_chicas():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
+    for cotas in ([1.0, 0.6], [1.0, 0.05]):
+        out = _PROMPT.format(cotas="1.00", areas="(ninguna)", notas="(ninguno)", finas=hint_barras_finas(cotas))
+        assert "{finas}" not in out
+
+
+def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
+    data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
+        {"tipo": "faldon", "largo": [1.36], "alto": 0.05, "tramo": 1}]}]}
+    r = build_dual_result(data, [*COTAS, 0.05])
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
