@@ -242,7 +242,7 @@ Consecuencias:
   agujero anafe.
 - **Criterio decisivo:** hornallas FUERA de toda pieza de mesada coloreada
   (hueco entre tramos, botonera al costado) → cocina entera, `anafe=False`,
-  aunque se vean 4 círculos. Solo hay anafe si están DENTRO de una pieza.
+  aunque se vean 4 círculos. Solo hay anafe si están DENTRO de una pieza. Si es cocina entera NO preguntes: `anafe=False`.
 
 ⚠️ Esto aplica **solo cuando no hay MO exhaustiva listada** (ver CONTEXT.md
 §"MANO DE OBRA LISTADA ES EXHAUSTIVA"). Si el operador listó la MO ítem por
