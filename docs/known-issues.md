@@ -54,6 +54,18 @@ Reglas:
 Caso Marina: flete Rosario $63.000 en el real vs $52.000 en el sistema; colocación $63.142 vs $60.135. Revisar si los precios del catálogo están al día.
 
 
+### planos-03-12-2026 · MAJOR · Foto de CAD: cocina en L + lavadero + isla (3 opciones de material)
+
+Medido en producción contra un presupuesto real del taller (03/12/2026). Los datos del cliente no se guardan en el repo.
+
+- **Arreglado (este PR):** el recuadro "revestimiento símil madera" de la isla entraba como faldón 0,97 × 0,78 (+0,76 m² de piedra que no existe). Ahora se descarta si el plano nombra un revestimiento (el lateral de isla se conserva).
+- **Abierto 1 · L con un brazo sin cota:** el plano acota 2,16 / 1,54 / 0,55 pero no el largo del brazo horizontal; el taller cortó 1,90 × 0,55 (solo se deduce por escala) y 1,56 × 0,55. El sistema armó 2,16 × 0,55 + "1,54 − 0,55 = 0,99 × 0,55", que además coincide con la cota de la tapa de isla. Faltan ≈ 0,8 m² de mesada. **Recomendación:** si una pata de la L no tiene cota propia, que el sistema NO invente un largo: dejar la pieza en blanco con aviso "falta cota" para que el operador la cargue.
+- **Abierto 2 · Zócalos dibujados como barras finas fuera del contorno:** el lector no los detectó (PR #647 solo toma zócalos nombrados en el texto o dibujados pegados a la pieza). El taller cobró 5,22 ml + 2,09 ml. Es decisión de negocio si el zócalo se asume por defecto (5 cm) cuando el plano dibuja las barras sin rotularlas.
+- **Abierto 3 · Patas de isla:** el taller cobra la "pata" 0,90 × 0,71 (lateral) y 0,90 × 0,10 (frente) + PUL de patas 5 ml. El sistema arma el lateral como "faldón lateral" (misma medida) pero no la tira de 0,10 ni el pulido interno de patas.
+- **Abierto 4 · Lavadero 1,44 vs 1,49:** el taller sumó los 0,05 dibujados al costado. Decisión del operador, no regla.
+- **Abierto 5 · Tres opciones de material:** el plano pide cotizar Prima / Paloma / Travertino; el sistema hace una sola. Se resuelve con "Recotizar con otro material".
+- **Infra:** el formulario de producción todavía no acepta JPEG (PR #646); la corrida usó la foto convertida a PDF.
+
 ### cierre-27-11-2026 · DEUDA-PREGUNTA · Refuerzo MDF en sinterizados con frentín
 
 **Pregunta para Marina/Javi:** ¿el refuerzo MDF (SKU `MDF`, $167.628, 1 por trabajo) se cobra **automáticamente** cuando hay frentín en Dekton/Neolith/Puraprima/Laminatto, o lo agrega el operador a mano?

@@ -46,6 +46,17 @@ test("validación — PDF tipo inválido (txt) rechazado en estado A", async ({ 
   await expect(page.locator('[data-testid="brief-plan-loaded"]')).not.toBeVisible();
 });
 
+test("una foto del plano (JPG) también se acepta", async ({ page }) => {
+  await page.goto("/quotes/new");
+  await page.locator('[data-testid="brief-dropzone-input"]').setInputFiles({
+    name: "plano.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+  });
+  await expect(page.locator('[data-testid="brief-dropzone-error"]')).not.toBeVisible();
+  await expect(page.locator('[data-testid="brief-plan-name"]')).toHaveText("plano.jpg");
+});
+
 test("validación — PDF > 10MB rechazado en estado A", async ({ page }) => {
   // Sprint 4 paso-1-chips-brief-libre: límite ajustado a 10MB LITERAL del
   // mockup oficial (dz-sub "PDF · máx. 10 MB · ..."). Antes 20MB.

@@ -24,6 +24,7 @@ _PROMPT = """Armá el despiece de este plano de marmolería. NO midas ni calcule
 
 Cotas transcriptas (metros): {cotas}
 Superficies impresas en el plano (m²): {areas}
+Textos escritos en el plano: {notas}
 
 Devolvé SOLO JSON:
 {{"mesadas": [{{"nombre": "Mesada 1", "con_pileta": true, "superficie_impresa_m2": 1.53,
@@ -42,7 +43,9 @@ Reglas:
 - NUNCA pongas un número que no esté en la lista de cotas. Si no podés determinar una medida, dejá la lista vacía [].
 - Cada mesada lleva "superficie_impresa_m2": la superficie del plano que le corresponde (de la lista de arriba).
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
-- La pileta, el anafe y las medidas de artefactos no son tramos."""
+- La pileta, el anafe y las medidas de artefactos no son tramos.
+- Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
+- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm). "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje."""
 
 
 def _match(value: float, cotas: list[float]) -> float | None:
@@ -146,10 +149,116 @@ def complete_missing_leg(tramos: list[tuple[float, float]], area: float, cotas: 
     return best[1], best[2], best[3]
 
 
-def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None = None) -> dict | None:
+EXTRA_TIPOS = {"zocalo": "zocalo", "zócalo": "zocalo", "alzada": "alzada",
+               "faldon": "faldon", "faldón": "faldon", "frentin": "faldon", "frentín": "faldon"}
+DEFAULT_ZOCALO_ALTO = 0.05
+MAX_EXTRA_ALTO_M = 1.2
+# Un recuadro rotulado "revestimiento" (similmadera, etc.) NO es piedra: si la IA lo agrega como
+# faldón "alto" (0,78 m) se descarta. Un lateral/pata de isla (alto ≈ altura de mesada) sí se conserva.
+MAX_FALDON_ALTO_M = 0.30
+_NO_PIEDRA_RE = re.compile(r"revestimiento|s[ií]mil\s*madera", re.I)
+_LADO_PIEDRA_RE = re.compile(r"lateral|pata|costado", re.I)
+
+
+def hay_revestimiento(notas: list[str] | None) -> bool:
+    return any(_NO_PIEDRA_RE.search(str(n)) for n in notas or [])
+_MEDIDA_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\b", re.IGNORECASE)
+
+
+def alturas_de_notas(notas: list[str] | None) -> list[float]:
+    """Números escritos en los textos del plano, en metros ("0,10" → 0.10,
+    "7 cm" → 0.07, "70 mm" → 0.07). Sin unidad se asume metros si lleva decimales
+    y centímetros si es entero chico (ej. "Zócalo 7")."""
+    out: list[float] = []
+    for n in notas or []:
+        for m in _MEDIDA_RE.finditer(str(n)):
+            raw = m.group(1).replace(",", ".")
+            try:
+                v = float(raw)
+            except ValueError:
+                continue
+            unit = (m.group(2) or "").lower()
+            if unit == "mm":
+                v /= 1000
+            elif unit == "cm" or (not unit and "." not in raw and v >= 1):
+                v /= 100
+            if 0.01 <= v <= MAX_EXTRA_ALTO_M and round(v, 3) not in out:
+                out.append(round(v, 3))
+    return out
+
+
+def _alto_extra(raw, cotas: list[float], altos_notas: list[float]) -> float | None:
+    v = _num_or_none(raw)
+    if v is None:
+        return None
+    for c in [*cotas, *altos_notas]:
+        if abs(c - v) <= EPS:
+            return round(c, 3)
+    return None
+
+
+def _round2(x: float) -> float:
+    return float(f"{x + 1e-9:.2f}")
+
+
+def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: list[dict],
+                 ambiguedades: list[str], sin_piedra: bool = False) -> None:
+    """Agrega zócalos, alzadas y faldones al tramo que corresponda. Todo lo que
+    lee la IA entra UNANCHORED (se muestra VERIFICAR): el origen es el dibujo y
+    el operador lo contrasta. Un largo o alto que no figura en lo leído se descarta."""
+    for e in extras if isinstance(extras, list) else []:
+        if not isinstance(e, dict) or not tramos:
+            continue
+        tipo = EXTRA_TIPOS.get(str(e.get("tipo") or "").strip().lower())
+        if not tipo:
+            continue
+        largo, es_suma = _field(e.get("largo"), cotas)
+        ml = largo.get("valor")
+        if not ml:
+            ambiguedades.append(f"El plano nombra un {tipo} pero no se pudo leer su largo: cargalo a mano")
+            continue
+        alto = _alto_extra(e.get("alto"), cotas, altos_notas)
+        nota_alto = ""
+        if alto is None:
+            if tipo != "zocalo":
+                ambiguedades.append(f"El plano nombra {tipo} de {ml:.2f} m pero no se pudo leer su alto: cargalo a mano")
+                continue
+            alto = DEFAULT_ZOCALO_ALTO
+            nota_alto = f"; alto no escrito en el plano, se usó {DEFAULT_ZOCALO_ALTO:.2f} m por defecto"
+        idx = e.get("tramo")
+        try:
+            idx = int(idx) - 1
+        except (TypeError, ValueError):
+            idx = 0
+        tramo = tramos[idx] if 0 <= idx < len(tramos) else tramos[0]
+        lado = re.sub(r"\s+", " ", str(e.get("lado") or "")).strip()[:40] or (
+            "frente" if tipo == "faldon" else "trasero")
+        if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado):
+            ambiguedades.append(
+                f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
+                "(no es piedra). Si en realidad es una pieza, cargala a mano")
+            continue
+        suma = " (suma de cotas seguidas)" if es_suma else ""
+        reason = f"Leído por IA del plano: {ml:.2f} m × {alto:.2f} m{suma}{nota_alto}. Verificalo contra el plano"
+        item = {
+            "lado": lado, "ml": ml, "alto_m": alto, "m2": _round2(ml * alto), "quantity": 1,
+            "status": "UNANCHORED", "unanchored_reason": reason, "origen": "IA_PLANO",
+        }
+        if tipo == "faldon":
+            tramo["frentin"].append(item)
+        else:
+            item.update({"tipo": tipo, "opus_ml": None, "sonnet_ml": None})
+            tramo["zocalos"].append(item)
+        ambiguedades.append(f"{tramo['descripcion']}: {tipo} {ml:.2f} × {alto:.2f} m leído del plano")
+
+
+def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None = None,
+                      notas: list[str] | None = None) -> dict | None:
     """JSON del modelo → dual_read_result con el schema del lector multi-crop,
     o None si no armó ninguna pieza."""
     tramos = []
+    altos_notas = alturas_de_notas(notas)
+    sin_piedra = hay_revestimiento(notas)
     notas = []
     for i, mesada in enumerate((data or {}).get("mesadas") or [], start=1):
         if not isinstance(mesada, dict):
@@ -157,6 +266,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
         nombre = str(mesada.get("nombre") or f"Mesada {i}")[:40]
         pileta = bool(mesada.get("con_pileta"))
         mesada_vals: list[tuple[float, float]] = []
+        first_tramo_idx = len(tramos)
         for j, t in enumerate(mesada.get("tramos") or [], start=1):
             if not isinstance(t, dict):
                 continue
@@ -207,6 +317,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                     "suggested_candidates": [],
                 })
                 notas.append(f"{nombre}: se agregó una pata para completar los m² impresos")
+        build_extras(mesada.get("extras"), cotas, altos_notas, tramos[first_tramo_idx:], notas, sin_piedra)
     if not tramos:
         return None
     return {
@@ -256,7 +367,7 @@ def parse_json_object(text: str) -> dict:
 
 async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[float],
                          brief_text: str = "", model: str | None = None,
-                         debug: dict | None = None) -> dict | None:
+                         debug: dict | None = None, notas: list[str] | None = None) -> dict | None:
     """Pide el armado de piezas y lo valida. None ante cualquier falla.
     `debug` (opcional) recibe lo que respondió el modelo o el error, para diagnóstico."""
     text = ""
@@ -268,13 +379,14 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         prompt = _PROMPT.format(
             cotas=", ".join(f"{c:.2f}" for c in cotas),
             areas=", ".join(f"{a:.2f}" for a in areas) or "(ninguna)",
+            notas=" | ".join(notas or []) or "(ninguno)",
         )
         if brief_text and brief_text.strip():
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
         response = await asyncio.wait_for(
             client.messages.create(
                 model=model or settings.ANTHROPIC_MODEL,
-                max_tokens=1500,
+                max_tokens=2000,
                 temperature=0,
                 messages=[{"role": "user", "content": [
                     {"type": "image", "source": {
@@ -290,7 +402,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         data = parse_json_object(text)
         if debug is not None:
             debug["respuesta"] = data
-        return build_dual_result(data, cotas, areas)
+        return build_dual_result(data, cotas, areas, notas)
     except Exception as e:  # noqa: BLE001 — no fatal: se usa el lector de siempre
         logger.warning(f"[scanned-pieces] falló ({type(e).__name__}): {e}")
         if debug is not None:

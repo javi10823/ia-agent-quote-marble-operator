@@ -88,5 +88,5 @@ def test_parse_notas_limpia_duplicados_y_limita():
     data = {"notas": ["Pileta  de apoyo", "Pileta de apoyo", "", None] + [f"nota {i}" for i in range(20)]}
     notas = parse_notas(data)
     assert notas[0] == "Pileta de apoyo"
-    assert len(notas) == 10
+    assert len(notas) == 20
     assert parse_notas({}) == [] and parse_notas({"notas": None}) == []

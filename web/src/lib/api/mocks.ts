@@ -34,8 +34,8 @@ function validateInput(input: CreateDraftQuoteInput): void {
   // Sprint 4 paso-1-chips-brief-libre: planFile opcional (ruta carga manual
   // y text-only). Si presente, validar MIME + tamaño 10MB.
   if (input.planFile) {
-    if (!VALIDATION.PLAN_MIME.includes(input.planFile.type as "application/pdf")) {
-      throw new ApiError("INVALID_MIME", "El plan debe ser un PDF", 422);
+    if (!VALIDATION.PLAN_MIME.includes(input.planFile.type as (typeof VALIDATION.PLAN_MIME)[number])) {
+      throw new ApiError("INVALID_MIME", "El plano tiene que ser PDF o imagen (JPG, PNG, WEBP)", 422);
     }
     if (input.planFile.size > VALIDATION.PLAN_MAX_BYTES) {
       throw new ApiError("FILE_TOO_LARGE", "El plan supera 10MB", 413);

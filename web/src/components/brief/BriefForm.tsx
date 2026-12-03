@@ -61,7 +61,8 @@ export function BriefForm({
   dropzoneError,
 }: Props) {
   const [localError, setLocalError] = useState<string | null>(null);
-  const displayedError = submitError ?? dropzoneError ?? localError;
+  // El error del plano ya se muestra bajo el dropzone: acá no se repite.
+  const displayedError = submitError ?? localError;
   const briefLen = form.briefText.length;
   const briefOver = briefLen > VALIDATION.BRIEF_MAX_CHARS;
   const remainingChars = VALIDATION.BRIEF_MAX_CHARS - briefLen;
@@ -110,7 +111,7 @@ export function BriefForm({
   } else {
     helperContent = (
       <>
-        Necesito al menos un brief con medidas o un <em>plano en PDF</em> para arrancar. ¿No tenés?{" "}
+        Necesito al menos un brief con medidas o un <em>plano (PDF o foto)</em> para arrancar. ¿No tenés?{" "}
         <a
           href="#"
           className="link-inline"
@@ -128,7 +129,8 @@ export function BriefForm({
 
   // Dropzone PDF (estado A) — react-dropzone hidden input
   const { getRootProps, getInputProps, isDragActive, open: openFilePicker } = useDropzone({
-    accept: { "application/pdf": [".pdf"] },
+    // Plano en PDF o foto (JPG/PNG/WEBP): el backend ya los lee (ALLOWED_MIME_TYPES).
+    accept: PLAN_ACCEPT,
     maxSize: VALIDATION.PLAN_MAX_BYTES,
     maxFiles: 1,
     multiple: false,
@@ -150,7 +152,7 @@ export function BriefForm({
     // confirm() literal del title del mockup B
     if (
       typeof window !== "undefined" &&
-      window.confirm("¿Quitar el PDF? Se perderá lo extraído por Valentina.")
+      window.confirm("¿Quitar el plano? Se perderá lo extraído por Valentina.")
     ) {
       onResetPlan();
     }
@@ -261,7 +263,7 @@ export function BriefForm({
           {/* Hidden input siempre montado · reusado por "Reemplazar" */}
           <input {...getInputProps()} data-testid="brief-dropzone-input" />
           <div className="dz-thumb">
-            <span>PDF</span>
+            <span>{/\.pdf$/i.test(form.planFile!.name) ? "PDF" : "IMG"}</span>
           </div>
           <div className="dz-meta">
             <span className="name" data-testid="brief-plan-name">
@@ -289,7 +291,7 @@ export function BriefForm({
                 e.stopPropagation();
                 handleResetPlan();
               }}
-              title="Pide confirmación: '¿Quitar el PDF? Se perderá lo extraído por Valentina.'"
+              title="Pide confirmación: '¿Quitar el plano? Se perderá lo extraído por Valentina.'"
               data-testid="brief-plan-reset"
             >
               ✕ Quitar
@@ -305,10 +307,10 @@ export function BriefForm({
           <input {...getInputProps()} data-testid="brief-dropzone-input" />
           <div className="dz-icon">↑</div>
           <div className="dz-title">
-            {isDragActive ? "Soltá el plano acá" : "Arrastrá el plano (PDF) o hacé click para elegir"}
+            {isDragActive ? "Soltá el plano acá" : "Arrastrá el plano (PDF o foto) o hacé click para elegir"}
           </div>
           <div className="dz-sub">
-            PDF · máx. 10 MB · podés sumar hasta 5 fotos del lugar después
+            PDF, JPG, PNG o WEBP · máx. 10 MB · podés sumar hasta 5 fotos del lugar después
           </div>
         </div>
       )}
@@ -412,10 +414,17 @@ function formatSize(bytes: number): string {
   return `${Math.round(kb)} KB`;
 }
 
+const PLAN_ACCEPT = {
+  "application/pdf": [".pdf"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+};
+
 function mapPdfRejection(rejection: FileRejection): string {
   const code = rejection.errors[0]?.code;
-  if (code === "file-invalid-type") return "El plan debe ser un PDF";
-  if (code === "file-too-large") return "El plan supera 10 MB";
-  if (code === "too-many-files") return "Solo se acepta un plano (el primer PDF)";
+  if (code === "file-invalid-type") return "El plano tiene que ser PDF o imagen (JPG, PNG, WEBP)";
+  if (code === "file-too-large") return "El plano supera 10 MB";
+  if (code === "too-many-files") return "Solo se acepta un plano";
   return rejection.errors[0]?.message ?? "Archivo inválido";
 }

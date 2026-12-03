@@ -504,6 +504,14 @@ async def _run_dual_read(
         _plan_notas: list[str] = []
         _sp_debug: dict = {}
         if _sin_texto and not extracted_cotas:
+            # Fotos y escaneos pueden venir girados: se endereza antes de leer (si no, los
+            # números se leen dados vuelta, ej. «62» como «29»). El resto del flujo usa la
+            # imagen ya derecha.
+            from app.modules.quote_engine.plan_orientation import exif_upright, upright
+            draw_bytes = exif_upright(draw_bytes)
+            draw_bytes, _giro = await upright(draw_bytes)
+            if _giro:
+                chunks.append({"type": "action", "content": f"🔄 Plano girado {_giro}° para leerlo derecho"})
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
             _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas)
             if _vis_cotas:
@@ -519,6 +527,7 @@ async def _run_dual_read(
             from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
             _sp = await propose_pieces(
                 draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
+                notas=_plan_notas,
             )
             if acceptable(_sp, _plan_areas):
                 _dual_result = _sp
