@@ -30,6 +30,9 @@ test("estado A → B — al subir un PDF aparece el form con el filename", async
   await expect(page.locator('[data-testid="brief-plan-loaded"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-plan-name"]')).toHaveText("sample.pdf");
   await expect(page.locator(".brief-hero h2")).toContainText("Tengo todo lo que necesito");
+  // Con el plano cargado falta solo el cliente (obligatorio): recién con él se habilita.
+  await expect(page.locator('[data-testid="brief-submit"]')).toBeDisabled();
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await expect(page.locator('[data-testid="brief-submit"]')).toBeEnabled();
 });
 
@@ -85,6 +88,7 @@ test("validación — foto tipo inválido rechazada", async ({ page }) => {
 test("estado B → C — click Procesar muestra skeleton + status-bar", async ({ page }) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   await expect(page.locator('[data-testid="brief-status-bar"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-processing"]')).toBeVisible();
@@ -94,6 +98,7 @@ test("estado B → C — click Procesar muestra skeleton + status-bar", async ({
 test("cancel — estado C → vuelve a B con planFile preservado", async ({ page }) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   await expect(page.locator('[data-testid="brief-status-bar"]')).toBeVisible();
   await page.locator('[data-testid="brief-cancel"]').click();
@@ -109,6 +114,7 @@ test("success path — completar el flujo navega a /quotes/PRES-2026-018/context
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("Cocina U + isla, 3,20m");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   // Mock simula latencia 2-5s — esperar redirect (timeout 10s safety)
   await page.waitForURL("**/quotes/PRES-2026-018/contexto", { timeout: 10000 });
@@ -125,14 +131,14 @@ test("CTA en /v2 navega a /quotes/new", async ({ page }) => {
 
 /* ─── Sprint 4 paso-1-chips-brief-libre · LITERAL mockup A/B/C ─────── */
 
-test("Estado A · 3 brief-chips Cliente/Ambiente/Plazo opcionales renderean", async ({ page }) => {
+test("Estado A · 3 brief-chips Cliente (obligatorio)/Ambiente/Plazo renderean", async ({ page }) => {
   await page.goto("/quotes/new");
   await expect(page.locator('[data-testid="brief-chip-cliente"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-chip-ambiente"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-chip-plazo"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-chip-cliente-input"]')).toHaveAttribute(
     "placeholder",
-    "opcional · ej. Cueto-Heredia",
+    "obligatorio · ej. Cueto-Heredia",
   );
   await expect(page.locator('[data-testid="brief-chip-ambiente-input"]')).toHaveAttribute(
     "placeholder",
@@ -178,6 +184,11 @@ test("Estado A · textarea ≥50 chars sin PDF habilita CTA + helper cambia", as
   await page
     .locator('[data-testid="brief-text"]')
     .fill("Cocina U en Belgrano, Silestone Blanco Norte, 3.20m mesada bacha empotrada");
+  // Sin cliente no se puede avanzar: el botón sigue deshabilitado y aparece el aviso naranja.
+  await expect(page.locator('[data-testid="brief-submit"]')).toBeDisabled();
+  await expect(page.locator('[data-testid="brief-missing-cliente"]')).toBeVisible();
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
+  await expect(page.locator('[data-testid="brief-missing-cliente"]')).not.toBeVisible();
   await expect(page.locator('[data-testid="brief-submit"]')).toBeEnabled();
   await expect(page.locator('[data-testid="brief-helper"]')).toContainText(
     /Sin plano voy a intentar igual/,
@@ -226,6 +237,7 @@ test("Estado B · botón ghost 'Cargar a mano →' visible + dispara submitManua
   await uploadPdf(page);
   await expect(page.locator('[data-testid="brief-submit-manual"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-submit-manual"]')).toContainText("Cargar a mano");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit-manual"]').click();
   // Mock crea draft + redirect a /contexto
   await page.waitForURL(/\/quotes\/.+\/contexto/, { timeout: 10_000 });
@@ -233,12 +245,14 @@ test("Estado B · botón ghost 'Cargar a mano →' visible + dispara submitManua
 
 test("Estado A · link 'cargá a mano →' en lead dispara submitManual", async ({ page }) => {
   await page.goto("/quotes/new");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-manual-hero-link"]').click();
   await page.waitForURL(/\/quotes\/.+\/contexto/, { timeout: 10_000 });
 });
 
 test("Estado A · link 'cargá a mano →' en helper dispara submitManual", async ({ page }) => {
   await page.goto("/quotes/new");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-manual-helper-link"]').click();
   await page.waitForURL(/\/quotes\/.+\/contexto/, { timeout: 10_000 });
 });
@@ -246,6 +260,7 @@ test("Estado A · link 'cargá a mano →' en helper dispara submitManual", asyn
 test("Estado C · timer dinámico en status-msg actualiza segundos", async ({ page }) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   const timer = page.locator('[data-testid="brief-status-timer"]');
   await expect(timer).toBeVisible();
@@ -255,6 +270,7 @@ test("Estado C · timer dinámico en status-msg actualiza segundos", async ({ pa
 test("Estado C · brief-status snapshot copy honesto con plano", async ({ page }) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   await expect(page.locator('[data-testid="brief-status-snapshot"]')).toContainText(
     "Extrayendo datos del brief y leyendo el plano",
@@ -283,4 +299,18 @@ test("Estado A · h2 LITERAL 'Subí lo que tengas y arranco' + lead con CTA 'Car
   await page.goto("/quotes/new");
   await expect(page.locator(".brief-hero h2")).toContainText("Subí lo que tengas y arranco");
   await expect(page.locator(".brief-hero .lead")).toContainText("Cargá los datos a mano");
+});
+
+test("cliente obligatorio · con plano cargado pero sin cliente no se puede procesar", async ({ page }) => {
+  await page.goto("/quotes/new");
+  await uploadPdf(page);
+  await expect(page.locator('[data-testid="brief-submit"]')).toBeDisabled();
+  await expect(page.locator('[data-testid="brief-missing-cliente"]')).toContainText("Falta el cliente");
+});
+
+test("cliente obligatorio · «Cargar a mano» sin cliente avisa y no avanza", async ({ page }) => {
+  await page.goto("/quotes/new");
+  await page.locator('[data-testid="brief-manual-hero-link"]').click();
+  await expect(page.locator('[data-testid="brief-missing-cliente"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/quotes\/new/);
 });
