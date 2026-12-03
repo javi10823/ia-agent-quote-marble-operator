@@ -249,6 +249,8 @@ export async function getQuoteMetadata(
       material: detail.material || "—",
       m2: deriveM2(detail),
       status: adaptStatus(detail.status) as QuoteHeader["status"],
+      clientName: (detail.client_name || "").trim(),
+      project: (detail.project || "").trim(),
     };
   } catch (error) {
     // SSR sin cookie → degradación graceful (no crashea el Server Component).
