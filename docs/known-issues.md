@@ -402,3 +402,8 @@ Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml →
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
 
+
+## Paso 4 · correcciones a mano (notas de revisión PR #659)
+- Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
+- `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
+- Cambiar el despiece descarta las correcciones sin cartel posterior.

@@ -17,8 +17,8 @@ test.skip(
   "requiere E2E_LOCAL_BACKEND=1, E2E_QUOTE_ID y NEXT_PUBLIC_API_URL (API local)",
 );
 test.skip(
-  /railway|vercel/i.test(process.env.NEXT_PUBLIC_API_URL ?? ""),
-  "nunca contra producción: usá la API local",
+  !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(process.env.NEXT_PUBLIC_API_URL ?? ""),
+  "solo contra la API local (localhost / 127.0.0.1), nunca producción",
 );
 
 test("editar precio, deshacer todo: el total visible y la API coinciden", async ({ page }) => {
