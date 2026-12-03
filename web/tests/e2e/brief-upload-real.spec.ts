@@ -79,6 +79,7 @@ test("happy path · text + plan → POST /quotes + POST /chat (SSE done) → red
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("cocina U + isla en Belgrano");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   // Espera el redirect a /contexto (backend mock devuelve done rápido).
@@ -105,6 +106,7 @@ test("multimodal · text + plan + foto · ambos archivos viajan como plan_files"
     buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
   });
   await page.locator('[data-testid="brief-text"]').fill("isla central");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   const req = await chatRequest;
@@ -125,6 +127,7 @@ test("error backend · POST /quotes 500 → estado error visible + reintentar", 
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("brief x");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   // Vuelve a estado B con banner error · `error.message` contiene el código.
@@ -142,6 +145,7 @@ test("error agent SSE · done.error=true → ApiError surface en banner", async 
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("brief y");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   await expect(page.locator('[data-testid="brief-error"]')).toBeVisible({ timeout: 15_000 });
@@ -165,6 +169,7 @@ test("error chat 503 → ApiError BRIEF_PROCESS_FAILED surface", async ({ page }
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("brief z");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   await expect(page.locator('[data-testid="brief-error"]')).toBeVisible({ timeout: 15_000 });
@@ -191,6 +196,7 @@ test("cancel mid-processing · vuelve a estado B preservando form", async ({ pag
   await uploadPdf(page);
   const text = "brief preservado · cancel test";
   await page.locator('[data-testid="brief-text"]').fill(text);
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   // Estado C (processing) visible.
@@ -215,6 +221,7 @@ test("happy path text-only sin photos · plan_files trae solo el plan", async ({
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-text"]').fill("brief minimal");
+  await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
 
   const req = await chatReq;
