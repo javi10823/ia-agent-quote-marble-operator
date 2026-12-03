@@ -31,6 +31,7 @@ import {
 import { useDespiece } from "@/lib/hooks/useDespiece";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
 import { DESPIECE_LOADING_TIMELINE } from "@/lib/mocks/canonicalQuote";
+import { copyText, despieceToText } from "@/lib/despieceText";
 import { DespieceTable } from "./DespieceTable";
 import { DespieceTimeline } from "./DespieceTimeline";
 import { DespieceEmptyState } from "./DespieceEmptyState";
@@ -127,6 +128,7 @@ export function DespieceView({ quoteId }: Props) {
   // con el chat abierto.
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"ok" | "error" | null>(null);
   // Cliente y obra son obligatorios para calcular (regla de negocio): si faltan, se piden
   // acá mismo. Antes Valentina respondía «¿Cliente y proyecto?» detrás del panel de
   // ayuda y el despiece quedaba trabado sin dónde contestar (bug 03/12/2026).
@@ -157,6 +159,12 @@ export function DespieceView({ quoteId }: Props) {
     }
     if (failed) throw new Error("No se pudo confirmar el despiece. Reintentá.");
     return text;
+  }
+
+  async function handleCopy() {
+    const ok = await copyText(despieceToText(pieces, warnings));
+    setCopied(ok ? "ok" : "error");
+    setTimeout(() => setCopied(null), 2500);
   }
 
   async function handleConfirm() {
@@ -722,6 +730,15 @@ export function DespieceView({ quoteId }: Props) {
               </>
             )}
           </div>
+          <button
+            type="button"
+            className="btn ghost"
+            data-testid="despiece-copy"
+            disabled={pieces.length === 0}
+            onClick={handleCopy}
+          >
+            {copied === "ok" ? "✓ Copiado" : copied === "error" ? "No se pudo copiar" : "📋 Copiar despiece"}
+          </button>
           <button
             type="button"
             className="btn ghost"

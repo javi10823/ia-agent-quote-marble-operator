@@ -11,6 +11,7 @@
  */
 import { Sidebar } from "@/components/chrome/Sidebar";
 import { QuoteHeaderLive } from "@/components/chrome/QuoteHeaderLive";
+import { AuditCopyButton } from "@/components/observability/AuditCopyButton";
 import { getQuoteMetadata } from "@/lib/api";
 import { getServerToken } from "@/lib/auth-server";
 
@@ -33,7 +34,13 @@ export default async function QuoteLayout({
       <Sidebar />
       <main className="main">
         <QuoteHeaderLive initial={quote} />
-        <div className="body no-chat">{children}</div>
+        <div className="body no-chat">
+          {/* Copiar todo el presupuesto como texto para debug: está en los 5 pasos. */}
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <AuditCopyButton quoteId={params.id} labeled />
+          </div>
+          {children}
+        </div>
       </main>
     </div>
   );
