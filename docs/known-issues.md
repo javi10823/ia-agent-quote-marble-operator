@@ -404,17 +404,15 @@ Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml →
 ### planos-03-12-2026 · Opciones de material: un presupuesto por opción (decidido)
 Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e independientes (id, cálculo y PDF propios), sin `parent_quote_id` (borrar uno no borra los otros); se agrupan con `comparison_group_id` y se ven con el selector «Variantes» actual, sin cambiar la UI. Se crean solos tras el primer cálculo (`material_options.py`). Una opción fuera del catálogo no se procesa.
 
-<<<<<<< HEAD
 
-## Paso 4 · correcciones a mano (notas de revisión PR #659)
-- Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
-- `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
-- Cambiar el despiece descarta las correcciones sin cartel posterior.
-=======
 **Limitaciones conocidas de las opciones de material (menores, no bloquean):**
 - Las opciones se calculan con `calculate_quote` directo, sin el postproceso del agente (`_paso2_rendered`, guardrails). Abrirlas deja el chat vacío; no copian `pieces`/`sink_type`/`notes` como `derive-material`.
 - Son `obra_material`: el botón «PDF comparativo» queda oculto y `/compare/pdf` busca por `parent_quote_id`, no por grupo.
 - `/compare` con `comparison_group_id` ignora variantes hechas por `derive-material` desde una opción.
 - Falsos positivos residuales del detector («opción 1: …» que no es un material) terminan en un aviso «no procesadas», sin crear nada.
 - Si la creación falla a mitad, el aviso de «no procesadas» puede repetirse en el siguiente cálculo (no duplica presupuestos).
->>>>>>> origin/main
+
+## Paso 4 · correcciones a mano (notas de revisión PR #659)
+- Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
+- `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
+- Cambiar el despiece descarta las correcciones sin cartel posterior.
