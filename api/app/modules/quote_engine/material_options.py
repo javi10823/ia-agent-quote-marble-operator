@@ -134,7 +134,6 @@ async def create_option_quotes(
             continue
         calc_in = copy.deepcopy(inputs)
         calc_in["material"] = name
-        calc_in.pop("skip_flete", None)  # cada opción es independiente: cobra su propio flete
         try:
             res = calculate(calc_in)
         except Exception as e:  # noqa: BLE001
@@ -188,7 +187,6 @@ async def resync_option_quotes(
             continue  # el operador confirmó otro Contexto en esta opción
         calc_in = copy.deepcopy(inputs)
         calc_in["material"] = h.material
-        calc_in.pop("skip_flete", None)
         try:
             res = calculate(calc_in)
         except Exception:  # noqa: BLE001
