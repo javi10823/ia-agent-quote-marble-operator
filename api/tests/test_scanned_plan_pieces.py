@@ -516,3 +516,9 @@ def test_tramo_unico_sin_largo_no_habla_de_esquina():
     textos = [a["texto"] for a in build_dual_result(data, [0.71])["sectores"][0]["ambiguedades"]]
     assert any("falta la cota del largo" in x for x in textos)
     assert not any("esquina" in x for x in textos)
+
+
+def test_prompt_barra_separada_y_cota_del_lado_opuesto():
+    # Silvina: la barra del lavadero está arriba, separada del contorno, y la cota 1,44 abajo.
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
+    assert "SEPARADA" in _PROMPT and "lado OPUESTO" in _PROMPT and "arriba, abajo, izquierda y derecha" in _PROMPT
