@@ -1368,6 +1368,17 @@ async def compare_quotes(quote_id: str, db: AsyncSession = Depends(get_db)):
     if not quote:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
 
+    # Opciones de material: presupuestos independientes agrupados por comparison_group_id.
+    if quote.comparison_group_id:
+        grp = (await db.execute(
+            select(Quote).where(Quote.comparison_group_id == quote.comparison_group_id).order_by(Quote.created_at, Quote.id)
+        )).scalars().all()
+        if len(grp) >= 2:
+            return QuoteCompareResponse(
+                parent_id=quote.comparison_group_id, client_name=quote.client_name, project=quote.project,
+                quotes=[QuoteCompareItem.model_validate(q) for q in grp],
+            )
+
     root_id = quote.parent_quote_id or quote.id
 
     # Load root quote
