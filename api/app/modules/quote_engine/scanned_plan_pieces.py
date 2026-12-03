@@ -257,8 +257,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         tipo = EXTRA_TIPOS.get(str(e.get("tipo") or "").strip().lower())
         if not tipo:
             continue
-        barra_sin_rotulo = tipo == "zocalo" and e.get("alto") is None  # zócalo dibujado como barra fina
-        if not barra_sin_rotulo and not _respaldado_por_texto(tipo, textos_plano):
+        if not _respaldado_por_texto(tipo, textos_plano):
             ambiguedades.append(
                 f"Se descartó un {tipo}: ningún texto del plano lo nombra (el modelo lo infirió del dibujo)")
             continue
