@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, parseLocaleNumber } from "@/lib/calcEdit";
+import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, formatNumberAr, parseLocaleNumber } from "@/lib/calcEdit";
 import { CORRECTION_PROMPT, CORRECTION_REASONS } from "@/lib/despieceReasons";
 import type { CalcLine } from "@/lib/api/types";
 
@@ -45,6 +45,26 @@ describe("motivos del paso Cálculo", () => {
       expect(CORRECTION_PROMPT[a]).toBeTruthy();
       expect(CORRECTION_REASONS[a].length).toBeGreaterThan(2);
     }
+  });
+});
+
+describe("formatNumberAr (hasta 4 decimales, como guarda el backend)", () => {
+  it("muestra 4 decimales y no los recorta a 2", () => {
+    expect(formatNumberAr(4.8333)).toBe("4,8333");
+    expect(formatNumberAr(2.5)).toBe("2,5");
+    expect(formatNumberAr(4.83333333)).toBe("4,8333");
+  });
+  it("round-trip con parseLocaleNumber: lo que se ve es lo que se guarda", () => {
+    for (const n of [4.8333, 1234.5, 0.0001, 1234567.1234, 10]) {
+      expect(parseLocaleNumber(formatNumberAr(n))).toBe(n);
+    }
+  });
+  it("changedValue no ve cambio si se re-tipea lo mostrado", () => {
+    expect(changedValue(formatNumberAr(4.8333), 4.8333)).toBeNull();
+  });
+  it("el dinero sigue en 2 decimales (ARS) y 0 (USD)", () => {
+    expect(formatLineMoney(10.12345, "ARS")).toBe("$10,12");
+    expect(formatLineMoney(10.6, "USD")).toBe("USD 11");
   });
 });
 

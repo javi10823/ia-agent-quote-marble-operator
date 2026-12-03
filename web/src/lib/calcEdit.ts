@@ -20,13 +20,16 @@ export function parseLocaleNumber(raw: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/** Número con coma decimal y puntos de miles, hasta 2 decimales. */
-export function formatNumberAr(n: number): string {
-  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(n);
+/**
+ * Número con coma decimal y puntos de miles. Hasta 4 decimales por defecto: el backend guarda
+ * cantidades/precios con 4 (p. ej. 4,8333) y lo que se ve tiene que ser lo que se guarda.
+ */
+export function formatNumberAr(n: number, maxDecimals = 4): string {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: maxDecimals }).format(n);
 }
 
 export function formatLineMoney(n: number, currency: "ARS" | "USD"): string {
-  return currency === "USD" ? `USD ${formatNumberAr(Math.round(n))}` : `$${formatNumberAr(n)}`;
+  return currency === "USD" ? `USD ${formatNumberAr(Math.round(n), 0)}` : `$${formatNumberAr(n, 2)}`;
 }
 
 /** Valor tipeado si es válido y distinto del actual; null si no hay nada que guardar. */
