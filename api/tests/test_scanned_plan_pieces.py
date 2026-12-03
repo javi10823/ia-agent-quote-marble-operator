@@ -411,3 +411,10 @@ def test_alzada_con_alto_de_zocalo_se_reclasifica_y_avisa():
 def test_alzada_de_verdad_sigue_siendo_alzada():
     r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.65}], notas=["ALZADA"])
     assert _tramos(r)[0]["zocalos"][0]["tipo"] == "alzada"
+
+
+def test_zocalo_dibujado_sin_rotulo_ni_alto_entra_sin_texto_que_lo_nombre():
+    # La barra fina sin rótulo es el caso que pide el prompt: entra con 5 cm marcado.
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["alto_m"] == 0.05 and z["status"] == "UNANCHORED"
