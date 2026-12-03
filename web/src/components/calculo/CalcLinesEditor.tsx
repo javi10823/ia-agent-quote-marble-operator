@@ -122,7 +122,9 @@ export function CalcLinesEditor({ quoteId, lines, onChange }: Props) {
         inputMode="decimal"
         aria-label={`${field === "qty" ? "Cantidad" : "Precio unitario"} · ${line.label}`}
         data-testid={`calc-line-${field}-${line.key}`}
-        disabled={busy || line.deleted}
+        disabled={line.deleted}
+        // readOnly (no disabled) mientras guarda: un input deshabilitado pierde el foco y se corta el Tab.
+        readOnly={busy}
         value={drafts[dk] ?? formatNumberAr(current)}
         onChange={(e) => setDrafts((d) => ({ ...d, [dk]: e.target.value }))}
         onBlur={() => commit(line, field)}
