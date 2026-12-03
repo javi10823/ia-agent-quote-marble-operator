@@ -62,7 +62,7 @@ Medido en producción contra un presupuesto real del taller (03/12/2026). Los da
 - **Resuelto (PR "falta cota") · L con un brazo sin cota:** el plano no acotaba el largo del brazo horizontal y el sistema lo inventaba restando cotas de otro eje. Ahora la pata sin cota propia queda en blanco con el aviso "falta la cota del largo en el plano, cargala a mano". Pendiente (no hecho): sugerir el largo por escala del dibujo.
 - **Abierto 2 · Zócalos dibujados como barras finas fuera del contorno:** el lector no los detectó (PR #647 solo toma zócalos nombrados en el texto o dibujados pegados a la pieza). El taller cobró 5,22 ml + 2,09 ml. Es decisión de negocio si el zócalo se asume por defecto (5 cm) cuando el plano dibuja las barras sin rotularlas.
 - **Medición corrida 15 (post #653):** aparecen zócalos pero cortos (solo el lado largo de cada mesada: 2,16 y 1,44 ml vs 5,22 y 2,09 del taller) y con un falso zócalo de 0,05 ml (el espesor leído como largo; ahora se descarta). Pendiente: que el zócalo cubra todos los lados contra pared, no solo uno. El lateral de isla pasó a salir sin alto; el prompt ahora pide el alto de la vista lateral (sin verificar con el modelo real).
-- **Abierto 3 · Patas de isla:** el taller cobra la "pata" 0,90 × 0,71 (lateral) y 0,90 × 0,10 (frente) + PUL de patas 5 ml. El sistema arma el lateral como "faldón lateral" (misma medida) pero no la tira de 0,10 ni el pulido interno de patas.
+- **Decidido por el taller (03/12) · Pata lateral de isla y pulido interno:** la "patita" de 10 cm es una pata lateral porque ahí va una pared que no cubre esos 10 cm. Es una decisión de diseño: a veces la isla la tiene y a veces no. No hay regla ni fórmula: el pulido interno de esos 10 cm se cobra a ojo (referencia ~$40.000), se decide en el momento. **Consecuencia para el sistema:** NO se infiere sola; es una pieza opcional que carga el operador a mano (pieza + ítem PUL con precio libre).
 - **Abierto 4 · Lavadero 1,44 vs 1,49:** el taller sumó los 0,05 dibujados al costado. Decisión del operador, no regla.
 - **Abierto 5 · Tres opciones de material:** el plano pide cotizar Prima / Paloma / Travertino; el sistema hace una sola. Se resuelve con "Recotizar con otro material".
 - **Infra:** el formulario de producción todavía no acepta JPEG (PR #646); la corrida usó la foto convertida a PDF.
@@ -401,4 +401,12 @@ Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml →
 
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
+### planos-03-12-2026 · Opciones de material: un presupuesto por opción (decidido)
+Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e independientes (id, cálculo y PDF propios), sin `parent_quote_id` (borrar uno no borra los otros); se agrupan con `comparison_group_id` y se ven con el selector «Variantes» actual, sin cambiar la UI. Se crean solos tras el primer cálculo (`material_options.py`). Una opción fuera del catálogo no se procesa.
 
+**Limitaciones conocidas de las opciones de material (menores, no bloquean):**
+- Las opciones se calculan con `calculate_quote` directo, sin el postproceso del agente (`_paso2_rendered`, guardrails). Abrirlas deja el chat vacío; no copian `pieces`/`sink_type`/`notes` como `derive-material`.
+- Son `obra_material`: el botón «PDF comparativo» queda oculto y `/compare/pdf` busca por `parent_quote_id`, no por grupo.
+- `/compare` con `comparison_group_id` ignora variantes hechas por `derive-material` desde una opción.
+- Falsos positivos residuales del detector («opción 1: …» que no es un material) terminan en un aviso «no procesadas», sin crear nada.
+- Si la creación falla a mitad, el aviso de «no procesadas» puede repetirse en el siguiente cálculo (no duplica presupuestos).
