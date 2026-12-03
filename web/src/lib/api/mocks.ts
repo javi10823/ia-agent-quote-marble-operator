@@ -628,6 +628,20 @@ export async function sendDespieceFeedback(
   _payload: import("./real").DespieceFeedbackPayload,
 ): Promise<void> {}
 
+/* Maqueta: sin backend no hay líneas corregibles; devuelve el cálculo tal cual. */
+export async function editCalculationLine(
+  quoteId: string,
+  _key: string,
+  _action: import("./real").CalcLineAction,
+  _value?: number,
+): Promise<import("./types").CalculationResult> {
+  return getCalculationForQuote(quoteId);
+}
+
+export async function restoreCalculationLine(quoteId: string, _key: string): Promise<import("./types").CalculationResult> {
+  return getCalculationForQuote(quoteId);
+}
+
 export async function listQuoteVariants(
   _quoteId: string,
   _options?: { signal?: AbortSignal },

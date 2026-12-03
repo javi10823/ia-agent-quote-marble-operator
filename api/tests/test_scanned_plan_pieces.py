@@ -318,3 +318,44 @@ def test_pata_en_blanco_no_se_completa_con_los_m2_impresos():
     r = build_dual_result(data, [2.16, 1.54, 0.55, 0.99], [2.17])
     t = _tramos(r)
     assert len(t) == 2 and t[1]["largo_m"]["valor"] is None
+
+
+def test_cota_chica_sin_zocalo_armado_avisa_en_vez_de_callar():
+    cotas = [*COTAS, 0.05]
+    r = build_dual_result(REAL, cotas)
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("0.05" in t and "zócalos dibujados" in t for t in textos)
+
+
+def test_cota_chica_con_zocalo_armado_no_avisa():
+    cotas = [*COTAS, 0.05, 1.36]
+    data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
+        {"tipo": "zocalo", "largo": [1.36], "alto": None, "tramo": 1, "lado": "trasero"}]}]}
+    r = build_dual_result(data, cotas)
+    assert len(_tramos(r)[0]["zocalos"]) == 1
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_sin_cotas_chicas_no_hay_aviso():
+    r = build_dual_result(REAL, COTAS)
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_prompt_pide_buscar_barras_finas_y_las_cotas_chicas():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
+    assert "barra fina" in _PROMPT and "{finas}" in _PROMPT
+    assert "0.05" in hint_barras_finas([1.0, 0.05]) and hint_barras_finas([1.0, 0.6]) == ""
+
+
+def test_prompt_se_formatea_con_y_sin_cotas_chicas():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
+    for cotas in ([1.0, 0.6], [1.0, 0.05]):
+        out = _PROMPT.format(cotas="1.00", areas="(ninguna)", notas="(ninguno)", finas=hint_barras_finas(cotas))
+        assert "{finas}" not in out
+
+
+def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
+    data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
+        {"tipo": "faldon", "largo": [1.36], "alto": 0.05, "tramo": 1}]}]}
+    r = build_dual_result(data, [*COTAS, 0.05])
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])

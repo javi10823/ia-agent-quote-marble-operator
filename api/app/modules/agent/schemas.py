@@ -408,3 +408,13 @@ class CalculationResponse(BaseModel):
     totals: GrandTotalsSchema
     patchError: Optional[dict] = None
     datosPdf: DatosPdfDefaultsSchema
+    # Correcciones a mano del operador (paso 4): líneas editables + estado de las ediciones.
+    lines: list[dict] = Field(default_factory=list)
+    hasEdits: bool = False
+    editsLost: bool = False  # había ediciones y un recálculo posterior las descartó
+
+
+class CalcLineEditRequest(BaseModel):
+    """Corrección a mano de una línea del cálculo: eliminar, cambiar precio o cantidad."""
+    action: str  # "set_price" | "set_qty" | "delete"
+    value: Optional[float] = None
