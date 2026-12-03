@@ -82,38 +82,44 @@ def metricas(dual: dict | None) -> dict:
     }
 
 
-def cotas_de_texto(pdf: bytes, dpi: int) -> tuple[bytes, list]:
-    """Lo mismo que hace el agente con un PDF con texto y sin planilla: página 1 a JPEG
-    y las cotas de la capa de texto (pdfplumber, determinista)."""
+def cotas_de_texto(pdf: bytes, dpi: int) -> tuple[bytes, list, list[str]]:
+    """Lo mismo que hace el agente con un PDF con texto y sin planilla: página 1 a JPEG,
+    las cotas y las leyendas (zócalo, faldón…) de la capa de texto (pdfplumber, determinista)."""
     import io
 
     import pdfplumber
     from pdf2image import convert_from_bytes
 
-    from app.modules.quote_engine.cotas_extractor import extract_cotas_from_drawing
+    from app.modules.quote_engine.cotas_extractor import extract_cotas_from_drawing, extract_specs_from_table
 
     buf = io.BytesIO()
     convert_from_bytes(pdf, dpi=dpi, first_page=1, last_page=1)[0].save(buf, format="JPEG", quality=85)
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         page = doc.pages[0]
         cotas = extract_cotas_from_drawing(page, table_x0=float(page.width or 1e9), dpi=dpi)
-    return buf.getvalue(), cotas
+        notas = extract_specs_from_table(page, table_x0=float(page.width or 1e9))
+    return buf.getvalue(), cotas, notas
 
 
 async def correr_texto(caso_dir: Path) -> dict:
-    """Plano con capa de texto: lector de varios recortes (o el de siempre si está apagado
-    o falla), igual que `_run_dual_read` en el agente."""
+    """Plano con capa de texto, igual que `_run_dual_read` en el agente: primero el armado de
+    piezas con las cotas del texto; si no sirve, el lector de varios recortes (o el de siempre)."""
     from app.modules.agent.tools.catalog_tool import get_ai_config
     from app.modules.quote_engine.cotas_extractor import format_cotas_for_prompt
     from app.modules.quote_engine.dual_reader import dual_read_crop
     from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
+    from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
 
     caso = json.loads((caso_dir / "caso.json").read_text())
     cfg = get_ai_config()
-    img, cotas = await asyncio.to_thread(cotas_de_texto, (caso_dir / "plano.pdf").read_bytes(),
-                                         cfg.get("plan_rasterization_dpi", 200))
+    img, cotas, notas = await asyncio.to_thread(cotas_de_texto, (caso_dir / "plano.pdf").read_bytes(),
+                                                cfg.get("plan_rasterization_dpi", 200))
     dual = None
-    if cfg.get("multi_crop_enabled", False):
+    if cotas:
+        dual = await propose_pieces(img, [c.value for c in cotas], [], caso["brief"], notas=notas)
+        if not acceptable(dual, []):
+            dual = None
+    if dual is None and cfg.get("multi_crop_enabled", False):
         dual = await read_plan_multi_crop(img, cotas=cotas, brief_text=caso["brief"])
         if dual.get("error"):
             dual = None

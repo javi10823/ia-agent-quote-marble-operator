@@ -336,3 +336,41 @@ class TestCotasVerticalesEnLaMismaColumna:
         page._w = horiz
         valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
         assert 0.59 in valores and 0.98 in valores and valores.count(0.6) == 2
+
+
+class TestPlanoEnCentimetros:
+    """Caso Mastrodicasa: la mesada acotada en cm (120, 45, 58…) y los únicos decimales eran
+    el rótulo de una ventana (2,20 / 1,80 / 0,60), que el lector tomaba como mesada."""
+
+    CM = [_w("120", 100, 300), _w("45", 300, 300), _w("58", 500, 300), _w("35", 100, 500),
+          _w("50", 300, 500), _w("90", 500, 500)]
+
+    def test_enteros_en_cm_pasan_a_metros_y_se_descartan_los_rotulos_decimales(self):
+        page = _FakePage(self.CM + [_w("2.20", 700, 300), _w("0.60", 700, 500)])
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert valores == [0.35, 0.45, 0.5, 0.58, 0.9, 1.2]
+
+    def test_plano_en_metros_con_algunos_enteros_no_cambia(self):
+        page = _FakePage([_w("0,92", 200, 300), _w("0,40", 100, 400), _w("0,65", 400, 300),
+                          _w("15", 600, 600), _w("80", 600, 700)])
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert valores == [0.4, 0.65, 0.92]
+
+    def test_pocos_enteros_no_alcanzan_para_decidir_cm(self):
+        page = _FakePage(self.CM[:4])
+        assert extract_cotas_from_drawing(page, table_x0=900) == []
+
+
+class TestTextoGiradoEnSentidoHorario:
+    """En sentido horario (matriz b < 0) el texto se lee de arriba hacia abajo: «4» arriba y
+    «5» abajo es 45, no 54."""
+
+    def _horario(self, texto, x0, top):
+        return [{"text": ch, "x0": x0, "x1": x0 + 6, "top": top + i * 5.0, "bottom": top + i * 5.0 + 4.5,
+                 "upright": False, "matrix": (0.0, -0.12, 0.12, 0.0, 0, 0)} for i, ch in enumerate(texto)]
+
+    def test_se_lee_de_arriba_hacia_abajo(self):
+        page = _PageConChars(self._horario("0,45", 404, 250))
+        page._w = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400)]
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 0.45 in valores and 54.0 not in valores
