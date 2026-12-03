@@ -67,6 +67,23 @@ def hint_barras_finas(cotas: list[float]) -> str:
             "Buscá esa barra en el dibujo y agregala en \"extras\" solo si realmente la ves dibujada.")
 
 
+MAX_LARGO_ROTULO = 30  # un rótulo de zócalo es corto ("ZOCALOS 6 CMS ALTO"); una nota general no
+
+
+def zocalos_rotulados(notas: list[str] | None) -> int:
+    """Cuántas veces el plano escribe «zócalo» como rótulo (una por lado que lo lleva)."""
+    return sum(1 for n in notas or []
+               if "zocalo" in str(n).lower().replace("ó", "o") and len(str(n).strip()) <= MAX_LARGO_ROTULO)
+
+
+def hint_zocalos_rotulados(notas: list[str] | None) -> str:
+    n = zocalos_rotulados(notas)
+    if n < 2:
+        return ""
+    return (f"\n- El plano escribe «zócalo» {n} veces como rótulo, cada uno junto al lado que lo lleva: "
+            f"hay {n} zócalos (un lado por rótulo), sin sumar otros lados que no tengan rótulo ni barra dibujada.")
+
+
 def _match(value: float, cotas: list[float]) -> float | None:
     for c in cotas:
         if abs(c - value) <= EPS:
@@ -561,7 +578,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             cotas=", ".join(f"{c:.2f}" for c in cotas),
             areas=", ".join(f"{a:.2f}" for a in areas) or "(ninguna)",
             notas=" | ".join(notas or []) or "(ninguno)",
-            finas=hint_barras_finas(cotas),
+            finas=hint_barras_finas(cotas) + hint_zocalos_rotulados(notas),
         )
         if brief_text and brief_text.strip():
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
