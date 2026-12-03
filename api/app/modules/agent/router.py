@@ -1298,12 +1298,17 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
 
 async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request, fn, event: str, summary: str, payload: dict):
     """Aplica `fn(breakdown)` (corrección a mano) y guarda: totales por código, columnas del
-    presupuesto sincronizadas y auditoría. Si ya tenía PDF («Generado») vuelve a Borrador."""
+    presupuesto sincronizadas y auditoría. Si ya tenía PDF («Generado») vuelve a Borrador.
+    Si ya fue ENVIADO al cliente se bloquea (409 `presupuesto_enviado`): el PDF y el Drive que
+    recibió el cliente quedarían distintos del cálculo sin aviso. Para corregirlo hay que
+    volverlo a «Generado» (transición sent→validated) y regenerar el PDF."""
     from app.modules.quote_engine.calc_edit import InvalidEdit, is_supported
 
     quote = (await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())).scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="quote_not_found")
+    if quote.status == QuoteStatus.SENT:
+        raise HTTPException(status_code=409, detail="presupuesto_enviado")
     bd = dict(quote.quote_breakdown or {})
     if not is_supported(bd):
         raise HTTPException(status_code=409, detail="calculo_no_editable")

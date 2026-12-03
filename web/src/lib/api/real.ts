@@ -1320,7 +1320,8 @@ export async function editCalculationLine(
     },
   );
   if (!response.ok) {
-    throw new ApiError("EDIT_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response.json().then((j) => (typeof j?.detail === "string" ? j.detail : null), () => null);
+    throw new ApiError(detail ?? "EDIT_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
   }
   return (await response.json()) as CalculationResult;
 }
@@ -1332,7 +1333,8 @@ export async function restoreCalculationLine(quoteId: string, key: string): Prom
     { method: "DELETE" },
   );
   if (!response.ok) {
-    throw new ApiError("RESTORE_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response.json().then((j) => (typeof j?.detail === "string" ? j.detail : null), () => null);
+    throw new ApiError(detail ?? "RESTORE_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
   }
   return (await response.json()) as CalculationResult;
 }
