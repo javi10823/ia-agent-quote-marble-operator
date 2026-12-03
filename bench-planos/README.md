@@ -25,3 +25,13 @@ Planos reales con el resultado que cobró el taller (`esperado.json`). Sirve par
   cotas y las leyendas que lee el extractor de texto quedan idénticas al original.
 - Sin metadatos (EXIF, autor, producto) en los archivos.
 - Los briefs no llevan nombres ni localidades distintas de la ciudad del taller.
+
+## Servicios (cálculo)
+
+El banco también compara **qué servicios cobra** el sistema, no cuánto: pegado de pileta, colocación, flete, anafe, etc., por tipo y cantidad. Los precios del taller están actualizados y los del sistema no, así que el monto no es vara.
+
+1. Corré el plano de punta a punta en producción (despiece → cálculo).
+2. Bajá `GET /api/quotes/{id}` a un .json.
+3. `cd api && python scripts/comparar_servicios.py c10 presupuesto.json`
+
+Cada `esperado.json` con servicios trae `"servicios": [{"servicio": "pegado pileta", "cantidad": 2}, ...]` y, si el taller no cobró algo que el sistema suele agregar, `"servicios_no_cobrados": ["anafe"]`.
