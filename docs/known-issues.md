@@ -400,4 +400,5 @@ Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml →
 
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
-
+### planos-03-12-2026 · Opciones de material: un presupuesto por opción (decidido)
+Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e independientes (id, cálculo y PDF propios), sin `parent_quote_id` (borrar uno no borra los otros); se agrupan con `comparison_group_id` y se ven con el selector «Variantes» actual, sin cambiar la UI. Se crean solos tras el primer cálculo (`material_options.py`). Una opción fuera del catálogo no se procesa.
