@@ -596,6 +596,10 @@ def extract_specs_from_table(page, table_x0: float) -> list[str]:
         elif "zocalo" in key.replace("ó", "o") and repetidos < MAX_ZOCALOS_REPETIDOS:
             repetidos += 1
             out.append(s.strip())
+    # Un fragmento suelto («ZOCALOS») de un rótulo que ya está completo («ZOCALOS 6 CMS ALTO») sobra:
+    # según la versión de pdfplumber el texto girado aparece entero y también por partes.
+    completos = [o.lower() for o in out]
+    out = [o for o in out if not any(c != o.lower() and c.startswith(o.lower() + " ") for c in completos)]
     logger.info(f"[specs] Extracted {len(out)} spec lines from table/legend: {out}")
     return out
 
