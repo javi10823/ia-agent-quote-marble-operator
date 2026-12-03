@@ -409,6 +409,7 @@ def format_patch_summary(applied: list[str], errors: list[str]) -> str:
 # — ese es el despiece, se preserva (eventualmente con patch aplicado
 # por el caller antes del reset).
 _PASO2_DERIVED_KEYS = (
+    "calc_edits",  # correcciones a mano del paso 4: se pierden al rehacer el cálculo
     # Confirmación de medidas
     "verified_context",
     "verified_measurements",

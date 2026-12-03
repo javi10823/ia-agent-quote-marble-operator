@@ -351,6 +351,23 @@ export interface ValentinaAdjustment {
   text: string;
 }
 
+/** Línea del cálculo que el operador puede corregir a mano (eliminar / precio / cantidad). */
+export interface CalcLine {
+  key: string; // "material" | "sobrante" | "mo-<n>" | "sink-<n>"
+  section: "material" | "sobrante" | "mo" | "flete" | "pileta";
+  label: string;
+  qty: number;
+  qtyUnit: string;
+  unitPrice: number;
+  total: number;
+  currency: "ARS" | "USD";
+  edited: boolean;
+  deleted: boolean;
+  editedFields: Array<"qty" | "price">;
+  /** Valor calculado por el sistema, antes de la corrección. */
+  original: { qty: number; unitPrice: number; total: number };
+}
+
 export interface CalculationResult {
   quoteId: string;
   status: CalcStatus;
@@ -370,6 +387,11 @@ export interface CalculationResult {
   flete: FleteRow;
   /** Totales bi-currency. */
   totals: GrandTotals;
+  /** Líneas corregibles a mano (solo con el backend real). */
+  lines?: CalcLine[];
+  hasEdits?: boolean;
+  /** Había correcciones y un recálculo posterior las descartó. */
+  editsLost?: boolean;
   /** Si estado B: detalle del patch-banner (trace + mensaje de Valentina). */
   patchError?: {
     traceId: string;
