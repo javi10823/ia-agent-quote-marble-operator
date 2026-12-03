@@ -33,5 +33,16 @@ Las reglas fuente (prompt del LLM, con tope de tokens: test_token_budget) están
   escribió el operador (o ya estaba en el cálculo guardado), entre 1 y 50 (`discount_authority.py`). "Sacá el
   descuento" lo anula. Los automáticos (arquitecta, edificio, cantidad) no cambian.
 
+## Correcciones a mano del cálculo (paso 4) — decidido el 03/12/2026
+
+El código o la IA pueden equivocarse, así que en el paso 4 el operador puede **eliminar** una línea (material, sobrante, mano de obra, flete, pileta), **cambiar su precio unitario** o **su cantidad**.
+
+- **Quién calcula:** el código. Subtotales, descuento de material, descuento de MO (sin flete), total ARS y total USD se recalculan con la misma fórmula que `calculate_quote` (`compute_mo_totals`) a partir de las líneas ya editadas. El modelo nunca interviene.
+- **Origen humano:** cada línea editada queda marcada "editada" con el valor calculado original a la vista; se puede deshacer (una línea o todas) y vuelve al valor calculado. Una línea cambiada a mano no tiene "base s/IVA" (se muestra "—" en vez de inventarla).
+- **Motivo + auditoría:** cada corrección pide el motivo con un clic (omitible; se guarda en `correction_feedback` con acciones `calc_edit` / `calc_delete`) y deja evento de auditoría (`calc.line_edited`, `calc.line_restored`).
+- **PDF y Excel** salen con las líneas editadas (leen el mismo breakdown). Editar un presupuesto "Generado" lo vuelve a Borrador (hay que regenerar el PDF).
+- **Regla ante un recálculo — las correcciones SE PIERDEN.** Si después se cambia el despiece, se cambian las opciones del presupuesto (pileta, anafe, tomas…) o el cálculo se rehace por cualquier otro camino (chat, `calculate_quote`, `patch_quote_mo`), las ediciones manuales se descartan: el cálculo nuevo manda. Se detecta por una firma de los valores; si no coincide, las ediciones quedan obsoletas. El paso 4 lo avisa en naranja ("Se perdieron tus correcciones a mano"), el editor ya advierte antes de que pase, y queda el evento `calc.edits_discarded`. Se eligió descartar y no conservar porque no hay forma segura de "reaplicar" un precio o una cantidad a líneas que pueden haber cambiado de cantidad o desaparecido.
+- **Fuera de alcance hoy:** presupuestos de edificio (la vista de cálculo todavía no los muestra) y agregar líneas nuevas.
+
 ## Preguntas abiertas
 Ver `docs/known-issues.md` (secciones DEUDA-PREGUNTA): refuerzo MDF, plazo de entrega.
