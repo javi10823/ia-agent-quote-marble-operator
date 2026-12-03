@@ -270,3 +270,17 @@ async def test_el_excel_y_el_pdf_salen_con_las_lineas_editadas():
         assert next((OUTPUT_DIR / qid).glob("*.pdf")).stat().st_size > 0
     finally:
         shutil.rmtree(OUTPUT_DIR / qid, ignore_errors=True)
+
+
+def test_una_cantidad_corregida_no_se_filtra_a_las_opciones_del_recalculo():
+    from app.modules.quote_engine.recalc_options import current_options
+
+    bd = _bd()
+    bd["mo_items"].append({"description": "Agujero toma corriente", "quantity": 3, "unit_price": 100, "base_price": 83, "total": 300})
+    bd.update(compute_mo_totals(bd["mo_items"], bd["sinks"], 10, "USD", bd["material_total"], 0))
+    edited = calc_edit.apply_edit(bd, "mo-3", "set_qty", 1)
+    edited = calc_edit.apply_edit(edited, "sink-0", "set_qty", 2)
+    assert current_options(edited)["tomas_qty"] == 1  # lo que NO hay que usar para recalcular
+    clean = current_options(calc_edit.without_edits(edited))
+    assert clean["tomas_qty"] == 3 and clean["pileta_qty"] == 1
+    assert calc_edit.without_edits(bd) is bd  # sin ediciones, no copia nada

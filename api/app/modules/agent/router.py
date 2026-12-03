@@ -1211,7 +1211,8 @@ async def patch_quote_options(
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="sin_cambios")
-    data = rebuild_input(bd, calc_pieces)
+    from app.modules.quote_engine.calc_edit import without_edits
+    data = rebuild_input(without_edits(bd), calc_pieces)
     err = apply_options(data, changes)
     if err:
         raise HTTPException(status_code=422, detail=err)
@@ -2259,7 +2260,8 @@ async def derive_material(
     # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
     from app.modules.quote_engine.recalc_options import carry_service_options
 
-    carry_service_options(_bd, calc_input)
+    from app.modules.quote_engine.calc_edit import without_edits
+    carry_service_options(without_edits(_bd), calc_input)
 
     # ── Calculate ──
     calc_result = calculate_quote(calc_input)

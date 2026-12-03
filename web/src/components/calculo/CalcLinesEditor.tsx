@@ -107,6 +107,9 @@ export function CalcLinesEditor({ quoteId, lines, onChange }: Props) {
     if (raw === undefined) return;
     const n = changedValue(raw, field === "qty" ? line.qty : line.unitPrice);
     if (n === null) return;
+    // "1.234" se lee como mil doscientos treinta y cuatro: si el salto es enorme, confirmar.
+    const current = field === "qty" ? line.qty : line.unitPrice;
+    if (current > 0 && n > current * 10 && !window.confirm(`¿Seguro? Pasás de ${formatNumberAr(current)} a ${formatNumberAr(n)}.`)) return;
     void run(line, field === "qty" ? "set_qty" : "set_price", n);
   }
 

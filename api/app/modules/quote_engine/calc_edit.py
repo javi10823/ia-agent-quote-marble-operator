@@ -269,3 +269,15 @@ def build_lines(bd: dict) -> list[dict]:
         add(f"sink-{i}", "pileta", s.get("name") or "Pileta", q, "u.", u, round(u * q),
             s["quantity"], s["unit_price"], round(s["unit_price"] * s["quantity"]))
     return lines
+
+
+def without_edits(bd: dict | None) -> dict:
+    """Breakdown tal como lo calculó el sistema (sin las correcciones a mano vigentes).
+
+    Para leer las OPCIONES del presupuesto (tomas, piletas, anafe…) antes de recalcular: una
+    cantidad corregida en una línea no es una opción del presupuesto y no debe filtrarse al
+    cálculo nuevo."""
+    bd = bd or {}
+    if not active_edits(bd):
+        return bd
+    return restore_line(bd)
