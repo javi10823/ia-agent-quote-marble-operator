@@ -201,6 +201,18 @@ async def test_editar_un_presupuesto_generado_lo_vuelve_a_borrador(client, db_se
 
 
 @pytest.mark.asyncio
+async def test_un_presupuesto_enviado_no_se_edita_ni_cambia(client, db_session):
+    qid = await _seed(db_session, status=QuoteStatus.SENT)
+    before = (await _reload(db_session, qid)).total_ars
+    p = f"/api/quotes/{qid}/calculation/lines/mo-0"
+    r = await client.patch(p, json={"action": "set_qty", "value": 1})
+    assert r.status_code == 409 and r.json()["detail"] == "presupuesto_enviado"
+    assert (await client.delete(p)).status_code == 409
+    q = await _reload(db_session, qid)
+    assert q.status == QuoteStatus.SENT and q.total_ars == before
+
+
+@pytest.mark.asyncio
 async def test_cada_edicion_deja_evento_de_auditoria(client, db_session):
     from app.modules.observability.models import AuditEvent  # noqa: F401
     qid = await _seed(db_session)

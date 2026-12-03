@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedValue, editedCount, formatLineMoney, parseLocaleNumber } from "@/lib/calcEdit";
+import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, parseLocaleNumber } from "@/lib/calcEdit";
 import { CORRECTION_PROMPT, CORRECTION_REASONS } from "@/lib/despieceReasons";
 import type { CalcLine } from "@/lib/api/types";
 
@@ -45,5 +45,18 @@ describe("motivos del paso Cálculo", () => {
       expect(CORRECTION_PROMPT[a]).toBeTruthy();
       expect(CORRECTION_REASONS[a].length).toBeGreaterThan(2);
     }
+  });
+});
+
+describe("calcEditErrorMessage", () => {
+  it("presupuesto_enviado explica que está enviado", () => {
+    expect(calcEditErrorMessage({ code: "presupuesto_enviado", status: 409 }, "x")).toMatch(/ya fue enviado/);
+  });
+  it("otro 409 (calculo_no_editable) NO dice que está enviado", () => {
+    expect(calcEditErrorMessage({ code: "calculo_no_editable", status: 409 }, "x")).toBe("x");
+  });
+  it("otro error usa el mensaje por defecto", () => {
+    expect(calcEditErrorMessage({ status: 500 }, "x")).toBe("x");
+    expect(calcEditErrorMessage(new Error("a"), "x")).toBe("x");
   });
 });
