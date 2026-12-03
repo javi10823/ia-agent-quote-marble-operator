@@ -142,3 +142,67 @@ def test_sin_json_sigue_fallando():
         parse_json_object("No puedo ver el plano.")
     with pytest.raises(json.JSONDecodeError):
         parse_json_object("")
+
+
+# ── Zócalos, alzadas y faldones que el plano dibuja ─────────────────────────
+from app.modules.quote_engine.scanned_plan_pieces import alturas_de_notas  # noqa: E402
+from app.modules.quote_engine.piece_review import zocalo_review_reason  # noqa: E402
+
+COTAS_X = [1.65, 4.37, 1.99, 0.60, 0.65, 1.16, 1.59, 0.62]
+NOTAS_X = ["Zócalo de granito 0,10", "Faldón 4 cm", "Zócalo 7 cm"]
+
+
+def _con_extras(extras, notas=NOTAS_X):
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [{"largo": [4.37], "ancho": [0.62]}], "extras": extras}]}
+    return build_dual_result(data, COTAS_X, None, notas)
+
+
+def test_notas_a_metros():
+    assert alturas_de_notas(NOTAS_X) == [0.1, 0.04, 0.07]
+    assert alturas_de_notas(["Zócalo 70 mm"]) == [0.07]
+
+
+def test_zocalo_alzada_y_faldon_entran_al_tramo_y_se_marcan_verificar():
+    r = _con_extras([
+        {"tipo": "zocalo", "largo": [1.65], "alto": 0.10},
+        {"tipo": "alzada", "largo": [0.60], "alto": 0.65},
+        {"tipo": "faldon", "largo": [1.59], "alto": 0.04},
+    ])
+    t = _tramos(r)[0]
+    assert [z["tipo"] for z in t["zocalos"]] == ["zocalo", "alzada"]
+    assert (t["zocalos"][0]["ml"], t["zocalos"][0]["alto_m"], t["zocalos"][0]["m2"]) == (1.65, 0.1, 0.17)
+    assert t["zocalos"][1]["m2"] == 0.39
+    assert (t["frentin"][0]["ml"], t["frentin"][0]["alto_m"]) == (1.59, 0.04)
+    for item in (*t["zocalos"], *t["frentin"]):
+        assert item["status"] == "UNANCHORED"
+        assert "Verificalo" in zocalo_review_reason(item)
+
+
+def test_extras_no_cambian_los_m2_de_mesada():
+    sin = _con_extras([])
+    con = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.10}])
+    assert _tramos(sin)[0]["m2"] == _tramos(con)[0]["m2"]
+
+
+def test_largo_inventado_se_descarta_con_aviso():
+    r = _con_extras([{"tipo": "zocalo", "largo": [3.33], "alto": 0.10}])
+    assert _tramos(r)[0]["zocalos"] == []
+    assert any("largo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_zocalo_sin_alto_usa_5cm_marcado_y_alzada_sin_alto_se_descarta():
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+    t = _tramos(r)[0]
+    assert len(t["zocalos"]) == 1 and t["zocalos"][0]["alto_m"] == 0.05
+    assert "por defecto" in t["zocalos"][0]["unanchored_reason"]
+
+
+def test_largo_sumado_de_dos_cotas_se_avisa():
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65, 1.99], "alto": 0.10}])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["ml"] == 3.64 and "suma de cotas" in z["unanchored_reason"]
+
+
+def test_tipo_desconocido_se_ignora():
+    assert _tramos(_con_extras([{"tipo": "pileta", "largo": [1.65], "alto": 0.1}]))[0]["zocalos"] == []

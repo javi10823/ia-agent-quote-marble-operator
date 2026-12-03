@@ -527,6 +527,7 @@ async def _run_dual_read(
             from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
             _sp = await propose_pieces(
                 draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
+                notas=_plan_notas,
             )
             if acceptable(_sp, _plan_areas):
                 _dual_result = _sp
