@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { changedValue, editedCount, formatLineMoney, parseLocaleNumber } from "@/lib/calcEdit";
+import { CORRECTION_PROMPT, CORRECTION_REASONS } from "@/lib/despieceReasons";
+import type { CalcLine } from "@/lib/api/types";
+
+describe("parseLocaleNumber", () => {
+  it.each([
+    ["1500", 1500],
+    ["1.500", 1500],
+    ["1.234,56", 1234.56],
+    ["4,83", 4.83],
+    ["4.83", 4.83],
+    [" 0 ", 0],
+  ])("%s → %s", (raw, n) => expect(parseLocaleNumber(raw)).toBe(n));
+
+  it.each(["", "abc", "-5", "1e3", "1,2,3x", "NaN"])("rechaza %j", (raw) =>
+    expect(parseLocaleNumber(raw)).toBeNull(),
+  );
+});
+
+describe("changedValue", () => {
+  it("solo devuelve valores válidos y distintos del actual", () => {
+    expect(changedValue("1.500", 1000)).toBe(1500);
+    expect(changedValue("1000", 1000)).toBeNull();
+    expect(changedValue("hola", 1000)).toBeNull();
+  });
+});
+
+describe("formatLineMoney / editedCount", () => {
+  it("formatea por moneda", () => {
+    expect(formatLineMoney(1234, "USD")).toBe("USD 1.234");
+    expect(formatLineMoney(1234.5, "ARS")).toBe("$1.234,5");
+  });
+  it("cuenta las líneas editadas", () => {
+    const base: Omit<CalcLine, "edited"> = { key: "a", section: "mo", label: "x", qty: 1, qtyUnit: "", unitPrice: 1,
+      total: 1, currency: "ARS", deleted: false, editedFields: [], original: { qty: 1, unitPrice: 1, total: 1 } };
+    expect(editedCount(undefined)).toBe(0);
+    expect(editedCount([{ ...base, edited: true }, { ...base, key: "b", edited: false }])).toBe(1);
+  });
+});
+
+describe("motivos del paso Cálculo", () => {
+  it("tienen pregunta y opciones (espejo del backend, lo verifica test_correction_feedback.py)", () => {
+    for (const a of ["calc_edit", "calc_delete"] as const) {
+      expect(CORRECTION_PROMPT[a]).toBeTruthy();
+      expect(CORRECTION_REASONS[a].length).toBeGreaterThan(2);
+    }
+  });
+});
