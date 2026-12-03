@@ -79,6 +79,18 @@ def lost_edits(bd: dict | None) -> bool:
     return bool(ce and ce.get("edits") and ce.get("sig") != _sig(bd or {}))
 
 
+def mark_edits_discarded(old_bd: dict | None, new_bd: dict) -> dict:
+    """Conserva en `new_bd` las ediciones que el recálculo descartó, ya marcadas como obsoletas.
+
+    Sin esto el operador cambia una opción, el total vuelve al valor calculado y nadie le avisa
+    que sus correcciones se perdieron: con la firma vencida `lost_edits` es True y la pantalla
+    muestra el aviso (aunque el recálculo diera justo los mismos valores base)."""
+    ce = (old_bd or {}).get("calc_edits")
+    if active_edits(old_bd):
+        new_bd["calc_edits"] = {**ce, "sig": "descartadas"}
+    return new_bd
+
+
 def active_edits(bd: dict | None) -> dict:
     """Ediciones vigentes ({} si no hay o quedaron obsoletas por un recálculo)."""
     ce = (bd or {}).get("calc_edits")

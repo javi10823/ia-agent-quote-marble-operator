@@ -343,3 +343,33 @@ def test_tope_de_valores_y_material_eliminado_sin_sobrante():
     out = calc_edit.apply_edit(bd, "material", "delete")
     assert out["sobrante_total"] == 0 and out["total_usd"] == 0
     assert calc_edit.restore_line(out)["total_usd"] == bd["total_usd"]
+
+
+@pytest.mark.asyncio
+async def test_cambiar_una_opcion_descarta_las_ediciones_y_la_pantalla_avisa(client, db_session):
+    """Bug hallado recorriendo el paso 4 contra el backend real: PATCH /options recalculaba, borraba
+    `calc_edits` y `editsLost` quedaba en False → pérdida silenciosa."""
+    import copy
+    from app.modules.quote_engine.calculator import calculate_quote
+    from tests.test_quote_options_endpoint import _card
+    from tests.test_recalc_options import SILESTONE
+
+    r = calculate_quote(copy.deepcopy(SILESTONE))
+    qid = await _seed(db_session, bd={**r, "dual_read_result": _card()})
+    base = r["total_ars"]
+    await client.patch(f"/api/quotes/{qid}/calculation/lines/mo-0", json={"action": "set_price", "value": 99999})
+    assert (await client.get(f"/api/quotes/{qid}/calculation")).json()["hasEdits"]
+
+    out = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert out.status_code == 200, out.text
+    assert out.json()["edits_discarded"] is True
+    g = (await client.get(f"/api/quotes/{qid}/calculation")).json()
+    assert g["editsLost"] and not g["hasEdits"]
+    assert all(not l["edited"] for l in g["lines"])
+    q = await _reload(db_session, qid)
+    assert q.total_ars == q.quote_breakdown["total_ars"] == base - 43097  # valor calculado, sin lo editado
+
+    # una corrección nueva parte del cálculo de hoy y apaga el aviso
+    await client.patch(f"/api/quotes/{qid}/calculation/lines/mo-0", json={"action": "set_qty", "value": 3})
+    g = (await client.get(f"/api/quotes/{qid}/calculation")).json()
+    assert g["hasEdits"] and not g["editsLost"]
