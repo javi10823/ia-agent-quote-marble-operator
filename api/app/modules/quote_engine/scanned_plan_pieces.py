@@ -134,6 +134,24 @@ def _empty(reason: str) -> dict:
     return {"opus": None, "sonnet": None, "valor": None, "status": "DUDOSO", "reason": reason}
 
 
+def _pata_con_solo_la_profundidad(largo: dict, ancho: dict, es_suma: bool, tramos_mesada,
+                                  cotas: list[float]) -> tuple[dict, dict, bool]:
+    """Una pata sin cota propia que viene con el largo = la profundidad de las otras patas y sin
+    ancho (caso Silvina: «55 × 0») es la profundidad puesta en el lugar del largo: se invierte,
+    así el largo queda en blanco (a cargar a mano) en vez de inventar un largo que es un ancho."""
+    if es_suma or largo.get("valor") is None or ancho.get("valor") is not None:
+        return largo, ancho, False
+    hermanos = []
+    for h in tramos_mesada if isinstance(tramos_mesada, list) else []:
+        if isinstance(h, dict):
+            v = _field(h.get("ancho"), cotas)[0].get("valor")
+            if v is not None and h.get("largo"):
+                hermanos.append(v)
+    if not any(abs(largo["valor"] - v) <= EPS for v in hermanos):
+        return largo, ancho, False
+    return _empty("Falta la cota del largo de esta pata en el plano"), largo, True
+
+
 COMPLETE_TOLERANCE_PCT = 3.0
 MAX_MISSING_LEG_ANCHO_M = 1.2
 
@@ -338,6 +356,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
             ancho, suma_a = _field(t.get("ancho"), cotas)
             largo, resta_l = _apply_menos(largo, t.get("menos"), cotas)
             suma_l = suma_l or resta_l
+            largo, ancho, invertido = _pata_con_solo_la_profundidad(
+                largo, ancho, suma_l or suma_a, mesada.get("tramos"), cotas)
             n_tramos = len(mesada.get("tramos") or [])
             desc = nombre + (f" — tramo {j}" if n_tramos > 1 else "")
             if pileta and j == 1:
@@ -354,6 +374,10 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 "features": {"touches_wall": True, "sink_simple": pileta and j == 1},
                 "suggested_candidates": [],
             }
+            if invertido:
+                notas.append(
+                    f"{desc}: la única medida leída ({ancho['valor']:.2f} m) es la profundidad de las otras "
+                    "patas, no el largo: queda el largo en blanco")
             if largo["valor"] is None or ancho["valor"] is None:
                 pata_en_blanco = True
                 faltante = "largo" if largo["valor"] is None else "ancho"
