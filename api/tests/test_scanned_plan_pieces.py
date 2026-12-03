@@ -359,3 +359,30 @@ def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
         {"tipo": "faldon", "largo": [1.36], "alto": 0.05, "tramo": 1}]}]}
     r = build_dual_result(data, [*COTAS, 0.05])
     assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+# ── Zócalo de largo = espesor (caso foto de CAD) ────────────────────────────
+def test_zocalo_con_largo_de_espesor_se_descarta_y_el_bueno_queda():
+    r = _con_extras([
+        {"tipo": "zocalo", "largo": [4.37], "alto": 0.10},
+        {"tipo": "zocalo", "largo": [0.62], "alto": 0.10},
+    ], NOTAS_X + ["Zócalo 0,05"])
+    r2 = build_dual_result({"mesadas": [{"nombre": "Cocina", "tramos": [{"largo": [4.37], "ancho": [0.62]}],
+        "extras": [{"tipo": "zocalo", "largo": [4.37], "alto": 0.05}, {"tipo": "zocalo", "largo": [0.05], "alto": 0.05}]}]},
+        COTAS_X + [0.05], None, NOTAS_X)
+    z = _tramos(r2)[0]["zocalos"]
+    assert [(i["ml"], i["alto_m"]) for i in z] == [(4.37, 0.05)]
+    textos = [a["texto"] for a in r2["sectores"][0]["ambiguedades"]]
+    assert any("tamaño de un espesor" in x for x in textos)
+    assert len(_tramos(r)[0]["zocalos"]) == 2
+
+
+def test_prompt_pide_alto_del_lateral_de_isla():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
+    assert "vista lateral de la isla" in _PROMPT and "no lo dejes con" in _PROMPT
+
+
+def test_zocalo_corto_pero_real_no_se_descarta():
+    r = build_dual_result({"mesadas": [{"nombre": "Baño", "tramos": [{"largo": [0.62], "ancho": [0.62]}],
+        "extras": [{"tipo": "zocalo", "largo": [0.62], "alto": 0.05}]}]}, [0.62, 0.05], None, [])
+    assert [i["ml"] for i in _tramos(r)[0]["zocalos"]] == [0.62]
