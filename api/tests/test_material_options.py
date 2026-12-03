@@ -118,3 +118,14 @@ async def test_resync_no_pisa_una_opcion_con_ediciones_propias(db_session):
     db_session.add_all([base, h])
     await db_session.commit()
     assert await resync_option_quotes(db_session, base, {"material": "A"}, {}, calculate=_calc) == 0
+
+
+def test_no_toma_condiciones_de_pago_ni_zocalos_por_materiales():
+    assert detect_option_materials("opción 1: con zócalo, opción 2: sin zócalo") == []
+    assert detect_option_materials("opción 1: contado, opción 2: 3 cuotas") == []
+    assert options_from_material_field("A definir / a confirmar") == []
+
+
+def test_un_material_confirmado_en_el_contexto_desactiva_las_opciones_del_brief():
+    bd = {"verified_context_analysis": {"data_known": [{"field": "Material", "value": "Purastone Prima"}]}}
+    assert detect_all_options("opción 1: A\nopción 2: B", "", bd) == []

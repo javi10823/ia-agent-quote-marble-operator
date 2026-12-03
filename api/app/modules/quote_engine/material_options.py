@@ -47,7 +47,17 @@ def detect_option_materials(text: str | None) -> list[str]:
         nombre = re.sub(r"\s+", " ", nombre).strip(" ,.;:-–")
         if nombre and nombre.lower() not in {o.lower() for o in out}:
             out.append(nombre)
-    return out if len(out) >= 2 else []
+    return _solo_materiales(out) if len(out) >= 2 else []
+
+
+_NO_ES_MATERIAL = re.compile(
+    r"(?i)^\s*(?:con|sin|contado|cuotas?|\d|a\s+(?:definir|confirmar)|a\s+elecci[oó]n|efectivo|transferencia)\b|\b(?:cuotas?|z[oó]calos?)\s*$"
+)
+
+
+def _solo_materiales(nombres: list[str]) -> list[str]:
+    ok = [n for n in nombres if not _NO_ES_MATERIAL.search(n)]
+    return ok if len(ok) >= 2 else []
 
 
 def options_from_material_field(value: str | None) -> list[str]:
@@ -68,7 +78,7 @@ def options_from_material_field(value: str | None) -> list[str]:
             continue
         if parte and parte.lower() not in {o.lower() for o in out}:
             out.append(parte)
-    return out if len(out) >= 2 else []
+    return _solo_materiales(out)
 
 
 def context_material_values(obj) -> list[str]:
@@ -89,10 +99,13 @@ def detect_all_options(brief_text: str | None, notas: str | None, breakdown: dic
     """Opciones desde el brief, las notas del plano o el Contexto (confirmado primero: manda lo que el operador editó)."""
     bd = breakdown or {}
     for fuente in (bd.get("verified_context_analysis"), bd.get("context_analysis_pending")):
-        for val in context_material_values(fuente):
+        vals = context_material_values(fuente)
+        for val in vals:
             ops = options_from_material_field(val)
             if ops:
                 return ops
+        if vals and fuente is bd.get("verified_context_analysis"):
+            return []  # el operador confirmó UN material en el Contexto: no se multiplican presupuestos
     return detect_option_materials("\n".join([brief_text or "", notas or ""]))
 
 
@@ -168,6 +181,10 @@ async def resync_option_quotes(
         # Con ediciones propias de la opción (cualquier cambio que no sea una resincronización) no se pisa.
         if any(isinstance(e, dict) and e.get("action") != "resync_opciones" for e in (h.change_history or [])):
             continue
+        hbd = h.quote_breakdown if isinstance(h.quote_breakdown, dict) else {}
+        if hbd.get("verified_context_analysis") != base_breakdown.get("verified_context_analysis") \
+                and "verified_context_analysis" in hbd:
+            continue  # el operador confirmó otro Contexto en esta opción
         calc_in = copy.deepcopy(inputs)
         calc_in["material"] = h.material
         try:

@@ -8225,7 +8225,12 @@ class AgentService:
                                     await db.commit()
                                     calc_result["_opciones_material"] = _info_opc
                                 else:
-                                    await db.rollback()
+                                    # Sin nada creado: se deja la marca para no reintentar en cada cálculo.
+                                    _merged_bd["opciones_material"] = _info_opc
+                                    await db.execute(
+                                        update(Quote).where(Quote.id == save_to_qid).values(quote_breakdown=_merged_bd)
+                                    )
+                                    await db.commit()
                     except Exception as _e_opt:  # noqa: BLE001
                         logging.warning(f"[material-options] no se pudieron crear: {_e_opt}")
                         try:
