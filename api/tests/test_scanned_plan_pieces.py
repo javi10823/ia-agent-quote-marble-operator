@@ -192,10 +192,18 @@ def test_largo_inventado_se_descarta_con_aviso():
 
 def test_zocalo_sin_alto_usa_5cm_marcado_y_alzada_sin_alto_se_descarta():
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None},
-                     {"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+                     {"tipo": "alzada", "largo": [0.60], "alto": None}], notas=[])
     t = _tramos(r)[0]
     assert len(t["zocalos"]) == 1 and t["zocalos"][0]["alto_m"] == 0.05
     assert "por defecto" in t["zocalos"][0]["unanchored_reason"]
+
+
+def test_alto_que_no_figura_en_lo_leido_se_conserva_en_verificar():
+    # Caso ECIC: faldón de 0,04 que no estaba entre las cotas ni los textos.
+    r = _con_extras([{"tipo": "faldon", "largo": [1.59], "alto": 0.04}], notas=[])
+    f = _tramos(r)[0]["frentin"][0]
+    assert f["alto_m"] == 0.04 and f["status"] == "UNANCHORED"
+    assert "no figura entre las medidas leídas" in f["unanchored_reason"]
 
 
 def test_largo_sumado_de_dos_cotas_se_avisa():
