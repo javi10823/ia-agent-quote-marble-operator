@@ -413,6 +413,9 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 - Falsos positivos residuales del detector («opción 1: …» que no es un material) terminan en un aviso «no procesadas», sin crear nada.
 - Si la creación falla a mitad, el aviso de «no procesadas» puede repetirse en el siguiente cálculo (no duplica presupuestos).
 
+**Limitaciones menores del editor de líneas del cálculo (paso 4):**
+- Si el operador tipea justo después de un Tab mientras el guardado anterior sigue en curso, esos caracteres se descartan (el input es `readOnly` durante el guardado).
+- Un valor menor a 0,00005 se muestra como «0» (formato a 4 decimales).
 ## Paso 4 · correcciones a mano (notas de revisión PR #659)
 - Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
 - `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
