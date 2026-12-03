@@ -45,6 +45,7 @@ from app.modules.agent.schemas import (
     PieceSchema,
     PieceOptionsSchema,
     CalculationResponse,
+    CalcLineEditRequest,
     MaterialRowSchema,
     LaborRowDataSchema,
     MermaSectionSchema,
@@ -848,9 +849,14 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
         banner_parts.insert(0, f"{n_pieces} piezas")
     banner_summary = " · ".join(banner_parts)
 
+    from app.modules.quote_engine import calc_edit
+
     return CalculationResponse(
         quoteId=quote_id,
         status="ok",
+        lines=calc_edit.build_lines(breakdown),
+        hasEdits=bool(calc_edit.active_edits(breakdown)),
+        editsLost=calc_edit.lost_edits(breakdown),
         bannerSummary=banner_summary,
         bannerAdjustments=[],
         material={"rows": [r.model_dump() for r in material_rows], "subtotal": material_subtotal},
@@ -1095,6 +1101,8 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
         code = 404 if error == "pieza_no_encontrada" else 422
         raise HTTPException(status_code=code, detail=error)
     reverting = is_paso2_confirmed(bd)
+    from app.modules.quote_engine.calc_edit import active_edits
+    had_manual_edits = reverting and bool(active_edits(bd))
     new_bd = reset_quote_to_paso1(bd) if reverting else dict(bd)
     new_bd["dual_read_result"] = dr
     values = {"quote_breakdown": new_bd}
@@ -1104,6 +1112,13 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    if had_manual_edits:
+        # Regla: cambiar el despiece rehace el cálculo y las correcciones a mano se pierden.
+        await log_event(
+            db, event_type="calc.edits_discarded", source="router",
+            summary="Manual calculation edits discarded: despiece changed", quote_id=quote_id,
+            payload={"lines": sorted(active_edits(bd))},
+        )
     await db.commit()
     pieces = _serialize_dual_read_to_pieces(dr)
     return PieceListResponse(
@@ -1176,7 +1191,7 @@ async def get_quote_options(quote_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.patch("/quotes/{quote_id}/options")
 async def patch_quote_options(
-    quote_id: str, body: QuoteOptionsRequest, db: AsyncSession = Depends(get_db)
+    quote_id: str, body: QuoteOptionsRequest, request: Request, db: AsyncSession = Depends(get_db)
 ):
     """Cambia opciones del presupuesto y recalcula por código con el calculador (sin modelo)."""
     from app.modules.quote_engine.calculator import calculate_quote
@@ -1218,9 +1233,19 @@ async def patch_quote_options(
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    # Regla: recalcular rehace el cálculo desde el despiece, así que las correcciones a mano se pierden.
+    from app.modules.quote_engine.calc_edit import active_edits
+    discarded = sorted(active_edits(bd))
+    if discarded:
+        await log_event(
+            db, event_type="calc.edits_discarded", source="router",
+            summary="Manual calculation edits discarded: options recalculated",
+            request=request, quote_id=quote_id, payload={"lines": discarded},
+        )
     await db.commit()
     return {
         "ok": True,
+        "edits_discarded": bool(discarded),
         "status": "draft" if quote.status == QuoteStatus.VALIDATED else getattr(quote.status, "value", quote.status),
         "options": current_options(new_bd),
         "total_ars": result.get("total_ars"),
@@ -1260,7 +1285,7 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
         )
 
     # Residential sin cálculo aún
-    if not breakdown.get("material_name") or not breakdown.get("total_ars"):
+    if not breakdown.get("material_name") or (not breakdown.get("total_ars") and not breakdown.get("calc_edits")):
         return _pending_calculation_response(
             str(quote.id),
             "Cálculo pendiente · esperá a que Valentina termine el paso 3",
@@ -1268,6 +1293,68 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
 
     # Residential con cálculo completo
     return _serialize_residential_calc(breakdown, quote)
+
+
+async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request, fn, event: str, summary: str, payload: dict):
+    """Aplica `fn(breakdown)` (corrección a mano) y guarda: totales por código, columnas del
+    presupuesto sincronizadas y auditoría. Si ya tenía PDF («Generado») vuelve a Borrador."""
+    from app.modules.quote_engine.calc_edit import InvalidEdit, is_supported
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    bd = dict(quote.quote_breakdown or {})
+    if not is_supported(bd):
+        raise HTTPException(status_code=409, detail="calculo_no_editable")
+    before = {"total_ars": quote.total_ars, "total_usd": quote.total_usd}
+    try:
+        new_bd = fn(bd)
+    except InvalidEdit as e:
+        code = 404 if str(e) in ("linea_no_encontrada", "linea_sin_editar") else 422
+        raise HTTPException(status_code=code, detail=str(e))
+    values = {"quote_breakdown": new_bd, "total_ars": new_bd.get("total_ars"), "total_usd": new_bd.get("total_usd")}
+    if quote.status == QuoteStatus.VALIDATED:
+        values["status"] = QuoteStatus.DRAFT
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    await log_event(
+        db, event_type=event, source="router", summary=summary, request=request, quote_id=quote_id,
+        payload={**payload, "source": "operator", **{f"{k}_before": v for k, v in before.items()},
+                 "total_ars_after": new_bd.get("total_ars"), "total_usd_after": new_bd.get("total_usd")},
+    )
+    await db.commit()
+    await db.refresh(quote)
+    return _serialize_residential_calc(new_bd, quote)
+
+
+@router.patch("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)
+async def edit_calculation_line(
+    quote_id: str, line_key: str, body: CalcLineEditRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Corrige a mano una línea del cálculo (eliminar / cambiar precio / cambiar cantidad).
+
+    Todo se recalcula por código a partir de las líneas editadas; el modelo no interviene."""
+    from app.modules.quote_engine.calc_edit import apply_edit
+
+    return await _mutate_calculation(
+        quote_id, db, request,
+        lambda bd: apply_edit(bd, line_key, body.action, body.value),
+        "calc.line_edited", f"Operator edited calculation line {line_key} ({body.action})",
+        {"line": line_key, "action": body.action, "value": body.value},
+    )
+
+
+@router.delete("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)
+async def restore_calculation_line(
+    quote_id: str, line_key: str, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Deshace la corrección de una línea y vuelve al valor calculado (`all` = todas)."""
+    from app.modules.quote_engine.calc_edit import restore_line
+
+    return await _mutate_calculation(
+        quote_id, db, request,
+        lambda bd: restore_line(bd, None if line_key == "all" else line_key),
+        "calc.line_restored", f"Operator restored calculation line {line_key}", {"line": line_key},
+    )
 
 
 # ── COMPARE QUOTES ───────────────────────────────────────────────────────────
