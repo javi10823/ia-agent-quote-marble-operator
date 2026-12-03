@@ -5137,3 +5137,23 @@ body[data-audit="on"] .audit-tray { display: grid; }
     padding: 10mm 15mm 12mm 15mm;
   }
 }
+
+/* Datos obligatorios que faltan para pasar al paso siguiente (y preguntas de Valentina
+   que frenan la confirmación): naranja, a la vista, nunca recortado ni tapado por el chat. */
+.missing-required {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid oklch(from var(--warn) l c h / 0.55);
+  border-left: 4px solid var(--warn);
+  background: oklch(from var(--warn) l c h / 0.10);
+  border-radius: var(--r-md);
+  color: var(--ink);
+}
+.missing-required .mr-title {
+  flex: 1 1 100%;
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 600; color: var(--warn);
+}
+.missing-required .mr-text { flex: 1 1 100%; white-space: pre-wrap; font-size: 14px; }
+.missing-required .input { flex: 1 1 200px; min-width: 0; }

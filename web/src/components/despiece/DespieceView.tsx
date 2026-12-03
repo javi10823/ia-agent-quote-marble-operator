@@ -20,6 +20,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   getCalculationForQuote,
+  getQuoteMetadata,
+  patchQuoteFields,
   piecesTotalM2,
   sendDespieceFeedback,
   streamChat,
@@ -125,6 +127,11 @@ export function DespieceView({ quoteId }: Props) {
   // con el chat abierto.
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Cliente y obra son obligatorios para calcular (regla de negocio): si faltan, se piden
+  // acá mismo. Antes Valentina respondía «¿Cliente y proyecto?» detrás del panel de
+  // ayuda y el despiece quedaba trabado sin dónde contestar (bug 03/12/2026).
+  const [faltan, setFaltan] = useState<{ cliente: string; obra: string } | null>(null);
+  const [guardandoFaltan, setGuardandoFaltan] = useState(false);
   // Evita setState / router.push si el usuario se fue de la vista mientras
   // esperábamos el stream o el cálculo.
   const mountedRef = useRef(true);
@@ -156,6 +163,19 @@ export function DespieceView({ quoteId }: Props) {
     setConfirming(true);
     setConfirmError(null);
     try {
+      try {
+        const meta = await getQuoteMetadata(quoteId);
+        const sinCliente = meta.clientName !== undefined && !meta.clientName;
+        const sinObra = meta.project !== undefined && !meta.project;
+        if (sinCliente || sinObra) {
+          if (!mountedRef.current) return;
+          setFaltan({ cliente: meta.clientName ?? "", obra: meta.project ?? "" });
+          setConfirming(false);
+          return;
+        }
+      } catch {
+        // Si no se puede leer el presupuesto, se sigue como antes.
+      }
       // Turno 1: confirma las medidas. El agente responde con el resumen del
       // Paso 1 y pide confirmar las piezas (no calcula todavía).
       let valentinaText = await runChatTurn("[DUAL_READ_CONFIRMED]{}");
@@ -178,9 +198,8 @@ export function DespieceView({ quoteId }: Props) {
           router.push(`/quotes/${quoteId}/calculo`);
           return;
         }
+        // La pregunta queda a la vista en la barra; abrir el chat la tapaba.
         setConfirmError(question.slice(-400));
-        setFocusedPieceId(null);
-        chat.open();
         setConfirming(false);
         return;
       }
@@ -192,6 +211,25 @@ export function DespieceView({ quoteId }: Props) {
       if (!mountedRef.current) return;
       setConfirmError(err instanceof Error ? err.message : "Error al confirmar el despiece");
       setConfirming(false);
+    }
+  }
+
+  async function guardarFaltanYConfirmar() {
+    if (!faltan) return;
+    setGuardandoFaltan(true);
+    try {
+      await patchQuoteFields(quoteId, {
+        client_name: faltan.cliente.trim(),
+        project: faltan.obra.trim(),
+      });
+      if (!mountedRef.current) return;
+      setFaltan(null);
+      router.refresh();
+      await handleConfirm();
+    } catch {
+      if (mountedRef.current) setConfirmError("No se pudieron guardar cliente y obra. Reintentá.");
+    } finally {
+      if (mountedRef.current) setGuardandoFaltan(false);
     }
   }
 
@@ -629,6 +667,47 @@ export function DespieceView({ quoteId }: Props) {
           </div>
         )}
 
+        {faltan && (
+          <div className="missing-required" role="alert" data-testid="confirm-missing">
+            <div className="mr-title">
+              ⚠ Faltan datos obligatorios para calcular:{" "}
+              {[!faltan.cliente && "cliente", !faltan.obra && "obra"].filter(Boolean).join(" y ")}
+            </div>
+            <input
+              className="input"
+              aria-label="Cliente"
+              placeholder="Cliente"
+              data-testid="confirm-missing-cliente"
+              value={faltan.cliente}
+              onChange={(e) => setFaltan({ ...faltan, cliente: e.target.value })}
+            />
+            <input
+              className="input"
+              aria-label="Obra"
+              placeholder="Obra / proyecto (ej. Cocina)"
+              data-testid="confirm-missing-obra"
+              value={faltan.obra}
+              onChange={(e) => setFaltan({ ...faltan, obra: e.target.value })}
+            />
+            <button
+              type="button"
+              className="btn primary"
+              data-testid="confirm-missing-save"
+              disabled={!faltan.cliente.trim() || !faltan.obra.trim() || guardandoFaltan}
+              onClick={guardarFaltanYConfirmar}
+            >
+              {guardandoFaltan ? "Guardando…" : "Guardar y confirmar →"}
+            </button>
+          </div>
+        )}
+
+        {confirmError && (
+          <div className="missing-required" role="alert" data-testid="confirm-error">
+            <div className="mr-title">⚠ Valentina necesita algo antes de seguir</div>
+            <div className="mr-text">{confirmError}</div>
+          </div>
+        )}
+
         <div className="confirm-bar">
           <div className="summary" data-testid="despiece-summary">
             <strong>{pieces.length} piezas</strong> · {totalM2.toFixed(2)} m²
@@ -651,16 +730,6 @@ export function DespieceView({ quoteId }: Props) {
           >
             💬 Ayuda con esta sección
           </button>
-          {confirmError && (
-            <div
-              className="summary t-human"
-              role="alert"
-              data-testid="confirm-error"
-              style={{ whiteSpace: "pre-wrap" }}
-            >
-              {confirmError}
-            </div>
-          )}
           <button
             type="button"
             className="btn primary"

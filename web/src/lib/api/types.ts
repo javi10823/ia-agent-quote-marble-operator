@@ -151,6 +151,10 @@ export interface QuoteHeader {
    *  en un string devuelve el string tal cual → "— m²"). */
   m2: number;
   status: DashboardStatus;
+  /** Cliente y obra tal cual están guardados ("" si faltan). Sin definir en mocks.
+   *  Los usa el despiece para pedirlos antes de calcular (son obligatorios). */
+  clientName?: string;
+  project?: string;
 }
 
 /* ─── Piezas / despiece (paso 3) ─────────────────────────────────── */
