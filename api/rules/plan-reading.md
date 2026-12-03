@@ -240,6 +240,9 @@ Consecuencias:
 - **Cocina entera:** hornallas arriba + puerta rectangular (horno) visible
   por abajo, forma un cubo independiente junto a la mesada → NO lleva
   agujero anafe.
+- **Criterio decisivo:** hornallas FUERA de toda pieza de mesada coloreada
+  (hueco entre tramos, botonera al costado) → cocina entera, `anafe=False`,
+  aunque se vean 4 círculos. Solo hay anafe si están DENTRO de una pieza.
 
 ⚠️ Esto aplica **solo cuando no hay MO exhaustiva listada** (ver CONTEXT.md
 §"MANO DE OBRA LISTADA ES EXHAUSTIVA"). Si el operador listó la MO ítem por
