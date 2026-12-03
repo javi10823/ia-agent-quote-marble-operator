@@ -410,3 +410,7 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 - `/compare` con `comparison_group_id` ignora variantes hechas por `derive-material` desde una opción.
 - Falsos positivos residuales del detector («opción 1: …» que no es un material) terminan en un aviso «no procesadas», sin crear nada.
 - Si la creación falla a mitad, el aviso de «no procesadas» puede repetirse en el siguiente cálculo (no duplica presupuestos).
+
+**Limitaciones menores del editor de líneas del cálculo (paso 4):**
+- Si el operador tipea justo después de un Tab mientras el guardado anterior sigue en curso, esos caracteres se descartan (el input es `readOnly` durante el guardado).
+- Un valor menor a 0,00005 se muestra como «0» (formato a 4 decimales).
