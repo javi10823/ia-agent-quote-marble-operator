@@ -284,3 +284,9 @@ def test_alzada_con_alto_no_leido_pero_razonable_se_conserva_marcada():
 def test_extras_repetidos_no_se_duplican():
     e = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10}
     assert len(_tramos(_con_extras([e, dict(e)]))[0]["zocalos"]) == 1
+
+
+def test_dos_zocalos_iguales_en_lados_distintos_se_conservan():
+    e1 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "izquierdo"}
+    e2 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "derecho"}
+    assert len(_tramos(_con_extras([e1, e2]))[0]["zocalos"]) == 2

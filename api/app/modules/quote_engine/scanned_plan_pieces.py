@@ -247,11 +247,11 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
                 "(no es piedra). Si en realidad es una pieza, cargala a mano")
             continue
-        clave = (tipo, ml, alto, id(tramo))
+        suma = " (suma de cotas seguidas)" if es_suma else ""
+        clave = (tipo, ml, alto, lado.lower(), id(tramo))
         if clave in vistos:
             continue
         vistos.add(clave)
-        suma = " (suma de cotas seguidas)" if es_suma else ""
         reason = f"Leído por IA del plano: {ml:.2f} m × {alto:.2f} m{suma}{nota_alto}. Verificalo contra el plano"
         item = {
             "lado": lado, "ml": ml, "alto_m": alto, "m2": _round2(ml * alto), "quantity": 1,
