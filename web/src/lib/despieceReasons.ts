@@ -2,7 +2,7 @@
  * Motivos de un clic con que el operador explica por qué corrigió el despiece.
  * Espejo de `correction_feedback.REASONS` del backend (se validan allá).
  */
-export type CorrectionAction = "edit" | "add" | "delete";
+export type CorrectionAction = "edit" | "add" | "delete" | "calc_edit" | "calc_delete";
 
 export interface CorrectionReason {
   code: string;
@@ -22,6 +22,18 @@ export const CORRECTION_REASONS: Record<CorrectionAction, CorrectionReason[]> = 
     { code: "cliente_agrego", label: "El cliente la agregó" },
     { code: "otro", label: "Otro" },
   ],
+  calc_edit: [
+    { code: "precio_distinto", label: "El precio acordado es distinto" },
+    { code: "calculo_mal", label: "El sistema calculó mal" },
+    { code: "cliente_cambio", label: "El cliente cambió lo pedido" },
+    { code: "otro", label: "Otro" },
+  ],
+  calc_delete: [
+    { code: "no_aplica", label: "No aplica a esta obra" },
+    { code: "duplicada", label: "Estaba duplicada" },
+    { code: "no_se_cobra", label: "No se cobra / bonificado" },
+    { code: "otro", label: "Otro" },
+  ],
   delete: [
     { code: "no_existe_en_plano", label: "No existe en el plano" },
     { code: "duplicada", label: "Estaba duplicada" },
@@ -34,4 +46,6 @@ export const CORRECTION_PROMPT: Record<CorrectionAction, string> = {
   edit: "Corregiste una medida. ¿Por qué?",
   add: "Agregaste una pieza. ¿Por qué faltaba?",
   delete: "Borraste una pieza. ¿Por qué?",
+  calc_edit: "Corregiste una línea del cálculo. ¿Por qué?",
+  calc_delete: "Eliminaste una línea del cálculo. ¿Por qué?",
 };

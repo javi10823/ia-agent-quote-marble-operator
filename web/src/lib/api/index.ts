@@ -95,6 +95,9 @@ export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : m
      post-#506/#511 limpian inconsistencias antes que aparezca. */
 export const getCalculationForQuote = USE_REAL_API ? real.getCalculationForQuote : mocks.getCalculationForQuote;
 export const triggerCalculation = mocks.triggerCalculation;
+export const editCalculationLine = USE_REAL_API ? real.editCalculationLine : mocks.editCalculationLine;
+export const restoreCalculationLine = USE_REAL_API ? real.restoreCalculationLine : mocks.restoreCalculationLine;
+export type { CalcLineAction } from "./real";
 export const applyAutoFix = mocks.applyAutoFix;
 
 /* ─── Observability · Sprint 3 observability-per-row · mockup 13 ── */

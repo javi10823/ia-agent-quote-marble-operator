@@ -1275,7 +1275,7 @@ export async function fetchComparePdf(quoteId: string): Promise<Blob> {
 }
 
 export interface DespieceFeedbackPayload {
-  action: "edit" | "add" | "delete";
+  action: "edit" | "add" | "delete" | "calc_edit" | "calc_delete";
   reason: string;
   piece_id: string;
   piece_label: string;
@@ -1300,6 +1300,41 @@ export async function sendDespieceFeedback(
   if (!response.ok) {
     throw new ApiError("DESPIECE_FEEDBACK_FAILED", `HTTP ${response.status}`, response.status);
   }
+}
+
+export type CalcLineAction = "set_price" | "set_qty" | "delete";
+
+/** Corrige a mano una línea del cálculo; el backend recalcula todo por código. */
+export async function editCalculationLine(
+  quoteId: string,
+  key: string,
+  action: CalcLineAction,
+  value?: number,
+): Promise<CalculationResult> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/calculation/lines/${encodeURIComponent(key)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, value: value ?? null }),
+    },
+  );
+  if (!response.ok) {
+    throw new ApiError("EDIT_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+  }
+  return (await response.json()) as CalculationResult;
+}
+
+/** Deshace la corrección de una línea (o `all`) y vuelve al valor calculado. */
+export async function restoreCalculationLine(quoteId: string, key: string): Promise<CalculationResult> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/calculation/lines/${encodeURIComponent(key)}`,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    throw new ApiError("RESTORE_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+  }
+  return (await response.json()) as CalculationResult;
 }
 
 export async function listQuoteVariants(
