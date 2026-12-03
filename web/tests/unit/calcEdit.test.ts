@@ -47,3 +47,14 @@ describe("motivos del paso Cálculo", () => {
     }
   });
 });
+
+import { calcEditErrorMessage } from "@/lib/calcEdit";
+describe("calcEditErrorMessage", () => {
+  it("409 explica que está enviado", () => {
+    expect(calcEditErrorMessage({ status: 409 }, "x")).toMatch(/ya fue enviado/);
+  });
+  it("otro error usa el mensaje por defecto", () => {
+    expect(calcEditErrorMessage({ status: 500 }, "x")).toBe("x");
+    expect(calcEditErrorMessage(new Error("a"), "x")).toBe("x");
+  });
+});

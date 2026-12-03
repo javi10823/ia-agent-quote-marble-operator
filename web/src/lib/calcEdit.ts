@@ -38,3 +38,12 @@ export function changedValue(raw: string, current: number): number | null {
 export function editedCount(lines: CalcLine[] | undefined): number {
   return (lines ?? []).filter((l) => l.edited).length;
 }
+
+/** Mensaje para el operador cuando falla una corrección (409 = presupuesto enviado / no editable). */
+export function calcEditErrorMessage(err: unknown, fallback: string): string {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 409) {
+    return "Este presupuesto ya fue enviado al cliente, así que no se puede corregir. Volvelo a «Generado» para editarlo y regenerá el PDF.";
+  }
+  return fallback;
+}
