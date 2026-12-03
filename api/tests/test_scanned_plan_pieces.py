@@ -413,17 +413,16 @@ def test_alzada_de_verdad_sigue_siendo_alzada():
     assert _tramos(r)[0]["zocalos"][0]["tipo"] == "alzada"
 
 
-def test_zocalo_dibujado_sin_rotulo_ni_alto_entra_sin_texto_que_lo_nombre():
-    # La barra fina sin rótulo es el caso que pide el prompt: entra con 5 cm marcado.
+def test_zocalo_sin_rotulo_ni_texto_no_entra_aunque_no_traiga_alto():
+    # ECIC en producción: 10 zócalos de 5 cm por defecto sobre barras finas sin texto.
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
-    z = _tramos(r)[0]["zocalos"][0]
-    assert z["alto_m"] == 0.05 and z["status"] == "UNANCHORED"
+    assert _tramos(r)[0]["zocalos"] == []
 
 
 def _l_con_extras(extras):
     data = {"mesadas": [{"nombre": "Cocina", "tramos": [
         {"largo": [2.16], "ancho": [0.60]}, {"largo": [1.50], "ancho": [0.60]}], "extras": extras}]}
-    return build_dual_result(data, [2.16, 1.50, 0.60, 0.05], None, [])
+    return build_dual_result(data, [2.16, 1.50, 0.60, 0.05], None, SOLO_NOMBRES)
 
 
 def test_prompt_pide_un_zocalo_por_cada_lado_contra_pared_con_barra():

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedValue, editedCount, formatLineMoney, formatNumberAr, parseLocaleNumber } from "@/lib/calcEdit";
+import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, formatNumberAr, parseLocaleNumber } from "@/lib/calcEdit";
 import { CORRECTION_PROMPT, CORRECTION_REASONS } from "@/lib/despieceReasons";
 import type { CalcLine } from "@/lib/api/types";
 
@@ -65,5 +65,18 @@ describe("formatNumberAr (hasta 4 decimales, como guarda el backend)", () => {
   it("el dinero sigue en 2 decimales (ARS) y 0 (USD)", () => {
     expect(formatLineMoney(10.12345, "ARS")).toBe("$10,12");
     expect(formatLineMoney(10.6, "USD")).toBe("USD 11");
+  });
+});
+
+describe("calcEditErrorMessage", () => {
+  it("presupuesto_enviado explica que está enviado", () => {
+    expect(calcEditErrorMessage({ code: "presupuesto_enviado", status: 409 }, "x")).toMatch(/ya fue enviado/);
+  });
+  it("otro 409 (calculo_no_editable) NO dice que está enviado", () => {
+    expect(calcEditErrorMessage({ code: "calculo_no_editable", status: 409 }, "x")).toBe("x");
+  });
+  it("otro error usa el mensaje por defecto", () => {
+    expect(calcEditErrorMessage({ status: 500 }, "x")).toBe("x");
+    expect(calcEditErrorMessage(new Error("a"), "x")).toBe("x");
   });
 });

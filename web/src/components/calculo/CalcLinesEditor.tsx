@@ -15,7 +15,7 @@ import {
   type CalculationResult,
 } from "@/lib/api";
 import type { CalcLine } from "@/lib/api/types";
-import { changedValue, editedCount, formatLineMoney, formatNumberAr } from "@/lib/calcEdit";
+import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, formatNumberAr } from "@/lib/calcEdit";
 import type { CorrectionAction } from "@/lib/despieceReasons";
 import { CorrectionReason } from "@/components/despiece/CorrectionReason";
 
@@ -61,8 +61,8 @@ export function CalcLinesEditor({ quoteId, lines, onChange }: Props) {
         line,
         after: action === "delete" ? null : updated ? snap(updated) : null,
       });
-    } catch {
-      setError("No pude guardar la corrección. Probá de nuevo.");
+    } catch (e) {
+      setError(calcEditErrorMessage(e, "No pude guardar la corrección. Probá de nuevo."));
     } finally {
       setBusy(false);
     }
@@ -74,8 +74,8 @@ export function CalcLinesEditor({ quoteId, lines, onChange }: Props) {
     setPending(null);
     try {
       onChange(await restoreCalculationLine(quoteId, key));
-    } catch {
-      setError("No pude deshacer la corrección. Probá de nuevo.");
+    } catch (e) {
+      setError(calcEditErrorMessage(e, "No pude deshacer la corrección. Probá de nuevo."));
     } finally {
       setBusy(false);
     }
