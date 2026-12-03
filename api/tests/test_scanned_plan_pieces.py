@@ -149,7 +149,8 @@ from app.modules.quote_engine.scanned_plan_pieces import alturas_de_notas  # noq
 from app.modules.quote_engine.piece_review import zocalo_review_reason  # noqa: E402
 
 COTAS_X = [1.65, 4.37, 1.99, 0.60, 0.65, 1.16, 1.59, 0.62]
-NOTAS_X = ["Zócalo de granito 0,10", "Faldón 4 cm", "Zócalo 7 cm"]
+NOTAS_X = ["Zócalo de granito 0,10", "Faldón 4 cm", "Zócalo 7 cm", "Alzada"]
+SOLO_NOMBRES = ["Zócalo", "Alzada", "Faldón"]
 
 
 def _con_extras(extras, notas=NOTAS_X):
@@ -192,7 +193,7 @@ def test_largo_inventado_se_descarta_con_aviso():
 
 def test_zocalo_sin_alto_usa_5cm_marcado_y_alzada_sin_alto_se_descarta():
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None},
-                     {"tipo": "alzada", "largo": [0.60], "alto": None}], notas=[])
+                     {"tipo": "alzada", "largo": [0.60], "alto": None}], notas=SOLO_NOMBRES)
     t = _tramos(r)[0]
     assert len(t["zocalos"]) == 1 and t["zocalos"][0]["alto_m"] == 0.05
     assert "por defecto" in t["zocalos"][0]["unanchored_reason"]
@@ -200,7 +201,7 @@ def test_zocalo_sin_alto_usa_5cm_marcado_y_alzada_sin_alto_se_descarta():
 
 def test_alto_que_no_figura_en_lo_leido_se_conserva_en_verificar():
     # Caso ECIC: faldón de 0,04 que no estaba entre las cotas ni los textos.
-    r = _con_extras([{"tipo": "faldon", "largo": [1.59], "alto": 0.04}], notas=[])
+    r = _con_extras([{"tipo": "faldon", "largo": [1.59], "alto": 0.04}], notas=SOLO_NOMBRES)
     f = _tramos(r)[0]["frentin"][0]
     assert f["alto_m"] == 0.04 and f["status"] == "UNANCHORED"
     assert "no figura entre las medidas leídas" in f["unanchored_reason"]
@@ -269,14 +270,14 @@ def test_alto_no_leido_inverosimil_se_descarta():
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.55},
                      {"tipo": "faldon", "largo": [1.59], "alto": 0.78},
                      {"tipo": "alzada", "largo": [0.60], "alto": 5.0},
-                     {"tipo": "alzada", "largo": [0.60], "alto": 0.005}], notas=[])
+                     {"tipo": "alzada", "largo": [0.60], "alto": 0.005}], notas=SOLO_NOMBRES)
     t = _tramos(r)[0]
     # el zócalo cae al alto por defecto marcado; faldón y alzadas se descartan
     assert [z["alto_m"] for z in t["zocalos"]] == [0.05] and t["frentin"] == []
 
 
 def test_alzada_con_alto_no_leido_pero_razonable_se_conserva_marcada():
-    r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+    r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=SOLO_NOMBRES)
     z = _tramos(r)[0]["zocalos"][0]
     assert z["alto_m"] == 0.33 and "no figura" in z["unanchored_reason"]
 
@@ -331,7 +332,7 @@ def test_cota_chica_con_zocalo_armado_no_avisa():
     cotas = [*COTAS, 0.05, 1.36]
     data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
         {"tipo": "zocalo", "largo": [1.36], "alto": None, "tramo": 1, "lado": "trasero"}]}]}
-    r = build_dual_result(data, cotas)
+    r = build_dual_result(data, cotas, None, SOLO_NOMBRES)
     assert len(_tramos(r)[0]["zocalos"]) == 1
     assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
 
@@ -357,7 +358,7 @@ def test_prompt_se_formatea_con_y_sin_cotas_chicas():
 def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
     data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
         {"tipo": "faldon", "largo": [1.36], "alto": 0.05, "tramo": 1}]}]}
-    r = build_dual_result(data, [*COTAS, 0.05])
+    r = build_dual_result(data, [*COTAS, 0.05], None, SOLO_NOMBRES)
     assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
 
 
@@ -384,5 +385,36 @@ def test_prompt_pide_alto_del_lateral_de_isla():
 
 def test_zocalo_corto_pero_real_no_se_descarta():
     r = build_dual_result({"mesadas": [{"nombre": "Baño", "tramos": [{"largo": [0.62], "ancho": [0.62]}],
-        "extras": [{"tipo": "zocalo", "largo": [0.62], "alto": 0.05}]}]}, [0.62, 0.05], None, [])
+        "extras": [{"tipo": "zocalo", "largo": [0.62], "alto": 0.05}]}]}, [0.62, 0.05], None, SOLO_NOMBRES)
     assert [i["ml"] for i in _tramos(r)[0]["zocalos"]] == [0.62]
+
+
+# ── Respaldo por texto del plano (caso ECIC: extras inferidos del dibujo) ───
+def test_extra_sin_texto_del_plano_que_lo_nombre_se_descarta():
+    r = _con_extras([{"tipo": "alzada", "largo": [2.31], "alto": 0.60}], notas=["Bacha de pegar", "Anafe a gas"])
+    assert _tramos(r)[0]["zocalos"] == []
+    assert any("ningún texto del plano" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_sin_textos_transcriptos_no_entra_ningun_extra():
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.10}], notas=[])
+    assert _tramos(r)[0]["zocalos"] == []
+
+
+def test_alzada_con_alto_de_zocalo_se_reclasifica_y_avisa():
+    r = _con_extras([{"tipo": "alzada", "largo": [1.16], "alto": 0.07}], notas=["ALZADA", "Zócalo 7 cm"])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["tipo"] == "zocalo" and z["alto_m"] == 0.07
+    assert "alto es de zócalo" in z["unanchored_reason"]
+
+
+def test_alzada_de_verdad_sigue_siendo_alzada():
+    r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.65}], notas=["ALZADA"])
+    assert _tramos(r)[0]["zocalos"][0]["tipo"] == "alzada"
+
+
+def test_zocalo_dibujado_sin_rotulo_ni_alto_entra_sin_texto_que_lo_nombre():
+    # La barra fina sin rótulo es el caso que pide el prompt: entra con 5 cm marcado.
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["alto_m"] == 0.05 and z["status"] == "UNANCHORED"
