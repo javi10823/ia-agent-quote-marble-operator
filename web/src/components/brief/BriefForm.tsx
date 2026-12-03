@@ -53,8 +53,8 @@ interface Props {
 export function BriefForm({
   form,
   onChange,
-  onSubmit,
-  onSubmitManual,
+  onSubmit: onSubmitRaw,
+  onSubmitManual: onSubmitManualRaw,
   onResetPlan,
   onValidationError,
   submitError,
@@ -66,12 +66,28 @@ export function BriefForm({
   const briefLen = form.briefText.length;
   const briefOver = briefLen > VALIDATION.BRIEF_MAX_CHARS;
   const remainingChars = VALIDATION.BRIEF_MAX_CHARS - briefLen;
+  // El cliente es obligatorio para avanzar (por cualquier camino): sin él, el presupuesto
+  // quedaba como «Cliente sin identificar» y trababa el despiece más adelante.
+  const missingCliente = !form.cliente.trim();
+  const [triedWithoutCliente, setTriedWithoutCliente] = useState(false);
+  function onSubmit() {
+    if (missingCliente) return setTriedWithoutCliente(true);
+    onSubmitRaw();
+  }
+  function onSubmitManual() {
+    if (missingCliente) return setTriedWithoutCliente(true);
+    onSubmitManualRaw();
+  }
   const hasChips = !!form.cliente.trim() && !!form.ambiente.trim();
   const hasMinBrief = briefLen >= 50;
   // Sprint 4 paso-1-chips-brief-libre: divergencia documentada · CTA habilita
   // con planFile || briefText≥50 || (cliente+ambiente). Patrón Master § 4:
   // "IA propone, humano decide" cubre el text-only flow.
-  const canSubmit = !briefOver && (!!form.planFile || hasMinBrief || hasChips);
+  const hasContent = !!form.planFile || hasMinBrief || hasChips;
+  const canSubmit = !briefOver && hasContent && !missingCliente;
+  // Aviso naranja: ya hay con qué arrancar (o se intentó) pero falta el cliente.
+  const showMissingCliente =
+    missingCliente && (triedWithoutCliente || !!form.planFile || briefLen > 0 || !!form.ambiente.trim());
 
   // Estado A (vacío) vs B (PDF subido)
   const isStateB = !!form.planFile;
@@ -195,9 +211,9 @@ export function BriefForm({
       {/* ─── Brief chips (Cliente / Ambiente / Plazo) ──────── */}
       <div className="brief-chips" data-testid="brief-chips">
         <BriefChip
-          label="Cliente"
+          label="Cliente *"
           value={form.cliente}
-          placeholder="opcional · ej. Cueto-Heredia"
+          placeholder="obligatorio · ej. Cueto-Heredia"
           fromIa={false}
           onChange={(v) => onChange({ ...form, cliente: v })}
           testId="brief-chip-cliente"
@@ -340,6 +356,13 @@ export function BriefForm({
           }}
           onValidationError={setLocalError}
         />
+      )}
+
+      {showMissingCliente && (
+        <div className="missing-required" role="alert" data-testid="brief-missing-cliente">
+          <div className="mr-title">⚠ Falta el cliente para continuar</div>
+          <div className="mr-text">Completá el campo «Cliente» arriba: sin él no se puede avanzar.</div>
+        </div>
       )}
 
       {/* ─── CTA bar ──────────────────────────────────────── */}
