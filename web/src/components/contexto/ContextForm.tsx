@@ -94,6 +94,11 @@ export function ContextForm({
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Cliente y obra son obligatorios para calcular: se avisa acá, antes del despiece.
+  const faltan = [
+    !String(context.cliente?.value ?? "").trim() && "Cliente",
+    !String(context.project?.value ?? "").trim() && "Obra / Proyecto",
+  ].filter(Boolean) as string[];
 
   // Sub-PR sprint-4/despiece-real-wire · cierra el gap del botón confirmar.
   // Antes: solo `router.push(/despiece)` · no triggereaba el segundo agent
@@ -225,6 +230,13 @@ export function ContextForm({
         </div>
       ))}
 
+      {faltan.length > 0 && (
+        <div className="missing-required" role="alert" data-testid="context-missing">
+          <div className="mr-title">⚠ Faltan datos obligatorios para seguir: {faltan.join(" y ")}</div>
+          <div className="mr-text">Completalos en la tabla de arriba (tocá el campo para editarlo).</div>
+        </div>
+      )}
+
       <div className="confirm-bar">
         <div className="summary">
           {saving ? (
@@ -245,7 +257,8 @@ export function ContextForm({
           className="btn primary"
           data-testid="confirm-context"
           onClick={handleConfirm}
-          disabled={confirming || saving}
+          disabled={confirming || saving || faltan.length > 0}
+          title={faltan.length > 0 ? `Falta: ${faltan.join(" y ")}` : undefined}
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
