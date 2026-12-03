@@ -417,3 +417,31 @@ def test_zocalo_sin_rotulo_ni_texto_no_entra_aunque_no_traiga_alto():
     # ECIC en producción: 10 zócalos de 5 cm por defecto sobre barras finas sin texto.
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
     assert _tramos(r)[0]["zocalos"] == []
+
+
+def _l_con_extras(extras):
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.60]}, {"largo": [1.50], "ancho": [0.60]}], "extras": extras}]}
+    return build_dual_result(data, [2.16, 1.50, 0.60, 0.05], None, SOLO_NOMBRES)
+
+
+def test_prompt_pide_un_zocalo_por_cada_lado_contra_pared_con_barra():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
+    assert "NO te quedes con el lado más largo" in _PROMPT and "CADA lado contra pared" in _PROMPT
+
+
+def test_l_con_barra_en_varios_lados_suma_todos_los_zocalos():
+    r = _l_con_extras([
+        {"tipo": "zocalo", "largo": [2.16], "alto": None, "tramo": 1},
+        {"tipo": "zocalo", "largo": [0.60], "alto": None, "tramo": 1},
+        {"tipo": "zocalo", "largo": [1.50], "alto": None, "tramo": 2},
+    ])
+    zs = [z for t in _tramos(r) for z in t["zocalos"]]
+    assert round(sum(z["ml"] for z in zs), 2) == 4.26
+    assert all(z["alto_m"] == 0.05 and z["status"] == "UNANCHORED" for z in zs)
+    assert not any("un solo zócalo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_l_con_un_solo_zocalo_avisa_que_pueden_faltar_lados():
+    r = _l_con_extras([{"tipo": "zocalo", "largo": [2.16], "alto": None, "tramo": 1}])
+    assert any("un solo zócalo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
