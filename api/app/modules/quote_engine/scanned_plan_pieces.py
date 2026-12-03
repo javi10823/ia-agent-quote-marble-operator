@@ -176,8 +176,8 @@ MAX_EXTRA_ALTO_M = 1.2
 # faldón "alto" (0,78 m) se descarta. Un lateral/pata de isla (alto ≈ altura de mesada) sí se conserva.
 MAX_FALDON_ALTO_M = 0.30
 _NO_PIEDRA_RE = re.compile(r"revestimiento|s[ií]mil\s*madera", re.I)
-# Un zócalo más corto que esto no es un zócalo: es la cota del espesor (0,05) leída como largo.
-MIN_ZOCALO_LARGO_M = 0.30
+# Un "zócalo" de 10 cm o menos de largo es la cota del espesor (0,05) leída como largo; uno más largo (ej. 0,25 m en un baño) se conserva.
+MAX_ZOCALO_ESPESOR_M = 0.10
 _LADO_PIEDRA_RE = re.compile(r"lateral|pata|costado", re.I)
 
 
@@ -247,9 +247,9 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         if not ml:
             ambiguedades.append(f"El plano nombra un {tipo} pero no se pudo leer su largo: cargalo a mano")
             continue
-        if tipo == "zocalo" and ml < MIN_ZOCALO_LARGO_M:
+        if tipo == "zocalo" and ml <= MAX_ZOCALO_ESPESOR_M:
             ambiguedades.append(
-                f"Se descartó un zócalo de {ml:.2f} m: es demasiado corto, parece la cota del espesor leída como largo")
+                f"Se descartó un zócalo de {ml:.2f} m: es del tamaño de un espesor, parece la cota del espesor leída como largo")
             continue
         alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas, tipo)
         nota_alto = "" if alto is None or alto_leido else "; el alto no figura entre las medidas leídas"

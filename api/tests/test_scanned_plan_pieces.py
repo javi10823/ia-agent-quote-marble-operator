@@ -373,10 +373,16 @@ def test_zocalo_con_largo_de_espesor_se_descarta_y_el_bueno_queda():
     z = _tramos(r2)[0]["zocalos"]
     assert [(i["ml"], i["alto_m"]) for i in z] == [(4.37, 0.05)]
     textos = [a["texto"] for a in r2["sectores"][0]["ambiguedades"]]
-    assert any("demasiado corto" in x for x in textos)
+    assert any("tamaño de un espesor" in x for x in textos)
     assert len(_tramos(r)[0]["zocalos"]) == 2
 
 
 def test_prompt_pide_alto_del_lateral_de_isla():
     from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
     assert "vista lateral de la isla" in _PROMPT and "no lo dejes con" in _PROMPT
+
+
+def test_zocalo_corto_pero_real_no_se_descarta():
+    r = build_dual_result({"mesadas": [{"nombre": "Baño", "tramos": [{"largo": [0.62], "ancho": [0.62]}],
+        "extras": [{"tipo": "zocalo", "largo": [0.62], "alto": 0.05}]}]}, [0.62, 0.05], None, [])
+    assert [i["ml"] for i in _tramos(r)[0]["zocalos"]] == [0.62]
