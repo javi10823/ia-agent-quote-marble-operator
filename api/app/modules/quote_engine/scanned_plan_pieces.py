@@ -187,7 +187,11 @@ def alturas_de_notas(notas: list[str] | None) -> list[float]:
     return out
 
 
-def _alto_extra(raw, cotas: list[float], altos_notas: list[float]) -> tuple[float | None, bool]:
+MAX_ALTO_NO_LEIDO_M = {"zocalo": 0.30, "faldon": 0.30, "alzada": 1.2}
+
+
+def _alto_extra(raw, cotas: list[float], altos_notas: list[float],
+                tipo: str = "alzada") -> tuple[float | None, bool]:
     """(alto, figura_en_lo_leído). Un alto plausible que no figura entre las cotas ni
     los textos se conserva (el extra igual va a VERIFICAR) pero se avisa."""
     v = _num_or_none(raw)
@@ -196,7 +200,7 @@ def _alto_extra(raw, cotas: list[float], altos_notas: list[float]) -> tuple[floa
     for c in [*cotas, *altos_notas]:
         if abs(c - v) <= EPS:
             return round(c, 3), True
-    if 0.01 <= v <= MAX_EXTRA_ALTO_M:
+    if 0.01 <= v <= MAX_ALTO_NO_LEIDO_M.get(tipo, 0.30):
         return round(v, 3), False
     return None, False
 
@@ -210,6 +214,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
     """Agrega zócalos, alzadas y faldones al tramo que corresponda. Todo lo que
     lee la IA entra UNANCHORED (se muestra VERIFICAR): el origen es el dibujo y
     el operador lo contrasta. Un largo o alto que no figura en lo leído se descarta."""
+    vistos: set = set()
     for e in extras if isinstance(extras, list) else []:
         if not isinstance(e, dict) or not tramos:
             continue
@@ -221,7 +226,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         if not ml:
             ambiguedades.append(f"El plano nombra un {tipo} pero no se pudo leer su largo: cargalo a mano")
             continue
-        alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas)
+        alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas, tipo)
         nota_alto = "" if alto is None or alto_leido else "; el alto no figura entre las medidas leídas"
         if alto is None:
             if tipo != "zocalo":
@@ -242,6 +247,10 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
                 "(no es piedra). Si en realidad es una pieza, cargala a mano")
             continue
+        clave = (tipo, ml, alto, id(tramo))
+        if clave in vistos:
+            continue
+        vistos.add(clave)
         suma = " (suma de cotas seguidas)" if es_suma else ""
         reason = f"Leído por IA del plano: {ml:.2f} m × {alto:.2f} m{suma}{nota_alto}. Verificalo contra el plano"
         item = {

@@ -262,3 +262,25 @@ def test_con_revestimiento_un_faldon_bajo_o_un_lateral_se_conserva():
 def test_con_revestimiento_un_faldon_alto_sin_lado_se_descarta():
     r = _isla([{"tipo": "faldon", "largo": [0.97], "alto": 0.78}], NOTAS_REV)
     assert _tramos(r)[0]["frentin"] == []
+
+
+def test_alto_no_leido_inverosimil_se_descarta():
+    # Un zócalo/faldón de 60 cm de alto sin respaldo en lo leído no entra.
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.55},
+                     {"tipo": "faldon", "largo": [1.59], "alto": 0.78},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 5.0},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 0.005}], notas=[])
+    t = _tramos(r)[0]
+    # el zócalo cae al alto por defecto marcado; faldón y alzadas se descartan
+    assert [z["alto_m"] for z in t["zocalos"]] == [0.05] and t["frentin"] == []
+
+
+def test_alzada_con_alto_no_leido_pero_razonable_se_conserva_marcada():
+    r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["alto_m"] == 0.33 and "no figura" in z["unanchored_reason"]
+
+
+def test_extras_repetidos_no_se_duplican():
+    e = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10}
+    assert len(_tramos(_con_extras([e, dict(e)]))[0]["zocalos"]) == 1
