@@ -1,0 +1,7 @@
+{
+ "m2_mesadas": 0.54,
+ "tramos_en_blanco": 0,
+ "zocalo_ml": 0.45,
+ "faldones": 1,
+ "nota": "Presupuesto del taller: mesada 120x45 (la del DETALLE BACHA). El taller además cobra piezas que el lector no arma como mesada (zócalo alto, faldón, tiras, 120x58/90x25/40x50 en H y M): no se cuentan en m2_mesadas."
+}
