@@ -273,3 +273,13 @@ def test_pata_sin_cota_queda_en_blanco_con_aviso_falta_cota():
 def test_prompt_prohibe_restar_cotas_de_otro_eje():
     from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
     assert "mismo eje" in _PROMPT and "dejá su \"largo\" vacío" in _PROMPT
+
+
+def test_pata_en_blanco_no_se_completa_con_los_m2_impresos():
+    data = {"mesadas": [{"nombre": "Cocina", "superficie_impresa_m2": 2.17, "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [], "ancho": [0.55]},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55, 0.99], [2.17])
+    t = _tramos(r)
+    assert len(t) == 2 and t[1]["largo_m"]["valor"] is None

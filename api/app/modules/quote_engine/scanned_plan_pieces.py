@@ -267,6 +267,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
         nombre = str(mesada.get("nombre") or f"Mesada {i}")[:40]
         pileta = bool(mesada.get("con_pileta"))
         mesada_vals: list[tuple[float, float]] = []
+        pata_en_blanco = False
         first_tramo_idx = len(tramos)
         for j, t in enumerate(mesada.get("tramos") or [], start=1):
             if not isinstance(t, dict):
@@ -292,6 +293,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 "suggested_candidates": [],
             }
             if largo["valor"] is None or ancho["valor"] is None:
+                pata_en_blanco = True
                 faltante = "largo" if largo["valor"] is None else "ancho"
                 notas.append(f"{desc}: falta la cota del {faltante} en el plano, cargala a mano")
             if suma_l or suma_a:
@@ -300,7 +302,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
             if tramo["largo_m"]["valor"] and tramo["ancho_m"]["valor"]:
                 mesada_vals.append((tramo["largo_m"]["valor"], tramo["ancho_m"]["valor"]))
         area = _num_or_none(mesada.get("superficie_impresa_m2"))
-        if area and areas and any(abs(area - a) <= 0.015 for a in areas) and mesada_vals:
+        if (area and areas and any(abs(area - a) <= 0.015 for a in areas) and mesada_vals
+                and not pata_en_blanco):
             found = complete_missing_leg(mesada_vals, area, cotas)
             if found:
                 length, ancho, parts = found
