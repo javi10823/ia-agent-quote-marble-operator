@@ -16,7 +16,7 @@ import re
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 45.0
+TIMEOUT_SECONDS = 60.0  # los modelos 5.x piensan antes de responder
 EPS = 0.006
 MAX_FALLBACK_DIFF_PCT = 25.0
 
@@ -46,8 +46,8 @@ Reglas:
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos.
 - Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral", "largo" = la profundidad de la isla (ej. 0,71) y "alto" = la cota de altura que figura en la vista lateral de la isla (ej. 0,90); no lo dejes con "alto": null.
-- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Una alzada o un faldón solo se agregan si hay un texto del plano que los nombra; un zócalo también entra si está dibujado (ver abajo). Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje.
-- Zócalos DIBUJADOS sin rótulo: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) pegada al borde de la mesada que da contra la pared, por fuera del contorno, a veces con la cota chica (ej. 0,05) a su lado. Mirá la imagen lado por lado de cada mesada: si hay una barra así, agregá un extra "zocalo" con "largo" = las cotas del lado que acompaña la barra (una, o varias seguidas), "alto": null y "tramo" = el tramo al que está pegada. Una barra por lado; no la confundas con la mesada, el revestimiento ni el contorno de la pileta. NO te quedes con el lado más largo: recorré el contorno COMPLETO de cada mesada y agregá un extra "zocalo" por CADA lado contra pared que tenga barra dibujada (en una L: el lado largo de cada brazo, el fondo/cabecera de cada brazo contra la pared y el costado del retorno; una mesada puede tener 2, 3 o 4 zócalos). El "largo" de cada lado es su propia cota (o cotas seguidas), nunca la suma de otros lados; si ese lado no tiene cota, poné "largo": [] (se carga a mano); poné en "lado" cuál es (ej. "brazo vertical", "fondo brazo horizontal"); no repitas un mismo lado y no agregues lados libres (sin barra, ej. el frente o el borde que da al paso).{finas}"""
+- Alzadas y faldones/frentines: si un texto del plano nombra alguno ("Alzada", "Faldón 4 cm"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "alzada" | "faldon", "largo": [cotas], "alto": 0.65, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano; la cota chica que figura junto al texto del extra es su alto. No los infieras del dibujo si ningún texto los nombra.
+- Zócalos: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) paralela a un borde de la mesada que da contra la pared, por fuera del contorno (a veces separada unos milímetros), o el plano lo nombra con un texto ("Zócalo de granito 0,10"). Recorré los 4 lados de cada tramo y agregá un extra por cada lado con barra: {{"tipo": "zocalo", "tramo": 1, "lado": "trasero" | "cabecera", "alto": 0.10}}. "trasero" = un lado LARGO del tramo; "cabecera" = un lado CORTO (extremo) del tramo. NO pongas "largo": lo calcula el sistema con las medidas del tramo. "alto" = la altura escrita en el texto del zócalo o la cota chica a su lado; si no hay, null. Nunca agregues zócalo en un lado libre (el frente o el borde que da al paso), ni en el contorno de la pileta o del revestimiento.{finas}"""
 
 
 MAX_BARRA_FINA_M = 0.08
@@ -262,6 +262,36 @@ def _respaldado_por_texto(tipo: str, textos: list[str] | None) -> bool:
     return any(p in bajo for t in tipos for p in _PALABRAS_TIPO[t])
 
 
+_LADO_TRASERO_RE = re.compile(r"trasero|fondo|pared|atr[aá]s", re.I)
+_LADO_CABECERA_RE = re.compile(r"cabecera|lateral|costado|extremo|retorno|punta", re.I)
+_LADO_FRENTE_RE = re.compile(r"frente|delantero|paso|libre", re.I)
+MAX_ZOCALOS_POR_CLASE = {"trasero": 1, "cabecera": 2}
+
+
+def clase_de_lado(lado: str) -> str:
+    """Lado de un zócalo respecto de su tramo: «trasero» (lado largo contra la pared),
+    «cabecera» (lado corto) o «frente» (lado libre: no lleva zócalo)."""
+    t = (lado or "").strip().lower()
+    if t in ("trasero", "cabecera", "frente"):
+        return t
+    if _LADO_CABECERA_RE.search(t):
+        return "cabecera"
+    if _LADO_TRASERO_RE.search(t):
+        return "trasero"
+    if _LADO_FRENTE_RE.search(t):
+        return "frente"
+    return "trasero"
+
+
+def largo_de_lado(tramo: dict, clase: str) -> float | None:
+    """El largo de un zócalo sale del tramo, no de una cota: el trasero mide el largo del
+    tramo (más la esquina si el tramo es la segunda pata de una L) y la cabecera, su ancho."""
+    if clase == "trasero":
+        largo = (tramo.get("largo_m") or {}).get("valor")
+        return round(largo + (tramo.get("_esquina_m") or 0), 3) if largo else None
+    return (tramo.get("ancho_m") or {}).get("valor")
+
+
 def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: list[dict],
                  ambiguedades: list[str], sin_piedra: bool = False,
                  textos_plano: list[str] | None = None) -> None:
@@ -281,7 +311,28 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             ambiguedades.append(
                 f"Se descartó un {tipo}: ningún texto del plano lo nombra (el modelo lo infirió del dibujo)")
             continue
-        largo, es_suma = _field(e.get("largo"), cotas)
+        idx = e.get("tramo")
+        try:
+            idx = int(idx) - 1
+        except (TypeError, ValueError):
+            idx = 0
+        tramo = tramos[idx] if 0 <= idx < len(tramos) else tramos[0]
+        lado = re.sub(r"\s+", " ", str(e.get("lado") or "")).strip()[:40] or (
+            "frente" if tipo == "faldon" else "trasero")
+        clase = clase_de_lado(lado) if tipo == "zocalo" else None
+        if clase == "frente":
+            ambiguedades.append(
+                f"{tramo['descripcion']}: se descartó un zócalo en el frente (lado libre, no va contra la pared)")
+            continue
+        if tipo == "zocalo":
+            usados = sum(1 for z in tramo["zocalos"] if z.get("_clase") == clase)
+            if usados >= MAX_ZOCALOS_POR_CLASE[clase]:
+                ambiguedades.append(f"{tramo['descripcion']}: se descartó un zócalo {lado} repetido")
+                continue
+            ml_geo = largo_de_lado(tramo, clase)
+            largo, es_suma = ({"valor": ml_geo}, False)
+        else:
+            largo, es_suma = _field(e.get("largo"), cotas)
         ml = largo.get("valor")
         sin_largo = not ml and tipo == "zocalo"
         if sin_largo:
@@ -304,14 +355,6 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 continue
             alto = DEFAULT_ZOCALO_ALTO
             nota_alto = f"; alto no escrito en el plano, se usó {DEFAULT_ZOCALO_ALTO:.2f} m por defecto"
-        idx = e.get("tramo")
-        try:
-            idx = int(idx) - 1
-        except (TypeError, ValueError):
-            idx = 0
-        tramo = tramos[idx] if 0 <= idx < len(tramos) else tramos[0]
-        lado = re.sub(r"\s+", " ", str(e.get("lado") or "")).strip()[:40] or (
-            "frente" if tipo == "faldon" else "trasero")
         if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado):
             ambiguedades.append(
                 f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
@@ -327,6 +370,10 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         if sin_largo:
             reason = (f"Zócalo dibujado en el plano sin cota de largo: completá el largo ({alto:.2f} m de alto"
                       f"{nota_alto})")
+        elif clase:
+            medida = "largo del tramo" + (" más la esquina" if clase == "trasero" and tramo.get("_esquina_m") else "")
+            reason = (f"Zócalo dibujado en el plano ({clase}): {ml:.2f} m = {medida if clase == 'trasero' else 'ancho del tramo'}"
+                      f" × {alto:.2f} m{nota_alto}. Verificalo contra el plano")
         else:
             reason = f"Leído por IA del plano: {ml:.2f} m × {alto:.2f} m{suma}{nota_alto}. Verificalo contra el plano"
         item = {
@@ -337,6 +384,8 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             tramo["frentin"].append(item)
         else:
             item.update({"tipo": tipo, "opus_ml": None, "sonnet_ml": None})
+            if clase:
+                item["_clase"] = clase
             tramo["zocalos"].append(item)
         if sin_largo:
             ambiguedades.append(f"{tramo['descripcion']}: zócalo {lado} dibujado sin cota de largo, completalo a mano")
@@ -366,6 +415,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 continue
             largo, suma_l = _field(t.get("largo"), cotas)
             ancho, suma_a = _field(t.get("ancho"), cotas)
+            largo_antes = largo.get("valor")
             largo, resta_l = _apply_menos(largo, t.get("menos"), cotas)
             suma_l = suma_l or resta_l
             largo, ancho, invertido = _pata_con_solo_la_profundidad(
@@ -386,6 +436,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 "features": {"touches_wall": True, "sink_simple": pileta and j == 1},
                 "suggested_candidates": [],
             }
+            if resta_l and largo_antes and largo.get("valor"):
+                tramo["_esquina_m"] = round(largo_antes - largo["valor"], 3)
             if invertido:
                 notas.append(
                     f"{desc}: la única medida leída ({ancho['valor']:.2f} m) es la profundidad de las otras "
@@ -486,6 +538,14 @@ def parse_json_object(text: str) -> dict:
     return json.loads(s[start:])
 
 
+def params_de_modelo(model: str) -> dict:
+    """Los modelos 4.x aceptan temperature=0. Los 5.x la rechazan (400) y piensan antes
+    de responder: necesitan margen de max_tokens o el pensamiento se come el JSON."""
+    if re.search(r"-4-\d", model) or re.search(r"-3-", model):
+        return {"model": model, "max_tokens": 2000, "temperature": 0}
+    return {"model": model, "max_tokens": 16000}
+
+
 async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[float],
                          brief_text: str = "", model: str | None = None,
                          debug: dict | None = None, notas: list[str] | None = None) -> dict | None:
@@ -507,9 +567,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model or settings.ANTHROPIC_MODEL,
-                max_tokens=2000,
-                temperature=0,
+                **params_de_modelo(model or settings.PLANOS_MODEL),
                 messages=[{"role": "user", "content": [
                     {"type": "image", "source": {
                         "type": "base64", "media_type": "image/jpeg",
@@ -520,7 +578,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             ),
             timeout=TIMEOUT_SECONDS,
         )
-        text = "".join(getattr(b, "text", "") for b in response.content).strip()
+        text = "".join(b.text or "" for b in response.content if b.type == "text").strip()
         data = parse_json_object(text)
         if debug is not None:
             debug["respuesta"] = data

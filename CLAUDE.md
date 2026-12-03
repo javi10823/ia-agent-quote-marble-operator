@@ -229,3 +229,10 @@ Los 15 JSONs en `api/catalog/` son la fuente de verdad de precios. Todos sin IVA
 - Los archivos generados se sirven desde `/files/` → `api/output/`
 - Para agregar una nueva tool: definirla en `TOOLS` list en `agent.py` + implementar en `tools/`
 - El `system_prompt` se construye en cada request — carga CONTEXT.md + rules + ejemplos clave
+
+### Lectura de planos sin texto: banco de regresión
+
+- Antes de mergear un cambio de prompt o de reglas en `quote_engine/scanned_plan_pieces.py`, o de cambiar `PLANOS_MODEL`, correr `python scripts/bench_planos.py --n 2` (desde `api/`). **Ningún plano puede empeorar** en m² de mesadas ni en ml de zócalo; si alguno empeora, no se mergea. Pegar la tabla del antes/después en el PR.
+- El banco vive en `bench-planos/` en la raíz del repo, **fuera de git** (son planos de clientes). Cada caso: `plano.jpg`, `etapa1.json` (etapa 1 congelada) y `esperado.json` (presupuesto real del taller).
+- Cuando un plano sale mal en producción y hay presupuesto real del taller, se agrega como caso **antes** de arreglarlo.
+- Costo: ~3 centavos de dólar por plano y corrida con Sonnet 5.5.
