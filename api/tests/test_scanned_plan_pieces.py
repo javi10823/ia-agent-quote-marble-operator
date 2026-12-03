@@ -445,3 +445,26 @@ def test_l_con_barra_en_varios_lados_suma_todos_los_zocalos():
 def test_l_con_un_solo_zocalo_avisa_que_pueden_faltar_lados():
     r = _l_con_extras([{"tipo": "zocalo", "largo": [2.16], "alto": None, "tramo": 1}])
     assert any("un solo zócalo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+# ── Caso Silvina: la pata sin cota llegó como «55 × 0» (profundidad en el lugar del largo) ──
+def test_pata_con_solo_la_profundidad_en_el_largo_se_invierte_y_queda_en_blanco():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [0.55], "ancho": []},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55])
+    t = _tramos(r)
+    assert t[1]["largo_m"]["valor"] is None and t[1]["ancho_m"]["valor"] == 0.55
+    assert t[1]["m2"]["valor"] is None
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("profundidad de las otras patas" in x for x in textos)
+
+
+def test_pata_con_largo_propio_y_sin_ancho_no_se_invierte():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [1.54], "ancho": []},
+    ]}]}
+    t = _tramos(build_dual_result(data, [2.16, 1.54, 0.55]))
+    assert t[1]["largo_m"]["valor"] == 1.54 and t[1]["ancho_m"]["valor"] is None

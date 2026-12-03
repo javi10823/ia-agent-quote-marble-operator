@@ -44,7 +44,7 @@ def detect_option_materials(text: str | None) -> list[str]:
             r"[\n;]|\.\s|\s[-–]\s|,\s*(?=(?:con|sin|z[oó]calo|pileta|anafe|colocaci|flete|plazo)\b)",
             t[m.end():fin], flags=re.I,
         )[0]
-        nombre = re.sub(r"\s+", " ", nombre).strip(" ,.;:-–")
+        nombre = re.sub(r"\s+", " ", nombre).strip(" ,.;:_-–")
         if nombre and nombre.lower() not in {o.lower() for o in out}:
             out.append(nombre)
     return _solo_materiales(out) if len(out) >= 2 else []
@@ -73,7 +73,7 @@ def options_from_material_field(value: str | None) -> list[str]:
         return []
     out: list[str] = []
     for parte in re.split(r"\s+/\s+|;|\||\n", v):
-        parte = re.sub(r"\s+", " ", parte).strip(" ,.;:-–")
+        parte = re.sub(r"\s+", " ", parte).strip(" ,.;:_-–")
         if not re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}", parte):
             continue
         if parte and parte.lower() not in {o.lower() for o in out}:
