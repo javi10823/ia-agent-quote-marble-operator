@@ -192,10 +192,18 @@ def test_largo_inventado_se_descarta_con_aviso():
 
 def test_zocalo_sin_alto_usa_5cm_marcado_y_alzada_sin_alto_se_descarta():
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None},
-                     {"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+                     {"tipo": "alzada", "largo": [0.60], "alto": None}], notas=[])
     t = _tramos(r)[0]
     assert len(t["zocalos"]) == 1 and t["zocalos"][0]["alto_m"] == 0.05
     assert "por defecto" in t["zocalos"][0]["unanchored_reason"]
+
+
+def test_alto_que_no_figura_en_lo_leido_se_conserva_en_verificar():
+    # Caso ECIC: faldón de 0,04 que no estaba entre las cotas ni los textos.
+    r = _con_extras([{"tipo": "faldon", "largo": [1.59], "alto": 0.04}], notas=[])
+    f = _tramos(r)[0]["frentin"][0]
+    assert f["alto_m"] == 0.04 and f["status"] == "UNANCHORED"
+    assert "no figura entre las medidas leídas" in f["unanchored_reason"]
 
 
 def test_largo_sumado_de_dos_cotas_se_avisa():
@@ -254,3 +262,100 @@ def test_con_revestimiento_un_faldon_bajo_o_un_lateral_se_conserva():
 def test_con_revestimiento_un_faldon_alto_sin_lado_se_descarta():
     r = _isla([{"tipo": "faldon", "largo": [0.97], "alto": 0.78}], NOTAS_REV)
     assert _tramos(r)[0]["frentin"] == []
+
+
+def test_alto_no_leido_inverosimil_se_descarta():
+    # Un zócalo/faldón de 60 cm de alto sin respaldo en lo leído no entra.
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.55},
+                     {"tipo": "faldon", "largo": [1.59], "alto": 0.78},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 5.0},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 0.005}], notas=[])
+    t = _tramos(r)[0]
+    # el zócalo cae al alto por defecto marcado; faldón y alzadas se descartan
+    assert [z["alto_m"] for z in t["zocalos"]] == [0.05] and t["frentin"] == []
+
+
+def test_alzada_con_alto_no_leido_pero_razonable_se_conserva_marcada():
+    r = _con_extras([{"tipo": "alzada", "largo": [0.60], "alto": 0.33}], notas=[])
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["alto_m"] == 0.33 and "no figura" in z["unanchored_reason"]
+
+
+def test_extras_repetidos_no_se_duplican():
+    e = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10}
+    assert len(_tramos(_con_extras([e, dict(e)]))[0]["zocalos"]) == 1
+
+
+def test_dos_zocalos_iguales_en_lados_distintos_se_conservan():
+    e1 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "izquierdo"}
+    e2 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "derecho"}
+    assert len(_tramos(_con_extras([e1, e2]))[0]["zocalos"]) == 2
+
+# ── Pata de la L sin cota propia: queda en blanco con aviso ─────────────────
+def test_pata_sin_cota_queda_en_blanco_con_aviso_falta_cota():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [], "ancho": [0.55]},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55])
+    t = _tramos(r)
+    assert t[1]["largo_m"]["valor"] is None and t[1]["largo_m"]["status"] == "DUDOSO"
+    assert t[1]["m2"]["valor"] is None
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("falta la cota del largo" in x for x in textos)
+
+
+def test_prompt_prohibe_restar_cotas_de_otro_eje():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
+    assert "mismo eje" in _PROMPT and "dejá su \"largo\" vacío" in _PROMPT
+
+
+def test_pata_en_blanco_no_se_completa_con_los_m2_impresos():
+    data = {"mesadas": [{"nombre": "Cocina", "superficie_impresa_m2": 2.17, "tramos": [
+        {"largo": [2.16], "ancho": [0.55]},
+        {"largo": [], "ancho": [0.55]},
+    ]}]}
+    r = build_dual_result(data, [2.16, 1.54, 0.55, 0.99], [2.17])
+    t = _tramos(r)
+    assert len(t) == 2 and t[1]["largo_m"]["valor"] is None
+
+
+def test_cota_chica_sin_zocalo_armado_avisa_en_vez_de_callar():
+    cotas = [*COTAS, 0.05]
+    r = build_dual_result(REAL, cotas)
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("0.05" in t and "zócalos dibujados" in t for t in textos)
+
+
+def test_cota_chica_con_zocalo_armado_no_avisa():
+    cotas = [*COTAS, 0.05, 1.36]
+    data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
+        {"tipo": "zocalo", "largo": [1.36], "alto": None, "tramo": 1, "lado": "trasero"}]}]}
+    r = build_dual_result(data, cotas)
+    assert len(_tramos(r)[0]["zocalos"]) == 1
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_sin_cotas_chicas_no_hay_aviso():
+    r = build_dual_result(REAL, COTAS)
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_prompt_pide_buscar_barras_finas_y_las_cotas_chicas():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
+    assert "barra fina" in _PROMPT and "{finas}" in _PROMPT
+    assert "0.05" in hint_barras_finas([1.0, 0.05]) and hint_barras_finas([1.0, 0.6]) == ""
+
+
+def test_prompt_se_formatea_con_y_sin_cotas_chicas():
+    from app.modules.quote_engine.scanned_plan_pieces import _PROMPT, hint_barras_finas
+    for cotas in ([1.0, 0.6], [1.0, 0.05]):
+        out = _PROMPT.format(cotas="1.00", areas="(ninguna)", notas="(ninguno)", finas=hint_barras_finas(cotas))
+        assert "{finas}" not in out
+
+
+def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
+    data = {"mesadas": [{**REAL["mesadas"][0], "extras": [
+        {"tipo": "faldon", "largo": [1.36], "alto": 0.05, "tramo": 1}]}]}
+    r = build_dual_result(data, [*COTAS, 0.05])
+    assert not any("zócalos dibujados" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
