@@ -8129,6 +8129,7 @@ class AgentService:
                             # calcular se perdía y Contexto mostraba todo en «FALTA».
                             "context_analysis_pending", "verified_context_analysis",
                             "brief_analysis", "brief_original",
+                            "opciones_material",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
@@ -8177,6 +8178,67 @@ class AgentService:
                     )
                     await db.commit()
                     logging.info(f"Saved breakdown for {save_to_qid} after calculate_quote | ARS: {change_entry['total_ars_before']} → {change_entry['total_ars_after']}")
+                    # Plano/brief con «opción 1/2/3» de material: un presupuesto por opción (una sola vez).
+                    try:
+                        from app.modules.quote_engine.material_options import (
+                            create_option_quotes, detect_all_options,
+                        )
+                        from app.modules.quote_engine.calculator import calculate_quote as _calc_opt
+                        _obd = old_quote.quote_breakdown if old_quote and isinstance(old_quote.quote_breakdown, dict) else {}
+                        _es_obra_edificio = bool(
+                            str(getattr(old_quote, "quote_kind", "") or "").startswith("building")
+                            or getattr(old_quote, "is_building", False) or calc_result.get("is_edificio")
+                        )
+                        _es_opcion_hija = bool(
+                            old_quote is not None and (
+                                old_quote.parent_quote_id
+                                or (old_quote.comparison_group_id and old_quote.comparison_group_id != old_quote.id)
+                            )
+                        )
+                        if old_quote is not None and _merged_bd.get("opciones_material") \
+                                and not _es_obra_edificio and not _es_opcion_hija:
+                            # La base se recalculó: las opciones en borrador siguen su despiece.
+                            from app.modules.quote_engine.material_options import resync_option_quotes
+                            if await resync_option_quotes(db, old_quote, inputs, _merged_bd, calculate=_calc_opt):
+                                await db.commit()
+                        elif old_quote is not None and not _es_obra_edificio and not _es_opcion_hija:
+                            _opts = detect_all_options(
+                                "\n".join([str(_obd.get("brief_original") or ""), current_user_message or ""]),
+                                "\n".join(str(n) for n in ((_obd.get("dual_read_result") or {}).get("notas_del_plano") or [])),
+                                _obd,
+                            )
+                            if _opts:
+                                _made, _skip = await create_option_quotes(
+                                    db, old_quote, inputs, _merged_bd, _opts, calculate=_calc_opt,
+                                )
+                                _info_opc = {"pedidas": _opts, "creadas": _made, "no_procesadas": _skip}
+                                if _skip:
+                                    calc_result.setdefault("_validation_warnings", []).append(
+                                        "Opciones de material NO procesadas (no están en el catálogo): " + ", ".join(_skip)
+                                    )
+                                if _made:
+                                    _merged_bd["opciones_material"] = _info_opc
+                                    await db.execute(
+                                        update(Quote).where(Quote.id == save_to_qid).values(
+                                            quote_breakdown=_merged_bd, quote_kind="obra_material",
+                                            comparison_group_id=old_quote.comparison_group_id or save_to_qid,
+                                        )
+                                    )
+                                    await db.commit()
+                                    calc_result["_opciones_material"] = _info_opc
+                                else:
+                                    # Sin nada creado: se deja la marca para no reintentar en cada cálculo.
+                                    _merged_bd["opciones_material"] = _info_opc
+                                    await db.execute(
+                                        update(Quote).where(Quote.id == save_to_qid).values(quote_breakdown=_merged_bd)
+                                    )
+                                    await db.commit()
+                    except Exception as _e_opt:  # noqa: BLE001
+                        logging.warning(f"[material-options] no se pudieron crear: {_e_opt}")
+                        try:
+                            await db.rollback()
+                        except Exception:  # noqa: BLE001
+                            pass
                     # PR #385 — diff del breakdown post-calculate_quote. Clave
                     # para detectar qué piezas/totales se persistieron vs qué
                     # había antes. Si acá el input del tool dice isla=1.80 pero
