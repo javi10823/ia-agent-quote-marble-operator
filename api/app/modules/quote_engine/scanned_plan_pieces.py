@@ -46,7 +46,7 @@ Reglas:
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos.
 - Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
-- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm). "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje."""
+- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje."""
 
 
 def _match(value: float, cotas: list[float]) -> float | None:
@@ -188,14 +188,22 @@ def alturas_de_notas(notas: list[str] | None) -> list[float]:
     return out
 
 
-def _alto_extra(raw, cotas: list[float], altos_notas: list[float]) -> float | None:
+MAX_ALTO_NO_LEIDO_M = {"zocalo": 0.30, "faldon": 0.30, "alzada": 1.2}
+
+
+def _alto_extra(raw, cotas: list[float], altos_notas: list[float],
+                tipo: str = "alzada") -> tuple[float | None, bool]:
+    """(alto, figura_en_lo_leído). Un alto plausible que no figura entre las cotas ni
+    los textos se conserva (el extra igual va a VERIFICAR) pero se avisa."""
     v = _num_or_none(raw)
     if v is None:
-        return None
+        return None, False
     for c in [*cotas, *altos_notas]:
         if abs(c - v) <= EPS:
-            return round(c, 3)
-    return None
+            return round(c, 3), True
+    if 0.01 <= v <= MAX_ALTO_NO_LEIDO_M.get(tipo, 0.30):
+        return round(v, 3), False
+    return None, False
 
 
 def _round2(x: float) -> float:
@@ -207,6 +215,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
     """Agrega zócalos, alzadas y faldones al tramo que corresponda. Todo lo que
     lee la IA entra UNANCHORED (se muestra VERIFICAR): el origen es el dibujo y
     el operador lo contrasta. Un largo o alto que no figura en lo leído se descarta."""
+    vistos: set = set()
     for e in extras if isinstance(extras, list) else []:
         if not isinstance(e, dict) or not tramos:
             continue
@@ -218,8 +227,8 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         if not ml:
             ambiguedades.append(f"El plano nombra un {tipo} pero no se pudo leer su largo: cargalo a mano")
             continue
-        alto = _alto_extra(e.get("alto"), cotas, altos_notas)
-        nota_alto = ""
+        alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas, tipo)
+        nota_alto = "" if alto is None or alto_leido else "; el alto no figura entre las medidas leídas"
         if alto is None:
             if tipo != "zocalo":
                 ambiguedades.append(f"El plano nombra {tipo} de {ml:.2f} m pero no se pudo leer su alto: cargalo a mano")
@@ -240,6 +249,10 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 "(no es piedra). Si en realidad es una pieza, cargala a mano")
             continue
         suma = " (suma de cotas seguidas)" if es_suma else ""
+        clave = (tipo, ml, alto, lado.lower(), id(tramo))
+        if clave in vistos:
+            continue
+        vistos.add(clave)
         reason = f"Leído por IA del plano: {ml:.2f} m × {alto:.2f} m{suma}{nota_alto}. Verificalo contra el plano"
         item = {
             "lado": lado, "ml": ml, "alto_m": alto, "m2": _round2(ml * alto), "quantity": 1,
