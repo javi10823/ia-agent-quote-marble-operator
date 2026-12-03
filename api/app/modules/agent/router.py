@@ -1224,6 +1224,8 @@ async def patch_quote_options(
     for k in _OPTIONS_KEEP_KEYS:
         if k in bd and k not in new_bd:
             new_bd[k] = bd[k]
+    from app.modules.quote_engine.calc_edit import mark_edits_discarded
+    mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(
         quote_breakdown=new_bd,
         total_ars=result.get("total_ars"),
