@@ -35,6 +35,14 @@ COTA_REGEX = re.compile(r'^\d+[.,]\d+$')
 # era "1" y el extractor lo perdía, entonces el sistema usaba la parcial 0,92).
 INT_COTA_REGEX = re.compile(r'^[1-9]$')
 MIN_DECIMAL_COTAS_FOR_INT = 4
+
+# Plano acotado en centímetros ("120", "45", "58"): enteros de 2-3 cifras. Se toman como cm
+# solo si dominan sobre las cotas decimales (caso Mastrodicasa: la mesada en cm y los únicos
+# decimales eran el rótulo de una ventana 2,20/1,80/0,60, que el lector usaba como mesada).
+CM_COTA_REGEX = re.compile(r'^[1-9]\d{1,2}$')
+CM_RANGO = (10, 600)  # 10 cm a 6 m
+MIN_CM_COTAS = 6
+CM_SOBRE_DECIMALES = 2  # al menos el doble de enteros en cm que de cotas decimales
 ROTATED_GAP_PT = 4.0  # hueco vertical que separa dos cotas giradas en la misma columna
 
 # Known prefixes that mark zócalo / alto cotas
@@ -199,6 +207,11 @@ def _extract_rotated_cotas(page, table_x0: float) -> list[dict]:
         for chars in groups:
             if len(chars) < 2:
                 continue
+            # Texto girado en sentido horario (matriz b < 0) se lee de arriba hacia abajo:
+            # "4" arriba y "5" abajo es 45, no 54 (caso Mastrodicasa).
+            m = chars[0].get('matrix') or ()
+            if len(m) >= 2 and m[1] < 0:
+                chars = list(reversed(chars))
             text = ''.join(c.get('text', '') for c in chars)
             if not text.strip():
                 continue
@@ -294,6 +307,7 @@ def extract_cotas_from_drawing(
     raw_cotas: list[tuple[dict, float, Optional[str]]] = []
     areas_excluidas: list[str] = []
     int_words: list[dict] = []  # cotas enteras en metros ("1" = 1,00 m), se suman al final
+    cm_words: list[dict] = []  # enteros de 2-3 cifras: cotas en cm si el plano está en cm
     for w in drawing_words:
         text = str(w.get('text', '')).strip()
         if not text:
@@ -306,13 +320,19 @@ def extract_cotas_from_drawing(
         if value is None:
             if prefix is None and INT_COTA_REGEX.match(rest) and not w.get('_rotated'):
                 int_words.append(w)
+            elif prefix is None and CM_COTA_REGEX.match(rest) and CM_RANGO[0] <= int(rest) <= CM_RANGO[1]:
+                cm_words.append(w)
             continue
         # Out-of-range filter (pre-heuristic): allow 0.04-10 (m) and 40-10000 (mm)
         if not (0.04 <= value <= 10000):
             continue
         raw_cotas.append((w, value, prefix))
 
-    if not raw_cotas:
+    horizontales = [o for o in all_words if not o.get('_rotated')]
+    cm_solos = [w for w in cm_words if w.get('_rotated') or _is_standalone(w, horizontales)]
+    en_cm = len(cm_solos) >= MIN_CM_COTAS and len(cm_solos) >= CM_SOBRE_DECIMALES * len(raw_cotas)
+
+    if not raw_cotas and not en_cm:
         logger.info("[cotas] No decimal cotas found in drawing area")
         return []
 
@@ -320,9 +340,17 @@ def extract_cotas_from_drawing(
     values = [v for _, v, _ in raw_cotas]
     converted, was_mm = _apply_mm_heuristic(values)
 
+    if en_cm and not was_mm:
+        # Un plano se acota en una sola unidad: en uno en cm, los decimales sueltos son rótulos
+        # (medidas de ventana 2,20/1,80/0,60, niveles, escala) y el lector los tomaba como mesada.
+        logger.info(f"[cotas] plano en cm: {[w.get('text') for w in cm_solos]}; "
+                    f"se descartan los decimales {[w.get('text') for w, _, _ in raw_cotas]}")
+        raw_cotas = [(w, int(str(w.get('text')).strip()), None) for w in cm_solos]
+        converted = [int(str(w.get('text')).strip()) / 100 for w in cm_solos]
+
     # Enteros 1-9 como metros: solo en un plano en metros (no mm) con varias cotas decimales,
     # para no tomar números de lámina o de ítem de un plano en otra unidad.
-    if int_words and not was_mm and len(raw_cotas) >= MIN_DECIMAL_COTAS_FOR_INT:
+    if int_words and not was_mm and not en_cm and len(raw_cotas) >= MIN_DECIMAL_COTAS_FOR_INT:
         solos = [w for w in int_words if _is_standalone(w, all_words) and not _overlaps_any(w, [r[0] for r in raw_cotas])]
         for w in solos:
             raw_cotas.append((w, float(str(w.get('text')).strip()), None))
