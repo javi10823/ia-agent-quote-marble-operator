@@ -8190,8 +8190,10 @@ class AgentService:
                             or getattr(old_quote, "is_building", False) or calc_result.get("is_edificio")
                         )
                         _es_opcion_hija = bool(
-                            old_quote is not None and old_quote.comparison_group_id
-                            and old_quote.comparison_group_id != old_quote.id
+                            old_quote is not None and (
+                                old_quote.parent_quote_id
+                                or (old_quote.comparison_group_id and old_quote.comparison_group_id != old_quote.id)
+                            )
                         )
                         if old_quote is not None and _merged_bd.get("opciones_material") \
                                 and not _es_obra_edificio and not _es_opcion_hija:
