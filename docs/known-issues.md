@@ -420,3 +420,7 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 - Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
 - `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
 - Cambiar el despiece descarta las correcciones sin cartel posterior.
+
+## Paso 4 · presupuesto enviado (notas de revisión PR #655)
+- Bloquear la edición de un presupuesto ENVIADO devuelve 409 `presupuesto_enviado`; el editor lo explica, pero no dice dónde se vuelve a «Generado» en la UI (el operador debe saber que existe esa transición).
+- `ApiError.code` ahora trae el `detail` del backend en editar/deshacer línea; el resto de los endpoints del cálculo todavía muestra solo `HTTP <status>`.
