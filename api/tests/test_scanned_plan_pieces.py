@@ -206,3 +206,29 @@ def test_largo_sumado_de_dos_cotas_se_avisa():
 
 def test_tipo_desconocido_se_ignora():
     assert _tramos(_con_extras([{"tipo": "pileta", "largo": [1.65], "alto": 0.1}]))[0]["zocalos"] == []
+
+
+# ── Revestimiento (no es piedra): caso Silvina ──────────────────────────────
+COTAS_ISLA = [0.71, 0.99, 0.90, 0.78, 0.97, 1.01]
+NOTAS_REV = ["LATERAL de mármol", "mesada - DEFINIR", "revestimiento simil madera"]
+
+
+def _isla(extras, notas):
+    data = {"mesadas": [{"nombre": "Isla", "tramos": [{"largo": [0.99], "ancho": [0.71]}], "extras": extras}]}
+    return build_dual_result(data, COTAS_ISLA, None, notas)
+
+
+def test_revestimiento_no_entra_como_faldon_pero_el_lateral_de_isla_si():
+    r = _isla([
+        {"tipo": "faldon", "largo": [0.97], "alto": 0.78, "lado": "frente"},
+        {"tipo": "faldon", "largo": [0.71], "alto": 0.90, "lado": "lateral"},
+    ], NOTAS_REV)
+    t = _tramos(r)[0]
+    assert [(f["ml"], f["alto_m"]) for f in t["frentin"]] == [(0.71, 0.9)]
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("revestimiento" in x and "0.97" in x for x in textos)
+
+
+def test_sin_nota_de_revestimiento_el_faldon_alto_se_conserva():
+    r = _isla([{"tipo": "faldon", "largo": [0.97], "alto": 0.78, "lado": "frente"}], ["LATERAL de mármol"])
+    assert len(_tramos(r)[0]["frentin"]) == 1
