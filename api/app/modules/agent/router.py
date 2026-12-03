@@ -1035,6 +1035,18 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
     breakdown = quote.quote_breakdown or {}
     dual_read = breakdown.get("dual_read_result")
 
+    # Pedidos del chatbot: nunca pasan por la lectura de plano. El despiece se arma una vez
+    # con las piezas que cargó el cliente y se guarda, así editar y agregar piezas funciona.
+    is_web = (quote.source or "") == "web"
+    if not dual_read and is_web:
+        from app.modules.quote_engine.web_despiece import card_from_web_pieces
+
+        dual_read = card_from_web_pieces(quote.pieces, quote.material)
+        new_bd = dict(breakdown)
+        new_bd["dual_read_result"] = dual_read
+        await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=new_bd))
+        await db.commit()
+
     if not dual_read:
         return PieceListResponse(
             pieces=[],
@@ -1049,7 +1061,11 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
             pieces=[],
             status="failed",
             timeline=[],
-            warnings=["Valentina no detectó piezas en este despiece"],
+            warnings=[
+                "El pedido del chatbot no trae medidas: cargá las piezas a mano."
+                if is_web
+                else "Valentina no detectó piezas en este despiece"
+            ],
         )
 
     return PieceListResponse(
