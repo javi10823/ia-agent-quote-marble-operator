@@ -1,16 +1,19 @@
-"""Banco de regresión de la lectura de planos sin texto (etapa de armado de piezas).
+"""Banco de regresión de la lectura de planos, contra presupuestos reales del taller.
 
-Corre `propose_pieces` sobre planos reales con la etapa 1 (cotas, m², textos) congelada,
-y compara contra lo que un lector correcto debería sacar de cada plano. Sirve para
-medir un cambio de prompt o de reglas ANTES de mergearlo: ningún plano debería empeorar.
+Dos tipos de caso, según los archivos de la carpeta:
+- Plano SIN texto (foto o escaneo): `plano.jpg` + `etapa1.json`. Corre `propose_pieces`
+  (armado de piezas, PLANOS_MODEL) con la etapa 1 (cotas, m², textos) congelada.
+- Plano CON texto (PDF de CAD): `plano.pdf` + `caso.json` ({"brief": ...}). Saca las cotas
+  de la capa de texto y corre el lector de varios recortes (o el de siempre), como el agente
+  con un PDF sin planilla (ANTHROPIC_MODEL).
+Los dos llevan `esperado.json` (m2_mesadas, zocalo_ml, tramos_en_blanco y, opcional,
+faldones). Sirve para medir un cambio ANTES de mergearlo: ningún plano debería empeorar.
 
-Los planos son de clientes y NO van al repo: viven en `bench-planos/` (gitignored), una
-carpeta por caso con `plano.jpg`, `etapa1.json` y `esperado.json`.
+Los planos son de clientes y NO van al repo: viven en `bench-planos/` (gitignored).
 
 Cómo se llena: cuando un plano sale mal en producción y tenemos el presupuesto real del
-taller, se agrega ANTES de arreglarlo: `plano.jpg` (la imagen), `etapa1.json` (cotas,
-areas, notas y brief tal como los leyó la etapa 1: salen del dual_read_result del
-presupuesto) y `esperado.json` (m2_mesadas, zocalo_ml y tramos_en_blanco del taller).
+taller, se agrega ANTES de arreglarlo. Para uno sin texto, `etapa1.json` sale del
+dual_read_result del presupuesto (cotas_leidas_por_vision, plan_areas_m2, notas_del_plano).
 
 Uso (desde api/, con ANTHROPIC_API_KEY; el modelo es PLANOS_MODEL, o el de la config):
     python scripts/bench_planos.py --n 2           # 2 corridas por plano
@@ -79,9 +82,57 @@ def metricas(dual: dict | None) -> dict:
     }
 
 
+def cotas_de_texto(pdf: bytes, dpi: int) -> tuple[bytes, list]:
+    """Lo mismo que hace el agente con un PDF con texto y sin planilla: página 1 a JPEG
+    y las cotas de la capa de texto (pdfplumber, determinista)."""
+    import io
+
+    import pdfplumber
+    from pdf2image import convert_from_bytes
+
+    from app.modules.quote_engine.cotas_extractor import extract_cotas_from_drawing
+
+    buf = io.BytesIO()
+    convert_from_bytes(pdf, dpi=dpi, first_page=1, last_page=1)[0].save(buf, format="JPEG", quality=85)
+    with pdfplumber.open(io.BytesIO(pdf)) as doc:
+        page = doc.pages[0]
+        cotas = extract_cotas_from_drawing(page, table_x0=float(page.width or 1e9), dpi=dpi)
+    return buf.getvalue(), cotas
+
+
+async def correr_texto(caso_dir: Path) -> dict:
+    """Plano con capa de texto: lector de varios recortes (o el de siempre si está apagado
+    o falla), igual que `_run_dual_read` en el agente."""
+    from app.modules.agent.tools.catalog_tool import get_ai_config
+    from app.modules.quote_engine.cotas_extractor import format_cotas_for_prompt
+    from app.modules.quote_engine.dual_reader import dual_read_crop
+    from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
+
+    caso = json.loads((caso_dir / "caso.json").read_text())
+    cfg = get_ai_config()
+    img, cotas = await asyncio.to_thread(cotas_de_texto, (caso_dir / "plano.pdf").read_bytes(),
+                                         cfg.get("plan_rasterization_dpi", 200))
+    dual = None
+    if cfg.get("multi_crop_enabled", False):
+        dual = await read_plan_multi_crop(img, cotas=cotas, brief_text=caso["brief"])
+        if dual.get("error"):
+            dual = None
+    if dual is None:
+        dual = await dual_read_crop(img, crop_label="plano", planilla_m2=None,
+                                    dual_enabled=cfg.get("dual_read_enabled", True),
+                                    cotas_text=format_cotas_for_prompt(cotas) if cotas else None,
+                                    brief_text=caso["brief"])
+    out = metricas(None if dual.get("error") else dual)
+    if dual.get("error"):
+        out["error"] = str(dual["error"])[:200]
+    return out
+
+
 async def correr(caso_dir: Path) -> dict:
     from app.modules.quote_engine.scanned_plan_pieces import propose_pieces
 
+    if (caso_dir / "caso.json").exists():
+        return await correr_texto(caso_dir)
     e1 = json.loads((caso_dir / "etapa1.json").read_text())
     debug: dict = {}
     dual = await propose_pieces((caso_dir / "plano.jpg").read_bytes(), e1["cotas"], e1["areas"], e1["brief"],
@@ -96,8 +147,9 @@ def _err(m: dict, e: dict) -> str:
     dm2 = (m["m2_mesadas"] - e["m2_mesadas"]) / e["m2_mesadas"] * 100 if e["m2_mesadas"] else 0
     dz = m["zocalo_ml"] - e["zocalo_ml"]
     blanco = "" if m["tramos_en_blanco"] == e["tramos_en_blanco"] else f' | en blanco {m["tramos_en_blanco"]} (esp. {e["tramos_en_blanco"]})'
+    fald = "" if "faldones" not in e or m["faldones"] == e["faldones"] else f' | faldones {m["faldones"]} (esp. {e["faldones"]})'
     return (f'm² {m["m2_mesadas"]:.2f} (esp. {e["m2_mesadas"]:.2f}, {dm2:+.0f}%) | '
-            f'zócalo {m["zocalo_ml"]:.2f} ml (esp. {e["zocalo_ml"]:.2f}, {dz:+.2f}) en_0={m["zocalos_en_0"]}{blanco}')
+            f'zócalo {m["zocalo_ml"]:.2f} ml (esp. {e["zocalo_ml"]:.2f}, {dz:+.2f}) en_0={m["zocalos_en_0"]}{blanco}{fald}')
 
 
 async def main() -> None:
@@ -108,7 +160,8 @@ async def main() -> None:
     ap.add_argument("--etiqueta", default="")
     args = ap.parse_args()
     base = Path(args.dir)
-    casos = args.casos or sorted(p.name for p in base.iterdir() if (p / "etapa1.json").exists())
+    casos = args.casos or sorted(p.name for p in base.iterdir()
+                                 if (p / "etapa1.json").exists() or (p / "caso.json").exists())
     _contar_tokens()
     t0 = time.time()
     trabajos = [(c, i) for c in casos for i in range(args.n)]

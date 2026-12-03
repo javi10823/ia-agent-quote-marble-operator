@@ -232,7 +232,7 @@ Los 15 JSONs en `api/catalog/` son la fuente de verdad de precios. Todos sin IVA
 
 ### Lectura de planos sin texto: banco de regresión
 
-- Antes de mergear un cambio de prompt o de reglas en `quote_engine/scanned_plan_pieces.py`, o de cambiar `PLANOS_MODEL`, correr `python scripts/bench_planos.py --n 2` (desde `api/`). **Ningún plano puede empeorar** en m² de mesadas ni en ml de zócalo; si alguno empeora, no se mergea. Pegar la tabla del antes/después en el PR.
-- El banco vive en `bench-planos/` en la raíz del repo, **fuera de git** (son planos de clientes). Cada caso: `plano.jpg`, `etapa1.json` (etapa 1 congelada) y `esperado.json` (presupuesto real del taller).
+- Antes de mergear un cambio de prompt o de reglas en la lectura de planos (`quote_engine/scanned_plan_pieces.py`, `multi_crop_reader.py`, `dual_reader.py`, `cotas_extractor.py`), o de cambiar `PLANOS_MODEL` / `ANTHROPIC_MODEL`, correr `python scripts/bench_planos.py --n 2` (desde `api/`). **Ningún plano puede empeorar** en m² de mesadas ni en ml de zócalo; si alguno empeora, no se mergea. Pegar la tabla del antes/después en el PR.
+- El banco vive en `bench-planos/` en la raíz del repo, **fuera de git** (son planos de clientes). Cada caso lleva `esperado.json` (presupuesto real del taller) y, según el plano: sin texto → `plano.jpg` + `etapa1.json` (etapa 1 congelada); con texto (PDF de CAD) → `plano.pdf` + `caso.json` (`{"brief": ...}`).
 - Cuando un plano sale mal en producción y hay presupuesto real del taller, se agrega como caso **antes** de arreglarlo.
-- Costo: ~3 centavos de dólar por plano y corrida con Sonnet 5.5.
+- Costo: ~3 centavos de dólar por plano y corrida (sin texto, Sonnet 5.5; con texto, Sonnet 4.6). Los 8 planos × 2 corridas: ~0,50 USD.
