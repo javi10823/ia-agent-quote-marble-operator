@@ -565,6 +565,8 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
                     alto_f = float(alto)
                 except (TypeError, ValueError):
                     continue
+                if ml_f <= 0:
+                    continue  # zócalo dibujado sin largo todavía: no se cotiza hasta que lo completen
                 lado = str(z.get("lado") or "trasero").strip() or "trasero"
                 z_piece: dict = {
                     # La alzada se calcula como alzada (habilita las tomas de corriente), no como zócalo.

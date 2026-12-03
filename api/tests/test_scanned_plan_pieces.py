@@ -185,8 +185,15 @@ def test_extras_no_cambian_los_m2_de_mesada():
     assert _tramos(sin)[0]["m2"] == _tramos(con)[0]["m2"]
 
 
-def test_largo_inventado_se_descarta_con_aviso():
+def test_largo_inventado_no_se_usa_el_zocalo_queda_en_0_para_completar():
     r = _con_extras([{"tipo": "zocalo", "largo": [3.33], "alto": 0.10}])
+    z = _tramos(r)[0]["zocalos"]
+    assert len(z) == 1 and z[0]["ml"] == 0.0 and z[0]["status"] == "UNANCHORED"
+    assert any("sin cota de largo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_alzada_con_largo_inventado_se_descarta_con_aviso():
+    r = _con_extras([{"tipo": "alzada", "largo": [3.33], "alto": 0.60}])
     assert _tramos(r)[0]["zocalos"] == []
     assert any("largo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
 
@@ -396,9 +403,11 @@ def test_extra_sin_texto_del_plano_que_lo_nombre_se_descarta():
     assert any("ningún texto del plano" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
 
 
-def test_sin_textos_transcriptos_no_entra_ningun_extra():
-    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.10}], notas=[])
-    assert _tramos(r)[0]["zocalos"] == []
+def test_sin_textos_transcriptos_entra_el_zocalo_dibujado_pero_no_la_alzada():
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": 0.10},
+                     {"tipo": "alzada", "largo": [0.60], "alto": 0.60}], notas=[])
+    z = _tramos(r)[0]["zocalos"]
+    assert [x["tipo"] for x in z] == ["zocalo"]
 
 
 def test_alzada_con_alto_de_zocalo_se_reclasifica_y_avisa():
@@ -413,10 +422,12 @@ def test_alzada_de_verdad_sigue_siendo_alzada():
     assert _tramos(r)[0]["zocalos"][0]["tipo"] == "alzada"
 
 
-def test_zocalo_sin_rotulo_ni_texto_no_entra_aunque_no_traiga_alto():
-    # ECIC en producción: 10 zócalos de 5 cm por defecto sobre barras finas sin texto.
+def test_zocalo_dibujado_sin_rotulo_ni_texto_entra_con_5cm_para_verificar():
+    # Regla de Javi 03/12 (revierte #666): barra dibujada sin texto = zócalo de 5 cm, VERIFICAR.
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
-    assert _tramos(r)[0]["zocalos"] == []
+    z = _tramos(r)[0]["zocalos"]
+    assert len(z) == 1 and z[0]["ml"] == 1.65 and z[0]["alto_m"] == 0.05
+    assert z[0]["status"] == "UNANCHORED" and "por defecto" in z[0]["unanchored_reason"]
 
 
 def _l_con_extras(extras):
@@ -468,3 +479,40 @@ def test_pata_con_largo_propio_y_sin_ancho_no_se_invierte():
     ]}]}
     t = _tramos(build_dual_result(data, [2.16, 1.54, 0.55]))
     assert t[1]["largo_m"]["valor"] == 1.54 and t[1]["ancho_m"]["valor"] is None
+
+
+# ── Silvina (presupuesto real 6088): zócalos dibujados sin texto y brazo sin cota ──
+SILVINA_COTAS = [2.16, 1.54, 0.55, 1.44, 0.62, 0.99, 0.71, 0.90, 1.01, 0.05]
+SILVINA = {"mesadas": [
+    {"nombre": "Cocina (L)", "con_pileta": True, "tramos": [
+        {"largo": [2.16], "ancho": [0.55]}, {"largo": [], "ancho": [0.55]}],
+     "extras": [{"tipo": "zocalo", "largo": [2.16], "alto": None, "tramo": 1, "lado": "brazo vertical"},
+                {"tipo": "zocalo", "largo": [0.55], "alto": None, "tramo": 1, "lado": "cabecera brazo vertical"},
+                {"tipo": "zocalo", "largo": [], "alto": None, "tramo": 2, "lado": "brazo horizontal"},
+                {"tipo": "zocalo", "largo": [0.55], "alto": None, "tramo": 2, "lado": "cabecera brazo horizontal"}]},
+    {"nombre": "Lavadero", "con_pileta": True, "tramos": [{"largo": [1.44], "ancho": [0.62]}],
+     "extras": [{"tipo": "zocalo", "largo": [1.44], "alto": None, "tramo": 1, "lado": "trasero"},
+                {"tipo": "zocalo", "largo": [0.62], "alto": None, "tramo": 1, "lado": "lateral"}]},
+]}
+
+
+def test_silvina_zocalos_dibujados_sin_texto_entran_con_5cm():
+    r = build_dual_result(SILVINA, SILVINA_COTAS, None, ["COTIZAR EN:", "opción 1: PURASTONE PRIMA"])
+    zs = [z for t in _tramos(r) for z in t["zocalos"]]
+    assert len(zs) == 6 and all(z["alto_m"] == 0.05 for z in zs)
+    assert sorted(z["ml"] for z in zs) == [0.0, 0.55, 0.55, 0.62, 1.44, 2.16]
+    sin_largo = [z for z in zs if z["ml"] == 0.0][0]
+    assert sin_largo["m2"] == 0 and "completá el largo" in sin_largo["unanchored_reason"]
+
+
+def test_silvina_brazo_sin_cota_avisa_que_va_sin_la_esquina():
+    r = build_dual_result(SILVINA, SILVINA_COTAS)
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("tramo 2" in x and "sin la esquina" in x and "0.55" in x for x in textos)
+
+
+def test_tramo_unico_sin_largo_no_habla_de_esquina():
+    data = {"mesadas": [{"nombre": "Isla", "tramos": [{"largo": [], "ancho": [0.71]}]}]}
+    textos = [a["texto"] for a in build_dual_result(data, [0.71])["sectores"][0]["ambiguedades"]]
+    assert any("falta la cota del largo" in x for x in textos)
+    assert not any("esquina" in x for x in textos)
