@@ -171,7 +171,8 @@ def test_zocalo_alzada_y_faldon_entran_al_tramo_y_se_marcan_verificar():
     ])
     t = _tramos(r)[0]
     assert [z["tipo"] for z in t["zocalos"]] == ["zocalo", "alzada"]
-    assert (t["zocalos"][0]["ml"], t["zocalos"][0]["alto_m"], t["zocalos"][0]["m2"]) == (1.65, 0.1, 0.17)
+    # el largo del zócalo sale del tramo (trasero = largo 4,37), no de la cota que eligió el modelo
+    assert (t["zocalos"][0]["ml"], t["zocalos"][0]["alto_m"], t["zocalos"][0]["m2"]) == (4.37, 0.1, 0.44)
     assert t["zocalos"][1]["m2"] == 0.39
     assert (t["frentin"][0]["ml"], t["frentin"][0]["alto_m"]) == (1.59, 0.04)
     for item in (*t["zocalos"], *t["frentin"]):
@@ -185,10 +186,18 @@ def test_extras_no_cambian_los_m2_de_mesada():
     assert _tramos(sin)[0]["m2"] == _tramos(con)[0]["m2"]
 
 
-def test_largo_inventado_no_se_usa_el_zocalo_queda_en_0_para_completar():
+def test_el_largo_que_propone_el_modelo_para_un_zocalo_se_ignora():
     r = _con_extras([{"tipo": "zocalo", "largo": [3.33], "alto": 0.10}])
     z = _tramos(r)[0]["zocalos"]
-    assert len(z) == 1 and z[0]["ml"] == 0.0 and z[0]["status"] == "UNANCHORED"
+    assert len(z) == 1 and z[0]["ml"] == 4.37 and z[0]["status"] == "UNANCHORED"
+
+
+def test_zocalo_de_un_tramo_sin_largo_queda_en_0_para_completar():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [{"largo": [2.16], "ancho": [0.55]}, {"largo": [], "ancho": [0.55]}],
+                         "extras": [{"tipo": "zocalo", "tramo": 2, "lado": "trasero", "alto": None}]}]}
+    r = build_dual_result(data, [2.16, 0.55])
+    z = _tramos(r)[1]["zocalos"]
+    assert len(z) == 1 and z[0]["ml"] == 0.0
     assert any("sin cota de largo" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
 
 
@@ -214,10 +223,42 @@ def test_alto_que_no_figura_en_lo_leido_se_conserva_en_verificar():
     assert "no figura entre las medidas leídas" in f["unanchored_reason"]
 
 
-def test_largo_sumado_de_dos_cotas_se_avisa():
-    r = _con_extras([{"tipo": "zocalo", "largo": [1.65, 1.99], "alto": 0.10}])
+def test_zocalo_de_cabecera_mide_el_ancho_del_tramo():
+    r = _con_extras([{"tipo": "zocalo", "lado": "cabecera", "alto": 0.10}])
     z = _tramos(r)[0]["zocalos"][0]
-    assert z["ml"] == 3.64 and "suma de cotas" in z["unanchored_reason"]
+    assert z["ml"] == 0.62 and "cabecera" in z["unanchored_reason"]
+
+
+def test_zocalo_en_el_frente_se_descarta_con_aviso():
+    # Leo r80: el modelo puso un zócalo de 4,37 en el frente de la U (lado libre).
+    r = _con_extras([{"tipo": "zocalo", "lado": "frente", "alto": 0.10}])
+    assert _tramos(r)[0]["zocalos"] == []
+    assert any("frente" in a["texto"] and "descartó" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+
+
+def test_un_solo_trasero_y_hasta_dos_cabeceras_por_tramo():
+    r = _con_extras([{"tipo": "zocalo", "lado": "trasero", "alto": 0.1},
+                     {"tipo": "zocalo", "lado": "fondo contra pared", "alto": 0.1},
+                     {"tipo": "zocalo", "lado": "cabecera izquierda", "alto": 0.1},
+                     {"tipo": "zocalo", "lado": "cabecera derecha", "alto": 0.1},
+                     {"tipo": "zocalo", "lado": "lateral extra", "alto": 0.1}])
+    assert sorted(z["ml"] for z in _tramos(r)[0]["zocalos"]) == [0.62, 0.62, 4.37]
+
+
+def test_clase_de_lado():
+    from app.modules.quote_engine.scanned_plan_pieces import clase_de_lado
+    assert clase_de_lado("brazo vertical izquierdo (contra pared)") == "trasero"
+    assert clase_de_lado("cabecera superior pata vertical") == "cabecera"
+    assert clase_de_lado("brazo horizontal inferior (frente)") == "frente"
+    assert clase_de_lado("") == "trasero"
+
+
+def test_segunda_pata_de_l_con_esquina_restada_suma_la_esquina_al_trasero():
+    data = {"mesadas": [{"nombre": "Cocina", "tramos": [
+        {"largo": [2.16], "ancho": [0.55]}, {"largo": [1.90], "menos": [0.55], "ancho": [0.55]}],
+        "extras": [{"tipo": "zocalo", "tramo": 2, "lado": "trasero", "alto": None}]}]}
+    t = _tramos(build_dual_result(data, [2.16, 1.90, 0.55]))
+    assert t[1]["largo_m"]["valor"] == 1.35 and t[1]["zocalos"][0]["ml"] == 1.9
 
 
 def test_tipo_desconocido_se_ignora():
@@ -295,8 +336,8 @@ def test_extras_repetidos_no_se_duplican():
 
 
 def test_dos_zocalos_iguales_en_lados_distintos_se_conservan():
-    e1 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "izquierdo"}
-    e2 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "derecho"}
+    e1 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "cabecera izquierda"}
+    e2 = {"tipo": "zocalo", "largo": [1.65], "alto": 0.10, "lado": "cabecera derecha"}
     assert len(_tramos(_con_extras([e1, e2]))[0]["zocalos"]) == 2
 
 # ── Pata de la L sin cota propia: queda en blanco con aviso ─────────────────
@@ -370,21 +411,6 @@ def test_faldon_armado_no_dispara_el_aviso_de_zocalos():
 
 
 # ── Zócalo de largo = espesor (caso foto de CAD) ────────────────────────────
-def test_zocalo_con_largo_de_espesor_se_descarta_y_el_bueno_queda():
-    r = _con_extras([
-        {"tipo": "zocalo", "largo": [4.37], "alto": 0.10},
-        {"tipo": "zocalo", "largo": [0.62], "alto": 0.10},
-    ], NOTAS_X + ["Zócalo 0,05"])
-    r2 = build_dual_result({"mesadas": [{"nombre": "Cocina", "tramos": [{"largo": [4.37], "ancho": [0.62]}],
-        "extras": [{"tipo": "zocalo", "largo": [4.37], "alto": 0.05}, {"tipo": "zocalo", "largo": [0.05], "alto": 0.05}]}]},
-        COTAS_X + [0.05], None, NOTAS_X)
-    z = _tramos(r2)[0]["zocalos"]
-    assert [(i["ml"], i["alto_m"]) for i in z] == [(4.37, 0.05)]
-    textos = [a["texto"] for a in r2["sectores"][0]["ambiguedades"]]
-    assert any("tamaño de un espesor" in x for x in textos)
-    assert len(_tramos(r)[0]["zocalos"]) == 2
-
-
 def test_prompt_pide_alto_del_lateral_de_isla():
     from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
     assert "vista lateral de la isla" in _PROMPT and "no lo dejes con" in _PROMPT
@@ -426,7 +452,7 @@ def test_zocalo_dibujado_sin_rotulo_ni_texto_entra_con_5cm_para_verificar():
     # Regla de Javi 03/12 (revierte #666): barra dibujada sin texto = zócalo de 5 cm, VERIFICAR.
     r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=[])
     z = _tramos(r)[0]["zocalos"]
-    assert len(z) == 1 and z[0]["ml"] == 1.65 and z[0]["alto_m"] == 0.05
+    assert len(z) == 1 and z[0]["ml"] == 4.37 and z[0]["alto_m"] == 0.05
     assert z[0]["status"] == "UNANCHORED" and "por defecto" in z[0]["unanchored_reason"]
 
 
@@ -436,16 +462,19 @@ def _l_con_extras(extras):
     return build_dual_result(data, [2.16, 1.50, 0.60, 0.05], None, SOLO_NOMBRES)
 
 
-def test_prompt_pide_un_zocalo_por_cada_lado_contra_pared_con_barra():
+def test_prompt_pide_el_lado_del_zocalo_y_no_el_largo():
     from app.modules.quote_engine.scanned_plan_pieces import _PROMPT
-    assert "NO te quedes con el lado más largo" in _PROMPT and "CADA lado contra pared" in _PROMPT
+    assert "Recorré los 4 lados" in _PROMPT
+    assert '"trasero" | "cabecera"' in _PROMPT
+    assert 'NO pongas "largo"' in _PROMPT
+    assert "Nunca agregues zócalo en un lado libre" in _PROMPT
 
 
 def test_l_con_barra_en_varios_lados_suma_todos_los_zocalos():
     r = _l_con_extras([
-        {"tipo": "zocalo", "largo": [2.16], "alto": None, "tramo": 1},
-        {"tipo": "zocalo", "largo": [0.60], "alto": None, "tramo": 1},
-        {"tipo": "zocalo", "largo": [1.50], "alto": None, "tramo": 2},
+        {"tipo": "zocalo", "lado": "trasero", "alto": None, "tramo": 1},
+        {"tipo": "zocalo", "lado": "cabecera", "alto": None, "tramo": 1},
+        {"tipo": "zocalo", "lado": "trasero", "alto": None, "tramo": 2},
     ])
     zs = [z for t in _tramos(r) for z in t["zocalos"]]
     assert round(sum(z["ml"] for z in zs), 2) == 4.26
@@ -516,3 +545,33 @@ def test_tramo_unico_sin_largo_no_habla_de_esquina():
     textos = [a["texto"] for a in build_dual_result(data, [0.71])["sectores"][0]["ambiguedades"]]
     assert any("falta la cota del largo" in x for x in textos)
     assert not any("esquina" in x for x in textos)
+
+
+def test_params_de_modelo_4x_usa_temperatura_0_y_5x_no():
+    from app.modules.quote_engine.scanned_plan_pieces import params_de_modelo
+    assert params_de_modelo("claude-sonnet-4-6") == {"model": "claude-sonnet-4-6", "max_tokens": 2000, "temperature": 0}
+    p = params_de_modelo("claude-sonnet-5-5")
+    assert "temperature" not in p and p["max_tokens"] >= 16000
+
+
+def test_la_respuesta_ignora_bloques_de_pensamiento(monkeypatch):
+    import asyncio
+    import anthropic
+    from types import SimpleNamespace
+    from app.modules.quote_engine import scanned_plan_pieces as spp
+
+    data = '{"mesadas": [{"nombre": "Mesada", "tramos": [{"largo": [2.16], "ancho": [0.6]}]}], "extras": []}'
+    resp = SimpleNamespace(content=[SimpleNamespace(type="thinking", text=None, thinking=""),
+                                    SimpleNamespace(type="text", text=data)])
+    pedido = {}
+
+    class _Msgs:
+        async def create(self, **kw):
+            pedido.update(kw)
+            return resp
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", lambda **_: SimpleNamespace(messages=_Msgs()))
+    debug: dict = {}
+    r = asyncio.run(spp.propose_pieces(b"x", [2.16, 0.6], [], debug=debug, model="claude-sonnet-5-5"))
+    assert "error" not in debug and r is not None
+    assert "temperature" not in pedido

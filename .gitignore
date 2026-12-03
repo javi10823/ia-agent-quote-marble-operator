@@ -17,3 +17,6 @@ __pycache__/
 .claude/worktrees/
 AUDIT.md
 .DS_Store
+
+# Banco de regresión de planos: planos de clientes, nunca al repo
+bench-planos/
