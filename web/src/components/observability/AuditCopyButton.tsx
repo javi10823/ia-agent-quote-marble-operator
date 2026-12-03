@@ -33,6 +33,8 @@ import { getSnapshot } from "@/lib/audit-snapshot";
 
 interface Props {
   quoteId: string;
+  /** Botón con texto («📋 Copiar para debug») para la barra de cada paso; sin esto es el ícono del topbar. */
+  labeled?: boolean;
 }
 
 /** Copia al portapapeles; si la API moderna falla (Safari pierde el permiso tras esperar), usa el método viejo. */
@@ -62,7 +64,7 @@ async function copyText(text: string): Promise<boolean> {
 
 type CopyState = "idle" | "loading" | "copied" | "error";
 
-export function AuditCopyButton({ quoteId }: Props) {
+export function AuditCopyButton({ quoteId, labeled = false }: Props) {
   const [state, setState] = useState<CopyState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -119,7 +121,9 @@ export function AuditCopyButton({ quoteId }: Props) {
         ? "✓ Copiado"
         : state === "error"
           ? "✗ Error"
-          : "📋";
+          : labeled
+            ? "📋 Copiar para debug"
+            : "📋";
 
   const title =
     state === "error" && errorMsg
@@ -141,6 +145,22 @@ export function AuditCopyButton({ quoteId }: Props) {
         whiteSpace: "nowrap",
       }
     : {};
+
+  if (labeled) {
+    return (
+      <button
+        type="button"
+        className="btn ghost sm"
+        title={title}
+        onClick={handleClick}
+        data-testid="debug-copy-button"
+        data-state={state}
+        disabled={state === "loading"}
+      >
+        {state === "loading" ? "Copiando…" : label}
+      </button>
+    );
+  }
 
   return (
     <button
