@@ -40,7 +40,10 @@ def detect_option_materials(text: str | None) -> list[str]:
     out: list[str] = []
     for i, m in enumerate(ms):
         fin = ms[i + 1].start() if i + 1 < len(ms) else len(t)
-        nombre = re.split(r"[\n;]", t[m.end():fin])[0]
+        nombre = re.split(
+            r"[\n;]|\.\s|\s[-–]\s|,\s*(?=(?:con|sin|z[oó]calo|pileta|anafe|colocaci|flete|plazo)\b)",
+            t[m.end():fin], flags=re.I,
+        )[0]
         nombre = re.sub(r"\s+", " ", nombre).strip(" ,.;:-–")
         if nombre and nombre.lower() not in {o.lower() for o in out}:
             out.append(nombre)
@@ -56,9 +59,13 @@ def options_from_material_field(value: str | None) -> list[str]:
     por_opcion = detect_option_materials(v)
     if por_opcion:
         return por_opcion
+    if "(" in v:  # «Silestone (cocina) / Granito (lavadero)»: materiales por sector, no alternativas
+        return []
     out: list[str] = []
-    for parte in re.split(r"[/;|\n]", v):
+    for parte in re.split(r"\s+/\s+|;|\||\n", v):
         parte = re.sub(r"\s+", " ", parte).strip(" ,.;:-–")
+        if not re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}", parte):
+            continue
         if parte and parte.lower() not in {o.lower() for o in out}:
             out.append(parte)
     return out if len(out) >= 2 else []
@@ -158,6 +165,9 @@ async def resync_option_quotes(
     for h in hijas:
         if h.status != QuoteStatus.DRAFT or h.pdf_url or not h.material:
             continue
+        # Con ediciones propias de la opción (cualquier cambio que no sea una resincronización) no se pisa.
+        if any(isinstance(e, dict) and e.get("action") != "resync_opciones" for e in (h.change_history or [])):
+            continue
         calc_in = copy.deepcopy(inputs)
         calc_in["material"] = h.material
         try:
@@ -173,5 +183,6 @@ async def resync_option_quotes(
         h.quote_breakdown = bd
         h.total_ars = res.get("total_ars")
         h.total_usd = res.get("total_usd")
+        h.change_history = list(h.change_history or []) + [{"action": "resync_opciones"}]
         n += 1
     return n

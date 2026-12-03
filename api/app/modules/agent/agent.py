@@ -8209,8 +8209,13 @@ class AgentService:
                                 _made, _skip = await create_option_quotes(
                                     db, old_quote, inputs, _merged_bd, _opts, calculate=_calc_opt,
                                 )
+                                _info_opc = {"pedidas": _opts, "creadas": _made, "no_procesadas": _skip}
+                                if _skip:
+                                    calc_result.setdefault("_validation_warnings", []).append(
+                                        "Opciones de material NO procesadas (no están en el catálogo): " + ", ".join(_skip)
+                                    )
                                 if _made:
-                                    _merged_bd["opciones_material"] = {"pedidas": _opts, "creadas": _made, "no_procesadas": _skip}
+                                    _merged_bd["opciones_material"] = _info_opc
                                     await db.execute(
                                         update(Quote).where(Quote.id == save_to_qid).values(
                                             quote_breakdown=_merged_bd, quote_kind="obra_material",
@@ -8218,7 +8223,7 @@ class AgentService:
                                         )
                                     )
                                     await db.commit()
-                                    calc_result["_opciones_material"] = _merged_bd["opciones_material"]
+                                    calc_result["_opciones_material"] = _info_opc
                                 else:
                                     await db.rollback()
                     except Exception as _e_opt:  # noqa: BLE001

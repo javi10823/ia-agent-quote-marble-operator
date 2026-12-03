@@ -99,3 +99,22 @@ async def test_recalcular_la_base_actualiza_solo_las_opciones_en_borrador(db_ses
     assert n == 1
     await db_session.refresh(h1); await db_session.refresh(h2)
     assert h1.total_ars == 100 and h2.total_ars == 1
+
+
+def test_no_confunde_espesores_ni_materiales_por_sector_con_opciones():
+    assert options_from_material_field("Silestone Blanco Norte 20/30 mm") == []
+    assert options_from_material_field("Silestone (cocina) / Granito Gris Mara (lavadero)") == []
+
+
+def test_el_nombre_de_la_opcion_corta_donde_termina_el_material():
+    t = "opción 1: Silestone Blanco Norte. Zócalo 5cm, opción 2: Dekton Kelya. Zócalo 5cm, pileta Johnson"
+    assert detect_option_materials(t) == ["Silestone Blanco Norte", "Dekton Kelya"]
+
+
+async def test_resync_no_pisa_una_opcion_con_ediciones_propias(db_session):
+    base = Quote(id="e0", client_name="C", project="P", material="A", status="draft", messages=[])
+    h = Quote(id="e1", client_name="C", project="P", material="B", status="draft", messages=[],
+              comparison_group_id="e0", total_ars=1, change_history=[{"action": "patch_quote_mo"}])
+    db_session.add_all([base, h])
+    await db_session.commit()
+    assert await resync_option_quotes(db_session, base, {"material": "A"}, {}, calculate=_calc) == 0
