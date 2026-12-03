@@ -304,6 +304,7 @@ async def _run_dual_read(
     user_message: str = "",
     plan_filename: str = "",
     plan_hash: str | None = None,
+    plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -520,14 +521,16 @@ async def _run_dual_read(
                 logging.info(
                     f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
                 )
-        # Plano sin texto con cotas transcriptas: se arman las piezas con esas cotas
-        # (o sumas de ellas) y se valida contra los m² impresos. Si no sirve, sigue
-        # el lector de siempre.
-        if _sin_texto and extracted_cota_values:
+        # Plano con cotas (transcriptas de una foto o de la capa de texto de un PDF sin
+        # planilla): se arman las piezas con esas cotas (o sumas de ellas) y se valida
+        # contra los m² impresos. Si no sirve, sigue el lector de siempre. En PDFs con
+        # texto rinde más que el de recortes (banco: Mastrodicasa, COT_01, mesada-1).
+        _pdf_con_texto = not _sin_texto and crop_label == "plano" and planilla_m2 is None
+        if extracted_cota_values and (_sin_texto or _pdf_con_texto):
             from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
             _sp = await propose_pieces(
                 draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
-                notas=_plan_notas,
+                notas=_plan_notas if _sin_texto else (plan_notas or []),
             )
             if acceptable(_sp, _plan_areas):
                 _dual_result = _sp
@@ -4714,10 +4717,12 @@ class AgentService:
                                 # principal de errores tipo "1.75 / 2.35 inventados".
                                 _cotas_nopl_text = None
                                 _cotas_nopl_values: list[float] = []
+                                _notas_nopl: list[str] = []
                                 try:
                                     import pdfplumber as _pp_nopl
                                     from app.modules.quote_engine.cotas_extractor import (
                                         extract_cotas_from_drawing,
+                                        extract_specs_from_table,
                                         format_cotas_for_prompt,
                                     )
                                     with _pp_nopl.open(_io_nopl.BytesIO(plan_bytes)) as _pdf_nopl:
@@ -4729,6 +4734,7 @@ class AgentService:
                                                 table_x0=_page_w,  # full width — no planilla
                                                 dpi=_plan_dpi_nopl,
                                             )
+                                            _notas_nopl = extract_specs_from_table(_page_nopl, table_x0=_page_w)
                                             if _cotas_nopl:
                                                 _cotas_nopl_text = format_cotas_for_prompt(_cotas_nopl)
                                                 _cotas_nopl_values = [c.value for c in _cotas_nopl]
@@ -4750,6 +4756,7 @@ class AgentService:
                                     user_message=user_message,
                                     plan_filename=plan_filename,
                                     plan_hash=_raw_plan_hash,
+                                    plan_notas=_notas_nopl,
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc
