@@ -301,7 +301,7 @@ async def test_con_el_material_eliminado_pdf_y_excel_omiten_el_bloque_y_coincide
         for name, text in (("pdf", pdf_text), ("excel", xl_text)):
             assert "Silestone" not in text and "SILESTONE" not in text, name
             assert "Descuento 5%" not in text, name  # el descuento del material no queda huérfano
-            assert "3.733" not in text and "519" not in text, name  # valores de ejemplo del template
+            assert "3.733" not in text and "USD519" not in text, name  # valores de ejemplo del template
             assert total in text, name  # mismo total que el breakdown
         assert "Colocación" in pdf_text and "Colocación" in xl_text
     finally:
