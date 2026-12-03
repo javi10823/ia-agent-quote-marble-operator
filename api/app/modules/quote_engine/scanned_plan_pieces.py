@@ -156,7 +156,7 @@ MAX_EXTRA_ALTO_M = 1.2
 # Un recuadro rotulado "revestimiento" (similmadera, etc.) NO es piedra: si la IA lo agrega como
 # faldón "alto" (0,78 m) se descarta. Un lateral/pata de isla (alto ≈ altura de mesada) sí se conserva.
 MAX_FALDON_ALTO_M = 0.30
-_NO_PIEDRA_RE = re.compile(r"revestimiento|simil\s*madera|similmadera", re.I)
+_NO_PIEDRA_RE = re.compile(r"revestimiento|s[ií]mil\s*madera", re.I)
 _LADO_PIEDRA_RE = re.compile(r"lateral|pata|costado", re.I)
 
 

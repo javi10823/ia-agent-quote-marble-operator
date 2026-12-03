@@ -238,6 +238,7 @@ def test_hay_revestimiento_detecta_las_variantes():
     from app.modules.quote_engine.scanned_plan_pieces import hay_revestimiento
     assert hay_revestimiento(["Revestimiento similmadera"])
     assert hay_revestimiento(["revestimiento simil madera"])
+    assert hay_revestimiento(["Símil madera"])
     assert not hay_revestimiento(["LATERAL de mármol", "Zócalo 0,05"])
     assert not hay_revestimiento(None)
 
