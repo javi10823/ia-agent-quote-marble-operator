@@ -1283,7 +1283,7 @@ async def compare_quotes(quote_id: str, db: AsyncSession = Depends(get_db)):
     # Opciones de material: presupuestos independientes agrupados por comparison_group_id.
     if quote.comparison_group_id:
         grp = (await db.execute(
-            select(Quote).where(Quote.comparison_group_id == quote.comparison_group_id).order_by(Quote.created_at)
+            select(Quote).where(Quote.comparison_group_id == quote.comparison_group_id).order_by(Quote.created_at, Quote.id)
         )).scalars().all()
         if len(grp) >= 2:
             return QuoteCompareResponse(

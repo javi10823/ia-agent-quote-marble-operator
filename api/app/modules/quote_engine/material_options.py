@@ -47,6 +47,48 @@ def detect_option_materials(text: str | None) -> list[str]:
     return out if len(out) >= 2 else []
 
 
+def options_from_material_field(value: str | None) -> list[str]:
+    """Campo «Material» del Contexto con varias opciones: «A / B / C», «A; B», o «opción 1: A, opción 2: B».
+
+    La coma NO separa (los nombres la usan: «Granito Gris Mara, 20 mm»). Menos de 2 => [].
+    """
+    v = str(value or "")
+    por_opcion = detect_option_materials(v)
+    if por_opcion:
+        return por_opcion
+    out: list[str] = []
+    for parte in re.split(r"[/;|\n]", v):
+        parte = re.sub(r"\s+", " ", parte).strip(" ,.;:-–")
+        if parte and parte.lower() not in {o.lower() for o in out}:
+            out.append(parte)
+    return out if len(out) >= 2 else []
+
+
+def context_material_values(obj) -> list[str]:
+    """Valores de las filas «Material» del contexto (detectado o confirmado), busque donde busque."""
+    found: list[str] = []
+    if isinstance(obj, dict):
+        if str(obj.get("field", "")).strip().lower() == "material" and obj.get("value"):
+            found.append(str(obj["value"]))
+        for v in obj.values():
+            found += context_material_values(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            found += context_material_values(v)
+    return found
+
+
+def detect_all_options(brief_text: str | None, notas: str | None, breakdown: dict | None) -> list[str]:
+    """Opciones desde el brief, las notas del plano o el Contexto (confirmado primero: manda lo que el operador editó)."""
+    bd = breakdown or {}
+    for fuente in (bd.get("verified_context_analysis"), bd.get("context_analysis_pending")):
+        for val in context_material_values(fuente):
+            ops = options_from_material_field(val)
+            if ops:
+                return ops
+    return detect_option_materials("\n".join([brief_text or "", notas or ""]))
+
+
 def _norm(s: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
@@ -82,8 +124,7 @@ async def create_option_quotes(
             continue
         mat = res.get("material_name") or name
         if _norm(mat) in seen:
-            skipped.append(name)  # resolvió a un material que ya está cotizado
-            continue
+            continue  # resolvió a un material que ya está cotizado: no es «no procesada»
         seen.add(_norm(mat))
         bd = dict(res)
         for k in _HEREDADAS:
@@ -101,3 +142,36 @@ async def create_option_quotes(
         ))
         created.append({"id": qid, "material": mat})
     return created, skipped
+
+
+async def resync_option_quotes(
+    db: AsyncSession, base: Quote, inputs: dict, base_breakdown: dict, *, calculate: Callable[[dict], dict],
+) -> int:
+    """Si se recalcula la base (medidas, pileta, zócalos), las opciones en BORRADOR se recalculan con lo mismo.
+
+    Las que ya tienen PDF o salieron de borrador no se tocan. Devuelve cuántas se actualizaron. No hace commit.
+    """
+    hijas = (await db.execute(
+        select(Quote).where(Quote.comparison_group_id == base.id, Quote.id != base.id)
+    )).scalars().all()
+    n = 0
+    for h in hijas:
+        if h.status != QuoteStatus.DRAFT or h.pdf_url or not h.material:
+            continue
+        calc_in = copy.deepcopy(inputs)
+        calc_in["material"] = h.material
+        try:
+            res = calculate(calc_in)
+        except Exception:  # noqa: BLE001
+            continue
+        if not res.get("ok"):
+            continue
+        bd = dict(res)
+        for k in _HEREDADAS:
+            if k in base_breakdown and k not in bd:
+                bd[k] = copy.deepcopy(base_breakdown[k])
+        h.quote_breakdown = bd
+        h.total_ars = res.get("total_ars")
+        h.total_usd = res.get("total_usd")
+        n += 1
+    return n

@@ -62,3 +62,40 @@ async def test_reintentar_no_duplica_las_opciones(db_session):
     c2, _ = await create_option_quotes(db_session, base, {"material": "x"}, bd, ops, calculate=_calc)
     await db_session.commit()
     assert len(c1) == 1 and c2 == []
+
+
+from app.modules.quote_engine.material_options import detect_all_options, options_from_material_field
+
+
+def test_campo_material_del_contexto_acepta_varias_opciones():
+    assert options_from_material_field("Purastone Prima / Purastone Blanco Paloma / Travertino") == [
+        "Purastone Prima", "Purastone Blanco Paloma", "Travertino"]
+    assert options_from_material_field("Granito Gris Mara, 20 mm") == []  # la coma no separa
+    assert options_from_material_field("Silestone Blanco Norte") == []
+
+
+def test_detecta_en_el_contexto_confirmado_antes_que_en_el_brief():
+    bd = {"verified_context_analysis": {"data_known": [{"field": "Material", "value": "Dekton Kelya / Neolith Estatuario"}]}}
+    assert detect_all_options("opción 1: A\nopción 2: B", "", bd) == ["Dekton Kelya", "Neolith Estatuario"]
+
+
+def test_detecta_en_el_brief_sin_contexto():
+    assert detect_all_options("cotizar en opción 1: Silestone X, opción 2: Dekton Y", "", {}) == ["Silestone X", "Dekton Y"]
+
+
+from app.modules.quote_engine.material_options import resync_option_quotes
+
+
+async def test_recalcular_la_base_actualiza_solo_las_opciones_en_borrador(db_session):
+    base = Quote(id="s0", client_name="C", project="P", material="A", status="draft", messages=[])
+    h1 = Quote(id="s1", client_name="C", project="P", material="B", status="draft", messages=[],
+               comparison_group_id="s0", total_ars=1)
+    h2 = Quote(id="s2", client_name="C", project="P", material="D", status="draft", messages=[],
+               comparison_group_id="s0", total_ars=1, pdf_url="/x.pdf")
+    db_session.add_all([base, h1, h2])
+    await db_session.commit()
+    n = await resync_option_quotes(db_session, base, {"material": "A"}, {}, calculate=_calc)
+    await db_session.commit()
+    assert n == 1
+    await db_session.refresh(h1); await db_session.refresh(h2)
+    assert h1.total_ars == 100 and h2.total_ars == 1
