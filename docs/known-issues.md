@@ -424,3 +424,9 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 ## Paso 4 · presupuesto enviado (notas de revisión PR #655)
 - Bloquear la edición de un presupuesto ENVIADO devuelve 409 `presupuesto_enviado`; el editor lo explica, pero no dice dónde se vuelve a «Generado» en la UI (el operador debe saber que existe esa transición).
 - `ApiError.code` ahora trae el `detail` del backend en editar/deshacer línea; el resto de los endpoints del cálculo todavía muestra solo `HTTP <status>`.
+
+## Revisión del plano de Silvina Paloma (03/12/2026)
+- **Zócalos dibujados sin texto (pendiente de decisión de Javi):** el plano dibuja barras de 0,05 y el taller cobró zócalos reales (2,09 ml en el lavadero y 5,22 ml en la cocina, 5 cm). Desde #666 un zócalo sin texto del plano que lo nombre se descarta, así que el despiece de Silvina sale sin zócalos; solo queda el aviso «cotas de 0,05 m… cargalos a mano». Si se quiere leerlos solos hay que reponer la excepción de #653 (y medirla contra ECIC, donde #666 la quitó).
+- **Brazo horizontal de la L (sin cota de largo):** queda en blanco con aviso (no se inventa, ver #665). La pantalla de despiece lo muestra como «0» + VERIFICAR (`_serialize_dual_read_to_pieces`) y el total (3,42 m²) no lo incluye; la web debería mostrar «—» en vez de «0».
+- **Opciones de material en plano en una sola línea:** si el texto transcripto trae «_ opción 1: A _ opción 2: B» el nombre quedaba con «_» al final (corregido en la revisión); «TRAVERTINO» es ambiguo en el catálogo (mármol clásico/rústico/turco, Laminatto): la opción puede salir en «no procesadas».
+- **Faldón lateral de isla:** se cobra como pieza (71×90) y es correcto (el taller cobra pata 90×71); el nombre «Faldón» es solo la etiqueta del despiece. La tira de 10 cm y su pulido siguen siendo decisión del operador.

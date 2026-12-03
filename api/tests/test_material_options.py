@@ -129,3 +129,9 @@ def test_no_toma_condiciones_de_pago_ni_zocalos_por_materiales():
 def test_un_material_confirmado_en_el_contexto_desactiva_las_opciones_del_brief():
     bd = {"verified_context_analysis": {"data_known": [{"field": "Material", "value": "Purastone Prima"}]}}
     assert detect_all_options("opción 1: A\nopción 2: B", "", bd) == []
+
+
+def test_opciones_en_una_sola_linea_con_guiones_bajos_del_plano():
+    from app.modules.quote_engine.material_options import detect_option_materials
+    t = "COTIZAR EN: _ opción 1: PURASTONE PRIMA _ opción 2: PURASTONE blanco paloma _opción 3: TRAVERTINO"
+    assert detect_option_materials(t) == ["PURASTONE PRIMA", "PURASTONE blanco paloma", "TRAVERTINO"]
