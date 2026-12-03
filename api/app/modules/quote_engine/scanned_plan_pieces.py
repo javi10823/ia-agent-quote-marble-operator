@@ -46,7 +46,25 @@ Reglas:
 - Usá las superficies impresas para chequear tu armado: largo × ancho de los tramos de una mesada debería dar su superficie. Si no alcanza, falta una pata de la L: está acotada con dos o tres cotas seguidas en otro lado del dibujo.
 - La pileta, el anafe y las medidas de artefactos no son tramos.
 - Un recuadro rotulado "revestimiento" o "símil madera" NO es piedra: no lo agregues como faldón ni como pieza. El lateral de una isla (que baja hasta el piso) sí es una pieza: ponelo como faldón con "lado": "lateral".
-- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje."""
+- Zócalos, alzadas y faldones/frentines: si el plano dibuja o nombra alguno ("Zócalo de granito 0,10", "Alzada", "Faldón"), agregalo en "extras" de la mesada a la que pertenece: {{"tipo": "zocalo" | "alzada" | "faldon", "largo": [cotas], "alto": 0.10, "tramo": 1, "lado": "trasero"}}. "largo" sale de las cotas de arriba (una, o dos/tres seguidas) y "alto" de las cotas o de los textos del plano (0,10 / 7 cm); la cota chica (0,04 / 0,07 / 0,15) que figura junto al texto del extra es su alto. Un extra por cada zócalo, alzada o faldón nombrado. "tramo" es el número de tramo de la mesada donde apoya. Un zócalo sin altura escrita: dejá "alto" en null. No inventes extras que el plano no nombre ni dibuje.
+- Zócalos DIBUJADOS sin rótulo: en la planta un zócalo se ve como una barra fina (0,03 a 0,08 m de espesor) pegada al borde de la mesada que da contra la pared, por fuera del contorno, a veces con la cota chica (ej. 0,05) a su lado. Mirá la imagen lado por lado de cada mesada: si hay una barra así, agregá un extra "zocalo" con "largo" = las cotas del lado que acompaña la barra (una, o varias seguidas), "alto": null y "tramo" = el tramo al que está pegada. Una barra por lado; no la confundas con la mesada, el revestimiento ni el contorno de la pileta.{finas}"""
+
+
+MAX_BARRA_FINA_M = 0.08
+
+
+def cotas_barra_fina(cotas: list[float]) -> list[float]:
+    """Cotas chicas (≤ 8 cm): en una planta suelen ser el espesor de un zócalo dibujado."""
+    return sorted({round(c, 2) for c in cotas if 0 < c <= MAX_BARRA_FINA_M})
+
+
+def hint_barras_finas(cotas: list[float]) -> str:
+    finas = cotas_barra_fina(cotas)
+    if not finas:
+        return ""
+    txt = ", ".join(f"{c:.2f}" for c in finas)
+    return (f"\n- Se leyeron cotas de {txt} m: es el espesor de una barra fina dibujada (zócalo). "
+            "Buscá esa barra en el dibujo y agregala en \"extras\".")
 
 
 def _match(value: float, cotas: list[float]) -> float | None:
@@ -340,6 +358,11 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
         build_extras(mesada.get("extras"), cotas, altos_notas, tramos[first_tramo_idx:], notas, sin_piedra)
     if not tramos:
         return None
+    finas = cotas_barra_fina(cotas)
+    if finas and not any(t["zocalos"] for t in tramos):
+        notas.append(
+            f"El plano trae cotas de {', '.join(f'{c:.2f}' for c in finas)} m que suelen ser el espesor de "
+            "zócalos dibujados como barra fina, y no se pudo armar ninguno: revisá el plano y cargalos a mano")
     return {
         "sectores": [{
             "id": "sector_cocina", "tipo": "cocina", "tramos": tramos,
@@ -400,6 +423,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             cotas=", ".join(f"{c:.2f}" for c in cotas),
             areas=", ".join(f"{a:.2f}" for a in areas) or "(ninguna)",
             notas=" | ".join(notas or []) or "(ninguno)",
+            finas=hint_barras_finas(cotas),
         )
         if brief_text and brief_text.strip():
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
