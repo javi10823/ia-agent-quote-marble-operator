@@ -51,7 +51,7 @@ export const VALIDATION = {
    * Railway tiene MAX_FILE_SIZE=10MB (router.py validation loop). Alinear
    * defensa-en-profundidad. */
   PLAN_MAX_BYTES: 10 * 1024 * 1024, // 10 MB
-  PLAN_MIME: ["application/pdf"] as const,
+  PLAN_MIME: ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const,
   PHOTO_MAX_BYTES: 5 * 1024 * 1024, // 5 MB
   PHOTO_MIME: ["image/jpeg", "image/png"] as const,
   PHOTOS_MAX_COUNT: 5,
