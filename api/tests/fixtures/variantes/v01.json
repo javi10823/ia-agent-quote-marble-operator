@@ -1,0 +1,92 @@
+{
+ "cotas_m": [
+  2.4,
+  0.6
+ ],
+ "no_son_cotas": [
+  "10",
+  "2",
+  "1:20",
+  "12/10/26",
+  "1"
+ ],
+ "piezas": [
+  {
+   "nombre": "Mesada cocina",
+   "largo_m": 2.4,
+   "ancho_m": 0.6
+  }
+ ],
+ "m2_mesadas": 1.44,
+ "zocalo_ml": 2.4,
+ "descripcion": "Recta 2.40x0.60, metros con punto, carátula abajo-derecha con escala, fecha y N° de hoja; 'ZÓCALO 10 cm' rotulado.",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": true,
+  "rotate": 0,
+  "ancho_pt": 842,
+  "alto_pt": 595
+ },
+ "_textos": [
+  {
+   "s": "ZÓCALO 10 cm",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "GRANITO NEGRO BRASIL 2 cm",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "2.40",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0.60",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "OBRA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Cocina Fernández",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "ESCALA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:20",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "FECHA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "12/10/26",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "HOJA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1",
+   "rot": 0,
+   "kind": "no"
+  }
+ ]
+}

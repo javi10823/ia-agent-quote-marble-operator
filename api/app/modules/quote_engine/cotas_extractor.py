@@ -127,6 +127,66 @@ def _detect_prefix(text: str) -> tuple[Optional[str], str]:
     return None, text
 
 
+_UNIDAD_RE = re.compile(r'^(?P<num>\d+(?:[.,]\d+)?)\s*(?P<u>mm|cm|mts?|m)$', re.IGNORECASE)
+_SOLO_UNIDAD_RE = re.compile(r'^(mm|cm|mts?|m)\.?$', re.IGNORECASE)
+_NUM_RE = re.compile(r'^\d+(?:[.,]\d+)?$')
+_L_IGUAL_RE = re.compile(r'^L=\s*(?P<num>\d+(?:[.,]\d+)?)$')
+
+
+def _a_metros(num: str, unidad: str) -> str:
+    """'320' + 'cm' -> '3.20'; '1,50' + 'm' -> '1.50'; '4300' + 'mm' -> '4.30'."""
+    v = float(num.replace(',', '.'))
+    u = unidad.lower()
+    if u == 'cm':
+        v /= 100.0
+    elif u == 'mm':
+        v /= 1000.0
+    return f'{v:.2f}'
+
+
+def _normalizar_unidades(words: list[dict]) -> list[dict]:
+    """Cotas escritas con unidad ("1.50m", "320 cm", "62cm") o con "L=": se pasan a
+    metros con dos decimales para que sigan el camino normal de las cotas decimales.
+    La unidad suelta ("320" + "cm" como dos palabras) se une si está pegada en la misma línea.
+    """
+    out: list[dict] = []
+    usadas: set[int] = set()
+    ordenadas = sorted(range(len(words)), key=lambda i: (round(words[i].get('top', 0)), words[i].get('x0', 0)))
+    for pos, i in enumerate(ordenadas):
+        if i in usadas:
+            continue
+        w = dict(words[i])
+        t = str(w.get('text', '')).strip()
+        # "ZÓCALO 10 cm", "espesor 2 cm": una especificación, no una cota del dibujo.
+        # Hay una palabra de texto (>=3 letras) antes en la misma línea.
+        es_spec = any(
+            len(str(o.get('text', '')).strip().rstrip(':=')) >= 3
+            and str(o.get('text', '')).strip().rstrip(':=').isalpha()
+            and not _SOLO_UNIDAD_RE.match(str(o.get('text', '')).strip())
+            and abs(o.get('top', 0) - w.get('top', 0)) < 3
+            and o.get('x1', 0) <= w.get('x0', 0) + 1
+            for k, o in enumerate(words) if k != i
+        )
+        m = _UNIDAD_RE.match(t)
+        if es_spec:
+            pass
+        elif m:
+            w['text'] = _a_metros(m.group('num'), m.group('u'))
+        elif _L_IGUAL_RE.match(t):
+            w['text'] = _a_metros(_L_IGUAL_RE.match(t).group('num'), 'm')
+        elif _NUM_RE.match(t) and not w.get('_rotated') and pos + 1 < len(ordenadas):
+            j = ordenadas[pos + 1]
+            nxt = words[j]
+            if (_SOLO_UNIDAD_RE.match(str(nxt.get('text', '')).strip())
+                    and abs(nxt.get('top', 0) - w.get('top', 0)) < 3
+                    and -1 <= nxt.get('x0', 0) - w.get('x1', 0) <= 10):
+                w['text'] = _a_metros(t, str(nxt['text']).strip().rstrip('.'))
+                w['x1'] = nxt.get('x1', w.get('x1'))
+                usadas.add(j)
+        out.append(w)
+    return out
+
+
 def _rejoin_adjacent_numeric_tokens(words: list[dict]) -> list[dict]:
     """Fuse adjacent tokens that together form a valid decimal cota.
 
@@ -370,6 +430,7 @@ def extract_cotas_from_drawing(
 
     # Re-join adjacent tokens split by kerning
     drawing_words = _rejoin_adjacent_numeric_tokens(drawing_words)
+    drawing_words = _normalizar_unidades(drawing_words)
 
     # Parse each word into a Cota (if valid)
     raw_cotas: list[tuple[dict, float, Optional[str]]] = []

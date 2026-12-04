@@ -1,0 +1,87 @@
+{
+ "cotas_m": [
+  3.2,
+  0.6,
+  1.8,
+  0.95
+ ],
+ "no_son_cotas": [
+  "10",
+  "1:10",
+  "214"
+ ],
+ "piezas": [
+  {
+   "nombre": "Mesada pared",
+   "largo_m": 3.2,
+   "ancho_m": 0.6
+  },
+  {
+   "nombre": "Isla",
+   "largo_m": 1.8,
+   "ancho_m": 0.95
+  }
+ ],
+ "m2_mesadas": 3.63,
+ "zocalo_ml": 3.2,
+ "descripcion": "A0 apaisada, isla + recta, cotas con sufijo ' cm' (número y unidad separados), dibujo centrado grande; isla 'sin zócalo'.",
+ "_hoja": {
+  "papel": "a0",
+  "apaisada": true,
+  "rotate": 0,
+  "ancho_pt": 3370,
+  "alto_pt": 2384
+ },
+ "_textos": [
+  {
+   "s": "ZÓCALO 10 cm",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "sin zócalo",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "320 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "60 cm",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "180 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "95 cm",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "OBRA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Casa Pilar lote 214",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "ESCALA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:10",
+   "rot": 0,
+   "kind": "no"
+  }
+ ]
+}
