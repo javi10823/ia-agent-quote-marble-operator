@@ -41,7 +41,7 @@ MIN_DECIMAL_COTAS_FOR_INT = 4
 # decimales eran el rótulo de una ventana 2,20/1,80/0,60, que el lector usaba como mesada).
 CM_COTA_REGEX = re.compile(r'^[1-9]\d{1,2}$')
 CM_RANGO = (10, 600)  # 10 cm a 6 m
-MIN_CM_COTAS = 6
+MIN_CM_COTAS = 4
 CM_SOBRE_DECIMALES = 2  # al menos el doble de enteros en cm que de cotas decimales
 # Plano acotado en milímetros ("4300", "1500", "620"): enteros de 3-4 cifras. Se toman como mm solo si
 # el plano no está en cm, hay al menos 3 y alguna llega a 1 m o más (un plano en cm no pasa de 600).

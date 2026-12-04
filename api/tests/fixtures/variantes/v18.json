@@ -1,0 +1,97 @@
+{
+ "cotas_m": [
+  2.45,
+  1.6,
+  0.6,
+  0.6
+ ],
+ "no_son_cotas": [
+  "30/11/2026",
+  "1:20",
+  "1/1"
+ ],
+ "piezas": [
+  {
+   "nombre": "Tramo A",
+   "largo_m": 2.45,
+   "ancho_m": 0.6
+  },
+  {
+   "nombre": "Tramo B",
+   "largo_m": 1.0,
+   "ancho_m": 0.6
+  }
+ ],
+ "m2_mesadas": 2.07,
+ "zocalo_ml": 4.05,
+ "descripcion": "L en cm con cotas verticales giradas 270 (arriba-abajo) y otra en 90; 'Z' en bordes; carátula abajo a la derecha.",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": false,
+  "rotate": 0,
+  "ancho_pt": 595,
+  "alto_pt": 842
+ },
+ "_textos": [
+  {
+   "s": "Z",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Z",
+   "rot": 90,
+   "kind": null
+  },
+  {
+   "s": "245",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "160",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "60",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "60",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "FECHA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "30/11/2026",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "ESC",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:20",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "HOJA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1/1",
+   "rot": 0,
+   "kind": "no"
+  }
+ ]
+}

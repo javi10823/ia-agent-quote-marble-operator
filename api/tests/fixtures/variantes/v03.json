@@ -1,0 +1,82 @@
+{
+ "cotas_m": [
+  0.8,
+  0.5,
+  0.4,
+  0.3
+ ],
+ "no_son_cotas": [
+  "Ø40",
+  "h=10",
+  "2"
+ ],
+ "piezas": [
+  {
+   "nombre": "Mesada baño",
+   "largo_m": 0.8,
+   "ancho_m": 0.5
+  },
+  {
+   "nombre": "Repisa",
+   "largo_m": 0.4,
+   "ancho_m": 0.3
+  }
+ ],
+ "m2_mesadas": 0.52,
+ "zocalo_ml": 0.8,
+ "descripcion": "Baño con bacha en centímetros enteros, dibujo pegado al borde superior; 'Ø40' de la bacha y 'h=10' del zócalo son números no-cota; repisa de 0,40.",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": false,
+  "rotate": 0,
+  "ancho_pt": 595,
+  "alto_pt": 842
+ },
+ "_textos": [
+  {
+   "s": "Ø40",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "h=10",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "80",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "50",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "40",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "30",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "BAÑO PRINCIPAL",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Mármol travertino 2 cm, bacha de apoyo",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Grifería monocomando de pared",
+   "rot": 0,
+   "kind": null
+  }
+ ]
+}

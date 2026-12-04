@@ -10,9 +10,7 @@ import pytest
 from app.modules.quote_engine.cotas_extractor import extract_cotas_from_drawing
 
 FIX = Path(__file__).parent / "fixtures" / "variantes"
-CASOS = ["v01", "v05", "v07", "v08", "v17", "v20"]
-# v03, v13 y v18 (planos en cm con solo 4 cotas enteras) no se leen por texto: MIN_CM_COTAS = 6
-# es una decisión de riesgo (test_pocos_enteros_no_alcanzan_para_decidir_cm); cae a lectura por visión.
+CASOS = ["v01", "v03", "v05", "v07", "v08", "v13", "v17", "v18", "v20"]
 # v20: un "400" girado sin unidad clara no se lee todavía (limitación conocida).
 CONOCIDOS = {"v20": {0.4}}
 
