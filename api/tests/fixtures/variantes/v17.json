@@ -1,0 +1,105 @@
+{
+ "cotas_m": [
+  1.6,
+  0.5,
+  0.4,
+  0.8,
+  0.4
+ ],
+ "no_son_cotas": [
+  "Ø38",
+  "Ø38",
+  "h=15",
+  "28/11/26",
+  "1:10"
+ ],
+ "piezas": [
+  {
+   "nombre": "Vanitory",
+   "largo_m": 1.6,
+   "ancho_m": 0.5
+  }
+ ],
+ "m2_mesadas": 0.8,
+ "zocalo_ml": 1.6,
+ "descripcion": "A3 vertical visible, mediabox apaisado + /Rotate 270; vanitory doble bacha 1,60 m con dos Ø y 'h=15'; zócalo con sufijo.",
+ "_hoja": {
+  "papel": "a3",
+  "apaisada": false,
+  "rotate": 270,
+  "ancho_pt": 842,
+  "alto_pt": 1191
+ },
+ "_textos": [
+  {
+   "s": "Ø38",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "Ø38",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "h=15",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "1,60 m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0,50 m",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "40 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "80 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "40 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "BAÑO",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Suite",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "FECHA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "28/11/26",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "ESCALA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:10",
+   "rot": 0,
+   "kind": "no"
+  }
+ ]
+}

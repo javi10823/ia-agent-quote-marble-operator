@@ -1,0 +1,92 @@
+{
+ "cotas_m": [
+  3.1,
+  0.62,
+  1.45,
+  0.62
+ ],
+ "no_son_cotas": [
+  "h=5",
+  "21/11/26",
+  "1:25"
+ ],
+ "piezas": [
+  {
+   "nombre": "Tramo largo",
+   "largo_m": 3.1,
+   "ancho_m": 0.62
+  },
+  {
+   "nombre": "Tramo corto",
+   "largo_m": 0.83,
+   "ancho_m": 0.62
+  }
+ ],
+ "m2_mesadas": 2.4366,
+ "zocalo_ml": 4.55,
+ "descripcion": "A3 apaisada visible, mediabox vertical + /Rotate 270; mezcla en la misma hoja de metros con sufijo ('3.10m') y centímetros con sufijo ('62cm', '1,45 m').",
+ "_hoja": {
+  "papel": "a3",
+  "apaisada": true,
+  "rotate": 270,
+  "ancho_pt": 1191,
+  "alto_pt": 842
+ },
+ "_textos": [
+  {
+   "s": "3.10m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "62cm",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "1,45 m",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "62cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "Zócalo h=5 en paredes",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "FECHA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "21/11/26",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "ESC.",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:25",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "REV.",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "B",
+   "rot": 0,
+   "kind": null
+  }
+ ]
+}
