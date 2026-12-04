@@ -45,3 +45,15 @@ def test_comparar_suma_lineas_partidas_y_tolera_2_por_ciento_en_m2():
     assert comparar(esp, mo) == []
     esp2 = {"servicios": [{"servicio": "colocacion", "cantidad": 7.03}, {"servicio": "colocacion", "cantidad": 3.43}]}
     assert comparar(esp2, [{"description": "Colocación", "quantity": 7.03}, {"description": "Colocación", "quantity": 3.43}]) == []
+
+
+def test_colocacion_una_sola_linea_con_el_total_aunque_haya_varios_ambientes():
+    from app.modules.quote_engine.calculator import calculate_quote
+    inp = {"client_name": "x", "project": "x", "material": "Purastone Blanco Caña", "localidad": "Rosario",
+           "plazo": "20 días", "colocacion": True,
+           "pieces": [{"description": "Mesada cocina", "largo": 3.12, "prof": 0.62},
+                      {"description": "Mesada baño principal", "largo": 1.65, "prof": 0.38},
+                      {"description": "Mesada toilette", "largo": 1.4, "prof": 0.31}]}
+    r = calculate_quote(inp)
+    colocs = [i for i in r["mo_items"] if i["description"].startswith("Colocación")]
+    assert len(colocs) == 1 and abs(colocs[0]["quantity"] - r["material_m2"]) < 0.011

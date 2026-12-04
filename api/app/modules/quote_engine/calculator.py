@@ -1646,47 +1646,20 @@ def calculate_quote(input_data: dict) -> dict:
             "total": round(price * anafe_qty),
         })
 
-    # Colocación — split por ambiente cuando se detectan varios.
-    # Si las piezas tienen keywords "cocina", "lavadero", "baño", etc., emitimos
-    # una línea de colocación por ambiente. Cada uno respeta el mínimo de 1m².
-    # Si todas las piezas son del mismo ambiente (o no se detecta ninguno),
-    # se mantiene la línea única "Colocación" como antes.
+    # Colocación — UNA línea con el total de m² (como la cobra el taller, Javi 04/12), con el
+    # mínimo de 1 m². Antes se partía por ambiente y descartaba piezas sin ambiente (toilette).
     if colocacion:
         sku = "COLOCACIONDEKTON/NEOLITH" if is_sint else "COLOCACION"
         price, base = _get_mo_price(sku)
         min_qty = cfg("colocacion.min_quantity", 1.0)
-
-        # Agrupar m² por ambiente leyendo descriptions de las piezas finales
-        ambientes_m2: dict[str, float] = {}
-        for pd in piece_details:
-            if pd.get("_is_frentin") and not _faldon_suma_material():
-                continue
-            amb = _detect_ambiente(pd.get("description", ""))
-            if amb is None:
-                continue
-            qty_p = pd.get("quantity", 1) or 1
-            ambientes_m2[amb] = ambientes_m2.get(amb, 0) + (pd.get("m2", 0) * qty_p)
-
-        # Decidir: split solo si hay >= 2 ambientes detectados; si no, línea única.
-        if len(ambientes_m2) >= 2:
-            for amb, m2_amb in ambientes_m2.items():
-                qty = max(m2_amb, min_qty)
-                mo_items.append({
-                    "description": f"Colocación {amb.lower()}",
-                    "quantity": _round_half_up(qty, 2),
-                    "unit_price": price,
-                    "base_price": base,
-                    "total": round(price * qty),
-                })
-        else:
-            qty = max(total_m2, min_qty)
-            mo_items.append({
-                "description": "Colocación",
-                "quantity": _round_half_up(qty, 2),
-                "unit_price": price,
-                "base_price": base,
-                "total": round(price * qty),
-            })
+        qty = max(total_m2, min_qty)
+        mo_items.append({
+            "description": "Colocación",
+            "quantity": _round_half_up(qty, 2),
+            "unit_price": price,
+            "base_price": base,
+            "total": round(price * qty),
+        })
 
     # Frentín/faldón — MO is charged per METRO LINEAL, not per piece
     # frentin_ml = total metros lineales of faldón/frentín pieces
