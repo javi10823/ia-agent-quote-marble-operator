@@ -598,7 +598,7 @@ _SPEC_KEYS = (
     "neolith", "purastone", "puraprima", "laminatto", "quartz",
     "espesor", "20mm", "30mm", "2cm", "3cm",
     "frentin", "faldón", "faldon",
-    "regrueso",
+    "regrueso", "buña", "buna",
     "pulido", "pulida", "canto",
     "color", "terminación", "terminacion",
     "altura", "cm de altura",
@@ -679,6 +679,9 @@ def extract_specs_from_table(page, table_x0: float) -> list[str]:
 
     # Tabla lateral: x0 >= table_x0. Además, capturamos cualquier texto del
     # dibujo que matchee keywords (notas al pie tipo "ZOCALOS 5 cm altura").
+    # Fuentes sin tabla de caracteres (Ñ de AutoCAD): pdfplumber da «(cid:NN)»; se decodifica.
+    from app.modules.quote_engine.notas_servicios import decodificar_cid
+    raw_words = [{**w, "text": decodificar_cid(str(w.get("text", "")))} for w in raw_words]
     page_h = float(getattr(page, "height", 0) or 0)
     footer_cutoff = page_h * 0.95 if page_h else float("inf")
     caratula_cutoff = page_h * 0.05 if page_h else 0

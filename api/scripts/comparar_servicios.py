@@ -25,25 +25,39 @@ def _norm(s: str) -> str:
     return "".join(c for c in s if unicodedata.category(c) != "Mn")
 
 
+def coincide(cant: float, esperada: float) -> bool:
+    """Unidades (enteros chicos): exactas. Metros (ml, m²): ±2 %."""
+    esperada = float(esperada)
+    tol = 0.011 if esperada.is_integer() and esperada <= 20 else max(0.011, 0.02 * esperada)
+    return abs(cant - esperada) <= tol
+
+
+def emparejar(esperado: dict, mo_items: list[dict]):
+    """Empareja cada servicio esperado con líneas del sistema. Si el taller cobra un servicio en una
+    sola línea y el sistema lo parte (ej. colocación por ambiente), se SUMAN las líneas del sistema.
+    Si el taller tiene dos líneas del mismo servicio (por material), se empareja una a una."""
+    claves = [_norm(e["servicio"]) for e in esperado.get("servicios", [])]
+    usados: set[int] = set()
+    res = []
+    for exp, clave in zip(esperado.get("servicios", []), claves):
+        libres = [i for i, it in enumerate(mo_items) if i not in usados and clave in _norm(it.get("description", ""))]
+        if not libres:
+            res.append((exp, None, 0.0))
+            continue
+        idxs = libres if claves.count(clave) == 1 else libres[:1]
+        usados.update(idxs)
+        res.append((exp, idxs, sum(float(mo_items[i].get("quantity", 0)) for i in idxs)))
+    return res, usados
+
+
 def comparar(esperado: dict, mo_items: list[dict]) -> list[str]:
     problemas: list[str] = []
-    usados: set[int] = set()
-    for exp in esperado.get("servicios", []):
-        clave = _norm(exp["servicio"])
-        idx = next(
-            (i for i, it in enumerate(mo_items)
-             if i not in usados and clave in _norm(it.get("description", ""))),
-            None,
-        )
-        if idx is None:
+    emparejados, usados = emparejar(esperado, mo_items)
+    for exp, idxs, cant in emparejados:
+        if idxs is None:
             problemas.append(f"FALTA {exp['servicio']} (esperado {exp['cantidad']})")
-            continue
-        usados.add(idx)
-        cant = float(mo_items[idx].get("quantity", 0))
-        if abs(cant - float(exp["cantidad"])) > 0.011:
-            problemas.append(
-                f"CANTIDAD {exp['servicio']}: sistema {cant:g}, taller {exp['cantidad']:g}"
-            )
+        elif not coincide(cant, exp["cantidad"]):
+            problemas.append(f"CANTIDAD {exp['servicio']}: sistema {cant:g}, taller {exp['cantidad']:g}")
     for i, it in enumerate(mo_items):
         if i in usados:
             continue

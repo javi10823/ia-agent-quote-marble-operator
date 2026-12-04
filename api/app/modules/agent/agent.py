@@ -582,6 +582,9 @@ async def _run_dual_read(
         # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
         # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
         # UNANCHORED y el operador las corrige con dbl-click en la card.
+        if not _sin_texto and plan_notas:
+            from app.modules.quote_engine.notas_servicios import decodificar_cid
+            _dual_result["notas_texto_plano"] = [decodificar_cid(str(n)) for n in plan_notas]
         if _sin_texto:
             # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
             _dual_result["sin_texto_en_plano"] = True
@@ -7366,6 +7369,22 @@ class AgentService:
                     logging.warning(f"[brief-guard-multi-material] {save_to_qid}: " + " | ".join(_mm_notes))
             except Exception as _e_mm:  # noqa: BLE001
                 logging.warning(f"[brief-guard-multi-material] no se pudo evaluar: {_e_mm}")
+
+            # Guard 1d-bis: servicios que el plano pide por escrito (buña, agujero de apoyo en baños,
+            # faldón recto): los arma el código desde las notas del plano, no el modelo.
+            try:
+                from app.modules.quote_engine.notas_servicios import servicios_desde_notas
+                _ns_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _ns_dual = ((_ns_q.quote_breakdown or {}).get("dual_read_result") if _ns_q else None) or {}
+                _ns = servicios_desde_notas(_ns_dual.get("notas_texto_plano") or _ns_dual.get("notas_del_plano"), _ns_dual)
+                if _ns:
+                    logging.warning(f"[brief-guard-notas-servicios] {save_to_qid}: {_ns}")
+                    for _k, _v in _ns.items():
+                        inputs[_k] = _v
+                    if _ns.get("buna") or _ns.get("faldon_recto"):
+                        inputs["frentin"] = inputs.get("frentin", True)
+            except Exception as _e_ns:  # noqa: BLE001
+                logging.warning(f"[brief-guard-notas-servicios] no se pudo evaluar: {_e_ns}")
 
             # Guard 1e: skip_flete solo si el operador dijo que el cliente retira / sin flete.
             try:

@@ -82,6 +82,9 @@ _AMBIENTE_KEYWORDS = {
     "lavadero": "Lavadero",
     "baño": "Baño",
     "bano": "Baño",
+    "toilette": "Baño",
+    "toilete": "Baño",
+    "toilet": "Baño",
     "vanitory": "Vanitory",
     # «isla» NO es un ambiente: es una pieza de la cocina. Contarla partía la colocación en
     # «cocina» + «isla» (prueba 30/11: 8,69 m² en dos líneas en vez de 9,02 en una).
@@ -1624,6 +1627,13 @@ def calculate_quote(input_data: dict) -> dict:
             price, base = _get_mo_price(sku)
             mo_items.append({"description": "Agujero pileta apoyo", "quantity": qty, "unit_price": price, "base_price": base, "total": round(price * qty)})
 
+    # Agujeros de pileta de apoyo EXTRA (una bacha de apoyo por baño, además de la pileta principal).
+    _apoyo_extra = int(input_data.get("pileta_apoyo_extra") or 0)
+    if _apoyo_extra > 0:
+        sku = "PILETAAPOYODEKTON/NEO" if is_sint else "AGUJEROAPOYO"
+        price, base = _get_mo_price(sku)
+        mo_items.append({"description": "Agujero pileta apoyo", "quantity": _apoyo_extra, "unit_price": price, "base_price": base, "total": round(price * _apoyo_extra)})
+
     # Anafe (respects anafe_qty for edificio multi-tipología)
     if anafe:
         sku = "ANAFEDEKTON/NEOLITH" if is_sint else "ANAFE"
@@ -1720,7 +1730,11 @@ def calculate_quote(input_data: dict) -> dict:
                 "ℹ️ Sinterizado con frentín: según las reglas corresponde el refuerzo "
                 "MDF (SKU MDF, 1 por trabajo). No se incluyó: agregalo si aplica."
             )
-        if inglete or _corte45_siempre_con_faldon():
+        if input_data.get("buna"):
+            # Faldón recto con buña (terminación pedida en el plano): MOLBUÑA por ml del faldón.
+            price_b, base_b = _get_mo_price("MOLBUÑA")
+            mo_items.append({"description": "Buña", "quantity": ml, "unit_price": price_b, "base_price": base_b, "total": round(price_b * ml)})
+        if inglete or (_corte45_siempre_con_faldon() and not input_data.get("faldon_recto")):
             # Corte 45: ml × 2 × precio por ml (cut on both sides). Dux lo cobra siempre
             # junto con el faldón (7219-7254); `frentin.corte45_siempre=false` lo deja
             # solo cuando el pedido marca `inglete`.
