@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comparar_servicios import _norm  # noqa: E402
+from comparar_servicios import _norm, coincide, emparejar  # noqa: E402
 
 PESOS_LECTURA = {"m2": 30, "piezas": 25, "zocalo": 15, "faldon": 15, "blanco": 15}
 PESO_SERVICIOS = 0.30
@@ -88,22 +88,15 @@ def puntaje_piezas(got: list[dict], exp: list[dict]) -> float:
 def puntaje_servicios(esperado: dict, mo_items: list[dict]) -> float | None:
     """Por línea esperada: tipo y cantidad bien 1; tipo bien y cantidad mal 0,5; falta 0.
     Cada servicio de más suma 1 al divisor (2 si el taller dijo que no lo cobra).
-    Unidades exactas; ml y m² con ±2 %."""
+    Unidades exactas; ml y m² con ±2 %; un servicio partido en varias líneas se suma."""
     exp = esperado.get("servicios")
     if not exp or not mo_items:
         return None  # sin vara o sin cálculo: "sin medición", nunca 0
-    usados: set[int] = set()
+    emparejados, usados = emparejar(esperado, mo_items)
     suma = 0.0
-    for e in exp:
-        clave = _norm(e["servicio"])
-        idx = next((i for i, it in enumerate(mo_items)
-                    if i not in usados and clave in _norm(it.get("description", ""))), None)
-        if idx is None:
-            continue
-        usados.add(idx)
-        cant, ec = float(mo_items[idx].get("quantity", 0)), float(e["cantidad"])
-        tol = 0.011 if float(ec).is_integer() and ec <= 20 else 0.02 * ec
-        suma += 1.0 if abs(cant - ec) <= max(tol, 0.011) else 0.5
+    for e, idxs, cant in emparejados:
+        if idxs is not None:
+            suma += 1.0 if coincide(cant, e["cantidad"]) else 0.5
     extra = 0.0
     for i, it in enumerate(mo_items):
         if i in usados:
