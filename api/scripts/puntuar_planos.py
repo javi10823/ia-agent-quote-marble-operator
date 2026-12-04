@@ -154,7 +154,7 @@ def agregar_caso(corridas: list[dict]) -> dict:
     """Media, mínimo y estabilidad (% de corridas con el mismo juego de piezas) de un caso."""
     valores = [c["caso"] for c in corridas if c["caso"] is not None]
     if not valores:
-        return {"media": None, "min": None, "max": None, "estabilidad": None, "n": len(corridas)}
+        return {"media": None, "min": None, "max": None, "estabilidad": None, "n": len(corridas), "fallas": 0}
     firmas = [tuple(sorted((p["l"], p["a"]) for p in c.get("piezas_det") or [])) or
               (c["dims"].get("m2"), c["dims"].get("zocalo")) for c in corridas]
     moda = max(set(firmas), key=firmas.count)
@@ -204,13 +204,13 @@ def reporte_md(casos: dict[str, dict], g: dict, entorno: dict, regr: list[str]) 
     L = [f"# Acierto global — {p(g['global'])} % (vara confiable, {g['casos']} casos) · piso {p(g['piso'])} %",
          f"Desglose: lectura del despiece {p(g.get('lectura'))} % · servicios del cálculo {serv_txt}. "
          f"Entorno: " + ", ".join(f"{k}={v}" for k, v in entorno.items()), "",
-         "| caso | n | fallas | media | mín | estab. | cobertura | falta para 100 |", "|---|---|---|---|---|---|---|---|"]
+         "| caso | n | fallas | infra | media | mín | estab. | cobertura | falta para 100 |", "|---|---|---|---|---|---|---|---|---|"]
     for caso, c in sorted(casos.items(), key=lambda kv: (kv[1]["media"] is None, kv[1]["media"] or 0)):
         falta = None if c["media"] is None else (1 - c["media"]) * 100
         est = c["estabilidad"]
         est_txt = "—" if est is None else f"{est * 100:.0f} %" + (" ⚠️" if est < 0.8 else "")
         falta_txt = "—" if falta is None else f"{falta:.1f}"
-        L.append(f"| {caso} | {c['n']} | {c.get('fallas', 0)} | {p(c['media'])} | {p(c['min'])} | {est_txt} | "
+        L.append(f"| {caso} | {c['n']} | {c.get('fallas', 0)} | {c.get('infra', 0)} | {p(c['media'])} | {p(c['min'])} | {est_txt} | "
                  f"{c.get('cobertura', '')} | {falta_txt} |")
     L += ["", "Regresiones: " + ("; ".join(regr) if regr else "ninguna")]
     return "\n".join(L) + "\n"

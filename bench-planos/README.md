@@ -62,3 +62,10 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 Decisión de Javi (04/12): un croquis a mano no es una entrada confiable y el sistema no debe adivinar sus dígitos. c04 queda en el banco como caso conocido pero **fuera del número oficial** (m² y piezas con vara dudosa). Se probó releer cada cota con un recorte ampliado y no sirve como verificador general (en planos densos toma cotas vecinas y marcaría de más).
 
 El reporte incluye `tokens_por_corrida` (entrada y salida, para estimar costo con el precio vigente del modelo) y `latencia_corrida_s` (media y máxima por corrida del despiece; no incluye el cálculo ni la subida del plano).
+
+## Confiabilidad del número
+
+- **Servicios:** `servicios-sistema/<cNN>.json` guarda lo que cobra el sistema (descripción y cantidad, sin precios) para cada caso con `servicios` en su `esperado.json`. c10: captura de producción; c13: calculador local con los inputs reales y las notas del plano (no incluye el paso del modelo que arma los inputs). Se refrescan corriendo el caso de punta a punta (runner de Playwright) y bajando el presupuesto. Peso de Servicios en el global: 30 % × casos medidos / 8 (tope 8).
+- **Fallas de la API:** cada corrida registra errores y timeouts de la API. Si los hay, se reintenta hasta 2 veces; si sigue, se descarta del puntaje y se cuenta en la columna `infra` (no es un error de lectura). Concurrencia por defecto 3.
+- **Ruido del modelo:** c02, c03 y c05 son inestables por naturaleza (media y mínimo lo muestran). Para decidir un cambio, comparar contra la línea base con `--base` y N=5.
+- **Línea base** (04/12): 96,4 % global, piso 90,1 %, 13 casos, N=5, modelos de producción.
