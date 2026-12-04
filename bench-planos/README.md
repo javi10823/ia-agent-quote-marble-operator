@@ -14,6 +14,7 @@ Planos reales con el resultado que cobró el taller (`esperado.json`). Sirve par
 | `c10-cocina-3-tramos` | Tres tramos sueltos, «sin zócalo», cotas con texto rotado, 2 piletas | PDF con texto |
 | `c11-cocina-banos-toilette` | Cocina de 5,00 m que toca el borde superior de la hoja, 3 baños iguales, toilette con faldón; 3 materiales y 2 alturas de zócalo | PDF con texto |
 | `c12-cocina-l-isla-patas` | Hoja enorme (2384x1684 pt: a 300 dpi pasa los 8000 px de la API), anchos sin cero (".60"), L con isla y patas laterales | PDF con texto |
+| `c13-cocina-bano-toilette-frentin` | Cocina con escalón (2,73 + 0,39), baño principal y toilette con frentín; cotas con texto rotado e invertido; sin zócalo | PDF con texto |
 | `c06-bano-h`, `c07-bano-m`, `c08-bano-c` | desarrollos de baño con detalle de bacha | PDF con texto |
 
 ## Cómo se agrega un caso nuevo (de a uno)
