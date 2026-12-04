@@ -55,3 +55,7 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 
 - `--base bench-planos/lineas-base/casos.json` compara contra la línea base y sale con código 1 si algún caso regresa. La línea base actual (95,1 %, N=5, modelos de producción) se actualiza a mano cuando el equipo acepta un nuevo piso: correr con `--puntuar`, copiar el `.casos.json` generado a `lineas-base/casos.json` y commitearlo con el motivo.
 - `.github/workflows/bench-planos.yml` corre el banco cada lunes (y a pedido) y publica el reporte. **Requiere el secret `ANTHROPIC_API_KEY` en el repo**; sin él, el job falla de entrada.
+
+## Planos manuscritos
+
+Decisión de Javi (04/12): un croquis a mano no es una entrada confiable y el sistema no debe adivinar sus dígitos. c04 queda en el banco como caso conocido pero **fuera del número oficial** (m² y piezas con vara dudosa). Se probó releer cada cota con un recorte ampliado y no sirve como verificador general (en planos densos toma cotas vecinas y marcaría de más).
