@@ -22,7 +22,7 @@
  ],
  "servicios": [
   {
-   "servicio": "pegado de pileta",
+   "servicio": "pegado pileta",
    "cantidad": 1
   },
   {
@@ -30,7 +30,7 @@
    "cantidad": 2
   },
   {
-   "servicio": "faldon",
+   "servicio": "frentin",
    "cantidad": 1.4
   },
   {
@@ -46,7 +46,7 @@
    "cantidad": 3.27
   }
  ],
- "nota": "Cocina 3,12x0,62 'en dos tramos' (en el plano 2,73 + escalón de 0,39, ancho 0,62; el taller la cobra como una pieza), baño principal 1,65x0,38 y toilette 1,40x0,31 con frentín de 1,40x0,20 (el frentín va aparte: m2_mesadas = solo tapas, 3,00; el taller cobra 3,27 m² de material con el frentín de 0,28). Sin zócalo. Pileta de acero inox y anafe dibujados en la cocina; el plano dice 'perforaciones para anafe y bacha sin provisión' y 'baño: solo perforación para embudo de bacha apoyo'. Servicios del taller: pegado de pileta 1, agujero pileta apoyo 2, faldón 1,4 ml, buña 1,4 ml, flete 1, colocación 3,27 m² (no cobró agujero de anafe). Cotas con texto rotado e invertido en el PDF (26.0 = 0,62, 83.0 = 0,38, 13.0 = 0,31, 02.0 = 0,20). Brief reconstruido: el pedido original no está.",
+ "nota": "Cocina 3,12x0,62 'en dos tramos' (en el plano 2,73 + escalón de 0,39, ancho 0,62; el taller la cobra como una pieza), baño principal 1,65x0,38 y toilette 1,40x0,31 con frentín de 1,40x0,20 (el frentín va aparte: m2_mesadas = solo tapas, 3,00; el taller cobra 3,27 m² de material con el frentín de 0,28). Sin zócalo. Pileta de acero inox y anafe dibujados en la cocina; el plano dice 'perforaciones para anafe y bacha sin provisión' y 'baño: solo perforación para embudo de bacha apoyo'. Servicios del taller: pegado de pileta 1, agujero pileta apoyo 2, faldón 1,4 ml, buña 1,4 ml, flete 1, colocación 3,27 m² (no cobró agujero de anafe). Cotas con texto rotado e invertido en el PDF (26.0 = 0,62, 83.0 = 0,38, 13.0 = 0,31, 02.0 = 0,20). Brief reconstruido: el pedido original no está. Vocabulario: el 'faldón recto' del taller es el 'Armado frentín' del sistema.",
  "vara": {
   "servicios": "dudosa",
   "motivo_servicios": "brief reconstruido: el pedido original no está",
@@ -54,6 +54,7 @@
   "motivo": "el taller cobra la cocina como 3,12x0,62 y el plano la dibuja 2,73x0,62 + escalón 0,39x0,54: partición distinta, mismos m² (decisión 03/12)"
  },
  "servicios_no_cobrados": [
-  "anafe"
+  "anafe",
+  "corte 45"
  ]
 }
