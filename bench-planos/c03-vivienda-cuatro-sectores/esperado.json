@@ -3,5 +3,10 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 12.37,
  "zocalos_en_0": 0,
- "nota": "Baño contado 1 vez (el lector no maneja cantidad). Taller: baño 2,74 ml, cocina 1,30+2,70, lavadero 5,63; galería sin zócalo."
+ "nota": "Baño contado 1 vez (el lector no maneja cantidad). Taller: baño 2,74 ml, cocina 1,30+2,70, lavadero 5,63; galería sin zócalo.",
+ "vara": {
+  "zocalo": "dudosa",
+  "faldon": "dudosa",
+  "motivo": "extras del taller fuera del plano; m² confiable"
+ }
 }

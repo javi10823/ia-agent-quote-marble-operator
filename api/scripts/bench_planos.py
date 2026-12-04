@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "bench-planos"
 USO = {"input": 0, "output": 0}
@@ -77,6 +78,8 @@ def metricas(dual: dict | None) -> dict:
         "zocalos": len(zocalos),
         "zocalos_en_0": sum(1 for z in zocalos if not z.get("ml")),
         "faldones": sum(len(t.get("frentin") or []) for t in tramos),
+        "piezas_det": [{"l": t["largo_m"]["valor"], "a": t["ancho_m"]["valor"], "cant": 1}
+                       for t in tramos if (t.get("largo_m") or {}).get("valor") and (t.get("ancho_m") or {}).get("valor")],
         "piezas": [f'{t["descripcion"][:30]}: {(t.get("largo_m") or {}).get("valor")}×{(t.get("ancho_m") or {}).get("valor")}'
                    + "".join(f' | Z {z.get("lado", "")[:18]} {z.get("ml")}' for z in t.get("zocalos") or [])
                    for t in tramos],
@@ -168,6 +171,8 @@ async def main() -> None:
     ap.add_argument("--n", type=int, default=1)
     ap.add_argument("--dir", default=os.environ.get("BENCH_PLANOS_DIR", str(DEFAULT_DIR)))
     ap.add_argument("--etiqueta", default="")
+    ap.add_argument("--puntuar", action="store_true",
+                    help="además del detalle, puntaje 0-100 %% por caso y global (reporte .md en resultados/)")
     args = ap.parse_args()
     base = Path(args.dir)
     todos = sorted(p.name for p in base.iterdir() if (p / "etapa1.json").exists() or (p / "caso.json").exists())
@@ -191,6 +196,32 @@ async def main() -> None:
     res_dir.mkdir(exist_ok=True)
     nombre = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.etiqueta}" if args.etiqueta else "")
     (res_dir / f"{nombre}.json").write_text(json.dumps({"tokens": USO, "filas": filas}, ensure_ascii=False, indent=1))
+    if args.puntuar:
+        escribir_reporte(base, filas, res_dir / f"{nombre}.md")
+
+
+def escribir_reporte(base: Path, filas: list[dict], destino: Path) -> None:
+    """Puntaje por caso y global. Servicios no se miden acá (hace falta el cálculo): quedan
+    'sin medición'. Ver scripts/puntuar_planos.py."""
+    import platform
+
+    import pdfplumber
+
+    import puntuar_planos as pp
+
+    por_caso: dict[str, list[dict]] = {}
+    for f in filas:
+        e = json.loads((base / f["caso"] / "esperado.json").read_text())
+        if f.get("error"):
+            continue
+        por_caso.setdefault(f["caso"], []).append(pp.puntuar_corrida(f, e))
+    casos = {c: {**pp.agregar_caso(rs), "cobertura": rs[0]["cobertura"]} for c, rs in por_caso.items()}
+    g = pp.global_(casos, set())
+    entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
+               "modelo": os.environ.get("PLANOS_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
+    texto = pp.reporte_md(casos, g, entorno, [])
+    destino.write_text(texto)
+    print("\n" + texto)
 
 
 if __name__ == "__main__":

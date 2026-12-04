@@ -4,12 +4,34 @@
  "zocalo_ml": 4.3,
  "faldones": 0,
  "servicios": [
-  {"servicio": "anafe", "cantidad": 1},
-  {"servicio": "pegado de pileta", "cantidad": 1},
-  {"servicio": "faldon", "cantidad": 13.05},
-  {"servicio": "corte 45", "cantidad": 29.61},
-  {"servicio": "colocacion", "cantidad": 7.22},
-  {"servicio": "flete", "cantidad": 1}
+  {
+   "servicio": "anafe",
+   "cantidad": 1
+  },
+  {
+   "servicio": "pegado de pileta",
+   "cantidad": 1
+  },
+  {
+   "servicio": "faldon",
+   "cantidad": 13.05
+  },
+  {
+   "servicio": "corte 45",
+   "cantidad": 29.61
+  },
+  {
+   "servicio": "colocacion",
+   "cantidad": 7.22
+  },
+  {
+   "servicio": "flete",
+   "cantidad": 1
+  }
  ],
- "nota": "Cocina en L (3,70x0,60 en tramos + 1,15x0,60, en el plano 4,30 y .60/1,15) con isla de 2,00x0,80 y patas laterales de isla (H 0,90, regrueso 4 cm): 2 patas 0,80x0,90 + 2 patas internas 0,80x0,20. Taller (m² de material 7,22): 2,22 + 0,69 + 1,60 + 1,44 + 0,32 de patas + 0,52 de frentín (13,05 ml x 0,04) + 0,43 de zócalo (4,30 ml x 0,10). m2_mesadas = solo las tapas (4,51); las patas (1,76 m²) y el frentín son piezas aparte. Servicios del taller (por tipo y cantidad, no precio): 1 anafe, 1 pileta, faldón 13,05 ml, corte 45 29,61 ml, colocación 7,22 m², flete 1 y 0,5 de refuerzo MDF. Brief reconstruido: el pedido original no está."
+ "nota": "Cocina en L (3,70x0,60 en tramos + 1,15x0,60, en el plano 4,30 y .60/1,15) con isla de 2,00x0,80 y patas laterales de isla (H 0,90, regrueso 4 cm): 2 patas 0,80x0,90 + 2 patas internas 0,80x0,20. Taller (m² de material 7,22): 2,22 + 0,69 + 1,60 + 1,44 + 0,32 de patas + 0,52 de frentín (13,05 ml x 0,04) + 0,43 de zócalo (4,30 ml x 0,10). m2_mesadas = solo las tapas (4,51); las patas (1,76 m²) y el frentín son piezas aparte. Servicios del taller (por tipo y cantidad, no precio): 1 anafe, 1 pileta, faldón 13,05 ml, corte 45 29,61 ml, colocación 7,22 m², flete 1 y 0,5 de refuerzo MDF. Brief reconstruido: el pedido original no está.",
+ "vara": {
+  "servicios": "dudosa",
+  "motivo_servicios": "brief reconstruido: el pedido original no está"
+ }
 }

@@ -20,5 +20,9 @@
  ],
  "servicios_no_cobrados": [
   "anafe"
- ]
+ ],
+ "vara": {
+  "servicios": "dudosa",
+  "motivo_servicios": "brief reconstruido: el pedido original no está"
+ }
 }
