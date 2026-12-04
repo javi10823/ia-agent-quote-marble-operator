@@ -27,13 +27,13 @@
   "cobertura": "2/5"
  },
  "c04-cocina-a-mano": {
-  "media": 0.7799773755656106,
-  "min": 0.7799773755656106,
-  "max": 0.7799773755656106,
+  "media": 1.0,
+  "min": 1.0,
+  "max": 1.0,
   "estabilidad": 1.0,
   "n": 5,
   "fallas": 0,
-  "cobertura": "4/5"
+  "cobertura": "2/5"
  },
  "c05-mesada-chica-mensulas": {
   "media": 0.9233333333333333,
