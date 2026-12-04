@@ -113,7 +113,7 @@ npm run dev                     # corre en localhost:3000
 ```
 DATABASE_URL=postgresql+asyncpg://marble:marble_dev@localhost:5432/marble_operator
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-sonnet-4-5-20251001
+ANTHROPIC_MODEL=claude-sonnet-4-6
 GOOGLE_SERVICE_ACCOUNT_FILE=service-account.json
 GOOGLE_DRIVE_FOLDER_ID=<id-de-carpeta-raiz-en-drive>
 APP_ENV=development

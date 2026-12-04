@@ -146,7 +146,7 @@ git push -u origin main
 ```
 DATABASE_URL=<from PostgreSQL>
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-sonnet-4-5-20251001
+ANTHROPIC_MODEL=claude-sonnet-4-6
 GOOGLE_DRIVE_FOLDER_ID=<root folder ID in Drive>
 APP_ENV=production
 CORS_ORIGINS=https://YOUR-APP.vercel.app
@@ -220,7 +220,7 @@ npm run dev                   # runs on localhost:3000
 |----------|-------------|
 | `DATABASE_URL` | PostgreSQL connection string (asyncpg) |
 | `ANTHROPIC_API_KEY` | Anthropic API key |
-| `ANTHROPIC_MODEL` | Model to use (default: claude-sonnet-4-5-20251001) |
+| `ANTHROPIC_MODEL` | Model to use (default: claude-sonnet-4-6) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | Path to service account JSON |
 | `GOOGLE_DRIVE_FOLDER_ID` | Root folder ID in Google Drive |
 | `APP_ENV` | `development` or `production` |
