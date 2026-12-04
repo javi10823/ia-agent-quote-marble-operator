@@ -165,7 +165,11 @@ def agregar_caso(corridas: list[dict]) -> dict:
     firmas = [tuple(sorted((p["l"], p["a"]) for p in c.get("piezas_det") or [])) or
               (c["dims"].get("m2"), c["dims"].get("zocalo")) for c in corridas]
     moda = max(set(firmas), key=firmas.count)
+    lect = [c["lectura"] for c in corridas if c.get("lectura") is not None]
+    serv = [c["servicios"] for c in corridas if c.get("servicios") is not None]
     return {"media": statistics.mean(valores), "min": min(valores), "max": max(valores),
+            "lectura": statistics.mean(lect) if lect else None,
+            "servicios": statistics.mean(serv) if serv else None,
             "estabilidad": firmas.count(moda) / len(firmas), "n": len(corridas),
             "fallas": sum(1 for c in corridas if c.get("fallida"))}
 
@@ -174,7 +178,11 @@ def global_(casos: dict[str, dict], con_servicios: set[str]) -> dict:
     """Global = media de las medias (cada plano pesa igual) y piso = media de los mínimos."""
     medias = [c["media"] for c in casos.values() if c["media"] is not None]
     pisos = [c["min"] for c in casos.values() if c["min"] is not None]
-    return {"global": statistics.mean(medias) if medias else None,
+    lect = [c["lectura"] for c in casos.values() if c.get("lectura") is not None]
+    serv = [c["servicios"] for c in casos.values() if c.get("servicios") is not None]
+    return {"lectura": statistics.mean(lect) if lect else None,
+            "servicios": statistics.mean(serv) if serv else None,
+            "global": statistics.mean(medias) if medias else None,
             "piso": statistics.mean(pisos) if pisos else None,
             "casos": len(medias), "con_servicios": len(con_servicios)}
 
@@ -199,8 +207,9 @@ def reporte_md(casos: dict[str, dict], g: dict, entorno: dict, regr: list[str]) 
     def p(x):
         return "—" if x is None else f"{x*100:.1f}"
 
-    L = [f"# Lectura de planos — {p(g['global'])} % (vara confiable, {g['casos']} casos) · piso {p(g['piso'])} %",
-         f"Con servicios medidos: {g['con_servicios']}/{g['casos']} casos. "
+    serv_txt = f"{p(g.get('servicios'))} % ({g['con_servicios']}/{g['casos']} casos medidos)" if g.get("servicios") is not None else "sin medir"
+    L = [f"# Acierto global — {p(g['global'])} % (vara confiable, {g['casos']} casos) · piso {p(g['piso'])} %",
+         f"Desglose: lectura del despiece {p(g.get('lectura'))} % · servicios del cálculo {serv_txt}. "
          f"Entorno: " + ", ".join(f"{k}={v}" for k, v in entorno.items()), "",
          "| caso | n | fallas | media | mín | estab. | cobertura | falta para 100 |", "|---|---|---|---|---|---|---|---|"]
     for caso, c in sorted(casos.items(), key=lambda kv: (kv[1]["media"] is None, kv[1]["media"] or 0)):
