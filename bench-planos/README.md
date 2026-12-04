@@ -60,3 +60,5 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 ## Planos manuscritos
 
 Decisión de Javi (04/12): un croquis a mano no es una entrada confiable y el sistema no debe adivinar sus dígitos. c04 queda en el banco como caso conocido pero **fuera del número oficial** (m² y piezas con vara dudosa). Se probó releer cada cota con un recorte ampliado y no sirve como verificador general (en planos densos toma cotas vecinas y marcaría de más).
+
+El reporte incluye `tokens_por_corrida` (entrada y salida, para estimar costo con el precio vigente del modelo) y `latencia_corrida_s` (media y máxima por corrida del despiece; no incluye el cálculo ni la subida del plano).

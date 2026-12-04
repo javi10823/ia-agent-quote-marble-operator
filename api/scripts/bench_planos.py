@@ -206,7 +206,10 @@ async def main() -> None:
 
     async def con_limite(c: str) -> dict:
         async with sem:
-            return await correr(base / c)
+            t = time.time()
+            r = await correr(base / c)
+            r["segs"] = round(time.time() - t, 1)  # latencia de la corrida (sin la espera del semáforo)
+            return r
 
     resultados = await asyncio.gather(*[con_limite(c) for c, _ in trabajos])
     filas = []
@@ -217,6 +220,8 @@ async def main() -> None:
             print("           ", p)
         filas.append({"caso": caso, "corrida": i, **m})
     print(f"\nTokens: {USO['input']:,} entrada + {USO['output']:,} salida  ·  {time.time() - t0:.0f}s")
+    for f in filas:
+        f.setdefault("segs", None)
     res_dir = base / "resultados"
     res_dir.mkdir(exist_ok=True)
     nombre = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.etiqueta}" if args.etiqueta else "")
@@ -246,6 +251,11 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path, linea_base: P
     g = pp.global_(casos, set())
     entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
                "modelo": os.environ.get("PLANOS_MODEL", "config") + "+" + os.environ.get("ANTHROPIC_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
+    n_filas = max(1, len(filas))
+    entorno["tokens_por_corrida"] = f"{USO['input'] // n_filas:,} ent + {USO['output'] // n_filas:,} sal"
+    segs = [f["segs"] for f in filas if f.get("segs")]
+    if segs:
+        entorno["latencia_corrida_s"] = f"media {sum(segs) / len(segs):.0f}, máx {max(segs):.0f}"
     regr = pp.regresiones(casos, json.loads(linea_base.read_text())) if linea_base else []
     texto = pp.reporte_md(casos, g, entorno, regr)
     destino.write_text(texto)
