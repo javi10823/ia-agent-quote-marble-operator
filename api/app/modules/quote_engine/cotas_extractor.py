@@ -301,9 +301,16 @@ def extract_cotas_from_drawing(
     if page_h > 0:
         caratula_y = page_h * 0.10
         footer_y = page_h * 0.95
+        # La carátula es una zona con TEXTO descriptivo (título, fecha, escala).
+        # Si arriba solo hay números sueltos, es el dibujo que llega al borde
+        # (ej: una cota de 5,00 m sobre la mesada más larga): no se descarta.
+        arriba = [w for w in drawing_words if w.get('top', 0) <= caratula_y]
+        hay_caratula = sum(
+            1 for w in arriba if len(str(w.get('text', ''))) > 3 and not re.search(r'\d', str(w.get('text', '')))
+        ) >= 2
         drawing_words = [
             w for w in drawing_words
-            if caratula_y < w.get('top', 0) < footer_y
+            if (not hay_caratula or w.get('top', 0) > caratula_y) and w.get('top', 0) < footer_y
         ]
 
     # Re-join adjacent tokens split by kerning

@@ -12,6 +12,7 @@ Planos reales con el resultado que cobró el taller (`esperado.json`). Sirve par
 | `c05-mesada-chica-mensulas` | mesada chica, sin pileta ni anafe | PDF con texto |
 | `c09-cocina-l-mm` | L acotada en milímetros (4300, 1500, 620), «ZOCALOS 6 CMS ALTO» escrito en 3 lados (uno en vertical) | PDF con texto |
 | `c10-cocina-3-tramos` | Tres tramos sueltos, «sin zócalo», cotas con texto rotado, 2 piletas | PDF con texto |
+| `c11-cocina-banos-toilette` | Cocina de 5,00 m que toca el borde superior de la hoja, 3 baños iguales, toilette con faldón; 3 materiales y 2 alturas de zócalo | PDF con texto |
 | `c06-bano-h`, `c07-bano-m`, `c08-bano-c` | desarrollos de baño con detalle de bacha | PDF con texto |
 
 ## Cómo se agrega un caso nuevo (de a uno)
