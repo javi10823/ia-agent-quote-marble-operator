@@ -357,7 +357,8 @@ class TestPlanoEnCentimetros:
         assert valores == [0.4, 0.65, 0.92]
 
     def test_pocos_enteros_no_alcanzan_para_decidir_cm(self):
-        page = _FakePage(self.CM[:4])
+        # Con menos de 4 enteros no se decide cm (antes el mínimo era 6; ver planos sintéticos v03/v13/v18).
+        page = _FakePage(self.CM[:3])
         assert extract_cotas_from_drawing(page, table_x0=900) == []
 
 
