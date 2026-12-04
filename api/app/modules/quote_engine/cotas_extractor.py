@@ -171,6 +171,54 @@ def _rejoin_adjacent_numeric_tokens(words: list[dict]) -> list[dict]:
     return out
 
 
+def _extract_flipped_words(page, table_x0: float) -> tuple[list[dict], list[tuple]]:
+    """Texto girado 180° (hoja vertical exportada rotada): los caracteres vienen en
+    orden de lectura de derecha a izquierda y pdfplumber los parte en dígitos sueltos.
+    Se agrupan por línea y se leen en orden de flujo (x decreciente).
+
+    Devuelve (pseudo-palabras, cajas de los caracteres usados) para quitar las
+    palabras rotas de la lista normal.
+    """
+    try:
+        flipped = []
+        for c in page.chars:
+            m = c.get('matrix') or ()
+            if (len(m) >= 4 and m[0] < 0 and m[3] < 0
+                    and abs(m[1]) < abs(m[0]) * 0.2 and c.get('x0', 0) < table_x0):
+                flipped.append(c)
+    except Exception:
+        return [], []
+    if not flipped:
+        return [], []
+
+    lines: dict[int, list] = defaultdict(list)
+    for c in flipped:
+        lines[round(c.get('top', 0) / 3)].append(c)
+
+    words: list[dict] = []
+    for chars_line in lines.values():
+        ordered = sorted(chars_line, key=lambda c: -c.get('x0', 0))
+        groups: list[list] = []
+        for c in ordered:
+            if groups and groups[-1][-1].get('x0', 0) - c.get('x1', 0) <= ROTATED_GAP_PT:
+                groups[-1].append(c)
+            else:
+                groups.append([c])
+        for chars in groups:
+            text = ''.join(c.get('text', '') for c in chars)
+            if not text.strip():
+                continue
+            words.append({
+                'text': text,
+                'x0': min(c.get('x0', 0) for c in chars),
+                'x1': max(c.get('x1', 0) for c in chars),
+                'top': min(c.get('top', 0) for c in chars),
+                'bottom': max(c.get('bottom', 0) for c in chars),
+            })
+    boxes = [(c.get('x0', 0), c.get('top', 0), c.get('x1', 0), c.get('bottom', 0)) for c in flipped]
+    return words, boxes
+
+
 def _extract_rotated_cotas(page, table_x0: float) -> list[dict]:
     """Detect vertical (rotated) cotas by grouping chars with upright=False.
 
@@ -291,7 +339,14 @@ def extract_cotas_from_drawing(
 
     # Add rotated cotas as pseudo-words
     rotated_words = _extract_rotated_cotas(page, table_x0)
-    all_words = list(raw_words) + rotated_words
+    flipped_words, flipped_boxes = _extract_flipped_words(page, table_x0)
+    if flipped_boxes:
+        def _en_texto_girado(w: dict) -> bool:
+            cx = (w.get('x0', 0) + w.get('x1', 0)) / 2
+            cy = (w.get('top', 0) + w.get('bottom', 0)) / 2
+            return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in flipped_boxes)
+        raw_words = [w for w in raw_words if not _en_texto_girado(w)]
+    all_words = list(raw_words) + rotated_words + flipped_words
 
     # Filter by drawing region (x < table_x0)
     drawing_words = [w for w in all_words if w.get('x0', 0) < table_x0]
