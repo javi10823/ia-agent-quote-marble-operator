@@ -241,14 +241,23 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path, linea_base: P
     import puntuar_planos as pp
 
     por_caso: dict[str, list[dict]] = {}
+    # Servicios: capturas del cálculo de producción (bench-planos/servicios-sistema/<cNN>.json).
+    # Son una foto del sistema al capturar; se refrescan con el runner de punta a punta.
+    snaps: dict[str, list[dict]] = {}
+    for sf in (base / "servicios-sistema").glob("*.json"):
+        snaps[sf.stem] = json.loads(sf.read_text())["mo_items"]
+    mo_de = lambda caso: next((v for k, v in snaps.items() if caso.startswith(k + "-") or caso == k), None)  # noqa: E731
+    n_serv = sum(1 for c in {f["caso"] for f in filas}
+                 if mo_de(c) and json.loads((base / c / "esperado.json").read_text()).get("servicios"))
+    peso_serv = pp.peso_servicios(n_serv)
     for f in filas:
         e = json.loads((base / f["caso"] / "esperado.json").read_text())
         if f.get("error"):  # una falla cuenta como 0: descartarla inflaba el puntaje
             por_caso.setdefault(f["caso"], []).append(pp.corrida_fallida())
             continue
-        por_caso.setdefault(f["caso"], []).append(pp.puntuar_corrida(f, e))
+        por_caso.setdefault(f["caso"], []).append(pp.puntuar_corrida(f, e, mo_items=mo_de(f["caso"]), peso_serv=peso_serv))
     casos = {c: {**pp.agregar_caso(rs), "cobertura": next((r["cobertura"] for r in rs if not r.get("fallida")), "falla")} for c, rs in por_caso.items()}
-    g = pp.global_(casos, set())
+    g = pp.global_(casos, {c for c in casos if mo_de(c) and casos[c].get("servicios") is not None})
     entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
                "modelo": os.environ.get("PLANOS_MODEL", "config") + "+" + os.environ.get("ANTHROPIC_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
     n_filas = max(1, len(filas))

@@ -1,0 +1,31 @@
+{
+ "caso": "c13",
+ "capturado": "2026-12-04",
+ "origen": "producción, flujo completo plano→despiece→cálculo (sin precios)",
+ "mo_items": [
+  {
+   "description": "Agujero y pegado pileta",
+   "quantity": 1
+  },
+  {
+   "description": "Colocación cocina",
+   "quantity": 1.9
+  },
+  {
+   "description": "Colocación baño",
+   "quantity": 1
+  },
+  {
+   "description": "Armado frentín",
+   "quantity": 1.4
+  },
+  {
+   "description": "Corte 45",
+   "quantity": 2.8
+  },
+  {
+   "description": "Flete + toma medidas Rosario",
+   "quantity": 1
+  }
+ ]
+}

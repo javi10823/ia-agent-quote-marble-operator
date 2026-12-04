@@ -1,0 +1,19 @@
+{
+ "caso": "c10",
+ "capturado": "2026-12-04",
+ "origen": "producción, corrida posterior al arreglo del anafe",
+ "mo_items": [
+  {
+   "description": "Agujero y pegado pileta",
+   "quantity": 2
+  },
+  {
+   "description": "Colocación",
+   "quantity": 2.28
+  },
+  {
+   "description": "Flete + toma medidas Rosario",
+   "quantity": 1
+  }
+ ]
+}
