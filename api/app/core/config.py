@@ -7,7 +7,7 @@ import json
 class Settings(BaseSettings):
     DATABASE_URL: str
     ANTHROPIC_API_KEY: str
-    ANTHROPIC_MODEL: str = "claude-sonnet-4-5-20250514"
+    ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
     # Modelo del armado de piezas de planos sin texto (scanned_plan_pieces). Separado
     # del agente: medido con scripts/bench_planos.py, Sonnet 5.5 lee mejor los tramos
     # que Sonnet 4.6 por ~1 centavo más por plano. Cambiarlo = correr el banco antes.

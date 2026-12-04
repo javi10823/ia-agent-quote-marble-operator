@@ -731,7 +731,7 @@ async def dual_read_crop(
     into the vision prompt. When provided, the model uses those exact numbers
     and only does geometric interpretation.
     """
-    sonnet_model = settings.ANTHROPIC_MODEL  # claude-sonnet-4-5-20250514
+    sonnet_model = settings.ANTHROPIC_MODEL  # claude-sonnet-4-6
     # Opus model from config (not hardcoded) — allows changing without code deploy
     from app.modules.agent.tools.catalog_tool import get_ai_config
     _ai = get_ai_config()
