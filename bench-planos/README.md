@@ -48,3 +48,5 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 - **Global:** media de los casos (cada plano pesa igual) y piso (media de los mínimos).
 - **Campos nuevos opcionales en `esperado.json`:** `vara` (por campo), `fuera_de_plano` (lo que el taller agregó y no está dibujado), `piezas[]` (`{l, a, cant}` en metros).
 - Servicios con brief reconstruido (c09–c12) quedan `vara.servicios = dudosa`.
+
+**Antes de medir:** `bench_planos.py` verifica que `PLANOS_MODEL` y `ANTHROPIC_MODEL` existan y aborta si dan 404 (un modelo caído hacía que los casos salieran "Both models failed" y parecieran un fallo de lectura). Una corrida con error vale 0 en el puntaje y se cuenta en la columna "fallas". Concurrencia máxima 6 (`BENCH_CONCURRENCIA`).

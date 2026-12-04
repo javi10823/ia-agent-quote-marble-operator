@@ -165,6 +165,22 @@ def _err(m: dict, e: dict) -> str:
             f'zócalo {m["zocalo_ml"]:.2f} ml (esp. {e["zocalo_ml"]:.2f}, {dz:+.2f}) en_0={m["zocalos_en_0"]}{blanco}{fald}')
 
 
+async def verificar_modelos() -> None:
+    """Aborta si un modelo configurado no existe: medir con un modelo que da 404 mide otro sistema
+    (los casos salen 'Both models failed' y parecen un fallo de lectura)."""
+    import anthropic
+
+    from app.core.config import settings
+
+    cli = anthropic.AsyncAnthropic()
+    for nombre in sorted({os.environ.get("PLANOS_MODEL") or settings.PLANOS_MODEL, settings.ANTHROPIC_MODEL}):
+        try:
+            await cli.messages.create(model=nombre, max_tokens=1, messages=[{"role": "user", "content": "ok"}])
+        except anthropic.NotFoundError:
+            sys.exit(f"El modelo {nombre} no existe (404). Fijá ANTHROPIC_MODEL / PLANOS_MODEL a los de producción.")
+    print(f"Modelos verificados: {nombre}")
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("casos", nargs="*")
@@ -183,7 +199,14 @@ async def main() -> None:
     _contar_tokens()
     t0 = time.time()
     trabajos = [(c, i) for c in casos for i in range(args.n)]
-    resultados = await asyncio.gather(*[correr(base / c) for c, _ in trabajos])
+    await verificar_modelos()
+    sem = asyncio.Semaphore(int(os.environ.get("BENCH_CONCURRENCIA", "6")))  # sin esto, los timeouts falsean el puntaje
+
+    async def con_limite(c: str) -> dict:
+        async with sem:
+            return await correr(base / c)
+
+    resultados = await asyncio.gather(*[con_limite(c) for c, _ in trabajos])
     filas = []
     for (caso, i), m in zip(trabajos, resultados):
         e = json.loads((base / caso / "esperado.json").read_text())
@@ -212,13 +235,14 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path) -> None:
     por_caso: dict[str, list[dict]] = {}
     for f in filas:
         e = json.loads((base / f["caso"] / "esperado.json").read_text())
-        if f.get("error"):
+        if f.get("error"):  # una falla cuenta como 0: descartarla inflaba el puntaje
+            por_caso.setdefault(f["caso"], []).append(pp.corrida_fallida())
             continue
         por_caso.setdefault(f["caso"], []).append(pp.puntuar_corrida(f, e))
-    casos = {c: {**pp.agregar_caso(rs), "cobertura": rs[0]["cobertura"]} for c, rs in por_caso.items()}
+    casos = {c: {**pp.agregar_caso(rs), "cobertura": next((r["cobertura"] for r in rs if not r.get("fallida")), "falla")} for c, rs in por_caso.items()}
     g = pp.global_(casos, set())
     entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
-               "modelo": os.environ.get("PLANOS_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
+               "modelo": os.environ.get("PLANOS_MODEL", "config") + "+" + os.environ.get("ANTHROPIC_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
     texto = pp.reporte_md(casos, g, entorno, [])
     destino.write_text(texto)
     print("\n" + texto)

@@ -3,5 +3,22 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 8.01,
  "zocalos_en_0": 0,
- "nota": "U: taller 165x70 + 307x60 + 199x60. Zócalo 1,65+4,37+1,99 = 8,01 ml x 10 cm."
+ "nota": "U: taller 165x70 + 307x60 + 199x60. Zócalo 1,65+4,37+1,99 = 8,01 ml x 10 cm.",
+ "piezas": [
+  {
+   "l": 1.65,
+   "a": 0.7,
+   "cant": 1
+  },
+  {
+   "l": 3.07,
+   "a": 0.6,
+   "cant": 1
+  },
+  {
+   "l": 1.99,
+   "a": 0.6,
+   "cant": 1
+  }
+ ]
 }

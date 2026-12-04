@@ -3,5 +3,17 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 0.0,
  "zocalos_en_0": 0,
- "nota": "152x62 + 261x62. El zócalo del taller sale del pedido, no del plano."
+ "nota": "152x62 + 261x62. El zócalo del taller sale del pedido, no del plano.",
+ "piezas": [
+  {
+   "l": 1.52,
+   "a": 0.62,
+   "cant": 1
+  },
+  {
+   "l": 2.61,
+   "a": 0.62,
+   "cant": 1
+  }
+ ]
 }
