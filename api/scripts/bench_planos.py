@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import json
 import os
 import sys
@@ -38,6 +39,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "bench-planos"
 USO = {"input": 0, "output": 0}
+# Errores de la API (timeout, sobrecarga, 4xx/5xx) de la corrida en curso: una corrida con errores
+# de infraestructura no mide la lectura, se reintenta y, si sigue, se descarta del puntaje.
+_INFRA: contextvars.ContextVar = contextvars.ContextVar("infra", default=None)
 
 
 def _contar_tokens() -> None:
@@ -49,7 +53,13 @@ def _contar_tokens() -> None:
     async def create(self, *a, **kw):
         if os.environ.get("BENCH_EFFORT"):  # para probar otro esfuerzo (solo modelos 5.x)
             kw["extra_body"] = {"output_config": {"effort": os.environ["BENCH_EFFORT"]}}
-        r = await original(self, *a, **kw)
+        try:
+            r = await original(self, *a, **kw)
+        except BaseException:  # timeout (cancelación de wait_for), 429, 5xx, 400…
+            h = _INFRA.get()
+            if h is not None:
+                h["n"] += 1
+            raise
         u = getattr(r, "usage", None)
         if u:
             USO["input"] += u.input_tokens or 0
@@ -202,13 +212,21 @@ async def main() -> None:
     t0 = time.time()
     trabajos = [(c, i) for c in casos for i in range(args.n)]
     await verificar_modelos()
-    sem = asyncio.Semaphore(int(os.environ.get("BENCH_CONCURRENCIA", "6")))  # sin esto, los timeouts falsean el puntaje
+    sem = asyncio.Semaphore(int(os.environ.get("BENCH_CONCURRENCIA", "3")))  # sin esto, los timeouts falsean el puntaje
 
     async def con_limite(c: str) -> dict:
         async with sem:
-            t = time.time()
-            r = await correr(base / c)
-            r["segs"] = round(time.time() - t, 1)  # latencia de la corrida (sin la espera del semáforo)
+            for intento in range(1, 4):
+                h = {"n": 0}
+                _INFRA.set(h)
+                t = time.time()
+                r = await correr(base / c)
+                r["segs"] = round(time.time() - t, 1)  # latencia de la corrida (sin la espera del semáforo)
+                r["intentos"] = intento
+                if h["n"] == 0:
+                    return r
+                await asyncio.sleep(3 * intento)
+            r["infra"] = h["n"]  # tras 3 intentos sigue habiendo errores de la API: no mide la lectura
             return r
 
     resultados = await asyncio.gather(*[con_limite(c) for c, _ in trabajos])
@@ -241,6 +259,7 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path, linea_base: P
     import puntuar_planos as pp
 
     por_caso: dict[str, list[dict]] = {}
+    descartadas: dict[str, int] = {}
     # Servicios: capturas del cálculo de producción (bench-planos/servicios-sistema/<cNN>.json).
     # Son una foto del sistema al capturar; se refrescan con el runner de punta a punta.
     snaps: dict[str, list[dict]] = {}
@@ -252,15 +271,22 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path, linea_base: P
     peso_serv = pp.peso_servicios(n_serv)
     for f in filas:
         e = json.loads((base / f["caso"] / "esperado.json").read_text())
+        if f.get("infra"):  # la API falló 3 veces: no es un error de lectura, no puntúa (se informa aparte)
+            descartadas[f["caso"]] = descartadas.get(f["caso"], 0) + 1
+            continue
         if f.get("error"):  # una falla cuenta como 0: descartarla inflaba el puntaje
             por_caso.setdefault(f["caso"], []).append(pp.corrida_fallida())
             continue
         por_caso.setdefault(f["caso"], []).append(pp.puntuar_corrida(f, e, mo_items=mo_de(f["caso"]), peso_serv=peso_serv))
-    casos = {c: {**pp.agregar_caso(rs), "cobertura": next((r["cobertura"] for r in rs if not r.get("fallida")), "falla")} for c, rs in por_caso.items()}
+    for c, k in descartadas.items():
+        por_caso.setdefault(c, [])
+    casos = {c: {**pp.agregar_caso(rs), "infra": descartadas.get(c, 0), "cobertura": next((r["cobertura"] for r in rs if not r.get("fallida")), "sin medición")} for c, rs in por_caso.items()}
     g = pp.global_(casos, {c for c in casos if mo_de(c) and casos[c].get("servicios") is not None})
     entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
                "modelo": os.environ.get("PLANOS_MODEL", "config") + "+" + os.environ.get("ANTHROPIC_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
     n_filas = max(1, len(filas))
+    if descartadas:
+        entorno["corridas_descartadas_por_falla_de_la_API"] = sum(descartadas.values())
     entorno["tokens_por_corrida"] = f"{USO['input'] // n_filas:,} ent + {USO['output'] // n_filas:,} sal"
     segs = [f["segs"] for f in filas if f.get("segs")]
     if segs:
