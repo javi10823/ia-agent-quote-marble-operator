@@ -187,6 +187,8 @@ async def main() -> None:
     ap.add_argument("--n", type=int, default=1)
     ap.add_argument("--dir", default=os.environ.get("BENCH_PLANOS_DIR", str(DEFAULT_DIR)))
     ap.add_argument("--etiqueta", default="")
+    ap.add_argument("--base", default="",
+                    help="línea base (casos.json de una corrida anterior): marca regresiones y sale con código 1 si hay")
     ap.add_argument("--puntuar", action="store_true",
                     help="además del detalle, puntaje 0-100 %% por caso y global (reporte .md en resultados/)")
     args = ap.parse_args()
@@ -220,10 +222,11 @@ async def main() -> None:
     nombre = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.etiqueta}" if args.etiqueta else "")
     (res_dir / f"{nombre}.json").write_text(json.dumps({"tokens": USO, "filas": filas}, ensure_ascii=False, indent=1))
     if args.puntuar:
-        escribir_reporte(base, filas, res_dir / f"{nombre}.md")
+        if escribir_reporte(base, filas, res_dir / f"{nombre}.md", Path(args.base) if args.base else None):
+            sys.exit(1)
 
 
-def escribir_reporte(base: Path, filas: list[dict], destino: Path) -> None:
+def escribir_reporte(base: Path, filas: list[dict], destino: Path, linea_base: Path | None = None) -> bool:
     """Puntaje por caso y global. Servicios no se miden acá (hace falta el cálculo): quedan
     'sin medición'. Ver scripts/puntuar_planos.py."""
     import platform
@@ -243,9 +246,12 @@ def escribir_reporte(base: Path, filas: list[dict], destino: Path) -> None:
     g = pp.global_(casos, set())
     entorno = {"pdfplumber": pdfplumber.__version__, "python": platform.python_version(),
                "modelo": os.environ.get("PLANOS_MODEL", "config") + "+" + os.environ.get("ANTHROPIC_MODEL", "config"), "n": len(filas) // max(1, len(casos))}
-    texto = pp.reporte_md(casos, g, entorno, [])
+    regr = pp.regresiones(casos, json.loads(linea_base.read_text())) if linea_base else []
+    texto = pp.reporte_md(casos, g, entorno, regr)
     destino.write_text(texto)
+    destino.with_suffix(".casos.json").write_text(json.dumps(casos, ensure_ascii=False, indent=1))
     print("\n" + texto)
+    return bool(regr)
 
 
 if __name__ == "__main__":
