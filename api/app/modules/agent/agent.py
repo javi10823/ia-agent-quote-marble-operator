@@ -4586,7 +4586,8 @@ class AgentService:
                         try:
                             from pdf2image import convert_from_bytes as _cfb
                             from app.modules.quote_engine.planilla_parser import crop_drawing_from_page
-                            _plan_dpi = (ai_cfg if 'ai_cfg' in dir() else get_ai_config()).get("plan_rasterization_dpi", 300)
+                            from app.modules.quote_engine.plan_raster import dpi_para_pdf as _dpi_pdf
+                            _plan_dpi = _dpi_pdf(plan_bytes, (ai_cfg if 'ai_cfg' in dir() else get_ai_config()).get("plan_rasterization_dpi", 300))
                             _raster_pages = _cfb(plan_bytes, dpi=_plan_dpi, first_page=1, last_page=1)
                             if _raster_pages:
                                 _drawing_img = crop_drawing_from_page(_raster_pages[0], _planilla_data, dpi=_plan_dpi)
@@ -4704,7 +4705,8 @@ class AgentService:
                         try:
                             from pdf2image import convert_from_bytes as _cfb_nopl
                             import io as _io_nopl
-                            _plan_dpi_nopl = get_ai_config().get("plan_rasterization_dpi", 200)
+                            from app.modules.quote_engine.plan_raster import dpi_para_pdf as _dpi_pdf_nopl
+                            _plan_dpi_nopl = _dpi_pdf_nopl(plan_bytes, get_ai_config().get("plan_rasterization_dpi", 200))
                             _pages_nopl = _cfb_nopl(plan_bytes, dpi=_plan_dpi_nopl, first_page=1, last_page=1)
                             if _pages_nopl:
                                 _buf_nopl = _io_nopl.BytesIO()
