@@ -1,0 +1,46 @@
+name: Banco de planos (puntaje)
+
+# Corre el banco contra la API real (cuesta ~USD 2 con N=5). Semanal y a pedido.
+# Necesita el secret ANTHROPIC_API_KEY en el repo (Settings > Secrets > Actions).
+# Falla si algún caso regresa respecto de bench-planos/lineas-base/casos.json.
+on:
+  schedule:
+    - cron: "0 11 * * 1"   # lunes 08:00 Argentina
+  workflow_dispatch:
+    inputs:
+      n:
+        description: "Corridas por plano"
+        default: "5"
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "sqlite+aiosqlite:///"
+      GOOGLE_SERVICE_ACCOUNT_FILE: "test-sa.json"
+      GOOGLE_DRIVE_FOLDER_ID: "test-folder-id"
+      SECRET_KEY: "ci-test-key-12345"
+      APP_ENV: "test"
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_MODEL: "claude-sonnet-4-6"   # el mismo que producción (Railway)
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: pip install -r requirements.txt
+      - name: Puntaje del banco
+        run: python scripts/bench_planos.py --n ${{ inputs.n || '5' }} --puntuar --base ../bench-planos/lineas-base/casos.json --etiqueta ci
+      - name: Reporte
+        if: always()
+        run: |
+          cat ../bench-planos/resultados/*-ci.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reporte-planos
+          path: bench-planos/resultados/
