@@ -93,6 +93,9 @@ def cotas_de_texto(pdf: bytes, dpi: int) -> tuple[bytes, list, list[str]]:
 
     from app.modules.quote_engine.cotas_extractor import extract_cotas_from_drawing, extract_specs_from_table
 
+    from app.modules.quote_engine.plan_raster import dpi_para_pdf
+
+    dpi = dpi_para_pdf(pdf, dpi)  # igual que el agente: hojas enormes no pasan los 8000 px
     buf = io.BytesIO()
     convert_from_bytes(pdf, dpi=dpi, first_page=1, last_page=1)[0].save(buf, format="JPEG", quality=85)
     with pdfplumber.open(io.BytesIO(pdf)) as doc:

@@ -29,7 +29,8 @@ logger = logging.getLogger(__name__)
 
 # A cota is a decimal number with a point or comma (integers are excluded
 # to avoid capturing codes, scales, etc.)
-COTA_REGEX = re.compile(r'^\d+[.,]\d+$')
+# Acepta ".60" (decimal sin el cero inicial, mínimo 2 decimales para no tomar fragmentos como ",9"; común en planos de marmolería: c12).
+COTA_REGEX = re.compile(r'^(?:\d+[.,]\d+|[.,]\d{2,3})$')
 
 # Cota entera en metros: "1" escrito por "1,00" (caso Mesada de Marina: el largo total
 # era "1" y el extractor lo perdía, entonces el sistema usaba la parcial 0,92).
