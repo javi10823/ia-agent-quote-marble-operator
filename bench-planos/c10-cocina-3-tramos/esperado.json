@@ -24,5 +24,22 @@
  "vara": {
   "servicios": "dudosa",
   "motivo_servicios": "brief reconstruido: el pedido original no está"
- }
+ },
+ "piezas": [
+  {
+   "l": 1.8,
+   "a": 0.65,
+   "cant": 1
+  },
+  {
+   "l": 1.46,
+   "a": 0.61,
+   "cant": 1
+  },
+  {
+   "l": 0.63,
+   "a": 0.35,
+   "cant": 1
+  }
+ ]
 }

@@ -152,6 +152,11 @@ def puntuar_corrida(m: dict, esperado: dict, mo_items: list[dict] | None = None,
             "cobertura": f"{len(medidas)}/{len(PESOS_LECTURA)}"}
 
 
+def corrida_fallida() -> dict:
+    """Una corrida que dio error (modelo caído, timeout) vale 0: es un fallo real del sistema."""
+    return {"dims": {}, "lectura": 0.0, "servicios": None, "caso": 0.0, "cobertura": "falla", "fallida": True}
+
+
 def agregar_caso(corridas: list[dict]) -> dict:
     """Media, mínimo y estabilidad (% de corridas con el mismo juego de piezas) de un caso."""
     valores = [c["caso"] for c in corridas if c["caso"] is not None]
@@ -161,7 +166,8 @@ def agregar_caso(corridas: list[dict]) -> dict:
               (c["dims"].get("m2"), c["dims"].get("zocalo")) for c in corridas]
     moda = max(set(firmas), key=firmas.count)
     return {"media": statistics.mean(valores), "min": min(valores), "max": max(valores),
-            "estabilidad": firmas.count(moda) / len(firmas), "n": len(corridas)}
+            "estabilidad": firmas.count(moda) / len(firmas), "n": len(corridas),
+            "fallas": sum(1 for c in corridas if c.get("fallida"))}
 
 
 def global_(casos: dict[str, dict], con_servicios: set[str]) -> dict:
@@ -196,13 +202,13 @@ def reporte_md(casos: dict[str, dict], g: dict, entorno: dict, regr: list[str]) 
     L = [f"# Lectura de planos — {p(g['global'])} % (vara confiable, {g['casos']} casos) · piso {p(g['piso'])} %",
          f"Con servicios medidos: {g['con_servicios']}/{g['casos']} casos. "
          f"Entorno: " + ", ".join(f"{k}={v}" for k, v in entorno.items()), "",
-         "| caso | n | media | mín | estab. | cobertura | falta para 100 |", "|---|---|---|---|---|---|---|"]
+         "| caso | n | fallas | media | mín | estab. | cobertura | falta para 100 |", "|---|---|---|---|---|---|---|---|"]
     for caso, c in sorted(casos.items(), key=lambda kv: (kv[1]["media"] is None, kv[1]["media"] or 0)):
         falta = None if c["media"] is None else (1 - c["media"]) * 100
         est = c["estabilidad"]
         est_txt = "—" if est is None else f"{est * 100:.0f} %" + (" ⚠️" if est < 0.8 else "")
         falta_txt = "—" if falta is None else f"{falta:.1f}"
-        L.append(f"| {caso} | {c['n']} | {p(c['media'])} | {p(c['min'])} | {est_txt} | "
+        L.append(f"| {caso} | {c['n']} | {c.get('fallas', 0)} | {p(c['media'])} | {p(c['min'])} | {est_txt} | "
                  f"{c.get('cobertura', '')} | {falta_txt} |")
     L += ["", "Regresiones: " + ("; ".join(regr) if regr else "ninguna")]
     return "\n".join(L) + "\n"

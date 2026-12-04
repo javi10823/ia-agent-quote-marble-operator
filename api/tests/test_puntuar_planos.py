@@ -65,3 +65,9 @@ def test_regresion_solo_si_baja_mucho_y_sale_de_la_franja():
 def test_base_estable_cualquier_baja_es_regresion():
     base = {"c": {"media": 1.0, "min": 1.0, "max": 1.0, "estabilidad": 1.0}}
     assert len(pp.regresiones({"c": {"media": 0.98, "min": 0.98, "max": 0.98, "estabilidad": 1.0}}, base)) == 1
+
+
+def test_corrida_fallida_vale_cero_y_baja_la_media():
+    ok = pp.puntuar_corrida(BIEN, ESP)
+    r = pp.agregar_caso([ok, pp.corrida_fallida()])
+    assert r["media"] == 0.5 and r["fallas"] == 1

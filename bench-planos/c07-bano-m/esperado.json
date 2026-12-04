@@ -8,5 +8,12 @@
   "zocalo": "dudosa",
   "faldon": "dudosa",
   "motivo": "vara dudosa del zócalo y faldón en baños; el m² es confiable"
- }
+ },
+ "piezas": [
+  {
+   "l": 1.04,
+   "a": 0.44,
+   "cant": 1
+  }
+ ]
 }

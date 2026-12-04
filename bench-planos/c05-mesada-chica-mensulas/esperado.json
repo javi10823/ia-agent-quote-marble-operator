@@ -3,5 +3,17 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 0.0,
  "faldones": 0,
- "nota": "Presupuesto del taller: 100x40 + 65x60, sin zócalo."
+ "nota": "Presupuesto del taller: 100x40 + 65x60, sin zócalo.",
+ "piezas": [
+  {
+   "l": 1.0,
+   "a": 0.4,
+   "cant": 1
+  },
+  {
+   "l": 0.65,
+   "a": 0.6,
+   "cant": 1
+  }
+ ]
 }
