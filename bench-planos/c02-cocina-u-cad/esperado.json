@@ -20,5 +20,9 @@
    "a": 0.6,
    "cant": 1
   }
- ]
+ ],
+ "vara": {
+  "piezas": "dudosa",
+  "motivo": "el taller parte la U distinto que el sistema con los mismos m²; no es error de lectura (decisión 03/12)"
+ }
 }

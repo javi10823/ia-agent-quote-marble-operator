@@ -71,3 +71,7 @@ def test_corrida_fallida_vale_cero_y_baja_la_media():
     ok = pp.puntuar_corrida(BIEN, ESP)
     r = pp.agregar_caso([ok, pp.corrida_fallida()])
     assert r["media"] == 0.5 and r["fallas"] == 1
+
+
+def test_tolerancia_de_un_cm_no_falla_por_redondeo_flotante():
+    assert pp.puntaje_piezas([{"l": 1.04, "a": 0.45}], [{"l": 1.04, "a": 0.44, "cant": 1}]) == 1.0

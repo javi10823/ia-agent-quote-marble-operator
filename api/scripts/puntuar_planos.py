@@ -23,7 +23,7 @@ from comparar_servicios import _norm  # noqa: E402
 PESOS_LECTURA = {"m2": 30, "piezas": 25, "zocalo": 15, "faldon": 15, "blanco": 15}
 PESO_SERVICIOS = 0.30
 COBERTURA_PLENA = 8  # casos con servicios a partir de los cuales Servicios pesa el 30 % entero
-TOL_PIEZA_M = 0.01
+TOL_PIEZA_M = 0.01 + 1e-9  # el 1e-9 evita que 0,45-0,44 (=0,010000000000000009) caiga fuera de ±1 cm
 
 
 def _lineal(err: float, ok: float, cero: float) -> float:
