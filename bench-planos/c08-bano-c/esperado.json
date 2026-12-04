@@ -3,5 +3,10 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 0.0,
  "faldones": 1,
- "nota": "Presupuesto del taller: mesada 117x45 (la del DETALLE BACHA). El taller además cobra piezas que el lector no arma como mesada (zócalo alto, faldón, tiras, 120x58/90x25/40x50 en H y M): no se cuentan en m2_mesadas."
+ "nota": "Presupuesto del taller: mesada 117x45 (la del DETALLE BACHA). El taller además cobra piezas que el lector no arma como mesada (zócalo alto, faldón, tiras, 120x58/90x25/40x50 en H y M): no se cuentan en m2_mesadas.",
+ "vara": {
+  "zocalo": "dudosa",
+  "faldon": "dudosa",
+  "motivo": "vara dudosa del zócalo y faldón en baños; el m² es confiable"
+ }
 }

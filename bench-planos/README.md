@@ -37,3 +37,14 @@ El banco también compara **qué servicios cobra** el sistema, no cuánto: pegad
 3. `cd api && python scripts/comparar_servicios.py c10 presupuesto.json`
 
 Cada `esperado.json` con servicios trae `"servicios": [{"servicio": "pegado pileta", "cantidad": 2}, ...]` y, si el taller no cobró algo que el sistema suele agregar, `"servicios_no_cobrados": ["anafe"]`.
+
+## Puntaje (0 a 100 %)
+
+`python scripts/bench_planos.py --n 5 --puntuar` (desde `api/`) imprime y guarda en `resultados/<fecha>.md`
+el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nunca puntúa precios).
+
+- **Lectura:** m² 30 · piezas 25 · zócalo 15 · faldón 15 · tramos en blanco 15. Inventar una medida donde el taller dejó en blanco vale 0.
+- **Sin vara = sin medición:** una dimensión sin dato, o marcada `"vara": {"zocalo": "dudosa"}` en `esperado.json`, se saca del caso y el resto se repondera. La columna "cobertura" dice cuántas de las 5 se midieron. El número es provisorio hasta que se carguen `piezas[]` y servicios.
+- **Global:** media de los casos (cada plano pesa igual) y piso (media de los mínimos).
+- **Campos nuevos opcionales en `esperado.json`:** `vara` (por campo), `fuera_de_plano` (lo que el taller agregó y no está dibujado), `piezas[]` (`{l, a, cant}` en metros).
+- Servicios con brief reconstruido (c09–c12) quedan `vara.servicios = dudosa`.

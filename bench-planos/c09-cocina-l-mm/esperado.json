@@ -3,5 +3,9 @@
  "tramos_en_blanco": 0,
  "zocalo_ml": 6.4,
  "faldones": 0,
- "nota": "L en mm (cotas 4300, 1500 y 620): 4,30x0,62 + 0,88x0,62 = 3,21 m². Taller: 1,50x0,62 + 3,68x0,62 en tramos (3,21) + 6,40 ml de zócalo de 6 cm (0,38 m²) = 3,59 m² cobrados. Pegado de pileta (bacha de acero inox), flete y colocación. Brief reconstruido: el pedido original no está."
+ "nota": "L en mm (cotas 4300, 1500 y 620): 4,30x0,62 + 0,88x0,62 = 3,21 m². Taller: 1,50x0,62 + 3,68x0,62 en tramos (3,21) + 6,40 ml de zócalo de 6 cm (0,38 m²) = 3,59 m² cobrados. Pegado de pileta (bacha de acero inox), flete y colocación. Brief reconstruido: el pedido original no está.",
+ "vara": {
+  "servicios": "dudosa",
+  "motivo_servicios": "brief reconstruido: el pedido original no está"
+ }
 }

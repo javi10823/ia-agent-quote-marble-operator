@@ -33,5 +33,14 @@
    "cantidad": 1
   }
  ],
- "nota": "Cocina-lavadero Ivory Desert (5,00x0,60 en tramos + 1,00x0,60 + 1,55x0,70, zócalo 10 cm: 8,45 ml), 3 baños Blanco Icon (1,35/1,55/1,65 x 0,55, zócalo 15 cm: 6,20 ml, bacha de pegar de abajo) y toilette (1,30x0,40 + 0,40x0,30, faldón 1,30x0,50, 1,40 ml de laterales 15 cm; plano dice material A DEFINIR, el taller cotizó Ivory). m² del taller incluyendo zócalo: 5,53 + 3,43 + 1,50. m2_mesadas = sin zócalo ni faldón (7,83). Servicios del taller: 1 anafe, 2 pileta (cocina y lavadero) + 3 pegado de pileta (baños) = 5 agujeros y pegados, 1 bacha integrada del toilette, faldón 1,3 ml, corte 45 de 2,6 ml, colocación 7,03 m² (Ivory + toilette) y 3,43 m² (Icon), flete 1. Se comparan por tipo y cantidad, no por precio. Brief reconstruido: el pedido original no está. El plano MESADA COCINA (L 4,30 + isla 2,00x0,80) llegó junto, pero no es parte de este presupuesto. Límites conocidos del lector con este plano (no son bugs de lectura): la pieza de 0,40x0,30 y los 1,40 ml de laterales del toilette no están dibujados, los agregó el taller (-0,12 m² y -1,40 ml). Pendiente real: el zócalo del lado derecho de la cocina (0,60 ml)."
+ "nota": "Cocina-lavadero Ivory Desert (5,00x0,60 en tramos + 1,00x0,60 + 1,55x0,70, zócalo 10 cm: 8,45 ml), 3 baños Blanco Icon (1,35/1,55/1,65 x 0,55, zócalo 15 cm: 6,20 ml, bacha de pegar de abajo) y toilette (1,30x0,40 + 0,40x0,30, faldón 1,30x0,50, 1,40 ml de laterales 15 cm; plano dice material A DEFINIR, el taller cotizó Ivory). m² del taller incluyendo zócalo: 5,53 + 3,43 + 1,50. m2_mesadas = sin zócalo ni faldón (7,83). Servicios del taller: 1 anafe, 2 pileta (cocina y lavadero) + 3 pegado de pileta (baños) = 5 agujeros y pegados, 1 bacha integrada del toilette, faldón 1,3 ml, corte 45 de 2,6 ml, colocación 7,03 m² (Ivory + toilette) y 3,43 m² (Icon), flete 1. Se comparan por tipo y cantidad, no por precio. Brief reconstruido: el pedido original no está. El plano MESADA COCINA (L 4,30 + isla 2,00x0,80) llegó junto, pero no es parte de este presupuesto. Límites conocidos del lector con este plano (no son bugs de lectura): la pieza de 0,40x0,30 y los 1,40 ml de laterales del toilette no están dibujados, los agregó el taller (-0,12 m² y -1,40 ml). Pendiente real: el zócalo del lado derecho de la cocina (0,60 ml).",
+ "fuera_de_plano": {
+  "m2": 0.12,
+  "zocalo_ml": 1.4,
+  "motivo": "lo agregó el taller; no está dibujado"
+ },
+ "vara": {
+  "servicios": "dudosa",
+  "motivo_servicios": "brief reconstruido: el pedido original no está"
+ }
 }
