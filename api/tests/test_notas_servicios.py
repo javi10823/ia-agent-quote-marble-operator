@@ -88,3 +88,27 @@ def test_cabecera_duplicada_de_la_esquina_se_saca():
     t1 = {"zocalos": [{"_clase": "cabecera", "ml": 0.6}]}
     _sin_cabecera_duplicada([t1, {"_esquina_m": 0.6, "zocalos": []}])
     assert len(t1["zocalos"]) == 1
+
+
+def test_aviso_cuando_hay_mas_tipos_de_apoyo_que_mesadas():
+    from app.modules.quote_engine.cotas_extractor import PREFIJO_APOYO, rotulos_de_apoyo
+    from app.modules.quote_engine.scanned_plan_pieces import build_dual_result
+
+    class Pagina:
+        def extract_text(self):
+            return "Colocación sobre ménsulas\nColocación sobre mueble\nbajo mesada\nOtro texto"
+
+    rot = rotulos_de_apoyo(Pagina())
+    assert rot == [PREFIJO_APOYO + "Colocación sobre ménsulas", PREFIJO_APOYO + "Colocación sobre mueble"]
+
+    una = {"mesadas": [{"nombre": "Mesada 1", "tramos": [{"largo": [1.0], "ancho": [0.4]}]}]}
+    r = build_dual_result(una, [1.0, 0.4], [], rot)
+    textos = [a["texto"] for a in r["sectores"][0]["ambiguedades"]]
+    assert any("puede faltar una mesada" in t for t in textos)
+
+    dos = {"mesadas": [{"nombre": "Mesada 1", "tramos": [{"largo": [1.0], "ancho": [0.4]}]},
+                       {"nombre": "Mesada 2", "tramos": [{"largo": [0.65], "ancho": [0.6]}]}]}
+    r = build_dual_result(dos, [1.0, 0.4, 0.65, 0.6], [], rot)
+    assert not any("puede faltar" in a["texto"] for a in r["sectores"][0]["ambiguedades"])
+    assert rotulos_de_apoyo(type("P", (), {"extract_text": lambda self: "Solo una: Colocación sobre ménsulas"})()) \
+        == [PREFIJO_APOYO + "Solo una: Colocación sobre ménsulas"]

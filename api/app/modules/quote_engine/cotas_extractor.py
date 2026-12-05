@@ -727,8 +727,29 @@ def extract_specs_from_table(page, table_x0: float) -> list[str]:
     # según la versión de pdfplumber el texto girado aparece entero y también por partes.
     completos = [o.lower() for o in out]
     out = [o for o in out if not any(c != o.lower() and c.startswith(o.lower() + " ") for c in completos)]
+    out += rotulos_de_apoyo(page)
     logger.info(f"[specs] Extracted {len(out)} spec lines from table/legend: {out}")
     return out
+
+
+_APOYO_RE = re.compile(r"colocaci[oó]n\s+sobre\s+(\w+)", re.I)
+PREFIJO_APOYO = "Rótulo de apoyo del plano: "
+
+
+def rotulos_de_apoyo(page) -> list[str]:
+    """Rótulos «Colocación sobre ménsulas» / «Colocación sobre mueble bajo mesada»: cada tipo de
+    apoyo distinto rotula una mesada distinta. Se pasan al modelo como texto del plano y sirven
+    para avisar si arma menos mesadas que tipos de apoyo."""
+    try:
+        texto = page.extract_text() or ""
+    except Exception:  # noqa: BLE001
+        return []
+    vistos: dict[str, str] = {}
+    for ln in texto.splitlines():
+        m = _APOYO_RE.search(ln)
+        if m:
+            vistos.setdefault(m.group(1).lower(), ln.strip())
+    return [PREFIJO_APOYO + v for v in vistos.values()]
 
 
 def format_specs_for_prompt(specs: list[str]) -> str:
