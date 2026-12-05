@@ -410,6 +410,45 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             ambiguedades.append(f"{tramo['descripcion']}: {tipo} {ml:.2f} × {alto:.2f} m leído del plano")
 
 
+def _esquina_por_cotas(propios: list[dict], cotas: list[float]) -> None:
+    """Una L se puede escribir de dos maneras igual de válidas: la segunda pata con el largo
+    «de pared a pared» (más la esquina, vía `menos`) o con el largo que queda libre. El zócalo
+    trasero cambia según cuál eligió el modelo. Si el largo de una pata (que no es la primera)
+    más el ancho de otra pata da una cota del plano, ese largo ya era el de la pared sin la
+    esquina: se la sumamos al zócalo trasero, igual que si el modelo hubiera usado `menos`."""
+    if len(propios) < 2:
+        return
+    for j, t in enumerate(propios):
+        if j == 0 or t.get("_esquina_m"):
+            continue
+        largo = (t.get("largo_m") or {}).get("valor")
+        if not largo:
+            continue
+        for k, o in enumerate(propios):
+            ancho = (o.get("ancho_m") or {}).get("valor")
+            if k == j or not ancho:
+                continue
+            if any(abs(largo + ancho - c) <= 0.006 for c in cotas):
+                t["_esquina_m"] = round(ancho, 3)
+                t["_esquina_auto"] = True
+                break
+
+
+def _sin_cabecera_duplicada(propios: list[dict]) -> None:
+    """La esquina que `_esquina_por_cotas` le suma al zócalo trasero de una pata ya está cubierta:
+    si el primer tramo además trae un zócalo de cabecera de ese mismo largo, es la misma pared
+    contada dos veces. Se saca (uno solo por esquina)."""
+    for t in propios[1:]:
+        if not t.get("_esquina_auto"):
+            continue
+        esquina = t["_esquina_m"]
+        zs = propios[0].get("zocalos") or []
+        for z in zs:
+            if z.get("_clase") == "cabecera" and abs((z.get("ml") or 0) - esquina) <= 0.006:
+                zs.remove(z)
+                break
+
+
 def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None = None,
                       notas: list[str] | None = None) -> dict | None:
     """JSON del modelo → dual_read_result con el schema del lector multi-crop,
@@ -495,8 +534,10 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                     "suggested_candidates": [],
                 })
                 notas.append(f"{nombre}: se agregó una pata para completar los m² impresos")
+        _esquina_por_cotas(tramos[first_tramo_idx:], cotas)
         build_extras(mesada.get("extras"), cotas, altos_notas, tramos[first_tramo_idx:], notas, sin_piedra,
                      textos_plano)
+        _sin_cabecera_duplicada(tramos[first_tramo_idx:])
         propios = tramos[first_tramo_idx:]
         n_zoc = sum(len(t["zocalos"]) for t in propios)
         if len(propios) >= 2 and n_zoc == 1:
