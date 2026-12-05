@@ -52,10 +52,10 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 
 **Antes de medir:** `bench_planos.py` verifica que `PLANOS_MODEL` y `ANTHROPIC_MODEL` existan y aborta si dan 404 (un modelo caído hacía que los casos salieran "Both models failed" y parecieran un fallo de lectura). Una corrida con error vale 0 en el puntaje y se cuenta en la columna "fallas". Concurrencia máxima 6 (`BENCH_CONCURRENCIA`).
 
-## Regresiones y CI
+## Regresiones
 
 - `--base bench-planos/lineas-base/casos.json` compara contra la línea base y sale con código 1 si algún caso regresa. La línea base actual (95,1 %, N=5, modelos de producción) se actualiza a mano cuando el equipo acepta un nuevo piso: correr con `--puntuar`, copiar el `.casos.json` generado a `lineas-base/casos.json` y commitearlo con el motivo.
-- `.github/workflows/bench-planos.yml` corre el banco cada lunes (y a pedido) y publica el reporte. **Requiere el secret `ANTHROPIC_API_KEY` en el repo**; sin él, el job falla de entrada.
+- No hay CI para el banco (decisión de Javi, 05/12): se corre a mano con el skill `efectividad-lectura-planos` cuando un cambio toca la lectura.
 
 ## Planos manuscritos
 
