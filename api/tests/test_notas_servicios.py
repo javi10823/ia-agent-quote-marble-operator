@@ -57,3 +57,34 @@ def test_colocacion_una_sola_linea_con_el_total_aunque_haya_varios_ambientes():
     r = calculate_quote(inp)
     colocs = [i for i in r["mo_items"] if i["description"].startswith("Colocación")]
     assert len(colocs) == 1 and abs(colocs[0]["quantity"] - r["material_m2"]) < 0.011
+
+
+def test_esquina_por_cotas_suma_la_esquina_cuando_el_largo_libre_cierra_con_una_cota():
+    from app.modules.quote_engine.scanned_plan_pieces import _esquina_por_cotas, largo_de_lado
+
+    def tramo(l, a):
+        return {"largo_m": {"valor": l}, "ancho_m": {"valor": a}}
+
+    # U de c02: patas 4,37 / 1,05 / 1,39 con profundidad 0,60; 1,05 + 0,60 = 1,65 es cota del plano
+    propios = [tramo(4.37, 0.6), tramo(1.05, 0.7), tramo(1.39, 0.6)]
+    _esquina_por_cotas(propios, [4.37, 1.65, 1.99, 0.6, 0.7])
+    assert largo_de_lado(propios[1], "trasero") == 1.65
+    # sin cota que cierre no se toca nada
+    otros = [tramo(2.0, 0.6), tramo(1.0, 0.6)]
+    _esquina_por_cotas(otros, [2.0, 1.0, 0.6])
+    assert not otros[1].get("_esquina_m")
+    # la primera pata nunca recibe esquina
+    assert not propios[0].get("_esquina_m")
+
+
+def test_cabecera_duplicada_de_la_esquina_se_saca():
+    from app.modules.quote_engine.scanned_plan_pieces import _sin_cabecera_duplicada
+
+    t1 = {"zocalos": [{"_clase": "cabecera", "ml": 0.6}, {"_clase": "trasero", "ml": 4.37}]}
+    t2 = {"_esquina_m": 0.6, "_esquina_auto": True, "zocalos": []}
+    _sin_cabecera_duplicada([t1, t2])
+    assert [z["_clase"] for z in t1["zocalos"]] == ["trasero"]
+    # si la esquina no la puso la regla (la declaró el modelo con "menos") no se toca
+    t1 = {"zocalos": [{"_clase": "cabecera", "ml": 0.6}]}
+    _sin_cabecera_duplicada([t1, {"_esquina_m": 0.6, "zocalos": []}])
+    assert len(t1["zocalos"]) == 1

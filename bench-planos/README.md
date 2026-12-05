@@ -69,3 +69,9 @@ El reporte incluye `tokens_por_corrida` (entrada y salida, para estimar costo co
 - **Fallas de la API:** cada corrida registra errores y timeouts de la API. Si los hay, se reintenta hasta 2 veces; si sigue, se descarta del puntaje y se cuenta en la columna `infra` (no es un error de lectura). Concurrencia por defecto 3.
 - **Ruido del modelo:** c02, c03 y c05 son inestables por naturaleza (media y mínimo lo muestran). Para decidir un cambio, comparar contra la línea base con `--base` y N=5.
 - **Línea base** (04/12): 96,4 % global, piso 90,1 %, 13 casos, N=5, modelos de producción.
+
+## Estabilidad de c02/c03/c05 (04/12)
+
+La varianza venía de que el modelo parte una L/U en rectángulos de formas equivalentes y el código derivaba el zócalo y los m² de la forma elegida. Se agregó una regla fija sin costo (`_esquina_por_cotas`, `_sin_cabecera_duplicada`): si el largo libre de una pata más el ancho de otra da una cota del plano, la esquina se suma al zócalo trasero, igual que con `menos`. c02 pasó de 97,3 a 99,5–100 %; c01, c09, c10, c12 y c13 no cambiaron.
+
+Pendientes medidos (no resueltos): c05 pierde una mesada en ~1 de 10 corridas; c03 todavía parte la cocina de 2–3 maneras (9,34 / 8,98 / 10,46 m²). La vara de c03 (9,51) cuenta un solo baño aunque el plano dice 2 unidades: decisión de producto pendiente.
