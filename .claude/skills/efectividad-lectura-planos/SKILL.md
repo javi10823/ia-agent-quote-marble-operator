@@ -1,9 +1,9 @@
 ---
-name: bench-planos
-description: Mide la lectura del despiece de planos contra el banco de presupuestos reales del taller (bench-planos/) gastando lo mínimo de API. Dos modos - `rapido` (solo los casos inestables c02/c03/c05 con N=10, para validar un cambio de despiece) y `completo` (los 13 casos, N=5, en lote al 50 %, para cerrar un cambio o refrescar la línea base). Usar cuando Javi diga «medí», «corré el banco», «cuánto da el acierto», «hay regresión?», o antes de mergear un cambio en scanned_plan_pieces, dual_reader, cotas_extractor o el prompt de planos.
+name: efectividad-lectura-planos
+description: Mide la efectividad de la lectura de planos (el «acierto %» del despiece) de planos contra el banco de presupuestos reales del taller (bench-planos/) gastando lo mínimo de API. Dos modos - `rapido` (solo los casos inestables c02/c03/c05 con N=10, para validar un cambio de despiece) y `completo` (los 13 casos, N=5, en lote al 50 %, para cerrar un cambio o refrescar la línea base). Usar cuando Javi diga «medí», «corré el banco», «cuánto da el acierto», «hay regresión?», o antes de mergear un cambio en scanned_plan_pieces, dual_reader, cotas_extractor o el prompt de planos.
 ---
 
-# bench-planos · medir el despiece sin gastar de más
+# efectividad-lectura-planos · medir el despiece sin gastar de más
 
 Entorno: `source /tmp/benv.sh` (clave de la API del banco) y `export ANTHROPIC_MODEL=claude-sonnet-4-6`; correr desde `api/` con el venv del repo. Detalle del puntaje y la línea base: `bench-planos/README.md`.
 
