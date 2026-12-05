@@ -24,13 +24,13 @@
   "cobertura": "3/5"
  },
  "c03-vivienda-cuatro-sectores": {
-  "media": 0.7847232333036749,
-  "min": 0.5902828331850409,
-  "max": 0.8333333333333334,
-  "lectura": 0.7847232333036749,
+  "media": 0.49178800804039785,
+  "min": 0.21030053439231255,
+  "max": 1.0,
+  "lectura": 0.49178800804039785,
   "servicios": null,
-  "estabilidad": 0.8,
-  "n": 5,
+  "estabilidad": 0.7,
+  "n": 10,
   "fallas": 0,
   "infra": 0,
   "cobertura": "2/5"

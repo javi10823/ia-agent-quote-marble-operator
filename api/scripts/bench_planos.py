@@ -44,6 +44,74 @@ USO = {"input": 0, "output": 0}
 _INFRA: contextvars.ContextVar = contextvars.ContextVar("infra", default=None)
 
 
+USO.update({"cache_lectura": 0, "cache_escritura": 0})
+BATCH: dict = {"on": False, "pend": [], "ultimo": 0.0, "tarea": None}
+
+
+def _con_cache(kw: dict) -> dict:
+    """Marca el último bloque del primer mensaje del usuario (imagen + prompt, idénticos entre las
+    N corridas de un caso) para el caché de prompt de Anthropic: las repeticiones pagan una
+    fracción de la entrada. No cambia lo que lee el modelo."""
+    try:
+        msgs = kw.get("messages") or []
+        if msgs and isinstance(msgs[0].get("content"), list) and msgs[0]["content"]:
+            bloques = [dict(b) for b in msgs[0]["content"]]
+            bloques[-1]["cache_control"] = {"type": "ephemeral"}
+            kw = {**kw, "messages": [{**msgs[0], "content": bloques}, *msgs[1:]]}
+    except Exception:  # noqa: BLE001 — el caché es una optimización, nunca debe romper la corrida
+        pass
+    return kw
+
+
+async def _enviar_lote() -> None:
+    """Manda lo pendiente como un lote de la Message Batches API (50 % más barato) y resuelve cada
+    pedido cuando el lote termina. Los timeouts del código se desactivan en este modo."""
+    import anthropic
+
+    from app.core.config import settings
+
+    pend, BATCH["pend"] = BATCH["pend"], []
+    client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+    try:
+        lote = await client.beta.messages.batches.create(requests=[
+            {"custom_id": f"r{i}", "params": kw} for i, (kw, _) in enumerate(pend)])
+        print(f"[lote] {len(pend)} pedidos enviados ({lote.id})", file=sys.stderr)
+        while lote.processing_status != "ended":
+            await asyncio.sleep(10)
+            lote = await client.beta.messages.batches.retrieve(lote.id)
+        resp = {}
+        async for r in await client.beta.messages.batches.results(lote.id):
+            resp[r.custom_id] = r.result
+        for i, (_, fut) in enumerate(pend):
+            res = resp.get(f"r{i}")
+            if res is not None and res.type == "succeeded":
+                fut.set_result(res.message)
+            else:
+                fut.set_exception(RuntimeError(f"lote: {getattr(res, 'type', 'sin resultado')}"))
+    except BaseException as e:  # noqa: BLE001
+        for _, fut in pend:
+            if not fut.done():
+                fut.set_exception(e)
+
+
+async def _pedir_en_lote(kw: dict):
+    """Encola el pedido; cuando deja de llegar gente (5 s) se manda el lote."""
+    kw = {k: v for k, v in kw.items() if k not in ("timeout", "extra_headers", "stream")}
+    fut = asyncio.get_running_loop().create_future()
+    BATCH["pend"].append((kw, fut))
+    BATCH["ultimo"] = time.time()
+
+    async def vigilar():
+        while time.time() - BATCH["ultimo"] < 5:
+            await asyncio.sleep(1)
+        if BATCH["pend"]:
+            await _enviar_lote()
+
+    if BATCH["tarea"] is None or BATCH["tarea"].done():
+        BATCH["tarea"] = asyncio.create_task(vigilar())
+    return await fut
+
+
 def _contar_tokens() -> None:
     """Suma los tokens de cada llamada a la API (para saber cuánto cuesta medir)."""
     from anthropic.resources.messages import AsyncMessages
@@ -53,8 +121,9 @@ def _contar_tokens() -> None:
     async def create(self, *a, **kw):
         if os.environ.get("BENCH_EFFORT"):  # para probar otro esfuerzo (solo modelos 5.x)
             kw["extra_body"] = {"output_config": {"effort": os.environ["BENCH_EFFORT"]}}
+        kw = _con_cache(kw)
         try:
-            r = await original(self, *a, **kw)
+            r = await (_pedir_en_lote(kw) if BATCH["on"] else original(self, *a, **kw))
         except BaseException:  # timeout (cancelación de wait_for), 429, 5xx, 400…
             h = _INFRA.get()
             if h is not None:
@@ -64,6 +133,8 @@ def _contar_tokens() -> None:
         if u:
             USO["input"] += u.input_tokens or 0
             USO["output"] += u.output_tokens or 0
+            USO["cache_lectura"] += getattr(u, "cache_read_input_tokens", 0) or 0
+            USO["cache_escritura"] += getattr(u, "cache_creation_input_tokens", 0) or 0
         return r
 
     AsyncMessages.create = create
@@ -201,7 +272,13 @@ async def main() -> None:
                     help="línea base (casos.json de una corrida anterior): marca regresiones y sale con código 1 si hay")
     ap.add_argument("--puntuar", action="store_true",
                     help="además del detalle, puntaje 0-100 %% por caso y global (reporte .md en resultados/)")
+    ap.add_argument("--batch", action="store_true",
+                    help="usa la Message Batches API (50 %% más barato; tarda unos minutos y no tiene timeouts)")
+    ap.add_argument("--inestables", action="store_true",
+                    help="solo los casos inestables (c02, c03, c05): el chequeo barato para cambios de despiece")
     args = ap.parse_args()
+    if args.inestables:
+        args.casos = args.casos or ["c02", "c03", "c05"]
     base = Path(args.dir)
     todos = sorted(p.name for p in base.iterdir() if (p / "etapa1.json").exists() or (p / "caso.json").exists())
     # Alcanza con el prefijo del caso: `c02` es `c02-cocina-u-cad`.
@@ -210,9 +287,17 @@ async def main() -> None:
         sys.exit(f"Ningún caso coincide con {args.casos}. Casos: {', '.join(todos)}")
     _contar_tokens()
     t0 = time.time()
-    trabajos = [(c, i) for c in casos for i in range(args.n)]
+    # Primero la corrida 0 de cada caso y después las repeticiones: así el caché de prompt ya está escrito.
+    trabajos = [(c, i) for i in range(args.n) for c in casos]
+    if args.batch:
+        BATCH["on"] = True
+        import app.modules.quote_engine.dual_reader as _dr
+        import app.modules.quote_engine.multi_crop_reader as _mc
+        import app.modules.quote_engine.scanned_plan_pieces as _sp
+        _sp.TIMEOUT_SECONDS = _dr.OPUS_TIMEOUT_SECONDS = 86400
+        _mc.GLOBAL_TIMEOUT_SECONDS = _mc.REGION_TIMEOUT_SECONDS = 86400
     await verificar_modelos()
-    sem = asyncio.Semaphore(int(os.environ.get("BENCH_CONCURRENCIA", "3")))  # sin esto, los timeouts falsean el puntaje
+    sem = asyncio.Semaphore(len(trabajos) if args.batch else int(os.environ.get("BENCH_CONCURRENCIA", "3")))  # sin esto, los timeouts falsean el puntaje
 
     async def con_limite(c: str) -> dict:
         async with sem:
@@ -237,7 +322,8 @@ async def main() -> None:
         for p in m["piezas"]:
             print("           ", p)
         filas.append({"caso": caso, "corrida": i, **m})
-    print(f"\nTokens: {USO['input']:,} entrada + {USO['output']:,} salida  ·  {time.time() - t0:.0f}s")
+    print(f"\nTokens: {USO['input']:,} entrada + {USO['output']:,} salida  ·  caché: {USO['cache_lectura']:,} leídos "
+          f"+ {USO['cache_escritura']:,} escritos  ·  {time.time() - t0:.0f}s" + ("  ·  lote (50 %)" if args.batch else ""))
     for f in filas:
         f.setdefault("segs", None)
     res_dir = base / "resultados"
