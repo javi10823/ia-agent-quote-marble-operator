@@ -74,4 +74,11 @@ El reporte incluye `tokens_por_corrida` (entrada y salida, para estimar costo co
 
 La varianza venía de que el modelo parte una L/U en rectángulos de formas equivalentes y el código derivaba el zócalo y los m² de la forma elegida. Se agregó una regla fija sin costo (`_esquina_por_cotas`, `_sin_cabecera_duplicada`): si el largo libre de una pata más el ancho de otra da una cota del plano, la esquina se suma al zócalo trasero, igual que con `menos`. c02 pasó de 97,3 a 99,5–100 %; c01, c09, c10, c12 y c13 no cambiaron.
 
-Pendientes medidos (no resueltos): c05 pierde una mesada en ~1 de 10 corridas; c03 todavía parte la cocina de 2–3 maneras (9,34 / 8,98 / 10,46 m²). La vara de c03 (9,51) cuenta un solo baño aunque el plano dice 2 unidades: decisión de producto pendiente.
+Pendientes medidos (no resueltos): c05 pierde una mesada en ~1 de 10 corridas; c03 todavía parte la cocina de 2–3 maneras (9,34 / 8,98 / 10,46 m²). La vara de c03 se corrigió el 05/12 con el presupuesto del taller (10,46 m²: 2 baños y la cocina completa, con la pata superior armada sumando cotas). El sistema la deja en blanco por regla («no adivinar») en ~8 de 10 corridas, por eso c03 puntúa ~49 %: es una decisión de producto abierta, no ruido.
+
+## Cuánto cuesta medir (05/12)
+
+- **Caché de prompt (siempre activo):** las N repeticiones de un caso mandan el mismo plano y prompt; las repeticiones leen la entrada del caché. Las corridas 0 de cada caso van primero para que el caché ya esté escrito.
+- **`--batch`:** usa la Message Batches API (50 % más barata). Tarda unos minutos y no tiene timeouts. Ideal para el banco completo y la línea base.
+- **`--inestables`:** solo c02, c03 y c05. Es el chequeo para un cambio de despiece; el banco completo con N=5 queda para cerrar un cambio o refrescar la línea base.
+- El reporte muestra tokens leídos y escritos del caché.
