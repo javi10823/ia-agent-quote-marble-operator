@@ -34,7 +34,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: pip install -r requirements.txt
       - name: Puntaje del banco
-        run: python scripts/bench_planos.py --n ${{ inputs.n || '5' }} --puntuar --base ../bench-planos/lineas-base/casos.json --etiqueta ci
+        run: python scripts/bench_planos.py --n ${{ inputs.n || '5' }} --batch --puntuar --base ../bench-planos/lineas-base/casos.json --etiqueta ci
       - name: Reporte
         if: always()
         run: |

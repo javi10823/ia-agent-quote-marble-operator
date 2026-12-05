@@ -277,6 +277,8 @@ async def main() -> None:
     ap.add_argument("--inestables", action="store_true",
                     help="solo los casos inestables (c02, c03, c05): el chequeo barato para cambios de despiece")
     args = ap.parse_args()
+    if args.base:
+        args.puntuar = True  # sin puntaje no hay con qué comparar
     if args.inestables:
         args.casos = args.casos or ["c02", "c03", "c05"]
     base = Path(args.dir)

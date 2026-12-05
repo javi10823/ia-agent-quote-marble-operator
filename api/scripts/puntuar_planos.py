@@ -190,7 +190,9 @@ def regresiones(actual: dict[str, dict], base: dict[str, dict]) -> list[str]:
             continue
         baja = b["media"] - a["media"]
         fuera = a["media"] < b["min"] - 1e-9
-        estable = (b["estabilidad"] or 0) >= 0.999 and b["max"] - b["min"] < 1e-9
+        # con pocas corridas (N<5) una sola mala no prueba nada: la regla de "base 100 % estable" no aplica
+        estable = ((b["estabilidad"] or 0) >= 0.999 and b["max"] - b["min"] < 1e-9
+                   and (a.get("n") or 5) >= 5)
         if fuera and (baja > 0.05 or estable and baja > 1e-9):
             out.append(f"{caso}: {b['media']*100:.1f} → {a['media']*100:.1f}")
     return out
