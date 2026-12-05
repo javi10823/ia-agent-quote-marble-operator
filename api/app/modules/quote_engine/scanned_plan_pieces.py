@@ -546,6 +546,13 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                 "contra pared (fondo de cada brazo, retorno), faltan zócalos: revisalos a mano")
     if not tramos:
         return None
+    from app.modules.quote_engine.cotas_extractor import PREFIJO_APOYO
+    apoyos = [t[len(PREFIJO_APOYO):] for t in textos_plano if t.startswith(PREFIJO_APOYO)]
+    n_mesadas = len({t["descripcion"].split(" — tramo")[0].replace(" (con pileta)", "") for t in tramos})
+    if len(apoyos) >= 2 and n_mesadas < len(apoyos):
+        notas.append(
+            f"El plano rotula {len(apoyos)} tipos de apoyo ({'; '.join(apoyos)}) pero se armó "
+            f"{'una sola mesada' if n_mesadas == 1 else f'{n_mesadas} mesadas'}: puede faltar una mesada, revisá el plano")
     finas = cotas_barra_fina(cotas)
     if finas and not any(t["zocalos"] or t["frentin"] for t in tramos):
         notas.append(
