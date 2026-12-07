@@ -82,3 +82,50 @@ Pendientes medidos (no resueltos): c05 pierde una mesada en ~1 de 10 corridas; c
 - **`--batch`:** usa la Message Batches API (50 % más barata). Tarda unos minutos y no tiene timeouts. Ideal para el banco completo y la línea base.
 - **`--inestables`:** solo c02, c03 y c05. Es el chequeo para un cambio de despiece; el banco completo con N=5 queda para cerrar un cambio o refrescar la línea base.
 - El reporte muestra tokens leídos y escritos del caché.
+
+## Banco del agente: del despiece confirmado a `calculate_quote` (07/12)
+
+`bench_planos.py` mide la lectura. `api/scripts/bench_agente.py` mide lo que viene después y donde
+está casi todo el gasto: el chat del agente con el despiece ya confirmado, hasta que llama a
+`calculate_quote`. Compara variantes del loop sin tocar producción.
+
+- **Cómo simula:** base SQLite en memoria por corrida (el script fuerza `DATABASE_URL` a sqlite antes de
+  importar la app), catálogos de `api/catalog/`, red solo hacia `api.anthropic.com`, Drive y
+  `generate_documents` bloqueados. `calculate_quote` corre de verdad (da los servicios).
+- **Estado congelado** en `<caso>/agente/estado.json`: el presupuesto tal como queda después de subir
+  plano + brief (con los chips de «Nuevo presupuesto») y confirmar la card de contexto. Sale de
+  `--preparar`, que corre esos dos turnos reales una vez. Si la lectura no da las piezas del taller, se
+  reemplazan por las del taller (lo que hace el operador en /despiece) y queda anotado en `preparado.nota`.
+- **Turnos medidos** (iguales para todas las variantes, se corta en el primer cálculo):
+  `[DUAL_READ_CONFIRMED]{}` → «Confirmo las piezas y medidas. Seguí con el Paso 2.» (los dos del front)
+  → la respuesta del operador del caso (`<caso>/agente/operador.json`, sacada del presupuesto del taller)
+  → «Sí, confirmo todo. Seguí con el cálculo.»
+- **Puntaje:** el de `puntuar_planos.py` sobre las piezas que recibió `calculate_quote` (m², piezas,
+  zócalo, faldón, en blanco) y los servicios del cálculo, más campo por campo contra
+  `esperado.json → inputs_calculo` (material resuelto, localidad, colocación, piletas, anafe).
+- **Regresión de B contra A:** el criterio del banco (`regresiones`, con A como base) más cualquier campo
+  que B acierte en menos corridas que A.
+- **Costo:** tokens y USD por vuelta y por modelo (Opus 5/25, Sonnet 3/15 por millón; caché escrito
+  6,25 / 3,75; leído 0,50 / 0,30). «USD vueltas 0» suma la vuelta 0 de cada turno.
+
+Variantes: **A** = actual (Opus en la vuelta 0 con plano de dibujo); **B** = `use_opus_after_despiece:
+false` en `ai_engine` (vuelta 0 con `ANTHROPIC_MODEL` cuando ya hay `verified_context`). El default es
+`true`: producción no cambia hasta que se decida.
+
+```
+cd api
+python scripts/bench_agente.py --preparar c05        # una vez por caso nuevo
+python scripts/bench_agente.py --n 1 --variantes A c05
+python scripts/bench_agente.py --n 5 c05 c10         # A y B; reporte en resultados/<fecha>-agente.md
+```
+
+**Límites de la vara:** el plano viaja igual que en producción (la vuelta 0 lo ve), pero el estado previo
+está congelado y la configuración `ai_engine` sale del archivo, no de la base de producción. Las
+respuestas del operador son fijas: un operador real puede contestar distinto. Casos con plano de
+dibujo y servicios cargados: c05 y c10 (los demás se suman con `--preparar` + `inputs_calculo`).
+
+**Primera medición (07/12, N=5, agente claude-sonnet-4-6):** B empeora y no se adopta. c13: 97,1 → 89,6 %
+(colocación en el cálculo 5/5 → 0/5; anafe bien 4/5 → 1/5, cobra agujero de anafe que el taller no
+cobró); c10: 100 → 97,6 % (anafe 5/5 → 4/5); c05: A 68 (una corrida sin cálculo: el agente preguntó
+zócalos los 4 turnos) y B 85. USD por corrida hasta el cálculo: A 0,383 / 0,410 / 0,461, B 0,372 / 0,285 /
+0,212 (c05 / c10 / c13). Reportes en `resultados/20261207-161703-agente-n5.md` y `…-161637-agente-c13-n5.md`.

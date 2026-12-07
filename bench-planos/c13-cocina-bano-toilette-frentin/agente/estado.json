@@ -1,0 +1,953 @@
+{
+ "plano": "plano.pdf",
+ "quote": {
+  "client_name": "Cliente Banco",
+  "project": "Cliente Banco - Purastone Blanco Caña",
+  "material": "Purastone Blanco Caña",
+  "localidad": "Rosario",
+  "colocacion": false,
+  "pileta": null,
+  "anafe": false,
+  "sink_type": null,
+  "pieces": null,
+  "notes": null,
+  "is_building": false,
+  "source_files": [
+   {
+    "filename": "plano.pdf",
+    "type": "application/pdf"
+   }
+  ],
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Cliente: Cliente Banco · Ambiente: Cocina\n\nCotizar mesadas de cocina, toilette y baño principal según plano adjunto. Purastone Blanco Caña, con colocación, obra en Rosario."
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "__CONTEXT_ANALYSIS__{\"data_known\": [{\"field\": \"Cliente\", \"value\": \"Cliente Banco\", \"source\": \"brief\"}, {\"field\": \"Material\", \"value\": \"Purastone Blanco Caña\", \"source\": \"brief\"}, {\"field\": \"Localidad\", \"value\": \"Rosario\", \"source\": \"brief\"}, {\"field\": \"Tipo de trabajo\", \"value\": \"Cocina, Baño, Otro\", \"source\": \"brief+dual_read\"}], \"assumptions\": [{\"field\": \"Pileta (tipo de montaje)\", \"value\": \"Empotrada (PEGADOPILETA)\", \"source\": \"rule\", \"note\": \"Regla D'Angelo: en cocina la pileta siempre va empotrada, nunca apoyo. El operador puede corregir si es excepción.\"}, {\"field\": \"Colocación\", \"value\": \"Incluye\", \"source\": \"brief\"}, {\"field\": \"Pileta — bachas\", \"value\": \"Simple (1 bacha) — detectada en plano\", \"source\": \"dual_read\", \"note\": null}, {\"field\": \"Forma de pago\", \"value\": \"Contado\", \"source\": \"config_default\", \"note\": \"Default del sistema. Corregí si el cliente acordó otra forma.\"}, {\"field\": \"Demora\", \"value\": \"30 días\", \"source\": \"config_default\"}, {\"field\": \"Tipo\", \"value\": \"Particular\", \"source\": \"inferred\", \"note\": \"Inferido — si tiene varias unidades/tipologías, corregí a Edificio.\"}, {\"field\": \"Descuento\", \"value\": \"No aplica\", \"source\": \"config_default\", \"note\": \"Si el cliente tiene descuento (arquitecta u otro), corregí.\"}], \"tech_detections\": [{\"field\": \"pileta_simple_doble\", \"label\": \"Pileta\", \"value\": \"simple\", \"display\": \"Simple (1 bacha) — detectada en plano\", \"options\": [{\"value\": \"simple\", \"label\": \"Simple (1 bacha)\"}, {\"value\": \"doble\", \"label\": \"Doble (2 bachas)\"}, {\"value\": \"no\", \"label\": \"No lleva\"}], \"source\": \"dual_read\", \"confidence\": 0.75, \"status\": \"needs_confirmation\"}], \"pending_questions\": [{\"id\": \"anafe_count\", \"label\": \"Anafe\", \"question\": \"¿Lleva anafe? Si sí, ¿cuántos? Cada anafe empotrado suma MO (gas y eléctrico suelen ir separados = 2 agujeros).\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"1\", \"label\": \"Sí — 1 anafe\"}, {\"value\": \"2\", \"label\": \"Sí — 2 anafes (ej: gas + eléctrico)\"}, {\"value\": \"3\", \"label\": \"Sí — 3+ anafes (detallar)\"}, {\"value\": \"0\", \"label\": \"No lleva anafe\"}], \"detail_placeholder\": \"Si son 3+: cuántos\"}, {\"id\": \"isla_presence\", \"label\": \"Isla\", \"question\": \"¿El plano tiene isla central? Detectarla depende del render — confirmanos para no omitirla del presupuesto.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"yes\", \"label\": \"Sí, hay isla\"}, {\"value\": \"no\", \"label\": \"No hay isla (cocina recta / L / U sin isla)\"}]}, {\"id\": \"isla_profundidad\", \"label\": \"Profundidad de la isla\", \"question\": \"¿Cuál es la profundidad (ancho) de la isla? En general el plano no la muestra explícitamente — preferimos no asumir.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"0.60\", \"label\": \"0.60 m (estándar residencial)\"}, {\"value\": \"0.70\", \"label\": \"0.70 m\"}, {\"value\": \"0.80\", \"label\": \"0.80 m\"}, {\"value\": \"custom\", \"label\": \"Otra medida (detallar)\"}], \"detail_placeholder\": \"Ej: 0.75\"}, {\"id\": \"isla_patas\", \"label\": \"Patas de la isla\", \"question\": \"¿La isla lleva patas (frente y/o laterales)? El alto suele ser del piso a la mesada. El plano no deja esto explícito.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"frontal_y_ambos_laterales\", \"label\": \"Sí — frontal + ambos laterales\", \"apply\": {\"sides\": [\"frontal\", \"lateral_izq\", \"lateral_der\"]}}, {\"value\": \"solo_frontal\", \"label\": \"Solo frontal\", \"apply\": {\"sides\": [\"frontal\"]}}, {\"value\": \"solo_laterales\", \"label\": \"Solo ambos laterales\", \"apply\": {\"sides\": [\"lateral_izq\", \"lateral_der\"]}}, {\"value\": \"custom\", \"label\": \"Otra combinación (detallar lados y alto)\", \"apply\": {\"sides\": \"custom\"}}, {\"value\": \"no\", \"label\": \"No lleva patas\"}], \"detail_placeholder\": \"Ej: 'solo lateral_izq, alto 0.80m'\"}, {\"id\": \"isla_patas_alto\", \"label\": \"Alto de las patas\", \"question\": \"¿De qué alto son las patas? Es la distancia del piso al borde inferior de la mesada.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"0.90\", \"label\": \"0.90 m (estándar — piso a mesada)\"}, {\"value\": \"0.85\", \"label\": \"0.85 m\"}, {\"value\": \"0.80\", \"label\": \"0.80 m\"}, {\"value\": \"custom\", \"label\": \"Otra medida (detallar)\"}], \"detail_placeholder\": \"Ej: 0.75\"}, {\"id\": \"zocalos\", \"label\": \"Zócalos\", \"question\": \"¿Lleva zócalos? El brief no los menciona y en el plano no se ven explícitamente. Si sí, ¿de qué alto y contra qué paredes?\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"default_trasero\", \"label\": \"Sí — trasero por tramo, 5cm (default)\", \"apply\": {\"mode\": \"trasero_default\", \"alto_m\": 0.05}}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o qué lados (detallar)\", \"apply\": {\"mode\": \"custom\"}}, {\"value\": \"no\", \"label\": \"No lleva zócalos\", \"apply\": {\"mode\": \"none\"}}], \"detail_placeholder\": \"Ej: 'trasero y lateral izq, 5cm' o '10cm solo trasero'\"}, {\"id\": \"alzada\", \"label\": \"Alzada\", \"question\": \"¿Lleva alzada? (la tira vertical que sube por detrás de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm\"}, {\"value\": \"10\", \"label\": \"Sí — 10 cm\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto (detallar)\"}], \"detail_placeholder\": \"Ej: 15 cm\"}, {\"id\": \"frentin\", \"label\": \"Frentín / Faldón\", \"question\": \"¿Lleva frentín o faldón? (tira vertical que baja por el frente de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"3\", \"label\": \"Sí — 3 cm frente\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm frente\"}, {\"value\": \"10\", \"label\": \"Sí — 10 cm frente\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o lados (detallar)\"}], \"detail_placeholder\": \"Ej: 5 cm, frente y lateral izq\"}, {\"id\": \"regrueso\", \"label\": \"Regrueso\", \"question\": \"¿Lleva regrueso? (refuerzo de espesor en los frentes visibles de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"2\", \"label\": \"Sí — 2 cm\"}, {\"value\": \"3\", \"label\": \"Sí — 3 cm\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o lados (detallar)\"}], \"detail_placeholder\": \"Ej: 4 cm, frente y lateral\"}], \"sector_summary\": \"4 mesada(s) en cocina\", \"brief_analysis\": {\"extraction_method\": \"llm\", \"work_types\": [\"cocina\", \"baño\", \"otro\"]}, \"_brief_analysis_raw\": {\"client_name\": \"Cliente Banco\", \"phone\": null, \"email\": null, \"project\": null, \"material\": \"Purastone Blanco Caña\", \"localidad\": \"Rosario\", \"forma_pago\": null, \"demora_dias\": null, \"es_edificio\": false, \"tipologias_count\": null, \"work_types\": [\"cocina\", \"baño\", \"otro\"], \"zocalos\": null, \"zocalos_alto_cm\": null, \"zocalos_lados\": null, \"alzada\": null, \"alzada_alto_cm\": null, \"colocacion\": \"yes\", \"pileta_mentioned\": false, \"pileta_type\": null, \"pileta_count\": null, \"pileta_simple_doble\": null, \"mentions_johnson\": false, \"johnson_sku\": null, \"anafe_mentioned\": false, \"anafe_count\": null, \"anafe_gas_y_electrico\": false, \"isla_mentioned\": false, \"isla_profundidad_m\": null, \"isla_patas_lados\": null, \"isla_pata_alto_m\": null, \"descuento_mentioned\": false, \"descuento_tipo\": null, \"descuento_pct\": null, \"frentin\": null, \"regrueso\": null, \"pulido\": null, \"raw_notes\": \"Mesadas de cocina, toilette y baño principal según plano adjunto. Incluye colocación.\", \"extraction_method\": \"llm\"}}"
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[CONTEXT_CONFIRMED]{\"answers\": []}"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "__DUAL_READ__{\"sectores\": [{\"id\": \"sector_cocina\", \"tipo\": \"cocina\", \"tramos\": [{\"id\": \"t1\", \"descripcion\": \"Mesada Cocina — tramo 1 (con pileta)\", \"largo_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 2.73, \"status\": \"CONFIRMADO\"}, \"ancho_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.62, \"status\": \"CONFIRMADO\"}, \"m2\": {\"opus\": null, \"sonnet\": null, \"valor\": 1.693, \"status\": \"CONFIRMADO\"}, \"zocalos\": [], \"frentin\": [], \"regrueso\": [], \"features\": {\"touches_wall\": true, \"sink_simple\": true}, \"suggested_candidates\": []}, {\"id\": \"t2\", \"descripcion\": \"Mesada Cocina — tramo 2\", \"largo_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.39, \"status\": \"CONFIRMADO\"}, \"ancho_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.54, \"status\": \"CONFIRMADO\"}, \"m2\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.211, \"status\": \"CONFIRMADO\"}, \"zocalos\": [], \"frentin\": [], \"regrueso\": [], \"features\": {\"touches_wall\": true, \"sink_simple\": false}, \"suggested_candidates\": []}, {\"id\": \"t3\", \"descripcion\": \"Mesada Baño Principal\", \"largo_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 1.65, \"status\": \"CONFIRMADO\"}, \"ancho_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.38, \"status\": \"CONFIRMADO\"}, \"m2\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.627, \"status\": \"CONFIRMADO\"}, \"zocalos\": [], \"frentin\": [], \"regrueso\": [], \"features\": {\"touches_wall\": true, \"sink_simple\": false}, \"suggested_candidates\": []}, {\"id\": \"t4\", \"descripcion\": \"Mesada Toilette\", \"largo_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 1.4, \"status\": \"CONFIRMADO\"}, \"ancho_m\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.31, \"status\": \"CONFIRMADO\"}, \"m2\": {\"opus\": null, \"sonnet\": null, \"valor\": 0.434, \"status\": \"CONFIRMADO\"}, \"zocalos\": [], \"frentin\": [{\"lado\": \"frente\", \"ml\": 1.4, \"alto_m\": 0.2, \"m2\": 0.28, \"quantity\": 1, \"status\": \"UNANCHORED\", \"unanchored_reason\": \"Leído por IA del plano: 1.40 m × 0.20 m. Verificalo contra el plano\", \"origen\": \"IA_PLANO\"}], \"regrueso\": [], \"features\": {\"touches_wall\": true, \"sink_simple\": false}, \"suggested_candidates\": []}], \"ambiguedades\": [{\"tipo\": \"REVISION\", \"texto\": \"Mesada Toilette: faldon 1.40 × 0.20 m leído del plano\"}]}], \"requires_human_review\": true, \"conflict_fields\": [], \"source\": \"SCANNED_PIECES\", \"view_type\": \"planta\", \"view_type_reason\": \"piezas armadas desde cotas transcriptas\", \"m2_warning\": null, \"notas_texto_plano\": [\"COCINA, TOILETTE Y BAÑO PRINCIPAL PURASTONE BLANCO CORIA\", \"PILETAACEROINOX.\", \"BORDEPULIDO\", \"FRENTEPULIDO\", \"BUÑA 1CM.\", \"FRENTIN\", \"MESADAPURASTONEBLANCOCORIAAPOYADAENMUEBLECOCINA\", \"PERFORACIONESPARAANAFEYBACHASINPROVISIONENMESADADECOCINA\", \"MESADA BAÑO. PURASTONE BLANCO CORIA. SOLO PERFORACION PARA EMBUDO BACHA APOYO.\", \"SOLOPROVISIONMATERIALNOCOTIZARINSTALACION.\"], \"pending_questions\": [{\"id\": \"pileta_simple_doble\", \"label\": \"Pileta\", \"question\": \"¿Lleva pileta? En cocina siempre va empotrada (regla D'Angelo — nunca apoyo). Si lleva, ¿es simple o doble?\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"simple\", \"label\": \"Sí — simple (1 bacha)\"}, {\"value\": \"doble\", \"label\": \"Sí — doble (2 bachas)\"}, {\"value\": \"no\", \"label\": \"No lleva pileta\"}]}, {\"id\": \"anafe_count\", \"label\": \"Anafe\", \"question\": \"¿Lleva anafe? Si sí, ¿cuántos? Cada anafe empotrado suma MO (gas y eléctrico suelen ir separados = 2 agujeros).\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"1\", \"label\": \"Sí — 1 anafe\"}, {\"value\": \"2\", \"label\": \"Sí — 2 anafes (ej: gas + eléctrico)\"}, {\"value\": \"3\", \"label\": \"Sí — 3+ anafes (detallar)\"}, {\"value\": \"0\", \"label\": \"No lleva anafe\"}], \"detail_placeholder\": \"Si son 3+: cuántos\"}, {\"id\": \"isla_presence\", \"label\": \"Isla\", \"question\": \"¿El plano tiene isla central? Detectarla depende del render — confirmanos para no omitirla del presupuesto.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"yes\", \"label\": \"Sí, hay isla\"}, {\"value\": \"no\", \"label\": \"No hay isla (cocina recta / L / U sin isla)\"}]}, {\"id\": \"isla_profundidad\", \"label\": \"Profundidad de la isla\", \"question\": \"¿Cuál es la profundidad (ancho) de la isla? En general el plano no la muestra explícitamente — preferimos no asumir.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"0.60\", \"label\": \"0.60 m (estándar residencial)\"}, {\"value\": \"0.70\", \"label\": \"0.70 m\"}, {\"value\": \"0.80\", \"label\": \"0.80 m\"}, {\"value\": \"custom\", \"label\": \"Otra medida (detallar)\"}], \"detail_placeholder\": \"Ej: 0.75\"}, {\"id\": \"isla_patas\", \"label\": \"Patas de la isla\", \"question\": \"¿La isla lleva patas (frente y/o laterales)? El alto suele ser del piso a la mesada. El plano no deja esto explícito.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"frontal_y_ambos_laterales\", \"label\": \"Sí — frontal + ambos laterales\", \"apply\": {\"sides\": [\"frontal\", \"lateral_izq\", \"lateral_der\"]}}, {\"value\": \"solo_frontal\", \"label\": \"Solo frontal\", \"apply\": {\"sides\": [\"frontal\"]}}, {\"value\": \"solo_laterales\", \"label\": \"Solo ambos laterales\", \"apply\": {\"sides\": [\"lateral_izq\", \"lateral_der\"]}}, {\"value\": \"custom\", \"label\": \"Otra combinación (detallar lados y alto)\", \"apply\": {\"sides\": \"custom\"}}, {\"value\": \"no\", \"label\": \"No lleva patas\"}], \"detail_placeholder\": \"Ej: 'solo lateral_izq, alto 0.80m'\"}, {\"id\": \"isla_patas_alto\", \"label\": \"Alto de las patas\", \"question\": \"¿De qué alto son las patas? Es la distancia del piso al borde inferior de la mesada.\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"0.90\", \"label\": \"0.90 m (estándar — piso a mesada)\"}, {\"value\": \"0.85\", \"label\": \"0.85 m\"}, {\"value\": \"0.80\", \"label\": \"0.80 m\"}, {\"value\": \"custom\", \"label\": \"Otra medida (detallar)\"}], \"detail_placeholder\": \"Ej: 0.75\"}, {\"id\": \"zocalos\", \"label\": \"Zócalos\", \"question\": \"¿Lleva zócalos? El brief no los menciona y en el plano no se ven explícitamente. Si sí, ¿de qué alto y contra qué paredes?\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"default_trasero\", \"label\": \"Sí — trasero por tramo, 5cm (default)\", \"apply\": {\"mode\": \"trasero_default\", \"alto_m\": 0.05}}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o qué lados (detallar)\", \"apply\": {\"mode\": \"custom\"}}, {\"value\": \"no\", \"label\": \"No lleva zócalos\", \"apply\": {\"mode\": \"none\"}}], \"detail_placeholder\": \"Ej: 'trasero y lateral izq, 5cm' o '10cm solo trasero'\"}, {\"id\": \"alzada\", \"label\": \"Alzada\", \"question\": \"¿Lleva alzada? (la tira vertical que sube por detrás de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm\"}, {\"value\": \"10\", \"label\": \"Sí — 10 cm\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto (detallar)\"}], \"detail_placeholder\": \"Ej: 15 cm\"}, {\"id\": \"frentin\", \"label\": \"Frentín / Faldón\", \"question\": \"¿Lleva frentín o faldón? (tira vertical que baja por el frente de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"3\", \"label\": \"Sí — 3 cm frente\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm frente\"}, {\"value\": \"10\", \"label\": \"Sí — 10 cm frente\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o lados (detallar)\"}], \"detail_placeholder\": \"Ej: 5 cm, frente y lateral izq\"}, {\"id\": \"regrueso\", \"label\": \"Regrueso\", \"question\": \"¿Lleva regrueso? (refuerzo de espesor en los frentes visibles de la mesada)\", \"type\": \"radio_with_detail\", \"options\": [{\"value\": \"no\", \"label\": \"No lleva\"}, {\"value\": \"2\", \"label\": \"Sí — 2 cm\"}, {\"value\": \"3\", \"label\": \"Sí — 3 cm\"}, {\"value\": \"5\", \"label\": \"Sí — 5 cm\"}, {\"value\": \"custom\", \"label\": \"Sí — otro alto o lados (detallar)\"}], \"detail_placeholder\": \"Ej: 4 cm, frente y lateral\"}], \"_crop_path\": \"<tmp>/output/bench-c657e966-62fc-4898-9196-fbd6f4959d2a/dual_read_crop.jpg\", \"_alzada_default_applied\": false}"
+   }
+  ],
+  "quote_breakdown": {
+   "dual_read_result": {
+    "sectores": [
+     {
+      "id": "sector_cocina",
+      "tipo": "cocina",
+      "tramos": [
+       {
+        "id": "t1",
+        "descripcion": "Mesada Cocina — tramo 1 (con pileta)",
+        "largo_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 2.73,
+         "status": "CONFIRMADO"
+        },
+        "ancho_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.62,
+         "status": "CONFIRMADO"
+        },
+        "m2": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 1.693,
+         "status": "CONFIRMADO"
+        },
+        "zocalos": [],
+        "frentin": [],
+        "regrueso": [],
+        "features": {
+         "touches_wall": true,
+         "sink_simple": true
+        },
+        "suggested_candidates": []
+       },
+       {
+        "id": "t2",
+        "descripcion": "Mesada Cocina — tramo 2",
+        "largo_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.39,
+         "status": "CONFIRMADO"
+        },
+        "ancho_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.54,
+         "status": "CONFIRMADO"
+        },
+        "m2": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.211,
+         "status": "CONFIRMADO"
+        },
+        "zocalos": [],
+        "frentin": [],
+        "regrueso": [],
+        "features": {
+         "touches_wall": true,
+         "sink_simple": false
+        },
+        "suggested_candidates": []
+       },
+       {
+        "id": "t3",
+        "descripcion": "Mesada Baño Principal",
+        "largo_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 1.65,
+         "status": "CONFIRMADO"
+        },
+        "ancho_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.38,
+         "status": "CONFIRMADO"
+        },
+        "m2": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.627,
+         "status": "CONFIRMADO"
+        },
+        "zocalos": [],
+        "frentin": [],
+        "regrueso": [],
+        "features": {
+         "touches_wall": true,
+         "sink_simple": false
+        },
+        "suggested_candidates": []
+       },
+       {
+        "id": "t4",
+        "descripcion": "Mesada Toilette",
+        "largo_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 1.4,
+         "status": "CONFIRMADO"
+        },
+        "ancho_m": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.31,
+         "status": "CONFIRMADO"
+        },
+        "m2": {
+         "opus": null,
+         "sonnet": null,
+         "valor": 0.434,
+         "status": "CONFIRMADO"
+        },
+        "zocalos": [],
+        "frentin": [
+         {
+          "lado": "frente",
+          "ml": 1.4,
+          "alto_m": 0.2,
+          "m2": 0.28,
+          "quantity": 1,
+          "status": "UNANCHORED",
+          "unanchored_reason": "Leído por IA del plano: 1.40 m × 0.20 m. Verificalo contra el plano",
+          "origen": "IA_PLANO"
+         }
+        ],
+        "regrueso": [],
+        "features": {
+         "touches_wall": true,
+         "sink_simple": false
+        },
+        "suggested_candidates": []
+       }
+      ],
+      "ambiguedades": [
+       {
+        "tipo": "REVISION",
+        "texto": "Mesada Toilette: faldon 1.40 × 0.20 m leído del plano"
+       }
+      ]
+     }
+    ],
+    "requires_human_review": true,
+    "conflict_fields": [],
+    "source": "SCANNED_PIECES",
+    "view_type": "planta",
+    "view_type_reason": "piezas armadas desde cotas transcriptas",
+    "m2_warning": null,
+    "notas_texto_plano": [
+     "COCINA, TOILETTE Y BAÑO PRINCIPAL PURASTONE BLANCO CORIA",
+     "PILETAACEROINOX.",
+     "BORDEPULIDO",
+     "FRENTEPULIDO",
+     "BUÑA 1CM.",
+     "FRENTIN",
+     "MESADAPURASTONEBLANCOCORIAAPOYADAENMUEBLECOCINA",
+     "PERFORACIONESPARAANAFEYBACHASINPROVISIONENMESADADECOCINA",
+     "MESADA BAÑO. PURASTONE BLANCO CORIA. SOLO PERFORACION PARA EMBUDO BACHA APOYO.",
+     "SOLOPROVISIONMATERIALNOCOTIZARINSTALACION."
+    ],
+    "pending_questions": [
+     {
+      "id": "pileta_simple_doble",
+      "label": "Pileta",
+      "question": "¿Lleva pileta? En cocina siempre va empotrada (regla D'Angelo — nunca apoyo). Si lleva, ¿es simple o doble?",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "simple",
+        "label": "Sí — simple (1 bacha)"
+       },
+       {
+        "value": "doble",
+        "label": "Sí — doble (2 bachas)"
+       },
+       {
+        "value": "no",
+        "label": "No lleva pileta"
+       }
+      ]
+     },
+     {
+      "id": "anafe_count",
+      "label": "Anafe",
+      "question": "¿Lleva anafe? Si sí, ¿cuántos? Cada anafe empotrado suma MO (gas y eléctrico suelen ir separados = 2 agujeros).",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "1",
+        "label": "Sí — 1 anafe"
+       },
+       {
+        "value": "2",
+        "label": "Sí — 2 anafes (ej: gas + eléctrico)"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3+ anafes (detallar)"
+       },
+       {
+        "value": "0",
+        "label": "No lleva anafe"
+       }
+      ],
+      "detail_placeholder": "Si son 3+: cuántos"
+     },
+     {
+      "id": "isla_presence",
+      "label": "Isla",
+      "question": "¿El plano tiene isla central? Detectarla depende del render — confirmanos para no omitirla del presupuesto.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "yes",
+        "label": "Sí, hay isla"
+       },
+       {
+        "value": "no",
+        "label": "No hay isla (cocina recta / L / U sin isla)"
+       }
+      ]
+     },
+     {
+      "id": "isla_profundidad",
+      "label": "Profundidad de la isla",
+      "question": "¿Cuál es la profundidad (ancho) de la isla? En general el plano no la muestra explícitamente — preferimos no asumir.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "0.60",
+        "label": "0.60 m (estándar residencial)"
+       },
+       {
+        "value": "0.70",
+        "label": "0.70 m"
+       },
+       {
+        "value": "0.80",
+        "label": "0.80 m"
+       },
+       {
+        "value": "custom",
+        "label": "Otra medida (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 0.75"
+     },
+     {
+      "id": "isla_patas",
+      "label": "Patas de la isla",
+      "question": "¿La isla lleva patas (frente y/o laterales)? El alto suele ser del piso a la mesada. El plano no deja esto explícito.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "frontal_y_ambos_laterales",
+        "label": "Sí — frontal + ambos laterales",
+        "apply": {
+         "sides": [
+          "frontal",
+          "lateral_izq",
+          "lateral_der"
+         ]
+        }
+       },
+       {
+        "value": "solo_frontal",
+        "label": "Solo frontal",
+        "apply": {
+         "sides": [
+          "frontal"
+         ]
+        }
+       },
+       {
+        "value": "solo_laterales",
+        "label": "Solo ambos laterales",
+        "apply": {
+         "sides": [
+          "lateral_izq",
+          "lateral_der"
+         ]
+        }
+       },
+       {
+        "value": "custom",
+        "label": "Otra combinación (detallar lados y alto)",
+        "apply": {
+         "sides": "custom"
+        }
+       },
+       {
+        "value": "no",
+        "label": "No lleva patas"
+       }
+      ],
+      "detail_placeholder": "Ej: 'solo lateral_izq, alto 0.80m'"
+     },
+     {
+      "id": "isla_patas_alto",
+      "label": "Alto de las patas",
+      "question": "¿De qué alto son las patas? Es la distancia del piso al borde inferior de la mesada.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "0.90",
+        "label": "0.90 m (estándar — piso a mesada)"
+       },
+       {
+        "value": "0.85",
+        "label": "0.85 m"
+       },
+       {
+        "value": "0.80",
+        "label": "0.80 m"
+       },
+       {
+        "value": "custom",
+        "label": "Otra medida (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 0.75"
+     },
+     {
+      "id": "zocalos",
+      "label": "Zócalos",
+      "question": "¿Lleva zócalos? El brief no los menciona y en el plano no se ven explícitamente. Si sí, ¿de qué alto y contra qué paredes?",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "default_trasero",
+        "label": "Sí — trasero por tramo, 5cm (default)",
+        "apply": {
+         "mode": "trasero_default",
+         "alto_m": 0.05
+        }
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o qué lados (detallar)",
+        "apply": {
+         "mode": "custom"
+        }
+       },
+       {
+        "value": "no",
+        "label": "No lleva zócalos",
+        "apply": {
+         "mode": "none"
+        }
+       }
+      ],
+      "detail_placeholder": "Ej: 'trasero y lateral izq, 5cm' o '10cm solo trasero'"
+     },
+     {
+      "id": "alzada",
+      "label": "Alzada",
+      "question": "¿Lleva alzada? (la tira vertical que sube por detrás de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm"
+       },
+       {
+        "value": "10",
+        "label": "Sí — 10 cm"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 15 cm"
+     },
+     {
+      "id": "frentin",
+      "label": "Frentín / Faldón",
+      "question": "¿Lleva frentín o faldón? (tira vertical que baja por el frente de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3 cm frente"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm frente"
+       },
+       {
+        "value": "10",
+        "label": "Sí — 10 cm frente"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o lados (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 5 cm, frente y lateral izq"
+     },
+     {
+      "id": "regrueso",
+      "label": "Regrueso",
+      "question": "¿Lleva regrueso? (refuerzo de espesor en los frentes visibles de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "2",
+        "label": "Sí — 2 cm"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3 cm"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o lados (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 4 cm, frente y lateral"
+     }
+    ],
+    "_crop_path": "<tmp>/output/bench-c657e966-62fc-4898-9196-fbd6f4959d2a/dual_read_crop.jpg",
+    "_alzada_default_applied": false
+   },
+   "dual_read_plan_hash": "c6940acb3686213f",
+   "dual_read_planilla_m2": null,
+   "dual_read_crop_label": "plano",
+   "context_analysis_pending": {
+    "data_known": [
+     {
+      "field": "Cliente",
+      "value": "Cliente Banco",
+      "source": "brief"
+     },
+     {
+      "field": "Material",
+      "value": "Purastone Blanco Caña",
+      "source": "brief"
+     },
+     {
+      "field": "Localidad",
+      "value": "Rosario",
+      "source": "brief"
+     },
+     {
+      "field": "Tipo de trabajo",
+      "value": "Cocina, Baño, Otro",
+      "source": "brief+dual_read"
+     }
+    ],
+    "assumptions": [
+     {
+      "field": "Pileta (tipo de montaje)",
+      "value": "Empotrada (PEGADOPILETA)",
+      "source": "rule",
+      "note": "Regla D'Angelo: en cocina la pileta siempre va empotrada, nunca apoyo. El operador puede corregir si es excepción."
+     },
+     {
+      "field": "Colocación",
+      "value": "Incluye",
+      "source": "brief"
+     },
+     {
+      "field": "Pileta — bachas",
+      "value": "Simple (1 bacha) — detectada en plano",
+      "source": "dual_read",
+      "note": null
+     },
+     {
+      "field": "Forma de pago",
+      "value": "Contado",
+      "source": "config_default",
+      "note": "Default del sistema. Corregí si el cliente acordó otra forma."
+     },
+     {
+      "field": "Demora",
+      "value": "30 días",
+      "source": "config_default"
+     },
+     {
+      "field": "Tipo",
+      "value": "Particular",
+      "source": "inferred",
+      "note": "Inferido — si tiene varias unidades/tipologías, corregí a Edificio."
+     },
+     {
+      "field": "Descuento",
+      "value": "No aplica",
+      "source": "config_default",
+      "note": "Si el cliente tiene descuento (arquitecta u otro), corregí."
+     }
+    ],
+    "tech_detections": [
+     {
+      "field": "pileta_simple_doble",
+      "label": "Pileta",
+      "value": "simple",
+      "display": "Simple (1 bacha) — detectada en plano",
+      "options": [
+       {
+        "value": "simple",
+        "label": "Simple (1 bacha)"
+       },
+       {
+        "value": "doble",
+        "label": "Doble (2 bachas)"
+       },
+       {
+        "value": "no",
+        "label": "No lleva"
+       }
+      ],
+      "source": "dual_read",
+      "confidence": 0.75,
+      "status": "needs_confirmation"
+     }
+    ],
+    "pending_questions": [
+     {
+      "id": "anafe_count",
+      "label": "Anafe",
+      "question": "¿Lleva anafe? Si sí, ¿cuántos? Cada anafe empotrado suma MO (gas y eléctrico suelen ir separados = 2 agujeros).",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "1",
+        "label": "Sí — 1 anafe"
+       },
+       {
+        "value": "2",
+        "label": "Sí — 2 anafes (ej: gas + eléctrico)"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3+ anafes (detallar)"
+       },
+       {
+        "value": "0",
+        "label": "No lleva anafe"
+       }
+      ],
+      "detail_placeholder": "Si son 3+: cuántos"
+     },
+     {
+      "id": "isla_presence",
+      "label": "Isla",
+      "question": "¿El plano tiene isla central? Detectarla depende del render — confirmanos para no omitirla del presupuesto.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "yes",
+        "label": "Sí, hay isla"
+       },
+       {
+        "value": "no",
+        "label": "No hay isla (cocina recta / L / U sin isla)"
+       }
+      ]
+     },
+     {
+      "id": "isla_profundidad",
+      "label": "Profundidad de la isla",
+      "question": "¿Cuál es la profundidad (ancho) de la isla? En general el plano no la muestra explícitamente — preferimos no asumir.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "0.60",
+        "label": "0.60 m (estándar residencial)"
+       },
+       {
+        "value": "0.70",
+        "label": "0.70 m"
+       },
+       {
+        "value": "0.80",
+        "label": "0.80 m"
+       },
+       {
+        "value": "custom",
+        "label": "Otra medida (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 0.75"
+     },
+     {
+      "id": "isla_patas",
+      "label": "Patas de la isla",
+      "question": "¿La isla lleva patas (frente y/o laterales)? El alto suele ser del piso a la mesada. El plano no deja esto explícito.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "frontal_y_ambos_laterales",
+        "label": "Sí — frontal + ambos laterales",
+        "apply": {
+         "sides": [
+          "frontal",
+          "lateral_izq",
+          "lateral_der"
+         ]
+        }
+       },
+       {
+        "value": "solo_frontal",
+        "label": "Solo frontal",
+        "apply": {
+         "sides": [
+          "frontal"
+         ]
+        }
+       },
+       {
+        "value": "solo_laterales",
+        "label": "Solo ambos laterales",
+        "apply": {
+         "sides": [
+          "lateral_izq",
+          "lateral_der"
+         ]
+        }
+       },
+       {
+        "value": "custom",
+        "label": "Otra combinación (detallar lados y alto)",
+        "apply": {
+         "sides": "custom"
+        }
+       },
+       {
+        "value": "no",
+        "label": "No lleva patas"
+       }
+      ],
+      "detail_placeholder": "Ej: 'solo lateral_izq, alto 0.80m'"
+     },
+     {
+      "id": "isla_patas_alto",
+      "label": "Alto de las patas",
+      "question": "¿De qué alto son las patas? Es la distancia del piso al borde inferior de la mesada.",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "0.90",
+        "label": "0.90 m (estándar — piso a mesada)"
+       },
+       {
+        "value": "0.85",
+        "label": "0.85 m"
+       },
+       {
+        "value": "0.80",
+        "label": "0.80 m"
+       },
+       {
+        "value": "custom",
+        "label": "Otra medida (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 0.75"
+     },
+     {
+      "id": "zocalos",
+      "label": "Zócalos",
+      "question": "¿Lleva zócalos? El brief no los menciona y en el plano no se ven explícitamente. Si sí, ¿de qué alto y contra qué paredes?",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "default_trasero",
+        "label": "Sí — trasero por tramo, 5cm (default)",
+        "apply": {
+         "mode": "trasero_default",
+         "alto_m": 0.05
+        }
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o qué lados (detallar)",
+        "apply": {
+         "mode": "custom"
+        }
+       },
+       {
+        "value": "no",
+        "label": "No lleva zócalos",
+        "apply": {
+         "mode": "none"
+        }
+       }
+      ],
+      "detail_placeholder": "Ej: 'trasero y lateral izq, 5cm' o '10cm solo trasero'"
+     },
+     {
+      "id": "alzada",
+      "label": "Alzada",
+      "question": "¿Lleva alzada? (la tira vertical que sube por detrás de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm"
+       },
+       {
+        "value": "10",
+        "label": "Sí — 10 cm"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 15 cm"
+     },
+     {
+      "id": "frentin",
+      "label": "Frentín / Faldón",
+      "question": "¿Lleva frentín o faldón? (tira vertical que baja por el frente de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3 cm frente"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm frente"
+       },
+       {
+        "value": "10",
+        "label": "Sí — 10 cm frente"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o lados (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 5 cm, frente y lateral izq"
+     },
+     {
+      "id": "regrueso",
+      "label": "Regrueso",
+      "question": "¿Lleva regrueso? (refuerzo de espesor en los frentes visibles de la mesada)",
+      "type": "radio_with_detail",
+      "options": [
+       {
+        "value": "no",
+        "label": "No lleva"
+       },
+       {
+        "value": "2",
+        "label": "Sí — 2 cm"
+       },
+       {
+        "value": "3",
+        "label": "Sí — 3 cm"
+       },
+       {
+        "value": "5",
+        "label": "Sí — 5 cm"
+       },
+       {
+        "value": "custom",
+        "label": "Sí — otro alto o lados (detallar)"
+       }
+      ],
+      "detail_placeholder": "Ej: 4 cm, frente y lateral"
+     }
+    ],
+    "sector_summary": "4 mesada(s) en cocina",
+    "brief_analysis": {
+     "extraction_method": "llm",
+     "work_types": [
+      "cocina",
+      "baño",
+      "otro"
+     ]
+    },
+    "_brief_analysis_raw": {
+     "client_name": "Cliente Banco",
+     "phone": null,
+     "email": null,
+     "project": null,
+     "material": "Purastone Blanco Caña",
+     "localidad": "Rosario",
+     "forma_pago": null,
+     "demora_dias": null,
+     "es_edificio": false,
+     "tipologias_count": null,
+     "work_types": [
+      "cocina",
+      "baño",
+      "otro"
+     ],
+     "zocalos": null,
+     "zocalos_alto_cm": null,
+     "zocalos_lados": null,
+     "alzada": null,
+     "alzada_alto_cm": null,
+     "colocacion": "yes",
+     "pileta_mentioned": false,
+     "pileta_type": null,
+     "pileta_count": null,
+     "pileta_simple_doble": null,
+     "mentions_johnson": false,
+     "johnson_sku": null,
+     "anafe_mentioned": false,
+     "anafe_count": null,
+     "anafe_gas_y_electrico": false,
+     "isla_mentioned": false,
+     "isla_profundidad_m": null,
+     "isla_patas_lados": null,
+     "isla_pata_alto_m": null,
+     "descuento_mentioned": false,
+     "descuento_tipo": null,
+     "descuento_pct": null,
+     "frentin": null,
+     "regrueso": null,
+     "pulido": null,
+     "raw_notes": "Mesadas de cocina, toilette y baño principal según plano adjunto. Incluye colocación.",
+     "extraction_method": "llm"
+    }
+   },
+   "brief_analysis": {
+    "client_name": "Cliente Banco",
+    "phone": null,
+    "email": null,
+    "project": null,
+    "material": "Purastone Blanco Caña",
+    "localidad": "Rosario",
+    "forma_pago": null,
+    "demora_dias": null,
+    "es_edificio": false,
+    "tipologias_count": null,
+    "work_types": [
+     "cocina",
+     "baño",
+     "otro"
+    ],
+    "zocalos": null,
+    "zocalos_alto_cm": null,
+    "zocalos_lados": null,
+    "alzada": null,
+    "alzada_alto_cm": null,
+    "colocacion": "yes",
+    "pileta_mentioned": false,
+    "pileta_type": null,
+    "pileta_count": null,
+    "pileta_simple_doble": null,
+    "mentions_johnson": false,
+    "johnson_sku": null,
+    "anafe_mentioned": false,
+    "anafe_count": null,
+    "anafe_gas_y_electrico": false,
+    "isla_mentioned": false,
+    "isla_profundidad_m": null,
+    "isla_patas_lados": null,
+    "isla_pata_alto_m": null,
+    "descuento_mentioned": false,
+    "descuento_tipo": null,
+    "descuento_pct": null,
+    "frentin": null,
+    "regrueso": null,
+    "pulido": null,
+    "raw_notes": "Mesadas de cocina, toilette y baño principal según plano adjunto. Incluye colocación.",
+    "extraction_method": "llm"
+   },
+   "project_source": "inferred",
+   "verified_context_analysis": {
+    "answers": []
+   }
+  }
+ },
+ "preparado": {
+  "fecha": "2026-12-07",
+  "nota": "lectura igual al taller",
+  "modelo": "claude-sonnet-4-6"
+ }
+}

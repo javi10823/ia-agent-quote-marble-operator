@@ -38,5 +38,12 @@
    "cant": 1
   }
  ],
- "brief_reconstruido": true
+ "brief_reconstruido": true,
+ "inputs_calculo": {
+  "material": "Purastone Blanco Cana",
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta_qty": 2,
+  "anafe": false
+ }
 }
