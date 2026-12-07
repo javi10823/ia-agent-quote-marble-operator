@@ -55,5 +55,11 @@
   "anafe",
   "corte 45"
  ],
- "brief_reconstruido": true
+ "brief_reconstruido": true,
+ "inputs_calculo": {
+  "material": "Purastone Blanco Caña",
+  "localidad": "Rosario",
+  "colocacion": true,
+  "anafe": false
+ }
 }
