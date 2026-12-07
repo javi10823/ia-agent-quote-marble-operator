@@ -9,6 +9,13 @@ Reglas:
 
 ## Issues abiertos
 
+### banco-agente-07-12-2026 · MAJOR · Pulido y turno automático "Paso 2" (c13, c05)
+
+Medido con `bench_agente.py` (c13 y c05, 5 corridas): ya no hay corridas sin calcular, pero quedan dos hallazgos de producto que **decide Javi con el taller**:
+- **Pulido:** `api/rules/plan-reading.md:96` y `:399` dicen que "borde/frente pulido" del plano se cobra como PUL. En c13 y c05 el taller no lo cobró (2 de 2). El agente pregunta los metros todos los turnos y, a veces, los inventa. Propuesta: si el plano dice pulido es terminación incluida; PUL solo si el operador lo pide, con metros. Falta confirmar con el taller cuándo cobran PUL.
+- **Turno automático "Paso 2"** (`DespieceView.tsx:189-201`): se manda sin que el operador vea las preguntas del turno 1. En 2 de 5 corridas de c13 el agente calculó ahí y cobró anafe (el taller no): puntaje 90-92,5 en vez de 100.
+- **c05** cobra siempre "Agujero y pegado pileta" (`defaults.sin_pileta_cobra_agujero`): es la pregunta abierta del caso Marina, más arriba.
+
 ### banco-05-12-2026 · MAJOR · c03 y c11: reglas del taller sin confirmar (esperan respuesta del taller)
 
 **Origen:** presupuesto del taller de c03 (ECIC Palos Verdes, 27/11) y notas de c11. Estado del banco el 05/12: c03 38,7 %, c11 91,4 % (global 94,3 %). Lo que sigue **no se implementa hasta que el taller responda**; las preguntas ya se las pasó Javi. Cuando respondan, Javi pasa las respuestas y se fijan reglas + varas con el skill `efectividad-lectura-planos`.

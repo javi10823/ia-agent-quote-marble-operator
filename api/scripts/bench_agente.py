@@ -437,7 +437,16 @@ async def correr(caso_dir: Path, variante: str, medidor: _Medidor) -> dict:
                 "textos": capt.get("textos", []),
                 "vueltas": medidor.vueltas[n0:], "otras": medidor.otras[o0:], "segs": round(time.time() - t0, 1)})
     if capt["inputs"] is None and "error" not in out:
-        out["error"] = "el agente no llamó a calculate_quote"
+        ultimo = (capt.get("textos") or [""])[-1].rstrip()
+        # una pregunta abierta es un hueco del guion del operador; lo demás, un corte del agente
+        out["error"] = ("el agente no llamó a calculate_quote (pregunta abierta: " + ultimo[-160:].replace("\n", " ") + ")"
+                        if ultimo.endswith("?") else "el agente no llamó a calculate_quote (sin calcular)")
+    elif capt["inputs"] is not None:
+        # servicios que el agente cobró sin que ningún turno del operador los haya dado
+        dicho = " ".join(turnos_del_caso(caso_dir)).lower()
+        inf = [k for k, pal in (("pulido_ml", "pulid"), ("anafe", "anafe")) if capt["inputs"].get(k) and pal not in dicho]
+        if inf:
+            out["inferencias"] = inf
     return out
 
 
@@ -555,7 +564,7 @@ async def main() -> None:
                 m0 = familia(r["vueltas"][0]["modelo"]) if r["vueltas"] else "—"
                 print(f"{c:28s} {v} #{i}  caso={pt['caso'] if pt['caso'] is None else round(pt['caso']*100, 1)} "
                       f"campos={pt.get('campos')} v0={m0} turnos={r['turnos']} vueltas={len(r['vueltas'])} USD={usd:.4f} "
-                      f"{r.get('error') or ''}", flush=True)
+                      f"{r.get('error') or ''}" + (f" ⚠ cobró sin que se lo dijeran: {r['inferencias']}" if r.get("inferencias") else ""), flush=True)
                 if r.get("inputs"):
                     print("    calculate_quote:", json.dumps({k: r["inputs"].get(k) for k in
                           ("material", "localidad", "colocacion", "pileta", "pileta_qty", "pileta_modelos", "anafe",
