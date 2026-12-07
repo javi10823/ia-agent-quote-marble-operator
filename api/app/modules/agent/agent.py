@@ -1406,6 +1406,19 @@ def _costo_usd_vuelta(modelo: str, entrada: int, salida: int, cache_lectura: int
     return (entrada * pe + salida * ps + cache_lectura * pl + cache_escritura * pw) / 1_000_000
 
 
+def _usar_opus(needs_vision: bool, vuelta: int, vuelta_previa_visual: bool, despiece_confirmado: bool,
+               ai_cfg: dict) -> bool:
+    """Opus en la vuelta 0 con plano de dibujo, o después de una herramienta visual (read_plan).
+    Con el despiece ya confirmado (verified_context) y `use_opus_after_despiece` en False, la
+    vuelta 0 va con el modelo del agente: las medidas ya llegan como texto. Default True =
+    comportamiento de siempre. Medido con scripts/bench_agente.py antes de cambiarlo."""
+    if not (needs_vision and (vuelta == 0 or vuelta_previa_visual) and ai_cfg.get("use_opus_for_plans", True)):
+        return False
+    if vuelta == 0 and not vuelta_previa_visual and despiece_confirmado:
+        return bool(ai_cfg.get("use_opus_after_despiece", True))
+    return True
+
+
 def _con_cache_en_historial(messages: list[dict]) -> list[dict]:
     """Marca el último bloque del último mensaje para que el historial entre en el caché de
     prompt (las vueltas siguientes lo leen a 0,1×). No cambia lo que ve el modelo. Usa un solo
@@ -3695,10 +3708,14 @@ class AgentService:
             logging.warning(f"[multi-material] detector error (fail-open): {_e_mm}")
 
         # ── Inject verified measurements if available ──
+        # Con el despiece confirmado, las medidas llegan como texto (verified_context): la
+        # vuelta 0 no necesita leer el plano. Ver `use_opus_after_despiece` en el loop.
+        _despiece_confirmado = False
         try:
             _qr_vm = await db.execute(select(Quote).where(Quote.id == quote_id))
             _q_vm = _qr_vm.scalar_one_or_none()
             if _q_vm and _q_vm.quote_breakdown and _q_vm.quote_breakdown.get("verified_context"):
+                _despiece_confirmado = True
                 _vc = _q_vm.quote_breakdown["verified_context"]
                 # Append to system prompt as additional context block
                 system_prompt.append({"type": "text", "text": _vc, "cache_control": {"type": "ephemeral"}})
@@ -5115,7 +5132,7 @@ class AgentService:
             if needs_vision and pdf_has_images and _loop_iterations == 0:
                 yield {"type": "action", "content": "📐 Analizando plano..."}
             # Use Opus on first iteration OR when previous iteration used a visual tool
-            use_opus = needs_vision and (_loop_iterations == 0 or _last_had_visual_tool) and ai_cfg.get("use_opus_for_plans", True)
+            use_opus = _usar_opus(needs_vision, _loop_iterations, _last_had_visual_tool, _despiece_confirmado, ai_cfg)
             current_model = OPUS_MODEL if use_opus else settings.ANTHROPIC_MODEL
             if use_opus:
                 logging.info(f"Using Opus for plan reading (iteration {_loop_iterations + 1}, visual_tool_prev={_last_had_visual_tool})")

@@ -31,5 +31,12 @@
   "pegado pileta",
   "anafe"
  ],
- "vara": {}
+ "vara": {},
+ "inputs_calculo": {
+  "material": "Gris Mara",
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta_qty": 0,
+  "anafe": false
+ }
 }
