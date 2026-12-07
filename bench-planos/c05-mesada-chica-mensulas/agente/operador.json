@@ -1,4 +1,4 @@
 {
- "respuesta": "No lleva pileta ni anafe. Con colocación. Seguí con el cálculo.",
- "origen": "presupuesto del taller: flete y colocación; no cobra pileta ni anafe"
+ "respuesta": "No lleva pileta ni anafe. Con colocación. Sin zócalos. Seguí con el cálculo.",
+ "origen": "presupuesto del taller: flete y colocación; no cobra pileta ni anafe; sin zócalos (zocalo_ml 0)"
 }
