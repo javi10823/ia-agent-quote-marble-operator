@@ -9,6 +9,26 @@ Reglas:
 
 ## Issues abiertos
 
+### banco-05-12-2026 · MAJOR · c03 y c11: reglas del taller sin confirmar (esperan respuesta del taller)
+
+**Origen:** presupuesto del taller de c03 (ECIC Palos Verdes, 27/11) y notas de c11. Estado del banco el 05/12: c03 38,7 %, c11 91,4 % (global 94,3 %). Lo que sigue **no se implementa hasta que el taller responda**; las preguntas ya se las pasó Javi. Cuando respondan, Javi pasa las respuestas y se fijan reglas + varas con el skill `efectividad-lectura-planos`.
+
+**c03 (vivienda: cocina, 2 baños, lavadero, quincho):** la vara se corrigió a 10,46 m² (2 baños + cocina completa). El sistema deja en blanco la pata superior de la cocina por regla («no adivinar», se ve en 8 de 10 corridas) y el taller la cobró como 2,46 × 0,60 (= 1,16 + 1,30, sumando cotas). Preguntas al taller:
+1. ¿De dónde sale el 2,46 (suma de cotas del plano, medida en obra, otra regla)? Recomendada: «la sumamos de las cotas y la confirmamos en la toma de medidas».
+2. ¿Donde hay alzada no va zócalo del mismo lado? (alzadas 0,60×0,65 y 1,16×0,65 aparte; zócalos 1,30 y 2,70). Recomendada: sí.
+3. ¿El faldón (1,60×0,04 por baño) va siempre al frente de toda mesada de baño? Recomendada: sí, siempre.
+4. ¿Qué lados llevan zócalo en el lavadero (5,63 ml = 4,43 + 0,60 + 0,60)? Recomendada: los que dan contra pared.
+**Si el taller confirma el punto 1:** proponer la pata completa marcada VERIFICAR en vez de dejarla en blanco (medir con c03 N=10 y vigilar c01/c12/c13). **Si no responde:** c03 queda como decisión de producto abierta.
+
+**c11 (cocina, 3 baños y toilette):** falta el zócalo derecho de la cocina (0,60 ml) y lo que el taller agregó en el toilette (pieza 0,40×0,30, 1,40 ml de laterales, faldón 1,30×0,50; material «A DEFINIR» cotizado como Ivory). Preguntas al taller:
+1. ¿Zócalo en todo lado de la mesada contra pared aunque el plano no lo dibuje? Recomendada: sí.
+2. ¿La pieza y los laterales del toilette son medida fija o tomada en obra? Recomendada: en obra.
+3. ¿Faldón siempre en mesadas de toilette? Recomendada: sí.
+4. ¿Si el plano no define material, cotizan con el de la cocina? Recomendada: sí.
+**Si no responde:** c11 queda en 91 %.
+
+**Quién decide:** el taller (reglas) y Javi (cuánto se infiere en silencio frente a marcar VERIFICAR).
+
 ### planos-02-12-2026 · FEATURE v2 · Varios planos → un solo presupuesto
 
 **Origen:** obra real Mastrodicasa (presupuesto N° 6751, 15/09/2026): 3 planos (baño H, M y C) cotizados en UN presupuesto. Hoy el brief acepta un archivo (`web/src/components/brief/BriefForm.tsx`: `maxFiles: 1`, `multiple: false`) y `_run_dual_read` (`api/app/modules/agent/agent.py`) lee un plano por llamada. El operador tendría que armar 3 presupuestos y el flete saldría 3 veces.
