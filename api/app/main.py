@@ -63,12 +63,15 @@ async def _cache_keepalive_loop():
         try:
             if time.time() - _last_chat_activity < ACTIVITY_WINDOW:
                 # Only send the stable cached block — no conditional content or examples
-                from app.modules.agent.agent import _get_stable_text
+                # Mismo prefijo que el agente (herramientas → system estable): si no, el ping escribe
+                # y mantiene viva una entrada de caché que el agente nunca lee.
+                from app.modules.agent.agent import TOOLS, _get_stable_text
                 system = [{"type": "text", "text": _get_stable_text(), "cache_control": {"type": "ephemeral"}}]
                 await client.messages.create(
                     model=settings.ANTHROPIC_MODEL,
                     max_tokens=1,
                     system=system,
+                    tools=TOOLS,
                     messages=[{"role": "user", "content": "ping"}],
                 )
                 logger.info("Cache keep-alive ping sent")
