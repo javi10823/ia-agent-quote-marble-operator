@@ -1391,6 +1391,43 @@ _stable_text_cache: str | None = None
 _conditional_file_cache: dict[str, str] = {}
 
 
+# USD por millón de tokens: (entrada, salida, lectura de caché, escritura de caché)
+_PRECIOS_USD = {
+    "opus": (5.0, 25.0, 0.50, 6.25),
+    "sonnet": (3.0, 15.0, 0.30, 3.75),
+    "haiku": (1.0, 5.0, 0.10, 1.25),
+}
+
+
+def _costo_usd_vuelta(modelo: str, entrada: int, salida: int, cache_lectura: int, cache_escritura: int) -> float:
+    """Costo real de una vuelta del loop con los precios del modelo que la corrió."""
+    familia = "opus" if "opus" in (modelo or "") else "haiku" if "haiku" in (modelo or "") else "sonnet"
+    pe, ps, pl, pw = _PRECIOS_USD[familia]
+    return (entrada * pe + salida * ps + cache_lectura * pl + cache_escritura * pw) / 1_000_000
+
+
+def _con_cache_en_historial(messages: list[dict]) -> list[dict]:
+    """Marca el último bloque del último mensaje para que el historial entre en el caché de
+    prompt (las vueltas siguientes lo leen a 0,1×). No cambia lo que ve el modelo. Usa un solo
+    breakpoint: el system ya usa hasta 2 y el tope es 4."""
+    if not messages:
+        return messages
+    ultimo = messages[-1]
+    contenido = ultimo.get("content")
+    if isinstance(contenido, str):
+        if not contenido.strip():
+            return messages
+        bloques = [{"type": "text", "text": contenido}]
+    elif isinstance(contenido, list) and contenido:
+        bloques = [dict(b) if isinstance(b, dict) else b for b in contenido]
+        if not isinstance(bloques[-1], dict) or bloques[-1].get("type") in ("thinking", "redacted_thinking"):
+            return messages
+    else:
+        return messages
+    bloques[-1] = {**bloques[-1], "cache_control": {"type": "ephemeral"}}
+    return [*messages[:-1], {**ultimo, "content": bloques}]
+
+
 def _get_stable_text() -> str:
     global _stable_text_cache
     if _stable_text_cache is not None:
@@ -4999,6 +5036,8 @@ class AgentService:
         _total_output_tokens = 0
         _total_cache_read = 0
         _total_cache_write = 0
+        _total_cost_usd = 0.0
+        _modelos_usados: set[str] = set()
         _loop_iterations = 0
         # Notify operator about processing mode
         # Detect edificio for action message
@@ -5129,7 +5168,7 @@ class AgentService:
                         model=current_model,
                         max_tokens=_max_tokens,
                         system=with_question_addendum(system_prompt) if _is_question else system_prompt,
-                        messages=msgs_for_api + _compact_tool_results(assistant_messages),
+                        messages=_con_cache_en_historial(msgs_for_api + _compact_tool_results(assistant_messages)),
                         tools=active_tools,
                     ) as stream:
                         async for event in stream:
@@ -5164,6 +5203,9 @@ class AgentService:
                         _total_output_tokens += usage.output_tokens
                         _total_cache_read += cache_read
                         _total_cache_write += cache_create
+                        _total_cost_usd += _costo_usd_vuelta(
+                            current_model, usage.input_tokens, usage.output_tokens, cache_read or 0, cache_create or 0)
+                        _modelos_usados.add("opus" if "opus" in current_model else "sonnet")
                         logging.info(
                             f"Token usage [iter {_loop_iterations}] — input: {usage.input_tokens}, "
                             f"cache_read: {cache_read}, "
@@ -6129,19 +6171,8 @@ class AgentService:
         # OPT-05: Per-quote cost summary + save to DB
         # Pricing: Sonnet input=$3/1M, output=$15/1M, cache_read=$0.30/1M, cache_write=$3.75/1M
         #          Opus input=$15/1M, output=$75/1M
-        used_opus = has_plan  # First iteration used Opus if plan was attached
-        # Approximate: treat all tokens as Sonnet pricing (Opus is only iter 0)
-        cost_input = _total_input_tokens * 3.0 / 1_000_000
-        cost_output = _total_output_tokens * 15.0 / 1_000_000
-        cost_cache_read = _total_cache_read * 0.30 / 1_000_000
-        cost_cache_write = _total_cache_write * 3.75 / 1_000_000
-        total_cost = cost_input + cost_output + cost_cache_read + cost_cache_write
-        # Opus surcharge for first iteration (~5x input, ~5x output)
-        if used_opus and _loop_iterations > 0:
-            # Rough estimate: first iteration was ~1/N of total tokens at Opus pricing
-            opus_fraction = 1.0 / max(_loop_iterations, 1)
-            total_cost += opus_fraction * (cost_input * 4 + cost_output * 4)  # 5x - 1x already counted
-
+        used_opus = "opus" in _modelos_usados
+        total_cost = _total_cost_usd  # precios reales por modelo, sumados vuelta a vuelta
         logging.info(
             f"QUOTE COST SUMMARY [{quote_id}] — "
             f"iterations: {_loop_iterations}, "
@@ -6161,7 +6192,7 @@ class AgentService:
                 output_tokens=_total_output_tokens,
                 cache_read_tokens=_total_cache_read,
                 cache_write_tokens=_total_cache_write,
-                model="opus+sonnet" if used_opus else "sonnet",
+                model="+".join(sorted(_modelos_usados)) or "sonnet",
                 cost_usd=round(total_cost, 6),
                 iterations=_loop_iterations,
             )
