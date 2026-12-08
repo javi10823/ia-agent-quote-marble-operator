@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
 from app.modules.agent.discount_authority import wants_discount_removed
+from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada
 from app.modules.agent.tools.catalog_tool import catalog_lookup, catalog_batch_lookup, check_stock, check_architect, get_ai_config
 from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
@@ -53,6 +54,21 @@ def _operator_text(conversation_history, current_user_message: str) -> str:
                     parts.append(b.get("text", ""))
     parts.append(current_user_message or "")
     return " ".join(parts)
+
+
+def _textos_op_lista(conversation_history, current_user_message: str) -> list[str]:
+    """Mensajes del operador en orden (el actual al final), uno por elemento."""
+    out: list[str] = []
+    for m in conversation_history or []:
+        if m.get("role") != "user":
+            continue
+        c = m.get("content", "")
+        if isinstance(c, str):
+            out.append(c)
+        elif isinstance(c, list):
+            out.extend(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    out.append(current_user_message or "")
+    return out
 
 
 def _check_update_quote_fields(updates: dict) -> dict | None:
@@ -7533,7 +7549,10 @@ class AgentService:
             # Caso (d) `not_found`: brief sin regrueso → respetar lo
             # que pasó Sonnet (silencioso, sin warning — es el path normal).
 
-            if not inputs.get("pileta") and not _sin_pileta_total:
+            _neg_modo = get_ai_config().get("operator_negation_mode", "off")
+            _textos_op = _textos_op_lista(conversation_history, current_user_message)
+            _pileta_negada = _neg_modo == "enforce" and pileta_negada(_textos_op)
+            if not inputs.get("pileta") and not _sin_pileta_total and not _pileta_negada:
                 # 2. Keyword fallback: scan conversation for pileta/bacha mentions
                 if any(kw in _pileta_all_text for kw in ["bacha", "pileta", "cotizar bacha", "con bacha",
                                                   "compra la bacha", "compra bacha", "compra pileta",
@@ -8000,6 +8019,10 @@ class AgentService:
             except Exception as e:
                 logging.warning(f"[guardrail] paso1↔paso2 check failed: {e}")
 
+            if get_ai_config().get("operator_negation_mode", "off") == "enforce":
+                _cambios_neg = aplicar_negaciones(inputs, _textos_op_lista(conversation_history, current_user_message))
+                if _cambios_neg:
+                    logging.warning(f"[negaciones] el operador negó {_cambios_neg} para {save_to_qid}: se fuerzan a falso")
             calc_result = calculate_quote(inputs)
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que
