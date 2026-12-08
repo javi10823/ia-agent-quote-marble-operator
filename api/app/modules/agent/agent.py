@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
 from app.modules.agent.discount_authority import wants_discount_removed
-from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada
+from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada, simular_negaciones
 from app.modules.agent.tools.catalog_tool import catalog_lookup, catalog_batch_lookup, check_stock, check_architect, get_ai_config
 from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
@@ -7559,6 +7559,8 @@ class AgentService:
                                                   "la compra en", "la pide"]):
                     inputs["pileta"] = "empotrada_johnson"
                     logging.warning(f"Auto-injected pileta=empotrada_johnson from conversation keywords for {save_to_qid}")
+                    if _neg_modo == "shadow" and pileta_negada(_textos_op):
+                        logging.warning(f"[negaciones-sombra] el operador negó la pileta y el fallback la inyectó para {save_to_qid}")
 
             # ── skip_flete: detect "retiro en fábrica" / "lo busco yo" ──
             if not inputs.get("skip_flete"):
@@ -8019,10 +8021,15 @@ class AgentService:
             except Exception as e:
                 logging.warning(f"[guardrail] paso1↔paso2 check failed: {e}")
 
-            if get_ai_config().get("operator_negation_mode", "off") == "enforce":
+            _neg_modo_calc = get_ai_config().get("operator_negation_mode", "off")
+            if _neg_modo_calc == "enforce":
                 _cambios_neg = aplicar_negaciones(inputs, _textos_op_lista(conversation_history, current_user_message))
                 if _cambios_neg:
                     logging.warning(f"[negaciones] el operador negó {_cambios_neg} para {save_to_qid}: se fuerzan a falso")
+            elif _neg_modo_calc == "shadow":
+                _cambios_neg = simular_negaciones(inputs, _textos_op_lista(conversation_history, current_user_message))
+                if _cambios_neg:
+                    logging.warning(f"[negaciones-sombra] el operador negó {_cambios_neg} para {save_to_qid}: se habrían forzado a falso")
             calc_result = calculate_quote(inputs)
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que

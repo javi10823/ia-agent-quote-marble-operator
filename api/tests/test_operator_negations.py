@@ -42,3 +42,11 @@ def test_pileta_negada_y_ml():
     assert not pileta_negada(["con pileta"])
     assert ml_declarado(["pulido 1,40 ml"], 1.4)
     assert not ml_declarado(["frentín de 1,40 con buña", "pulido"], 1.4)
+
+
+def test_simular_no_toca_los_inputs():
+    from app.modules.quote_engine.operator_negations import simular_negaciones
+    i = {"anafe": True, "pulido": True, "pulido_ml": 3.6}
+    c = simular_negaciones(i, ["No cobres anafe. No cobres pulido."])
+    assert set(c) == {"anafe", "pulido", "pulido_ml"}
+    assert i == {"anafe": True, "pulido": True, "pulido_ml": 3.6}

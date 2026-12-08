@@ -84,3 +84,8 @@ def ml_declarado(textos: list[str], valor: float) -> bool:
                     except ValueError:
                         pass
     return False
+
+
+def simular_negaciones(inputs: dict, textos: list[str]) -> list[str]:
+    """Modo sombra: devuelve qué cambiaría `aplicar_negaciones` SIN tocar `inputs`."""
+    return aplicar_negaciones(dict(inputs), textos)
