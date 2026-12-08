@@ -24,6 +24,7 @@ Diseño (el más simple que reproduce producción):
 
 Variantes:
   A = actual (Opus en la vuelta 0 con plano de dibujo).
+  P3 = `operator_negation_mode: enforce` (parser de negaciones del operador).
   B = `use_opus_after_despiece: false` (vuelta 0 con ANTHROPIC_MODEL si el despiece está
       confirmado).
 
@@ -406,7 +407,8 @@ async def correr(caso_dir: Path, variante: str, medidor: _Medidor) -> dict:
     agent_mod.AgentService._execute_tool = ejecutar
     agent_mod.calculate_quote = calcular
     cfg_orig = agent_mod.get_ai_config
-    agent_mod.get_ai_config = lambda: {**cfg_orig(), "use_opus_after_despiece": variante != "B"}
+    agent_mod.get_ai_config = lambda: {**cfg_orig(), "use_opus_after_despiece": variante != "B",
+                                         "operator_negation_mode": "enforce" if "3" in variante else "off"}
     n0, o0 = len(medidor.vueltas), len(medidor.otras)
     t0 = time.time()
     out: dict = {}
@@ -580,7 +582,7 @@ async def main() -> None:
             e = json.loads((RAIZ / c / "esperado.json").read_text())
             pts = [puntuar(f, e) for f in fs]
             res.setdefault(v, {})[c] = agregar(pts, fs)
-    regr = comparar(res["A"], res["B"]) if {"A", "B"} <= set(res) else []
+    regr = [r for k in res if k != "A" and "A" in res for r in comparar(res["A"], res[k])]
     entorno = {"agente": os.environ.get("ANTHROPIC_MODEL", "config"), "n": args.n, "segs": round(time.time() - t0)}
     texto = reporte_md(res, regr, entorno)
     print("\n" + texto)
