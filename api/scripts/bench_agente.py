@@ -70,6 +70,9 @@ CHIPS = "Cliente: Cliente Banco · Ambiente: Cocina"  # sin nombres reales (benc
 TURNO_PASO2 = "Confirmo las piezas y medidas. Seguí con el Paso 2."
 TURNO_SEGUIR = "Sí, confirmo todo. Seguí con el cálculo."
 PRECIOS = {"opus": (5.0, 25.0, 0.50, 6.25), "sonnet": (3.0, 15.0, 0.30, 3.75)}
+MODELO_O = os.environ.get("BENCH_MODELO_O", "claude-opus-5-5")  # variante O: modelo de la vuelta 0 (agent: opus_vuelta0_model)
+# Precios de la página de Anthropic (09/12/2026): los 5.5 leen caché a 0,05x la entrada.
+PRECIOS_MODELO = {"opus-5": (4.0, 20.0, 0.20, 5.0), "sonnet-5": (2.0, 10.0, 0.10, 2.5)}
 CAMPOS = ("material", "localidad", "colocacion", "pileta_qty", "anafe")
 _ZOCALO = re.compile(r"z[oó]calo|alzada|revestim", re.I)
 _FALDON = re.compile(r"fald[oó]n|frent[ií]n", re.I)
@@ -82,7 +85,7 @@ def familia(modelo: str) -> str:
 
 
 def costo_usd(modelo: str, ent: int, sal: int, cl: int, cw: int) -> float:
-    pe, ps, pl, pw = PRECIOS[familia(modelo)]
+    pe, ps, pl, pw = next((v for k, v in PRECIOS_MODELO.items() if k in (modelo or "")), PRECIOS[familia(modelo)])
     return (ent * pe + sal * ps + cl * pl + cw * pw) / 1_000_000
 
 
@@ -408,7 +411,8 @@ async def correr(caso_dir: Path, variante: str, medidor: _Medidor) -> dict:
     agent_mod.calculate_quote = calcular
     cfg_orig = agent_mod.get_ai_config
     agent_mod.get_ai_config = lambda: {**cfg_orig(), "use_opus_after_despiece": variante != "B",
-                                         "operator_negation_mode": "enforce" if "3" in variante else "off"}
+                                         "operator_negation_mode": "enforce" if "3" in variante else "off",
+                                         **({"opus_vuelta0_model": MODELO_O} if "O" in variante else {})}
     n0, o0 = len(medidor.vueltas), len(medidor.otras)
     t0 = time.time()
     out: dict = {}
@@ -426,7 +430,9 @@ async def correr(caso_dir: Path, variante: str, medidor: _Medidor) -> dict:
                 if capt["inputs"] is not None:
                     break
     except Exception as e:  # noqa: BLE001 — una corrida rota vale 0, se informa
-        out["error"] = f"{type(e).__name__}: {e}"[:300]
+        import traceback
+        _tb = traceback.extract_tb(e.__traceback__)[-1]
+        out["error"] = f"{type(e).__name__}: {e} ({Path(_tb.filename).name}:{_tb.lineno})"[:300]
     finally:
         agent_mod.AgentService._execute_tool = original
         agent_mod.calculate_quote = calc_orig

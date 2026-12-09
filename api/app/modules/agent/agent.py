@@ -2107,7 +2107,15 @@ def _serialize_content(content) -> list:
     result = []
     for block in content:
         if hasattr(block, "model_dump"):
-            result.append(block.model_dump())
+            d = block.model_dump()
+            # Los modelos 5.x devuelven bloques de pensamiento con campos de más: la API los rechaza al reenviarlos.
+            if d.get("type") == "thinking":
+                if not d.get("thinking"):
+                    continue  # pensamiento omitido (vacío): la API no lo acepta de vuelta
+                d = {k: d[k] for k in ("type", "thinking", "signature") if k in d}
+            elif d.get("type") == "redacted_thinking":
+                d = {k: d[k] for k in ("type", "data") if k in d}
+            result.append(d)
         elif isinstance(block, dict):
             result.append(block)
         else:
@@ -5139,9 +5147,9 @@ class AgentService:
             # Model selection:
             # - Opus: first iteration with plan, OR iteration after visual tool call
             # - Sonnet: everything else (prices, MO, docs)
-            OPUS_MODEL = "claude-opus-4-6"
-            VISUAL_TOOLS = {"read_plan"}  # Tools that need visual context preserved
             ai_cfg = get_ai_config()
+            OPUS_MODEL = ai_cfg.get("opus_vuelta0_model") or "claude-opus-4-6"
+            VISUAL_TOOLS = {"read_plan"}  # Tools that need visual context preserved
             needs_vision = has_plan and pdf_has_images
 
             # Show a brief status for visual PDF processing (operator sees blank otherwise)
@@ -5207,7 +5215,7 @@ class AgentService:
                         async for event in stream:
                             if hasattr(event, "type"):
                                 if event.type == "content_block_delta":
-                                    if hasattr(event.delta, "text"):
+                                    if getattr(event.delta, "text", None):  # Opus 5.5 manda deltas con text=None
                                         full_text += event.delta.text
                                         # For visual PDFs: buffer ALL text until we know if this
                                         # iteration has tool calls. If it does, text is monologue
