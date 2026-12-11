@@ -75,3 +75,14 @@ def test_corrida_fallida_vale_cero_y_baja_la_media():
 
 def test_tolerancia_de_un_cm_no_falla_por_redondeo_flotante():
     assert pp.puntaje_piezas([{"l": 1.04, "a": 0.45}], [{"l": 1.04, "a": 0.44, "cant": 1}]) == 1.0
+
+
+def test_fuera_de_plano_se_descuenta_de_lo_esperado():
+    esp = {"m2_mesadas": 4.12, "zocalo_ml": 6.4, "tramos_en_blanco": 0,
+           "fuera_de_plano": {"m2": 0.12, "zocalo_ml": 1.4}}
+    leido = {"m2_mesadas": 4.0, "zocalo_ml": 5.0, "tramos_en_blanco": 0, "faldones": 0}
+    assert pp.dibujado(esp, "zocalo_ml", "zocalo_ml") == 5.0
+    assert pp.puntuar_corrida(leido, esp)["caso"] == 1.0
+    # sin el campo, el mismo plano leído perfecto castiga de más
+    sin = {k: v for k, v in esp.items() if k != "fuera_de_plano"}
+    assert pp.puntuar_corrida(leido, sin)["caso"] < 1.0

@@ -111,6 +111,12 @@ def _dudosa(esperado: dict, campo: str) -> bool:
     return (esperado.get("vara") or {}).get(campo) == "dudosa"
 
 
+def dibujado(esperado: dict, campo: str, clave_fuera: str) -> float:
+    """Lo que el plano muestra: lo que cobró el taller menos lo que agregó en obra sin dibujarlo
+    (`fuera_de_plano` de esperado.json). Sin ese campo, el esperado tal cual."""
+    return round(esperado[campo] - ((esperado.get("fuera_de_plano") or {}).get(clave_fuera) or 0), 2)
+
+
 def peso_servicios(con_servicios: int) -> float:
     """Peso de Servicios en el caso: proporcional a cuántos casos lo tienen medido."""
     return PESO_SERVICIOS * min(1.0, con_servicios / COBERTURA_PLENA)
@@ -120,8 +126,8 @@ def puntuar_corrida(m: dict, esperado: dict, mo_items: list[dict] | None = None,
                     incluir_dudosos: bool = False, peso_serv: float = PESO_SERVICIOS) -> dict:
     """Puntaje de una corrida. Devuelve {dim: 0..1 | None, 'lectura', 'servicios', 'caso'}."""
     dims: dict[str, float | None] = {}
-    dims["m2"] = puntaje_m2(m["m2_mesadas"], esperado["m2_mesadas"]) if "m2_mesadas" in esperado else None
-    dims["zocalo"] = puntaje_zocalo(m["zocalo_ml"], esperado["zocalo_ml"]) if "zocalo_ml" in esperado else None
+    dims["m2"] = puntaje_m2(m["m2_mesadas"], dibujado(esperado, "m2_mesadas", "m2")) if "m2_mesadas" in esperado else None
+    dims["zocalo"] = puntaje_zocalo(m["zocalo_ml"], dibujado(esperado, "zocalo_ml", "zocalo_ml")) if "zocalo_ml" in esperado else None
     dims["blanco"] = (puntaje_blanco(m["tramos_en_blanco"], esperado["tramos_en_blanco"])
                       if "tramos_en_blanco" in esperado else None)
     dims["faldon"] = puntaje_faldon(m["faldones"], esperado["faldones"]) if "faldones" in esperado else None
