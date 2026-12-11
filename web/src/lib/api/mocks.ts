@@ -129,6 +129,10 @@ export async function getContextForQuote(
   return seeded;
 }
 
+export async function reopenContext(_quoteId: string): Promise<void> {
+  await delay(100);
+}
+
 export async function confirmContext(
   quoteId: string,
   data: ContextConfirmInput,
@@ -475,11 +479,14 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
   // del paso-4 PR #465). El canónico (PRES-2026-018) provee los datos base.
   const isRejected = quoteId.endsWith("-REJECTED");
   const isFlagged = quoteId.endsWith("-FLAGGED");
+  const isSinContexto = quoteId.endsWith("-SINCONTEXTO");
   const baseId = isRejected
     ? quoteId.slice(0, -"-REJECTED".length)
     : isFlagged
       ? quoteId.slice(0, -"-FLAGGED".length)
-      : quoteId;
+      : isSinContexto
+        ? quoteId.slice(0, -"-SINCONTEXTO".length)
+        : quoteId;
 
   const canon = PIECES_BY_QUOTE_ID[baseId] ?? PIECES_BY_QUOTE_ID[quoteId];
   if (canon && canon.length > 0) {
@@ -510,6 +517,13 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
           },
         ],
         assumed: ["sin frentín", "sin alzada", "zócalo solo donde el plano lo marca", "patas de 90 cm"],
+        // Sufijo -SINCONTEXTO (E2E): presupuesto viejo que llegó al Paso 3 sin material ni localidad.
+        contexto_incompleto: isSinContexto
+          ? [
+              { code: "falta_material", campo: "material", etiqueta: "Material", mensaje: "Falta indicar: material" },
+              { code: "falta_localidad", campo: "localidad", etiqueta: "Localidad", mensaje: "Falta indicar: localidad" },
+            ]
+          : [],
         questions: _ANSWERED_QUOTES.has(quoteId)
           ? []
           : [
