@@ -207,6 +207,13 @@ EXTRA_TIPOS = {"zocalo": "zocalo", "zócalo": "zocalo", "alzada": "alzada",
                "faldon": "faldon", "faldón": "faldon", "frentin": "faldon", "frentín": "faldon"}
 
 
+def _alto_faldon_defecto() -> float:
+    """Alto del faldón cuando el plano no lo escribe: regla del taller (11/12/2026), editable en
+    /configuracion (measurements.default_faldon_height); 5 cm estándar en cocina."""
+    from app.core.company_config import get as _cfg
+    return float(_cfg("measurements.default_faldon_height", 0.05))
+
+
 def _alto_zocalo_defecto() -> float:
     """Alto del zócalo cuando el plano no lo escribe: regla de negocio editable en /configuracion
     (measurements.default_zocalo_height), 5 cm si no está cargada."""
@@ -323,6 +330,8 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
     """Agrega zócalos, alzadas y faldones al tramo que corresponda. Todo lo que
     lee la IA entra UNANCHORED (se muestra VERIFICAR): el origen es el dibujo y
     el operador lo contrasta. Un largo o alto que no figura en lo leído se descarta."""
+    from app.modules.quote_engine import taller_rules as _tr
+    _taller_modo = _tr.modo()
     vistos: set = set()
     for e in extras if isinstance(extras, list) else []:
         if not isinstance(e, dict) or not tramos:
@@ -374,6 +383,13 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
         if tipo == "alzada" and alto is not None and alto <= MAX_ZOCALO_ALTO_M:
             tipo, reclasificado = "zocalo", True  # una "alzada" de 7 cm de alto es un zócalo
         nota_alto = "" if alto is None or alto_leido else "; el alto no figura entre las medidas leídas"
+        if alto is None and tipo == "faldon" and _taller_modo != "off":
+            _usar = _alto_faldon_defecto()
+            if _taller_modo == "enforce":
+                alto = _usar
+                nota_alto = f"; alto no escrito en el plano, se usó {alto:.2f} m por defecto (parámetro de faldón)"
+            else:
+                logging.warning(f"[taller-sombra] faldón de {ml:.2f} m sin alto: se habría usado {_usar:.2f} m por defecto")
         if alto is None:
             if tipo != "zocalo":
                 ambiguedades.append(f"El plano nombra {tipo} de {ml:.2f} m pero no se pudo leer su alto: cargalo a mano")

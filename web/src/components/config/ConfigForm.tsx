@@ -3,8 +3,8 @@
  *
  * Fields editables agrupados en 4 secciones colapsables:
  *
- *  1. DEFAULTS DE MESADA (3 · default expanded · sub-PR 22.2.a)
- *     - default_zocalo_height, default_alzada_height, default_depth
+ *  1. DEFAULTS DE MESADA (4 · default expanded · sub-PR 22.2.a)
+ *     - default_zocalo_height, default_alzada_height, default_faldon_height, default_depth
  *
  *  2. DEFAULTS OPERATIVOS (3 · default expanded · sub-PR 22.2.a)
  *     - colocacion_particulares, delivery_zone_sku, forma_pago
@@ -68,6 +68,14 @@ const FIELDS: FieldDef[] = [
     key: "default_alzada_height",
     label: "Alto de alzada (m)",
     helper: "Default cuando brief no especifica = 60cm",
+    type: "number_m",
+    step: "0.01",
+    section: "mesada",
+  },
+  {
+    key: "default_faldon_height",
+    label: "Alto de faldón (m)",
+    helper: "Cuando el plano no lo escribe. Estándar de cocina = 5cm",
     type: "number_m",
     step: "0.01",
     section: "mesada",
@@ -189,6 +197,7 @@ function formatValue(key: keyof ConfigEditableFields, value: unknown): string {
   if (
     key === "default_depth" ||
     key === "default_zocalo_height" ||
+    key === "default_faldon_height" ||
     key === "default_alzada_height"
   ) {
     return `${(value as number).toFixed(2)} m`;

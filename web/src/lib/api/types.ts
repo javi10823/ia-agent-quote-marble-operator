@@ -610,6 +610,7 @@ export interface CatalogConfigMeasurements {
   default_depth: number;
   default_zocalo_height: number;
   default_alzada_height: number;
+  default_faldon_height?: number;
   tall_zocalo_threshold?: number;
   [k: string]: unknown;
 }
@@ -658,6 +659,7 @@ export interface ConfigEditableFields {
   default_depth: number;
   default_zocalo_height: number;
   default_alzada_height: number;
+  default_faldon_height: number;
   // 22.2.a · operativos
   colocacion_particulares: boolean;
   sin_pileta_cobra_agujero: boolean;
@@ -677,6 +679,7 @@ export const CONFIG_EDITABLE_KEYS: ReadonlyArray<keyof ConfigEditableFields> = [
   "default_depth",
   "default_zocalo_height",
   "default_alzada_height",
+  "default_faldon_height",
   "colocacion_particulares",
   "sin_pileta_cobra_agujero",
   "delivery_zone_sku",
@@ -698,6 +701,7 @@ export function extractEditableFields(cfg: CatalogConfig): ConfigEditableFields 
     default_depth: _num(cfg.measurements?.default_depth, 0.6),
     default_zocalo_height: _num(cfg.measurements?.default_zocalo_height, 0.05),
     default_alzada_height: _num(cfg.measurements?.default_alzada_height, 0.6),
+    default_faldon_height: _num(cfg.measurements?.default_faldon_height, 0.05),
     colocacion_particulares: cfg.defaults?.colocacion_particulares ?? true,
     sin_pileta_cobra_agujero: cfg.defaults?.sin_pileta_cobra_agujero ?? true,
     delivery_zone_sku: cfg.defaults?.delivery_zone_sku ?? "ENVIOROS",
@@ -724,6 +728,7 @@ export function applyEditableFields(
       default_depth: edits.default_depth,
       default_zocalo_height: edits.default_zocalo_height,
       default_alzada_height: edits.default_alzada_height,
+      default_faldon_height: edits.default_faldon_height,
     },
     defaults: {
       ...(base.defaults ?? {}),

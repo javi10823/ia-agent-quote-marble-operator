@@ -1305,6 +1305,7 @@ const _catalogConfigDefaults: CatalogConfig = {
     default_depth: 0.6,
     default_zocalo_height: 0.05,
     default_alzada_height: 0.6,
+    default_faldon_height: 0.05,
     tall_zocalo_threshold: 0.1,
   },
   defaults: {
