@@ -140,6 +140,14 @@ def _contar_tokens() -> None:
     AsyncMessages.create = create
 
 
+def _por_alto(zocalos: list[dict]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for z in zocalos:
+        k = f'{z["alto_m"]:.2f}' if z.get("alto_m") else "?"
+        out[k] = round(out.get(k, 0) + (z.get("ml") or 0), 2)
+    return dict(sorted(out.items()))
+
+
 def metricas(dual: dict | None) -> dict:
     tramos = [t for s in (dual or {}).get("sectores") or [] for t in s.get("tramos") or []]
     zocalos = [z for t in tramos for z in t.get("zocalos") or [] if z.get("tipo", "zocalo") == "zocalo"]
@@ -157,6 +165,8 @@ def metricas(dual: dict | None) -> dict:
         "tramos_en_blanco": en_blanco,
         "zocalo_ml": round(sum(z["ml"] for z in zocalos if z.get("ml")), 2),
         "zocalos": len(zocalos),
+        # Informativo, sin peso en el puntaje: ml de zócalo por altura (m). Sin alto leído, clave "?".
+        "zocalo_ml_por_alto": _por_alto(zocalos),
         "zocalos_en_0": sum(1 for z in zocalos if not z.get("ml")),
         "faldones": sum(len(t.get("frentin") or []) for t in tramos),
         "piezas_det": [{"l": t["largo_m"]["valor"], "a": t["ancho_m"]["valor"], "cant": 1}
@@ -274,11 +284,26 @@ async def main() -> None:
                     help="además del detalle, puntaje 0-100 %% por caso y global (reporte .md en resultados/)")
     ap.add_argument("--batch", action="store_true",
                     help="usa la Message Batches API (50 %% más barato; tarda unos minutos y no tiene timeouts)")
+    ap.add_argument("--flag", action="append", default=[], metavar="CLAVE=VALOR",
+                    help="fuerza una clave de ai_engine en esta corrida (se puede repetir), p. ej. "
+                         "--flag taller_rules_mode=enforce; el reporte la anota para comparar A/B")
     ap.add_argument("--inestables", action="store_true",
                     help="solo los casos inestables (c02, c03, c05): el chequeo barato para cambios de despiece")
     args = ap.parse_args()
     if args.base:
         args.puntuar = True  # sin puntaje no hay con qué comparar
+    if args.flag:
+        from app.modules.agent.tools import catalog_tool as _ct
+        _cfg_ai = dict(_ct.get_ai_config())
+        for kv in args.flag:
+            k, _, v = kv.partition("=")
+            try:
+                _cfg_ai[k.strip()] = json.loads(v)
+            except ValueError:
+                _cfg_ai[k.strip()] = v.strip()
+        _ct._ai_config_cache = _cfg_ai  # lo ve todo el que llame a get_ai_config()
+        print("Flags forzados:", {kv.partition("=")[0].strip(): _cfg_ai[kv.partition("=")[0].strip()] for kv in args.flag})
+        args.etiqueta = args.etiqueta or "-".join(kv.replace("=", "-") for kv in args.flag)
     if args.inestables:
         args.casos = args.casos or ["c02", "c03", "c05"]
     base = Path(args.dir)

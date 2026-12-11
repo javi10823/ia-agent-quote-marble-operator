@@ -5,8 +5,7 @@
  "zocalos_en_0": 0,
  "nota": "Vara corregida el 05/12 con el presupuesto del taller (ECIC Palos Verdes): baños 1,60×0,59 ×2 UNIDADES (no 1), cocina 1,40×0,60 + 1,99×0,70 + 2,46×0,60 completa (2,46 = 1,16+1,30: el taller armó la pata superior sumando cotas; no queda en blanco), lavadero 4,43×0,60 + 0,60×0,60, quincho 2,07×0,89 = 10,46 m². Zócalos del taller: baños 2,74×2, cocina 1,30+2,70, lavadero 5,63; faldón 1,60×2.",
  "vara": {
-  "zocalo": "dudosa",
-  "faldon": "dudosa",
-  "motivo": "extras del taller fuera del plano; m² confiable"
- }
+  "motivo": "11/12: el taller confirmó las reglas (zócalo = lo aclarado en el plano, donde hay alzada no hay zócalo; faldón solo si el plano dice 'faldón frente'). Zócalo 15,11 ml y 2 faldones salen del presupuesto; el plano da 15,19 (baños 2,78 contra 2,74 del taller, tolerancia 0,45)."
+ },
+ "faldones": 2
 }
