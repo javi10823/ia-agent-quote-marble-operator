@@ -24,16 +24,16 @@
   "cobertura": "3/5"
  },
  "c03-vivienda-cuatro-sectores": {
-  "media": 0.49178800804039785,
-  "min": 0.21030053439231255,
-  "max": 1.0,
-  "lectura": 0.49178800804039785,
+  "media": 0.2652242431805431,
+  "min": 0.1,
+  "max": 0.3510542410251742,
+  "lectura": 0.2652242431805431,
   "servicios": null,
-  "estabilidad": 0.7,
-  "n": 10,
+  "estabilidad": 0.4,
+  "n": 5,
   "fallas": 0,
   "infra": 0,
-  "cobertura": "2/5"
+  "cobertura": "4/5"
  },
  "c04-cocina-a-mano": {
   "media": 1.0,
@@ -48,12 +48,12 @@
   "cobertura": "2/5"
  },
  "c05-mesada-chica-mensulas": {
-  "media": 0.9233333333333333,
-  "min": 0.6166666666666667,
+  "media": 1.0,
+  "min": 1.0,
   "max": 1.0,
-  "lectura": 0.9233333333333333,
+  "lectura": 1.0,
   "servicios": null,
-  "estabilidad": 0.8,
+  "estabilidad": 1.0,
   "n": 5,
   "fallas": 0,
   "infra": 0,
@@ -120,10 +120,10 @@
   "cobertura": "5/5"
  },
  "c11-cocina-banos-toilette": {
-  "media": 0.8739903709997168,
-  "min": 0.7139903709997167,
-  "max": 0.9139903709997168,
-  "lectura": 0.8739903709997168,
+  "media": 0.9900403350915296,
+  "min": 0.9900403350915296,
+  "max": 0.9900403350915296,
+  "lectura": 0.9900403350915296,
   "servicios": null,
   "estabilidad": 1.0,
   "n": 5,
