@@ -62,7 +62,7 @@ const STEPS: { label: string; detail: string; match: RegExp }[] = [
   {
     label: "Leyendo las medidas del plano",
     detail: "Busco las cotas y reconozco cada mesada.",
-    match: /medidas|analizando|modo (plano|texto|edificio)|girado|materiales/i,
+    match: /medidas|analizando|reconociendo|le[ií] \d+ tramo|modo (plano|texto|edificio)|girado|materiales/i,
   },
   {
     label: "Verificando la lectura",
