@@ -14,7 +14,16 @@ import { usableBriefSummary } from "@/lib/contextBanner";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { streamChat, IS_REAL_API, type ContextData, type ContextResponse } from "@/lib/api";
+import {
+  confirmContext,
+  streamChat,
+  IS_REAL_API,
+  ContextIncompleteError,
+  type ContextConfirmInput,
+  type ContextData,
+  type ContextFaltante,
+  type ContextResponse,
+} from "@/lib/api";
 import { ContextField } from "./ContextField";
 
 // Maqueta: en producción solo estos campos se guardan y llegan al cálculo.
@@ -65,6 +74,78 @@ export const GROUPS: Group[] = [
   },
 ];
 
+/** Datos que el presupuesto necesita sí o sí (los mismos que valida el backend). */
+const REQUERIDOS: Array<{ name: keyof ContextData; apiName: string; label: string; hint: string; type?: "text" | "boolean" }> = [
+  { name: "cliente", apiName: "client_name", label: "Cliente", hint: "arquitecta / razón social" },
+  { name: "project", apiName: "project", label: "Obra", hint: "título del sector en el PDF" },
+  { name: "material", apiName: "material", label: "Material", hint: "piedra o engineered, como figura en el catálogo" },
+  { name: "localidad", apiName: "localidad", label: "Localidad", hint: "obra · ciudad (define el flete)" },
+  { name: "anafe", apiName: "anafe", label: "Anafe", hint: "¿lleva anafe?", type: "boolean" },
+];
+
+function FaltaCampo({
+  def,
+  invalid,
+  onCommit,
+}: {
+  def: (typeof REQUERIDOS)[number];
+  invalid: boolean;
+  onCommit: (value: string | boolean) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const id = `falta-${def.name}`;
+  return (
+    <div data-testid={`context-falta-${def.name}`} style={{ display: "grid", gap: 4 }}>
+      <label htmlFor={id} style={{ fontWeight: 600, fontSize: 14 }}>
+        {def.label} <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {def.hint}</span>
+      </label>
+      {def.type === "boolean" ? (
+        <div role="group" aria-label={def.label} style={{ display: "flex", gap: 8 }}>
+          {[true, false].map((v) => (
+            <button
+              key={String(v)}
+              type="button"
+              className="btn"
+              style={{ minHeight: 44, minWidth: 88 }}
+              data-testid={`context-falta-${def.name}-${v ? "si" : "no"}`}
+              onClick={() => onCommit(v)}
+            >
+              {v ? "Sí lleva" : "No lleva"}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input
+            id={id}
+            className="input"
+            data-testid={`context-falta-input-${def.name}`}
+            value={draft}
+            maxLength={def.name === "project" ? 500 : 200}
+            aria-invalid={invalid}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && draft.trim()) onCommit(draft.trim());
+            }}
+            style={{ minHeight: 44, flex: "1 1 260px", background: "var(--bg-muted, #151a20)", color: "inherit", border: `1px solid ${invalid ? "var(--error)" : "var(--line, rgba(255,255,255,.2))"}`, borderRadius: 8, padding: "0 12px", font: "inherit" }}
+          />
+          <button
+            type="button"
+            className="btn"
+            style={{ minHeight: 44 }}
+            disabled={!draft.trim()}
+            data-testid={`context-falta-save-${def.name}`}
+            onClick={() => onCommit(draft.trim())}
+          >
+            Guardar
+          </button>
+        </div>
+      )}
+      {invalid && <div style={{ color: "var(--error)", fontSize: 13 }}>Revisá este dato: el sistema no lo aceptó.</div>}
+    </div>
+  );
+}
+
 interface Props {
   quoteId: string;
   context: ContextResponse;
@@ -94,11 +175,15 @@ export function ContextForm({
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  // Cliente y obra son obligatorios para calcular: se avisa acá, antes del despiece.
-  const faltan = [
-    !String(context.cliente?.value ?? "").trim() && "Cliente",
-    !String(context.project?.value ?? "").trim() && "Obra / Proyecto",
-  ].filter(Boolean) as string[];
+  const [serverFaltantes, setServerFaltantes] = useState<ContextFaltante[]>([]);
+  // Datos obligatorios: la IA ya los infirió del brief y del plano. Solo se piden los que no
+  // aparecieron en ninguno de los dos (valor vacío, o anafe sin contestar).
+  const faltan = REQUERIDOS.filter((r) => {
+    const f = context[r.name];
+    if (r.type === "boolean") return f.origin === "FALTA" && f.edited !== true;
+    return !String(f.value ?? "").trim();
+  });
+  const marcados = new Set(serverFaltantes.map((f) => f.campo));
 
   // Sub-PR sprint-4/despiece-real-wire · cierra el gap del botón confirmar.
   // Antes: solo `router.push(/despiece)` · no triggereaba el segundo agent
@@ -109,20 +194,46 @@ export function ContextForm({
   // ya lo procesa) · drain del SSE para esperar persistencia · DESPUÉS
   // navegar a /despiece. Payload `{answers: []}` mínimo (text-only no
   // tiene pending_answers · agent las skip si _is_text_dispiece).
+  function datosParaConfirmar(): ContextConfirmInput {
+    const t = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+    const anafe = context.anafe;
+    return {
+      client_name: t(context.cliente.value),
+      project: t(context.project.value),
+      material: t(context.material.value),
+      localidad: t(context.localidad.value),
+      plazo: t(context.plazo.value),
+      tipo_obra: context.tipo_obra.value,
+      ...(anafe.origin === "FALTA" && anafe.edited !== true ? {} : { anafe: anafe.value }),
+    };
+  }
+
+  // Confirmar el Paso 2: primero el backend valida que estén TODOS los datos obligatorios (si falta
+  // alguno responde cuáles y no guarda nada); recién después se promueve el contexto y se pasa al despiece.
   async function handleConfirm() {
     setConfirming(true);
     setConfirmError(null);
+    setServerFaltantes([]);
     try {
+      await confirmContext(quoteId, datosParaConfirmar());
       const payload = JSON.stringify({ answers: [] });
       const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${payload}`, "contexto");
       const reader = stream.getReader();
+      let rechazo: string | null = null;
       while (true) {
-        const { done } = await reader.read();
+        const { done, value } = await reader.read();
         if (done) break;
+        if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto")) rechazo = value.content;
       }
+      if (rechazo) throw new Error(rechazo);
       router.push(`/quotes/${quoteId}/despiece`);
     } catch (err) {
-      setConfirmError(err instanceof Error ? err.message : "Error al confirmar contexto");
+      if (err instanceof ContextIncompleteError) {
+        setServerFaltantes(err.faltantes);
+        setConfirmError("Faltan datos para seguir. Completá los marcados.");
+      } else {
+        setConfirmError(err instanceof Error ? err.message : "Error al confirmar contexto");
+      }
       setConfirming(false);
     }
   }
@@ -162,6 +273,12 @@ export function ContextForm({
                 Click en cualquier campo para seguir editando · ✏ marca los editados
               </div>
             </>
+          ) : faltan.length > 0 ? (
+            <>
+              <em>Valentina</em> sacó del brief y del plano todo lo que pudo. Solo te pido{" "}
+              {faltan.length === 1 ? "el dato" : "los datos"} que no aparecían.
+              <div className="sub">El resto ya está cargado abajo: revisalo y editá lo que haga falta.</div>
+            </>
           ) : (
             <>
               {usableBriefSummary(briefSummary) ? (
@@ -194,6 +311,38 @@ export function ContextForm({
         >
           {fieldError}
         </div>
+      )}
+
+      {(faltan.length > 0 || serverFaltantes.length > 0) && (
+        <section
+          role="alert"
+          className="missing-required"
+          data-testid="context-missing"
+          aria-labelledby="ctx-missing-title"
+          style={{ display: "grid", gap: 10 }}
+        >
+          <div id="ctx-missing-title" className="mr-title">
+            ⚠ Para seguir necesito {faltan.length === 1 ? "este dato" : "estos datos"}
+          </div>
+          <div className="mr-text">
+            No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si querés.
+          </div>
+          {faltan.map((r) => (
+            <FaltaCampo
+              key={r.name}
+              def={r}
+              invalid={marcados.has(r.apiName)}
+              onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
+            />
+          ))}
+          {serverFaltantes
+            .filter((f) => !faltan.some((r) => r.apiName === f.campo))
+            .map((f) => (
+              <div key={f.code} data-testid={`context-server-error-${f.campo}`} style={{ color: "var(--error)", fontSize: 14 }}>
+                {f.mensaje}
+              </div>
+            ))}
+        </section>
       )}
 
       {GROUPS.map((group) => (
@@ -230,13 +379,6 @@ export function ContextForm({
         </div>
       ))}
 
-      {faltan.length > 0 && (
-        <div className="missing-required" role="alert" data-testid="context-missing">
-          <div className="mr-title">⚠ Faltan datos obligatorios para seguir: {faltan.join(" y ")}</div>
-          <div className="mr-text">Completalos en la tabla de arriba (tocá el campo para editarlo).</div>
-        </div>
-      )}
-
       <div className="confirm-bar">
         <div className="summary">
           {saving ? (
@@ -258,10 +400,15 @@ export function ContextForm({
           data-testid="confirm-context"
           onClick={handleConfirm}
           disabled={confirming || saving || faltan.length > 0}
-          title={faltan.length > 0 ? `Falta: ${faltan.join(" y ")}` : undefined}
+          title={faltan.length > 0 ? `Falta: ${faltan.map((f) => f.label).join(", ")}` : undefined}
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
+        {faltan.length > 0 && (
+          <div data-testid="context-confirm-reason" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}>
+            Para continuar completá: {faltan.map((f) => f.label).join(", ")}.
+          </div>
+        )}
         {confirmError && (
           <div
             className="error-msg"

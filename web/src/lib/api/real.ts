@@ -18,6 +18,8 @@ import {
   ApiError,
   type ChatScope,
   type ChatStreamChunk,
+  type ContextConfirmInput,
+  ContextIncompleteError,
   type CreateDraftQuoteInput,
   type CreateDraftQuoteResponse,
   type DashboardQuote,
@@ -1565,6 +1567,46 @@ export async function patchQuoteFields(
     }
     throw new ApiError("QUOTE_PATCH_FAILED", detail, response.status);
   }
+}
+
+/* ─── confirmContext · Paso 2 ─────────────────────────────────────────
+   POST /api/quotes/{id}/context/confirm. 422 contexto_incompleto → ContextIncompleteError
+   con la lista de faltantes (el backend no guarda nada a medias). */
+export async function confirmContext(
+  quoteId: string,
+  data: ContextConfirmInput,
+  options?: { signal?: AbortSignal },
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await apiFetch(
+      `/api/quotes/${encodeURIComponent(quoteId)}/context/confirm`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        signal: options?.signal,
+      },
+      30_000,
+    );
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new ApiError("CONTEXT_CONFIRM_FAILED", "No se pudo confirmar el contexto. Revisá tu conexión.", 0);
+    }
+    throw err;
+  }
+  if (response.ok) return;
+  let body: { detail?: { code?: string; faltantes?: ContextIncompleteError["faltantes"] } | string } | null = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  const d = body?.detail;
+  if (response.status === 422 && d && typeof d === "object" && d.code === "contexto_incompleto") {
+    throw new ContextIncompleteError(d.faltantes ?? []);
+  }
+  throw new ApiError("CONTEXT_CONFIRM_FAILED", typeof d === "string" && d ? d : `HTTP ${response.status}`, response.status);
 }
 
 /* ─── getCalculationForQuote · Sprint 4 calculation-real-wire ────────────

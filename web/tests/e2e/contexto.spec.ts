@@ -139,3 +139,41 @@ test("confirm — click navega a /quotes/PRES-2026-018/despiece", async ({ page 
   await page.waitForURL("**/quotes/PRES-2026-018/despiece");
   await expect(page.locator(".stepper")).toHaveAttribute("data-current-step", "despiece");
 });
+
+test("faltan datos — pide SOLO los que el brief y el plano no dieron y no deja seguir hasta completarlos", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018-FALTAN/contexto");
+  await expect(page.locator('[data-testid="context-form"]')).toBeVisible();
+  // Lo inferido (cliente, obra) NO se vuelve a pedir; lo que faltó (material, localidad, anafe) sí.
+  await expect(page.locator('[data-testid="context-missing"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-falta-cliente"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="context-falta-project"]')).toHaveCount(0);
+  for (const f of ["material", "localidad", "anafe"]) {
+    await expect(page.locator(`[data-testid="context-falta-${f}"]`)).toBeVisible();
+  }
+  const confirm = page.locator('[data-testid="confirm-context"]');
+  await expect(confirm).toBeDisabled();
+  await expect(page.locator('[data-testid="context-confirm-reason"]')).toContainText(
+    "Material, Localidad, Anafe",
+  );
+
+  // Se completan de a uno y el motivo se achica.
+  await page.locator('[data-testid="context-falta-input-material"]').fill("Silestone Blanco Norte");
+  await page.locator('[data-testid="context-falta-save-material"]').click();
+  await expect(page.locator('[data-testid="context-falta-material"]')).toHaveCount(0);
+  await page.locator('[data-testid="context-falta-input-localidad"]').fill("Rosario");
+  await page.locator('[data-testid="context-falta-save-localidad"]').click();
+  await expect(page.locator('[data-testid="context-falta-localidad"]')).toHaveCount(0);
+  await page.locator('[data-testid="context-falta-anafe-no"]').click();
+  await expect(page.locator('[data-testid="context-missing"]')).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await page.waitForURL("**/quotes/PRES-2026-018-FALTAN/despiece");
+});
+
+test("contexto completo — no muestra ningún bloque de faltantes", async ({ page }) => {
+  await gotoContexto(page);
+  await expect(page.locator('[data-testid="context-missing"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="confirm-context"]')).toBeEnabled();
+});
