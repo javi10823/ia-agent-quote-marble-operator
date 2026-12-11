@@ -1,0 +1,329 @@
+/* ─────────────────────────────────────────────────────────
+   Rediseño visual (11/12/2026): más limpio y legible.
+   - Inter en todo (adiós monoespaciada y serif itálica).
+   - Nada por debajo de 12,5 px ni mayúsculas con espaciado.
+   - Tarjetas y botones más redondeados, más aire, mejor contraste.
+   Se carga ÚLTIMO: pisa tokens y tamaños sin tocar los otros CSS.
+   La parte generada (abajo) sube cada font-size < 13 px y apaga los
+   uppercase de las reglas existentes.
+   ───────────────────────────────────────────────────────── */
+:root {
+  --bg: #0e1116;
+  --bg-muted: #0b0e13;
+  --bg-card: #161b22;
+  --surface: #161b22;
+  --surface-2: #1d232c;
+  --line: rgba(232, 237, 245, 0.10);
+  --line-soft: rgba(232, 237, 245, 0.07);
+  --line-strong: rgba(232, 237, 245, 0.18);
+  --ink: #e8ecf1;
+  --ink-soft: #c4ccd6;
+  --ink-mute: #9aa5b1;
+  --accent: #5fd1a5;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --serif: var(--font-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --sans: var(--font-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --mono: var(--font-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+html, body {
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+/* Sin itálicas: el serif itálico era lo menos legible. */
+body *:not(svg):not(svg *) { font-style: normal !important; }
+em { font-weight: 600; }
+
+/* Títulos */
+.qhead h1, .dashboard-head .dh-meta h1, .brief-hero h2, .empty-stage .hero h2 {
+  font-weight: 600; letter-spacing: -0.02em;
+}
+.section-head h2, .modal .m-head h3, .chat .head .title { font-weight: 600; letter-spacing: -0.01em; }
+.sidebar .brand { font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+.kpi-card .kpi-val, .grand-total .col .val { font-weight: 600; letter-spacing: -0.02em; }
+
+/* Menú lateral */
+.sidebar { background: var(--bg-muted); padding: 22px 14px; }
+.sidebar .nav-i { padding: 11px 12px; border-radius: 10px; font-size: 15px; min-height: 44px; box-sizing: border-box; }
+.sidebar .nav-i.on { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+
+/* Tarjetas, tablas y paneles */
+.kpi-card, .calc-section, .modal, .brief-chip, .ia-banner {
+  border-radius: var(--r-lg);
+}
+.quote-table thead th { font-size: 13px; font-weight: 500; color: var(--ink-mute); }
+.quote-table tbody td { padding-top: 16px; padding-bottom: 16px; }
+.etable .cell { font-size: 15px; }
+.etable .colh { font-weight: 500; }
+
+/* Botones: primario verde con texto oscuro, mínimo 44 px de alto */
+.btn { border-radius: 12px; padding: 10px 18px; font-size: 15px; font-weight: 500; min-height: 44px; box-sizing: border-box; }
+.btn.sm { padding: 8px 14px; font-size: 14px; min-height: 36px; }
+.btn.primary { background: var(--accent); color: #06251a; border-color: transparent; font-weight: 600; }
+.btn.primary:hover { background: #7fe0b9; }
+.btn.primary:disabled { background: #232a33; color: #7b8794; }
+
+/* Campos */
+input, textarea, select { font-size: 15px; }
+.dashboard-v2 .dh-search { font-size: 15px; padding: 11px 16px; border-radius: 12px; min-height: 44px; box-sizing: border-box; }
+
+/* ── Generado: tamaños mínimos y sin mayúsculas ───────────── */
+.sidebar .nav-h{font-size:12.5px;text-transform:none;letter-spacing:0}
+.sidebar .nav-i .badge{font-size:12.5px}
+.audit{font-size:13px}
+.qhead .eyebrow{font-size:12.5px;text-transform:none;letter-spacing:0}
+.qhead .sub{font-size:13.5px}
+.stepper .step .n{font-size:13px}
+.section-head .meta{font-size:13px;text-transform:none;letter-spacing:0}
+.ia-banner .text .sub{font-size:13.5px}
+.etable .colh{font-size:12.5px;text-transform:none;letter-spacing:0}
+.etable .cell.label-cell .sub{font-size:12.5px}
+.etable .cell.edited::after{font-size:13px}
+.cell.err .err-msg{font-size:13px}
+.etable .group{font-size:12.5px;text-transform:none;letter-spacing:0}
+.etable .add-row{font-size:13.5px}
+.btn.sm{font-size:13.5px}
+.confirm-bar .summary{font-size:13.5px}
+.status-bar{font-size:13px}
+.status-bar em{font-size:13.5px}
+.status-bar .elapsed{font-size:13px}
+.status-bar .fallback-btn{font-size:13px}
+.chat .head .sub{font-size:12.5px;text-transform:none;letter-spacing:0}
+.chat .scope{font-size:13px}
+.chat .scope .lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.chat .scope .pill{font-size:12.5px}
+.chat .msg.v .name{font-size:12.5px;text-transform:none;letter-spacing:0}
+.chat .msg.v .actions .ghost{font-size:13px}
+.chat .composer .send{font-size:13.5px}
+.chat .composer .hint{font-size:12.5px}
+.chat .sugs .sug{font-size:13.5px}
+.mob .mhead .sub{font-size:12.5px}
+.k{font-size:13px}
+.calc-banner .l1{font-size:13.5px}
+.calc-banner .l2{font-size:13.5px}
+.calc-section .sh .tag{font-size:12.5px;text-transform:none;letter-spacing:0}
+.calc-section .sh .meta{font-size:13px}
+.calc-section .sh .chip-info{font-size:12.5px}
+.calc-section .sh .chip-na{font-size:12.5px}
+.calc-section .sb .row-line .lbl .sub{font-size:12.5px}
+.calc-section .sb .subtotal .lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.calc-section .merma-na .reason{font-size:13px}
+.merma-stock{font-size:13px}
+.etable.cols-mo .cell.sku{font-size:13px}
+.etable.cols-mo .cell.iva{font-size:13px}
+.iva-toggle{font-size:12.5px}
+.iva-toggle .lbl{text-transform:none;letter-spacing:0}
+.grand-total .col .lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.grand-total .col .lbl .sub{font-size:12.5px}
+.grand-total .col .meta{font-size:13px}
+.tipo-toggle .tt-btn{font-size:12.5px;text-transform:none;letter-spacing:0}
+.sobrante-opt{font-size:13.5px}
+.regen-split .count{font-size:13px}
+.regen-menu .item{font-size:13.5px}
+.regen-menu .item .desc{font-size:12.5px}
+.modal .m-head .eyebrow{font-size:12.5px;text-transform:none;letter-spacing:0}
+.modal .m-body .impact{font-size:13px}
+.modal .m-body .impact .lbl{font-size:12.5px}
+.modal .m-body label{font-size:12.5px;text-transform:none;letter-spacing:0}
+.modal .m-body .audit-note{font-size:12.5px}
+.frame-label{font-size:13px;text-transform:none;letter-spacing:0}
+.status-bar.manual .hint-end{font-size:12.5px}
+.sub.sub-was-value{font-size:12.5px}
+.ia-banner.system .text{font-size:13px;text-transform:none;letter-spacing:0}
+.ia-banner.system .text .sub{font-size:13.5px}
+.chat .head .session-info{font-size:12.5px}
+.msg .ts{font-size:12.5px}
+.msg .name .ts-inline{font-size:12.5px}
+.msg.flagged::after{font-size:12.5px;text-transform:none;letter-spacing:0}
+.msg .feedback-row .btn-feedback{font-size:12.5px}
+.feedback-banner{font-size:13.5px}
+.feedback-banner .text .meta{font-size:13px}
+.feedback-banner .btn-fb{font-size:12.5px}
+.empty-paths .path .badge-rec{font-size:12.5px;text-transform:none;letter-spacing:0}
+.empty-paths .path .desc{font-size:13.5px}
+.empty-paths .path .meta{font-size:12.5px}
+.chat.empty .empty-body .sub{font-size:12.5px}
+body[data-empty-prev] .stepper .step.pending::after, .stepper .step.pending::after{font-size:12.5px;text-transform:none;letter-spacing:0}
+.status-bar .threshold-note{font-size:12.5px}
+.trace-flag{font-size:12.5px}
+.brief-chip .ia-mark{font-size:12.5px;text-transform:none;letter-spacing:0}
+.datos-pdf .dp-tag{font-size:12.5px}
+.datos-pdf .dp-meta{font-size:13.5px}
+.datos-pdf .dp-chev{font-size:13.5px}
+.datos-pdf .dp-lbl{font-size:13.5px}
+.datos-pdf .dp-inp{font-size:13.5px}
+.datos-pdf .dp-unit{font-size:13.5px}
+.datos-pdf .dp-readonly{font-size:13.5px}
+.datos-pdf .dp-hint{font-size:13px}
+.datos-pdf .dp-ta{font-size:13.5px}
+.calc-section .sb.compact .row-mini{font-size:13.5px}
+.sim-table .row{font-size:13px}
+.sim-table .row.total{font-size:13.5px}
+.sim-foot{font-size:13.5px}
+.recalc-link{font-size:13px}
+.patch-banner .head{font-size:13px;text-transform:none;letter-spacing:0}
+.patch-banner .head .trace{font-size:12.5px}
+.btn-warn{font-size:13px}
+.calc-section.has-error .sh .chip-error{font-size:12.5px;text-transform:none;letter-spacing:0}
+.merma-row-error .lbl .sub{font-size:13px}
+.fix-btn{font-size:13px}
+.brief-hero .eyebrow{font-size:13px;text-transform:none;letter-spacing:0}
+.brief-chip .lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.brief-textarea-wrap .lbl{font-size:13px}
+.dropzone .dz-sub{font-size:13px}
+.dropzone.loaded .dz-thumb{font-size:12.5px}
+.dropzone.loaded .dz-meta .info{font-size:13px}
+.dropzone.loaded .dz-x{font-size:13px}
+.img-thumb{font-size:12.5px}
+.img-thumb .x-btn{font-size:12.5px}
+.sys-banner{font-size:13.5px}
+.sys-banner .label{font-size:12.5px;text-transform:none;letter-spacing:0}
+.brief-cta .helper{font-size:13px}
+.processing-stage .preview-card .ph-head{font-size:13px;text-transform:none;letter-spacing:0}
+.empty-stage .hero .eyebrow{font-size:13px;text-transform:none;letter-spacing:0}
+.empty-stage .opt .tag{font-size:12.5px;text-transform:none;letter-spacing:0}
+.empty-stage .opt .helper{font-size:12.5px}
+.recovery-block .v-msg .name{font-size:12.5px;text-transform:none;letter-spacing:0}
+.recovery-paths .rpath .label{font-size:12.5px;text-transform:none;letter-spacing:0}
+.trace-row{font-size:12.5px}
+.vmini-chip{font-size:13px}
+.vmini-chip[data-tip]:hover::after{font-size:13px}
+.toggle-sw{font-size:13.5px}
+.yn-sw .opt{font-size:13.5px}
+.input-group .ig-sub{font-size:13.5px}
+.input-group .ig-sub .input{font-size:13.5px}
+.ctx-group-head{font-size:12.5px;text-transform:none;letter-spacing:0}
+.ctx-group-head .ctx-count{font-size:12.5px}
+.pasadas-timeline .pt-head .ttl{font-size:13.5px}
+.pasadas-timeline .pt-head .meta{font-size:13px}
+.pasadas-timeline .step{font-size:13px}
+.pasadas-timeline .step .num{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pasadas-timeline .step .num .dot{font-size:12.5px}
+.pasadas-timeline .step.done .num .dot::before{font-size:12.5px}
+.pasadas-timeline .step .lbl{font-size:13.5px}
+.pasadas-timeline .step .out{font-size:12.5px}
+.det-sym{font-size:12.5px}
+.det-sym .arrow{font-size:12.5px}
+.det-sym .src{font-size:13px}
+.det-sym .out{text-transform:none}
+.row-aviso .cell.aviso-cell{font-size:13px}
+.row-aviso .cell.aviso-cell .a-act{font-size:13px}
+.edit-note{font-size:13px}
+.mono-inline{font-size:13px}
+.pdf-sheet{font-size:13px}
+.pdf-sheet .pdf-brand .sub{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pdf-sheet .pdf-meta{font-size:12.5px}
+.pdf-sheet h3.pdf-h3{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pdf-sheet .pdf-client{font-size:12.5px}
+.pdf-sheet .pdf-table{font-size:12.5px}
+.pdf-sheet .pdf-table th{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pdf-sheet .pdf-table td .sku-mono{font-size:12.5px}
+.pdf-sheet .pdf-table .section-row td{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pdf-sheet .pdf-table .total-row td{font-size:13.5px}
+.pdf-sheet .pdf-fixed-info{font-size:12.5px}
+.pdf-sheet .pdf-conditions{font-size:12.5px}
+.pdf-sheet .pdf-notes{font-size:12.5px}
+.pdf-sheet .pdf-notes .lbl-mini{font-size:12.5px;text-transform:none;letter-spacing:0}
+.pdf-sheet .pdf-foot-rule{font-size:12.5px}
+.pdf-sidebar .ps-section .lbl{font-size:13px}
+.pdf-sidebar .ps-section .helper{font-size:13px}
+.pdf-sidebar .ps-filename{font-size:12.5px}
+.pdf-sidebar .ps-filename .filename-helper{font-size:12.5px}
+.pdf-sidebar .ps-input, .pdf-sidebar .ps-textarea{font-size:13.5px}
+.pdf-sidebar .ps-suffix .unit{font-size:13px}
+.pdf-sidebar .ps-cta .helper-c{font-size:12.5px}
+.version-chip{font-size:12.5px;text-transform:none;letter-spacing:0}
+.status-mini{font-size:13px}
+.pdf-sheet .pdf-table .iva-row td{font-size:12.5px}
+.pdf-sheet .pdf-table td .total-sub{font-size:12.5px}
+.pdf-stage-helper{font-size:13px}
+.pdf-sidebar .ps-section .lbl .lbl-sub{font-size:12.5px}
+.trace-block summary{font-size:12.5px;text-transform:none;letter-spacing:0}
+.trace-block summary::before{font-size:12.5px}
+.trace-block .trace-list{font-size:12.5px}
+.gen-banner .gb-text .gb-sub{font-size:13px}
+.gen-banner .gb-meta{font-size:12.5px}
+.action-btn{font-size:13.5px}
+.action-btn .ab-content .ab-helper{font-size:12.5px}
+.action-btn .copied-badge{font-size:12.5px}
+.v2-link{font-size:13.5px}
+.v2-link .v2-helper{font-size:12.5px}
+.pdf-sidebar .lbl .lbl-sub{font-size:12.5px}
+.file-row{font-size:13.5px}
+.file-row .f-size{font-size:12.5px}
+.file-row .f-path{font-size:12.5px}
+.share-chip .sc-lbl{font-size:13px}
+.share-chip .copied-badge{font-size:13px}
+.version-chip.draft.inline{font-size:13px}
+.dd-sub{font-size:13px}
+.dd-banner strong{font-size:13.5px}
+.dd-banner-sub{font-size:13px}
+.dd-section-title{font-size:12.5px;text-transform:none;letter-spacing:0}
+.dd-diff-count, .dd-chip-count{font-size:12.5px}
+.dd-row{font-size:13px}
+.dd-row.dd-row-head{font-size:12.5px;text-transform:none;letter-spacing:0}
+.dd-col-field{font-size:13px}
+.dd-val{font-size:13px}
+.dd-val.mono{font-size:13px}
+.dd-trace{font-size:12.5px}
+.dd-summary li{font-size:13px}
+.dd-summary .mono{font-size:12.5px}
+.dd-cta .btn{font-size:13.5px}
+.renew-chip{font-size:12.5px}
+.lost-link{font-size:13.5px}
+.lost-link .lost-helper{font-size:12.5px}
+.status-chip{font-size:12.5px;text-transform:none;letter-spacing:0}
+.conn-status{font-size:12.5px;text-transform:none;letter-spacing:0}
+.mfilter-chip{font-size:13.5px}
+.mfilter-chip .count{font-size:12.5px}
+.mquote-card .row2{font-size:13.5px}
+.mquote-card .row3{font-size:12.5px}
+.mob-bottom-info{font-size:13px}
+.mkey-data .kd-lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.mob-banner-red .txt .sub{font-size:13px}
+.mhistory .h-title{font-size:12.5px;text-transform:none;letter-spacing:0}
+.mhistory .h-event{font-size:13.5px}
+.mhistory .h-event .h-time{font-size:12.5px}
+.mob-detail-footer{font-size:13px}
+.dev-toggle{font-size:12.5px}
+.dashboard-head .dh-meta .eyebrow{font-size:12.5px;text-transform:none;letter-spacing:0}
+.kpi-card .kpi-lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.kpi-card .kpi-sub{font-size:13.5px}
+.kpi-card .kpi-action{font-size:12.5px}
+.dash-filters .filter-lbl{font-size:12.5px;text-transform:none;letter-spacing:0}
+.dash-filters .filter-check .count{font-size:12.5px}
+.dash-toolbar{font-size:13px}
+.quote-table thead th{font-size:12.5px;text-transform:none;letter-spacing:0}
+.quote-table tbody td.mono{font-size:13.5px}
+.aud-i{font-size:12.5px}
+.aud-trail{font-size:12.5px}
+.audit-toggle{font-size:12.5px}
+.modal-mono-blob{font-size:13px}
+.modal-ul.tight{font-size:13.5px}
+.btn-copy-log{font-size:13px}
+.btn-copy-log.mobile{font-size:12.5px}
+.audit-tray{font-size:13px}
+.audit-tray .col h4{font-size:12.5px;text-transform:none;letter-spacing:0}
+.config-v2 .config-section-chevron{font-size:12.5px}
+.config-v2 .config-section-count{font-size:13px}
+.catalogo-v2 .catalog-row-count{font-size:13.5px}
+.catalogo-v2 .catalog-row-updated{font-size:13px}
+.catalogo-v2 .catalog-json{font-size:13.5px}
+.catalogo-v2 .backup-row-main{font-size:13.5px}
+.catalogo-v2 .backup-source{font-size:13px}
+.catalogo-v2 .import-tab button .meta{font-size:13px}
+.catalogo-v2 .diff-badge{font-size:13px}
+.catalogo-v2 .diff-table table{font-size:13.5px}
+.source-tag{font-size:12.5px;text-transform:none;letter-spacing:0}
+.qv{font-size:13.5px}
+.qv-select{font-size:13.5px}
+.qv-btn{font-size:13.5px}
+.sidebar .nav-i::after{font-size:13px}
+.qhead .sub{font-size:13px}
+.stepper .step.now span:last-child{font-size:13.5px}
+.etable.cols-despiece .row > .cell:nth-child(n+3):nth-child(-n+5)::before{text-transform:none;letter-spacing:0}
+.opts-field > span{text-transform:none;letter-spacing:0}
+.v2-link .v2-helper{font-size:13.5px}
