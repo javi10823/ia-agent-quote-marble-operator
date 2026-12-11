@@ -67,6 +67,46 @@ async def _load_from_db(name: str):
     return None
 
 
+def completar_claves_faltantes(nuevo, actual):
+    """Devuelve `nuevo` con las claves que existen en `actual` y le faltan (a cualquier profundidad).
+
+    La pantalla de Configuración guarda el bloque entero que cargó al abrirse. Si estaba abierta
+    con datos viejos, borraba los ajustes que se pusieron después en la base (taller_rules_mode,
+    operator_negation_mode, contexto.bloqueo_activo…). Lo que el bloque trae se respeta; solo se
+    reponen las claves ausentes. Las listas y los valores simples no se tocan.
+    """
+    if not isinstance(nuevo, dict) or not isinstance(actual, dict):
+        return nuevo
+    out = dict(nuevo)
+    for k, v in actual.items():
+        if k not in out:
+            out[k] = v
+        elif isinstance(out[k], dict) and isinstance(v, dict):
+            out[k] = completar_claves_faltantes(out[k], v)
+    return out
+
+
+async def _backup_before_overwrite(name: str, current) -> None:
+    """Copia de la versión que se va a pisar, para poder volver atrás (catalog_backups)."""
+    from app.core.database import AsyncSessionLocal
+    from sqlalchemy import text
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("""INSERT INTO catalog_backups (catalog_name, content, source_file, stats)
+                        VALUES (:name, :content, :source, :stats)"""),
+                {
+                    "name": name,
+                    "content": json.dumps(current, ensure_ascii=False),
+                    "source": "pre-put-backup",
+                    "stats": json.dumps({"reason": "Backup automático antes de guardar desde Configuración"}),
+                },
+            )
+            await session.commit()
+    except Exception as e:  # el backup nunca debe impedir guardar
+        logging.warning(f"No se pudo hacer backup de {name} antes de guardar: {e}")
+
+
 async def _save_to_db(name: str, content):
     """Save catalog to DB."""
     from app.core.database import AsyncSessionLocal
@@ -117,7 +157,14 @@ async def update_catalog(catalog_name: str, body: CatalogUpdateRequest):
     if catalog_name not in ALLOWED_CATALOGS:
         raise HTTPException(status_code=403, detail="Catálogo no permitido")
 
-    await _save_to_db(catalog_name, body.content)
+    content = body.content
+    if catalog_name == "config":
+        current = await _load_from_db("config")
+        if isinstance(current, dict):
+            await _backup_before_overwrite("config", current)
+            content = completar_claves_faltantes(content, current)
+
+    await _save_to_db(catalog_name, content)
 
     invalidate_catalog_cache(catalog_name)
     if catalog_name == "config":
