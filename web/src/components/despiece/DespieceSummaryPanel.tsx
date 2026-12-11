@@ -5,6 +5,8 @@
  */
 "use client";
 
+import { useState } from "react";
+import { copyText, questionsToWhatsapp } from "@/lib/despieceText";
 import type { DespieceSummary } from "@/lib/api/types";
 
 interface Props {
@@ -23,7 +25,14 @@ function fmt(n: number): string {
 }
 
 export function DespieceSummaryPanel({ summary, onGoToPiece }: Props) {
-  const { detected: d, gaps, status } = summary;
+  const { detected: d, gaps, status, questions } = summary;
+  const [copied, setCopied] = useState(false);
+  async function copyQuestions() {
+    if (await copyText(questionsToWhatsapp(questions))) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    }
+  }
   const level = LEVEL[status.level];
   const cards: Array<{ k: string; v: string }> = [
     { k: "Sectores", v: String(d.sectores) },
@@ -127,10 +136,39 @@ export function DespieceSummaryPanel({ summary, onGoToPiece }: Props) {
           </dl>
         </div>
 
-        {status.preguntas > 0 && (
-          <p data-testid="despiece-summary-questions-hint" style={{ margin: "12px 0 0", fontSize: 14, color: "var(--ink-mute)" }}>
-            {status.preguntas} pregunta{status.preguntas === 1 ? "" : "s"} pendiente{status.preguntas === 1 ? "" : "s"} para el cliente o el taller.
-          </p>
+        {questions.length > 0 && (
+          <div style={{ marginTop: 14 }} data-testid="despiece-summary-questions">
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginBottom: 8 }}>
+              <h4 style={{ margin: 0, fontSize: 13, letterSpacing: ".06em", textTransform: "uppercase" }}>
+                Preguntas para el cliente o el taller ({questions.length})
+              </h4>
+              <button
+                type="button"
+                onClick={() => void copyQuestions()}
+                data-testid="despiece-summary-copy-questions"
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, cursor: "pointer", border: "1px solid var(--line, rgba(255,255,255,.2))", background: "transparent", color: "inherit", font: "inherit", fontSize: 13 }}
+              >
+                {copied ? "Copiado ✓" : "Copiar para WhatsApp"}
+              </button>
+            </div>
+            <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 10 }}>
+              {questions.map((q) => (
+                <li key={q.id} data-testid={`despiece-summary-question-${q.id}`}>
+                  <div style={{ fontSize: 14 }}>{q.question}</div>
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18, color: "var(--ink-mute)", fontSize: 13 }}>
+                    {q.options.map((o) => (
+                      <li key={o.value}>
+                        {o.label}
+                        {o.value === q.recommended && (
+                          <strong style={{ marginLeft: 8, color: "var(--ok)" }}>Recomendada</strong>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </div>
         )}
       </details>
     </section>
