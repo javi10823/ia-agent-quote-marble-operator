@@ -43,7 +43,7 @@ def _vacio(v: Any) -> bool:
 def contexto_desde_quote(quote: Any) -> dict:
     """Arma el contexto actual de un presupuesto (columnas + breakdown). `None` = dato desconocido.
 
-    `anafe`: la columna nace en False, así que no distingue «no lleva» de «nadie lo contestó»:
+    `anafe` y `colocacion`: la columna nace en False, así que no distingue «no» de «nadie lo contestó»:
     solo cuenta lo que quedó anotado en el breakdown, o la columna si dice que sí.
     """
     bd = getattr(quote, "quote_breakdown", None) or {}
@@ -54,7 +54,7 @@ def contexto_desde_quote(quote: Any) -> dict:
         "material": getattr(quote, "material", None) or bd.get("material_name"),
         "localidad": getattr(quote, "localidad", None) or bd.get("localidad"),
         "anafe": anafe,
-        "colocacion": bd.get("colocacion") if "colocacion" in bd else getattr(quote, "colocacion", None),
+        "colocacion": bd["colocacion"] if "colocacion" in bd else (True if getattr(quote, "colocacion", None) else None),
         "plazo": bd.get("plazo") or bd.get("delivery_days"),
         "forma_pago": bd.get("forma_pago"),
         "tipo_obra": bd.get("tipo_obra"),

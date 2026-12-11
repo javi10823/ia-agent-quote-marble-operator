@@ -2391,6 +2391,20 @@ class AgentService:
                     )
                 _qr = await db.execute(select(Quote).where(Quote.id == quote_id))
                 _q_ctx = _qr.scalar_one_or_none()
+                # Segunda defensa del Paso 2: sin todos los datos de contexto no se pasa al despiece.
+                # Interruptor `contexto.bloqueo_activo` (apagado hasta que el formulario avise los
+                # faltantes): apagado solo registra, para medir cuántos presupuestos quedarían frenados.
+                if _q_ctx is not None:
+                    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes as _ctx_faltantes
+                    _ctx_falta = _ctx_faltantes(contexto_desde_quote(_q_ctx))
+                    if not _ctx_falta["ok"]:
+                        _cods = [f["code"] for f in _ctx_falta["faltantes"]]
+                        if _cfg("contexto.bloqueo_activo", False):
+                            logging.warning(f"[contexto-bloqueo:{quote_id}] faltan {_cods}")
+                            yield {"type": "text", "content": "Faltan datos del contexto: " + "; ".join(f["mensaje"] for f in _ctx_falta["faltantes"])}
+                            yield {"type": "done", "content": ""}
+                            return
+                        logging.warning(f"[contexto-sombra:{quote_id}] faltan {_cods}")
                 _bd_ctx_pre = dict((_q_ctx.quote_breakdown or {}) if _q_ctx else {})
                 _bd_ctx = dict(_bd_ctx_pre)
                 _saved_dual = dict(_bd_ctx.get("dual_read_result") or {})

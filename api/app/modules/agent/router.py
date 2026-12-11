@@ -30,6 +30,7 @@ from app.modules.quote_engine.piece_review import (
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    ContextConfirmRequest,
     DespieceFeedbackRequest,
     CreateQuoteRequest,
     QuoteListResponse,
@@ -2371,6 +2372,72 @@ _PATCH_STALES_CALCULATION = {"localidad", "anafe", "colocacion", "pileta"}
 _PATCH_STALES_DOCUMENT = _PATCH_STALES_CALCULATION | {
     "client_name", "project", "delivery_days", "material", "notes", "pieces", "sink_type",
 }
+
+
+@router.post("/quotes/{quote_id}/context/confirm")
+async def confirm_context(
+    quote_id: str, body: ContextConfirmRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Confirma el Paso 2 solo si TODOS los datos obligatorios están. Si falta algo devuelve 422 con
+    la lista y no guarda nada. Si está completo guarda en las columnas y en el breakdown lo que el
+    cálculo lee, y anota qué valores salieron de la regla del taller."""
+    from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Quote not found")
+
+    ctx = contexto_desde_quote(quote)
+    nuevos = body.model_dump(exclude_none=True)
+    ctx.update(nuevos)
+    resultado = faltantes(ctx)
+    if not resultado["ok"]:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "contexto_incompleto", "faltantes": resultado["faltantes"], "por_defecto": resultado["por_defecto"]},
+        )
+
+    bd = dict(quote.quote_breakdown or {})
+    cols: dict = {}
+    for campo, col, clave_bd in (
+        ("client_name", "client_name", "client_name"), ("project", "project", "project"),
+        ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
+        ("anafe", "anafe", "anafe"), ("pileta", "pileta", "pileta"),
+    ):
+        if ctx.get(campo) is not None:
+            cols[col] = ctx[campo]
+            bd[clave_bd] = ctx[campo]
+    defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
+    colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
+    if colocacion is not None:
+        cols["colocacion"] = bool(colocacion)
+        bd["colocacion"] = bool(colocacion)
+    tipo_obra = ctx.get("tipo_obra") or defectos.get("tipo_obra")
+    if tipo_obra:
+        bd["tipo_obra"] = tipo_obra
+        cols["is_building"] = tipo_obra == "edificio"
+    for campo in ("plazo", "forma_pago"):
+        valor = ctx.get(campo) or defectos.get(campo)
+        if valor:
+            bd[campo] = valor
+    bd["context_defaults"] = sorted(defectos)  # qué se completó con la regla del taller
+
+    stales = {k for k in cols if k in _PATCH_STALES_CALCULATION} & {
+        k for k in cols if getattr(quote, k, None) != cols[k]
+    }
+    if stales and is_paso2_confirmed(bd):
+        bd = reset_quote_to_paso1(bd)
+        cols.update(total_ars=None, total_usd=None)
+    cols["quote_breakdown"] = bd
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**cols))
+    await log_event(
+        db, event_type="quote.context_confirmed", source="router",
+        summary="Context confirmed with all required data", request=request, quote_id=quote_id,
+        payload={"defaults": sorted(defectos)},
+    )
+    await db.commit()
+    return {"ok": True, "por_defecto": resultado["por_defecto"]}
 
 
 @router.patch("/quotes/{quote_id}")
