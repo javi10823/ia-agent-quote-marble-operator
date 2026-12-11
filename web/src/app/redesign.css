@@ -327,3 +327,18 @@ body[data-empty-prev] .stepper .step.pending::after, .stepper .step.pending::aft
 .etable.cols-despiece .row > .cell:nth-child(n+3):nth-child(-n+5)::before{text-transform:none;letter-spacing:0}
 .opts-field > span{text-transform:none;letter-spacing:0}
 .v2-link .v2-helper{font-size:13.5px}
+
+/* ── Cálculo: con letra más grande las columnas fijas se pisaban ── */
+.etable.cols-mo .colh,
+.etable.cols-mo .row { grid-template-columns: 190px 1fr 80px 120px 90px 140px 50px; }
+.etable.cols-mo .cell.sku { font-size: 12.5px; letter-spacing: 0; overflow-wrap: anywhere; }
+.calc-section .sb .row-line { grid-template-columns: 1fr 120px 140px 120px; font-size: 15px; }
+.calc-section .sb .row-line .lbl { display: block; min-width: 0; }
+.calc-section .sb .row-line .lbl .sub { display: block; margin-top: 4px; }
+.calc-section .sb .subtotal { font-size: 15px; }
+/* El detalle de cada fila (.sub) vive en .label-cell y caía en la misma línea que el nombre. */
+.calc-section .sb .row-line .label-cell { min-width: 0; }
+.calc-section .sb .row-line .label-cell .sub { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-mute); }
+
+/* Tipografía literal 'JetBrains Mono' (no se carga): pasa a Inter. La hoja del PDF queda como está. */
+.pdf-sidebar .ps-filename, .version-chip { font-family: var(--sans); }
