@@ -575,3 +575,11 @@ def test_la_respuesta_ignora_bloques_de_pensamiento(monkeypatch):
     r = asyncio.run(spp.propose_pieces(b"x", [2.16, 0.6], [], debug=debug, model="claude-sonnet-5-5"))
     assert "error" not in debug and r is not None
     assert "temperature" not in pedido
+
+
+def test_alto_de_zocalo_por_defecto_sale_de_la_config(monkeypatch):
+    import app.core.company_config as cc
+    monkeypatch.setattr(cc, "get", lambda path, default=None: 0.07 if path == "measurements.default_zocalo_height" else default)
+    r = _con_extras([{"tipo": "zocalo", "largo": [1.65], "alto": None}], notas=SOLO_NOMBRES)
+    z = _tramos(r)[0]["zocalos"][0]
+    assert z["alto_m"] == 0.07 and "0.07" in z["unanchored_reason"]

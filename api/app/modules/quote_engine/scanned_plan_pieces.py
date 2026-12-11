@@ -205,7 +205,15 @@ def complete_missing_leg(tramos: list[tuple[float, float]], area: float, cotas: 
 
 EXTRA_TIPOS = {"zocalo": "zocalo", "zócalo": "zocalo", "alzada": "alzada",
                "faldon": "faldon", "faldón": "faldon", "frentin": "faldon", "frentín": "faldon"}
-DEFAULT_ZOCALO_ALTO = 0.05
+
+
+def _alto_zocalo_defecto() -> float:
+    """Alto del zócalo cuando el plano no lo escribe: regla de negocio editable en /configuracion
+    (measurements.default_zocalo_height), 5 cm si no está cargada."""
+    from app.core.company_config import get as _cfg
+    return float(_cfg("measurements.default_zocalo_height", 0.05))
+
+
 MAX_EXTRA_ALTO_M = 1.2
 # Un recuadro rotulado "revestimiento" (similmadera, etc.) NO es piedra: si la IA lo agrega como
 # faldón "alto" (0,78 m) se descarta. Un lateral/pata de isla (alto ≈ altura de mesada) sí se conserva.
@@ -370,8 +378,8 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             if tipo != "zocalo":
                 ambiguedades.append(f"El plano nombra {tipo} de {ml:.2f} m pero no se pudo leer su alto: cargalo a mano")
                 continue
-            alto = DEFAULT_ZOCALO_ALTO
-            nota_alto = f"; alto no escrito en el plano, se usó {DEFAULT_ZOCALO_ALTO:.2f} m por defecto"
+            alto = _alto_zocalo_defecto()
+            nota_alto = f"; alto no escrito en el plano, se usó {alto:.2f} m por defecto"
         if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado):
             ambiguedades.append(
                 f"Se descartó un faldón de {ml:.2f} × {alto:.2f} m: el plano nombra un revestimiento "
