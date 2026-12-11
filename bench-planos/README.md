@@ -54,7 +54,7 @@ el puntaje por caso y el global. Lógica en `api/scripts/puntuar_planos.py` (nun
 
 ## Regresiones
 
-- `--base bench-planos/lineas-base/casos.json` compara contra la línea base y sale con código 1 si algún caso regresa. La línea base actual (95,1 %, N=5, modelos de producción) se actualiza a mano cuando el equipo acepta un nuevo piso: correr con `--puntuar`, copiar el `.casos.json` generado a `lineas-base/casos.json` y commitearlo con el motivo.
+- `--base bench-planos/lineas-base/casos.json` compara contra la línea base y sale con código 1 si algún caso regresa. La línea base actual (94,2 %, N=5, modelos de producción, 11/12/2026: vara nueva de c03 con zócalo y faldones, `fuera_de_plano` descontado; c03 es inestable, 10 a 36 %) se actualiza a mano cuando el equipo acepta un nuevo piso: correr con `--puntuar`, copiar el `.casos.json` generado a `lineas-base/casos.json` y commitearlo con el motivo.
 - No hay CI para el banco (decisión de Javi, 05/12): se corre a mano con el skill `efectividad-lectura-planos` cuando un cambio toca la lectura.
 
 ## Planos manuscritos
