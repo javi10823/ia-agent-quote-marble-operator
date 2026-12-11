@@ -296,6 +296,8 @@ class PieceListResponse(BaseModel):
     status: str  # "pending" | "inferring" | "done" | "failed"
     timeline: list = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    # Resumen del despiece (qué detectó, qué falta, preguntas). Opcional: presupuestos viejos y mocks no lo traen.
+    summary: Optional[dict] = None
 
 
 # ── Calculation Response · sub-PR sprint-4/calculation-real-wire ──────────

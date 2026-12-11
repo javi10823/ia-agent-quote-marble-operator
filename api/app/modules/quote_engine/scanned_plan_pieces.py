@@ -379,6 +379,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 f"Se descartó un zócalo de {ml:.2f} m: es del tamaño de un espesor, parece la cota del espesor leída como largo")
             continue
         alto, alto_leido = _alto_extra(e.get("alto"), cotas, altos_notas, tipo)
+        alto_por_defecto = False
         reclasificado = False
         if tipo == "alzada" and alto is not None and alto <= MAX_ZOCALO_ALTO_M:
             tipo, reclasificado = "zocalo", True  # una "alzada" de 7 cm de alto es un zócalo
@@ -387,6 +388,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             _usar = _alto_faldon_defecto()
             if _taller_modo == "enforce":
                 alto = _usar
+                alto_por_defecto = True
                 nota_alto = f"; alto no escrito en el plano, se usó {alto:.2f} m por defecto (parámetro de faldón)"
             else:
                 logging.warning(f"[taller-sombra] faldón de {ml:.2f} m sin alto: se habría usado {_usar:.2f} m por defecto")
@@ -395,6 +397,7 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
                 ambiguedades.append(f"El plano nombra {tipo} de {ml:.2f} m pero no se pudo leer su alto: cargalo a mano")
                 continue
             alto = _alto_zocalo_defecto()
+            alto_por_defecto = True
             nota_alto = f"; alto no escrito en el plano, se usó {alto:.2f} m por defecto"
         if sin_piedra and tipo == "faldon" and alto > MAX_FALDON_ALTO_M and not _LADO_PIEDRA_RE.search(lado):
             ambiguedades.append(
@@ -421,6 +424,8 @@ def build_extras(extras, cotas: list[float], altos_notas: list[float], tramos: l
             "lado": lado, "ml": ml, "alto_m": alto, "m2": _round2(ml * alto), "quantity": 1,
             "status": "UNANCHORED", "unanchored_reason": reason, "origen": "IA_PLANO",
         }
+        if alto_por_defecto:
+            item["alto_por_defecto"] = True
         if tipo == "faldon":
             tramo["frentin"].append(item)
         else:
