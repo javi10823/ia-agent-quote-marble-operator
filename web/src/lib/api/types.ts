@@ -44,6 +44,33 @@ export class ApiError extends Error {
   }
 }
 
+/** Un dato del contexto que falta o es inválido (lo informa POST /context/confirm con 422). */
+export interface ContextFaltante {
+  code: string;
+  campo: string;
+  etiqueta: string;
+  mensaje: string;
+}
+
+/** El backend no deja confirmar el Paso 2: faltan datos obligatorios. */
+export class ContextIncompleteError extends Error {
+  constructor(public faltantes: ContextFaltante[]) {
+    super(faltantes.map((f) => f.mensaje).join(" · ") || "Faltan datos del contexto");
+    this.name = "ContextIncompleteError";
+  }
+}
+
+/** Datos que el formulario manda al confirmar (solo los que tienen valor). */
+export interface ContextConfirmInput {
+  client_name?: string;
+  project?: string;
+  material?: string;
+  localidad?: string;
+  anafe?: boolean;
+  plazo?: string;
+  tipo_obra?: "particular" | "edificio";
+}
+
 /** Validaciones declarativas (defensa en profundidad — la UI también valida). */
 export const VALIDATION = {
   /** Sprint 4 paso-1-chips-brief-libre · 10 MB LITERAL del mockup oficial

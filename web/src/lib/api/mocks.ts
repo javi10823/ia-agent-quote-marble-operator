@@ -13,10 +13,12 @@ import { CANONICAL_QUOTE } from "../mocks/canonicalQuote";
 import { DASHBOARD_QUOTES, DASHBOARD_COUNTS, type DashboardQuote } from "../mocks/dashboardDataset";
 import {
   ApiError,
+  ContextIncompleteError,
   VALIDATION,
   piecesTotalM2,
   type ChatScope,
   type ChatStreamChunk,
+  type ContextConfirmInput,
   type ContextData,
   type ContextField,
   type ContextResponse,
@@ -113,10 +115,34 @@ export async function getContextForQuote(
   if (existing) return existing;
   const { CONTEXT_BY_QUOTE_ID, CANONICAL_CONTEXT_GENERIC } =
     await import("../mocks/canonicalQuote");
-  const base = CONTEXT_BY_QUOTE_ID[quoteId] ?? CANONICAL_CONTEXT_GENERIC;
+  // Sufijo -FALTAN (E2E): el brief y el plano no dieron material, localidad ni anafe.
+  const faltan = quoteId.endsWith("-FALTAN");
+  const baseId = faltan ? quoteId.slice(0, -"-FALTAN".length) : quoteId;
+  const base = CONTEXT_BY_QUOTE_ID[baseId] ?? CANONICAL_CONTEXT_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as ContextResponse;
+  if (faltan) {
+    seeded.material = { value: null, origin: "FALTA" };
+    seeded.localidad = { value: null, origin: "FALTA" };
+    seeded.anafe = { value: false, origin: "FALTA" };
+  }
   _contextStore.set(quoteId, seeded);
   return seeded;
+}
+
+export async function confirmContext(
+  quoteId: string,
+  data: ContextConfirmInput,
+  _options?: { signal?: AbortSignal },
+): Promise<void> {
+  await delay(120, _options?.signal);
+  const faltantes = [
+    !data.client_name && { code: "falta_client_name", campo: "client_name", etiqueta: "Cliente", mensaje: "Falta indicar: cliente" },
+    !data.project && { code: "falta_project", campo: "project", etiqueta: "Obra", mensaje: "Falta indicar: obra" },
+    !data.material && { code: "falta_material", campo: "material", etiqueta: "Material", mensaje: "Falta indicar: material" },
+    !data.localidad && { code: "falta_localidad", campo: "localidad", etiqueta: "Localidad", mensaje: "Falta indicar: localidad" },
+    data.anafe === undefined && { code: "falta_anafe", campo: "anafe", etiqueta: "Anafe", mensaje: "Falta indicar: anafe" },
+  ].filter(Boolean) as ContextIncompleteError["faltantes"];
+  if (faltantes.length > 0) throw new ContextIncompleteError(faltantes);
 }
 
 export async function updateContextForQuote(
