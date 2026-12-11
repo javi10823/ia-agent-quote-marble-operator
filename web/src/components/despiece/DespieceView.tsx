@@ -92,6 +92,7 @@ export function DespieceView({ quoteId }: Props) {
     chatFlagged,
     warnings,
     summary,
+    answerQuestions,
   } = useDespiece(quoteId);
 
   const [focusedPieceId, setFocusedPieceId] = useState<string | null>(null);
@@ -637,7 +638,7 @@ export function DespieceView({ quoteId }: Props) {
           />
         )}
 
-        {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} />}
+        {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} onAnswer={answerQuestions} busy={confirming || state === "saving"} />}
 
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">

@@ -73,7 +73,7 @@
     }
   },
   "despiece_summary": {
-    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id de pregunta pendiente -> valor recomendado. Editable desde /configuracion.",
+    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id -> valor recomendado. max_preguntas/max_dudas: tope visible. preguntas.<id>.modo: preguntar | asumir (no se pregunta, se usa la regla del taller y se lista en 'Asumí', texto en 'asumo') | contexto (se oculta si el Paso 2 ya lo cargó). Editable desde /configuracion.",
     "severidad": {
       "medida_faltante": "bloqueante",
       "descartado": "bloqueante",
@@ -83,6 +83,56 @@
     },
     "preguntas_recomendadas": {
       "isla_profundidad": "0.60"
+    },
+    "max_preguntas": 3,
+    "max_dudas": 3,
+    "preguntas": {
+      "isla_profundidad": {
+        "modo": "preguntar"
+      },
+      "isla_patas": {
+        "modo": "preguntar"
+      },
+      "material": {
+        "modo": "contexto"
+      },
+      "localidad": {
+        "modo": "contexto"
+      },
+      "anafe_count": {
+        "modo": "contexto"
+      },
+      "isla_presence": {
+        "modo": "contexto"
+      },
+      "zocalos": {
+        "modo": "asumir",
+        "asumo": "zócalo solo donde el plano lo marca"
+      },
+      "alzada": {
+        "modo": "asumir",
+        "asumo": "sin alzada"
+      },
+      "frentin": {
+        "modo": "asumir",
+        "asumo": "sin frentín"
+      },
+      "regrueso": {
+        "modo": "asumir",
+        "asumo": "sin regrueso"
+      },
+      "colocacion": {
+        "modo": "asumir",
+        "asumo": "con colocación"
+      },
+      "isla_patas_alto": {
+        "modo": "asumir",
+        "asumo": "patas de 90 cm"
+      },
+      "pileta_simple_doble": {
+        "modo": "asumir",
+        "asumo": "pileta simple"
+      }
     }
   },
   "measurements": {
@@ -90,7 +140,8 @@
     "default_zocalo_height": 0.05,
     "default_alzada_height": 0.6,
     "default_faldon_height": 0.05,
-    "tall_zocalo_threshold": 0.1
+    "tall_zocalo_threshold": 0.1,
+    "default_pata_height": 0.9
   },
   "defaults": {
     "_comment": "Defaults operativos editables desde /configuracion (sub-PR 22.2.a). Consumidos por context_analyzer + agent cuando el brief no especifica.",

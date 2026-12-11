@@ -40,50 +40,97 @@ def test_medida_faltante_bloquea():
     t = _tramo()
     t["ancho_m"] = _f(None, "DUDOSO")
     r = ds.build_despiece_summary(_dr([t]))
-    assert r["status"]["level"] == "bloqueado" and r["gaps"][0]["kind"] == "medida_faltante" and r["gaps"][0]["piece_id"] == "t1"
+    g = r["gaps"][0]
+    assert r["status"]["level"] == "bloqueado" and g["kind"] == "faltan" and g["piece_ids"] == ["t1"]
 
 
-def test_zocalo_y_faldon_descartados_se_reportan():
+def test_zocalo_y_faldon_descartados_se_agrupan_en_una_linea():
     z = {"ml": 1.0, "alto_m": None, "tipo": "zocalo"}
     f = {"ml": None, "alto_m": 0.05}
     r = ds.build_despiece_summary(_dr([_tramo(zocalos=[z], frentin=[f])]))
-    ids = {(g["kind"], g["piece_id"]) for g in r["gaps"]}
-    assert ids == {("descartado", "t1-z1"), ("descartado", "t1-f1")}
-    assert r["status"]["level"] == "bloqueado" and r["status"]["bloqueantes"] == 2
+    assert len(r["gaps"]) == 1 and r["gaps"][0]["piece_ids"] == ["t1-z1", "t1-f1"]
+    assert r["gaps"][0]["reason"] == "2 piezas con datos que faltan"
+    assert r["status"]["level"] == "bloqueado" and r["status"]["bloqueantes"] == 1
 
 
-def test_alto_por_defecto_es_para_revisar():
+def test_alto_por_defecto_no_es_duda_se_lista_como_supuesto():
     f = {"ml": 1.59, "alto_m": 0.05, "alto_por_defecto": True}
     r = ds.build_despiece_summary(_dr([_tramo(frentin=[f])]))
-    assert r["gaps"][0]["kind"] == "alto_por_defecto" and r["status"]["level"] == "revisar"
+    assert r["gaps"] == [] and r["status"]["level"] == "listo"
+    assert any("alto" in a for a in r["assumed"])
 
 
-def test_severidad_sale_de_la_config(monkeypatch):
-    monkeypatch.setattr(
-        ds.company_config, "get",
-        lambda path, default=None: {"alto_por_defecto": "bloqueante"} if path == "despiece_summary.severidad" else default,
-    )
-    f = {"ml": 1.59, "alto_m": 0.05, "alto_por_defecto": True}
-    assert ds.build_despiece_summary(_dr([_tramo(frentin=[f])]))["status"]["level"] == "bloqueado"
+def test_dudas_repetidas_se_agrupan_y_el_texto_tecnico_va_en_detalle():
+    # Caso real: R4/R5/R3 aparecen como ambigüedad técnica Y como tramo dudoso → 3 medidas, no 7 filas.
+    def dudoso(tid):
+        t = _tramo(tid)
+        t["largo_m"] = {"valor": 2.0, "status": "DUDOSO"}
+        return t
+
+    ambs = ["Región R4: medida dudosa (VLM eligió largo 2.31m (bucket weak, score 85))",
+            "Región R5: medida dudosa (largo 2.07m inferred)"]
+    r = ds.build_despiece_summary(_dr([dudoso("R4"), dudoso("R5"), dudoso("R3")], ambiguedades=ambs))
+    assert len(r["gaps"]) == 1
+    g = r["gaps"][0]
+    assert g["reason"] == "3 medidas por confirmar" and g["piece_ids"] == ["R4", "R5", "R3"]
+    assert "VLM" not in g["reason"]
 
 
-def test_ambiguedades_y_preguntas_con_recomendada(monkeypatch):
-    monkeypatch.setattr(
-        ds.company_config, "get",
-        lambda path, default=None: {"isla_profundidad": "0.60"} if path == "despiece_summary.preguntas_recomendadas" else default,
-    )
-    q = {"id": "isla_profundidad", "label": "Profundidad", "question": "¿?", "options": [{"value": "0.60", "label": "0.60 m"}, {"value": "0.70", "label": "0.70 m"}]}
-    otra = {"id": "pileta_simple_doble", "label": "Pileta", "question": "¿?", "options": [{"value": "simple", "label": "s"}]}
-    r = ds.build_despiece_summary(_dr([_tramo()], ambiguedades=["El plano nombra faldón sin alto"], pending_questions=[q, otra]))
-    assert [g["kind"] for g in r["gaps"]] == ["ambiguedad"]
-    assert [(x["id"], x["recommended"]) for x in r["questions"]] == [("isla_profundidad", "0.60"), ("pileta_simple_doble", None)]
-    assert r["status"]["preguntas"] == 2
+def test_ambiguedad_de_anafe_se_oculta_si_el_paso_2_ya_lo_resolvio():
+    amb = ["Región R3: topology detectó anafe en isla pero el brief no lo menciona"]
+    assert len(ds.build_despiece_summary(_dr([_tramo("R3")], ambiguedades=amb))["gaps"]) == 1
+    r = ds.build_despiece_summary(_dr([_tramo("R3")], ambiguedades=amb), {"anafe": True})
+    assert r["gaps"] == []
+
+
+def _op(qid, *vals):
+    return {"id": qid, "label": qid, "question": "¿?", "options": [{"value": v, "label": v} for v in vals] or [{"value": "x", "label": "x"}]}
+
+
+def test_las_11_preguntas_quedan_en_2_y_el_resto_se_asume():
+    ids = ["material", "localidad", "anafe_count", "isla_profundidad", "isla_patas", "isla_patas_alto",
+           "zocalos", "alzada", "frentin", "regrueso", "colocacion"]
+    ctx = {"material": "Silestone", "localidad": "Rosario", "anafe": True}
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op(i) for i in ids]), ctx)
+    assert [q["id"] for q in r["questions"]] == ["isla_profundidad", "isla_patas"]
+    assert "sin frentín" in r["assumed"] and "sin alzada" in r["assumed"]
+    assert r["status"]["pendientes"] == 2
+
+
+def test_pregunta_de_contexto_se_muestra_si_el_paso_2_no_cargo_el_dato():
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op("material")]), {"material": None})
+    assert [q["id"] for q in r["questions"]] == ["material"]
+
+
+def test_tope_de_preguntas_y_oculto(monkeypatch):
+    monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: 2 if path == "despiece_summary.max_preguntas" else default)
+    qs = [_op("isla_profundidad"), _op("isla_patas"), _op("otra_cosa")]
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=qs))
+    assert len(r["questions"]) == 2 and r["questions_hidden"] == 1
+
+
+def test_pregunta_ya_respondida_no_vuelve():
+    dr = _dr([_tramo()], pending_questions=[_op("isla_patas")], operator_answers=[{"id": "isla_patas", "value": "x"}])
+    assert ds.build_despiece_summary(dr)["questions"] == []
+
+
+def test_politica_sale_de_la_config(monkeypatch):
+    monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: {"zocalos": {"modo": "preguntar"}} if path == "despiece_summary.preguntas" else default)
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op("zocalos")]))
+    assert [q["id"] for q in r["questions"]] == ["zocalos"]
+
+
+def test_nota_del_operador_se_devuelve():
+    assert ds.build_despiece_summary(_dr([_tramo()], operator_notes=["isla 0,65"]))["notes"] == ["isla 0,65"]
+
+
+def test_recomendada_sale_de_la_config(monkeypatch):
+    monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: {"isla_profundidad": "0.60"} if path == "despiece_summary.preguntas_recomendadas" else default)
+    q = _op("isla_profundidad", "0.60", "0.70")
+    assert ds.build_despiece_summary(_dr([_tramo()], pending_questions=[q]))["questions"][0]["recommended"] == "0.60"
 
 
 def test_recomendada_fuera_de_las_opciones_se_ignora(monkeypatch):
-    monkeypatch.setattr(
-        ds.company_config, "get",
-        lambda path, default=None: {"isla_profundidad": "9.99"} if path == "despiece_summary.preguntas_recomendadas" else default,
-    )
+    monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: {"isla_profundidad": "9.99"} if path == "despiece_summary.preguntas_recomendadas" else default)
     q = {"id": "isla_profundidad", "options": [{"value": "0.60"}]}
     assert ds.build_despiece_summary(_dr([_tramo()], pending_questions=[q]))["questions"][0]["recommended"] is None

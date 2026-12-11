@@ -280,6 +280,19 @@ class PieceAddRequest(BaseModel):
     quantity: int = Field(1, ge=1, le=999)
 
 
+class PendingAnswerItem(BaseModel):
+    id: str = Field(..., max_length=60)
+    value: str = Field(..., max_length=60)
+    label: Optional[str] = Field(None, max_length=200)
+    detail: Optional[str] = Field(None, max_length=200)
+
+
+class PendingAnswersRequest(BaseModel):
+    """Respuestas del operador a las preguntas pendientes del despiece."""
+    answers: list[PendingAnswerItem] = Field(default_factory=list, max_length=20)
+    note: Optional[str] = Field(None, max_length=500)  # texto libre para el taller (no cambia el cálculo)
+
+
 class QuoteOptionsRequest(BaseModel):
     """Opciones del presupuesto entero (no de una pieza). Solo se aplican las que vienen."""
     pileta: Optional[str] = Field(None, max_length=30)      # empotrada_johnson | empotrada_cliente | apoyo | "" (sin pileta)

@@ -1102,6 +1102,47 @@ async function _piecesRequest(
   } as PieceList;
 }
 
+/** Responde preguntas pendientes del despiece: se aplican por código (sin modelo ni releer el plano). */
+export async function answerPendingQuestions(
+  quoteId: string,
+  answers: Array<{ id: string; value: string; label?: string; detail?: string }>,
+  options?: { signal?: AbortSignal; note?: string },
+): Promise<PieceList> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/pending-answers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers, ...(options?.note ? { note: options.note } : {}) }),
+      signal: options?.signal,
+    },
+    30_000,
+  );
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const err = await response.json();
+      if (typeof err?.detail === "string") detail = err.detail;
+    } catch {
+      /* respuesta sin cuerpo */
+    }
+    const friendly: Record<string, string> = {
+      pregunta_no_encontrada: "Esa pregunta ya no está pendiente: recargá el despiece.",
+      respuesta_invalida: "Esa respuesta no es una de las opciones.",
+      despiece_pendiente: "El despiece todavía no está listo.",
+    };
+    throw new ApiError("PENDING_ANSWER_FAILED", friendly[detail] ?? "No se pudo guardar la respuesta.", response.status);
+  }
+  const data = await response.json();
+  return {
+    pieces: data.pieces ?? [],
+    status: data.status ?? "done",
+    timeline: data.timeline ?? [],
+    warnings: data.warnings ?? [],
+    summary: data.summary ?? null,
+  } as PieceList;
+}
+
 /** Edita una pieza por código (sin modelo): nombre, medidas, cantidad o tipo. */
 export async function updatePieceForQuote(
   quoteId: string,
