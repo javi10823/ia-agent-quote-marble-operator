@@ -85,14 +85,15 @@ test("validación — foto tipo inválido rechazada", async ({ page }) => {
   await expect(page.locator('[data-testid="brief-helper"]')).toContainText(/JPG|PNG/);
 });
 
-test("estado B → C — click Procesar muestra skeleton + status-bar", async ({ page }) => {
+test("estado B → C — click Procesar muestra el panel de progreso + status-bar", async ({ page }) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await page.locator('[data-testid="brief-chip-cliente-input"]').fill("Cliente Test");
   await page.locator('[data-testid="brief-submit"]').click();
   await expect(page.locator('[data-testid="brief-status-bar"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-processing"]')).toBeVisible();
-  await expect(page.locator(".skel").first()).toBeVisible();
+  await expect(page.locator('[data-testid="brief-progress-steps"]')).toBeVisible();
+  await expect(page.locator('[data-testid="brief-progress-news"]')).toBeVisible();
 });
 
 test("cancel — estado C → vuelve a B con planFile preservado", async ({ page }) => {
