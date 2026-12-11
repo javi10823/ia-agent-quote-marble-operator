@@ -202,11 +202,48 @@ export interface TimelineStep {
   completed_at?: string;
 }
 
+/** Resumen del despiece que arma el backend (`despiece_summary.py`). */
+export interface DespieceSummaryGap {
+  kind: string;
+  piece_id: string | null;
+  reason: string;
+  severity: "bloqueante" | "revisar";
+}
+
+export interface DespieceSummary {
+  detected: {
+    sectores: number;
+    mesadas: number;
+    m2: number;
+    zocalo_ml: number;
+    alzada_ml: number;
+    faldones: number;
+    faldon_ml: number;
+  };
+  gaps: DespieceSummaryGap[];
+  questions: Array<{
+    id: string;
+    label: string;
+    question: string;
+    options: Array<{ value: string; label: string }>;
+    recommended: string | null;
+  }>;
+  status: {
+    level: "listo" | "revisar" | "bloqueado";
+    bloqueantes: number;
+    a_revisar: number;
+    preguntas: number;
+    next_action: string;
+  };
+}
+
 export interface PieceList {
   pieces: Piece[];
   status: "pending" | "inferring" | "done" | "failed";
   timeline: TimelineStep[];
   warnings: string[];
+  /** Resumen del despiece (opcional: presupuestos viejos y mocks pueden no traerlo). */
+  summary?: DespieceSummary | null;
   /** Sprint 3 error-states (mockup 15) · Marina marcó este despiece como
    * "esto no me sirve". Cuando true, DespieceView renderea banner error +
    * tabla `.discarded` + RecoveryBlock con 3 caminos. Mock-only · disparado

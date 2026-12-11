@@ -29,6 +29,21 @@ test("estado loading — skeleton + timeline corriendo", async ({ page }) => {
   );
 });
 
+test("resumen del despiece — panel con estado, detectado y sin dudas", async ({ page }) => {
+  await gotoLoaded(page);
+  const panel = page.locator('[data-testid="despiece-summary-panel"]');
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("data-level", "listo");
+  await expect(page.locator('[data-testid="despiece-summary-status"]')).toContainText(
+    "Listo para confirmar",
+  );
+  await expect(page.locator('[data-testid="despiece-summary-detected"]')).toContainText(
+    "Superficie",
+  );
+  // El resumen de abajo (barra de confirmar) sigue estando.
+  await expect(page.locator('[data-testid="despiece-summary"]')).toBeVisible();
+});
+
 test("estado A — 5 piezas canon visibles + timeline done", async ({ page }) => {
   await gotoLoaded(page);
   await expect(page.locator('[data-testid^="piece-row-"]')).toHaveCount(5);
