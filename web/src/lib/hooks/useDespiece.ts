@@ -15,6 +15,7 @@ import { notifyQuoteChanged } from "../quoteEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addPieceForQuote,
+  answerPendingQuestions,
   deletePieceForQuote,
   listPiecesForQuote,
   regenerateDespiece,
@@ -53,6 +54,27 @@ export function useDespiece(quoteId: string) {
       ctrl.abort();
     };
   }, [quoteId]);
+
+  const answerQuestions = useCallback(
+    async (answers: Array<{ id: string; value: string; label?: string; detail?: string }>, note?: string) => {
+      mutAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      mutAbortRef.current = ctrl;
+      setState("saving");
+      setError(null);
+      try {
+        const fresh = await answerPendingQuestions(quoteId, answers, { signal: ctrl.signal, note });
+        setData(fresh);
+        setState("idle");
+        notifyQuoteChanged();
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Error al guardar la respuesta");
+        setState("error");
+      }
+    },
+    [quoteId],
+  );
 
   const updatePiece = useCallback(
     async (pieceId: string, partial: Partial<Piece>) => {
@@ -158,6 +180,7 @@ export function useDespiece(quoteId: string) {
     status,
     warnings,
     summary,
+    answerQuestions,
     state,
     error,
     updatePiece,

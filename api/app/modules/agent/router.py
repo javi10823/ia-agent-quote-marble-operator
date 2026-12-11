@@ -23,7 +23,7 @@ from app.core.database import get_db
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
-from app.modules.quote_engine.despiece_summary import build_despiece_summary
+from app.modules.quote_engine.despiece_summary import apply_pending_answers, build_despiece_summary
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
     tramo_review_reason,
@@ -40,6 +40,7 @@ from app.modules.agent.schemas import (
     QuotePatchRequest,
     DeriveMaterialRequest,
     PieceListResponse,
+    PendingAnswersRequest,
     PieceEditRequest,
     PieceAddRequest,
     QuoteOptionsRequest,
@@ -1082,8 +1083,14 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         status="done",
         timeline=[],
         warnings=plan_warnings(dual_read),
-        summary=build_despiece_summary(dual_read),
+        summary=build_despiece_summary(dual_read, _contexto_del_presupuesto(quote.material, quote.localidad, breakdown)),
     )
+
+
+def _contexto_del_presupuesto(material, localidad, breakdown) -> dict:
+    """Lo que el Paso 2 ya cargó, para que el resumen del despiece no lo vuelva a preguntar."""
+    bd = breakdown if isinstance(breakdown, dict) else {}
+    return {"material": material, "localidad": localidad, "anafe": bd.get("anafe")}
 
 
 async def _mutate_card(quote_id: str, db: AsyncSession, fn):
@@ -1127,7 +1134,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     pieces = _serialize_dual_read_to_pieces(dr)
     return PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
-        summary=build_despiece_summary(dr),
+        summary=build_despiece_summary(dr, _contexto_del_presupuesto(quote.material, quote.localidad, bd)),
     ), (out[0] if isinstance(out, tuple) else None)
 
 
@@ -1142,6 +1149,17 @@ async def edit_piece_endpoint(
     if not changes:
         raise HTTPException(status_code=422, detail="sin_cambios")
     resp, _ = await _mutate_card(quote_id, db, lambda dr: edit_piece(dr, piece_id, changes))
+    return resp
+
+
+@router.post("/quotes/{quote_id}/pending-answers", response_model=PieceListResponse)
+async def answer_pending_questions_endpoint(
+    quote_id: str, body: PendingAnswersRequest, db: AsyncSession = Depends(get_db)
+):
+    """Responde preguntas pendientes del despiece. Se aplican por código al despiece guardado,
+    sin volver a leer el plano con el modelo."""
+    answers = [a.model_dump(exclude_none=True) for a in body.answers]
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: apply_pending_answers(dr, answers, body.note))
     return resp
 
 

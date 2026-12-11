@@ -58,6 +58,7 @@ export const getValentinaBriefSummary = mocks.getValentinaBriefSummary;
    `regenerateDespiece` sigue mock-only · no tiene equivalente agentic
    directo · deuda explícita. */
 export const listPiecesForQuote = USE_REAL_API ? real.listPiecesForQuote : mocks.listPiecesForQuote;
+export const answerPendingQuestions = USE_REAL_API ? real.answerPendingQuestions : mocks.answerPendingQuestions;
 export const updatePieceForQuote = USE_REAL_API ? real.updatePieceForQuote : mocks.updatePieceForQuote;
 export const addPieceForQuote = USE_REAL_API ? real.addPieceForQuote : mocks.addPieceForQuote;
 export const deletePieceForQuote = USE_REAL_API ? real.deletePieceForQuote : mocks.deletePieceForQuote;

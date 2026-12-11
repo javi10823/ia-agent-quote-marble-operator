@@ -29,19 +29,40 @@ test("estado loading — skeleton + timeline corriendo", async ({ page }) => {
   );
 });
 
-test("resumen del despiece — panel con estado, detectado y sin dudas", async ({ page }) => {
+test("resumen del despiece — 2 cosas, se resuelven en un toque y queda todo listo", async ({
+  page,
+}) => {
   await gotoLoaded(page);
   const panel = page.locator('[data-testid="despiece-summary-panel"]');
+  const status = page.locator('[data-testid="despiece-summary-status"]');
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveAttribute("data-level", "listo");
-  await expect(page.locator('[data-testid="despiece-summary-status"]')).toContainText(
-    "Listo para confirmar",
+  await expect(panel).toHaveAttribute("data-level", "revisar");
+  await expect(status).toContainText("2 cosas antes de confirmar");
+  await expect(page.locator('[data-testid="despiece-summary-detected"]')).toContainText("m²");
+  await expect(page.locator('[data-testid="despiece-summary-assumed"]')).toContainText(
+    "sin frentín",
   );
-  await expect(page.locator('[data-testid="despiece-summary-detected"]')).toContainText(
-    "Superficie",
-  );
-  // El resumen de abajo (barra de confirmar) sigue estando.
+  // La recomendada ya viene marcada: un toque aplica las respuestas.
+  await expect(
+    page.locator('[data-testid="despiece-summary-option-isla_profundidad-0.60"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-testid="despiece-summary-apply-answers"]').click();
+  await expect(status).toContainText("1 cosa antes de confirmar");
+  await page.getByRole("button", { name: "Ya las revisé" }).click();
+  await expect(status).toContainText("Todo listo");
+  // El resumen de abajo (barra de confirmar) y la tabla siguen estando.
   await expect(page.locator('[data-testid="despiece-summary"]')).toBeVisible();
+  await expect(page.locator('[data-testid^="piece-row-"]').first()).toBeVisible();
+});
+
+test("resumen del despiece — escribir una nota cambia el botón a «Aplicar mis respuestas»", async ({
+  page,
+}) => {
+  await gotoLoaded(page);
+  const apply = page.locator('[data-testid="despiece-summary-apply-answers"]');
+  await expect(apply).toContainText("Usar recomendadas");
+  await page.locator('[data-testid="despiece-summary-note"]').fill("la isla tiene 0,65 m");
+  await expect(apply).toContainText("Aplicar mis respuestas");
 });
 
 test("estado A — 5 piezas canon visibles + timeline done", async ({ page }) => {

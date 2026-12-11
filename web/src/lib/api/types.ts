@@ -204,9 +204,13 @@ export interface TimelineStep {
 
 /** Resumen del despiece que arma el backend (`despiece_summary.py`). */
 export interface DespieceSummaryGap {
+  /** "faltan" (bloquea) o "medidas" (hay que confirmarlas): una línea por tipo, ya agrupadas. */
   kind: string;
-  piece_id: string | null;
+  piece_ids: string[];
+  /** Ej.: "3 medidas por confirmar". */
   reason: string;
+  /** Texto técnico, para mostrar colapsado. */
+  detail: string[];
   severity: "bloqueante" | "revisar";
 }
 
@@ -227,12 +231,19 @@ export interface DespieceSummary {
     question: string;
     options: Array<{ value: string; label: string }>;
     recommended: string | null;
+    detail_placeholder?: string | null;
   }>;
+  questions_hidden?: number;
+  /** Lo que se asumió con la regla del taller, en texto corto ("sin frentín"). */
+  assumed?: string[];
+  /** Notas libres que dejó el operador para el taller. */
+  notes?: string[];
   status: {
     level: "listo" | "revisar" | "bloqueado";
     bloqueantes: number;
     a_revisar: number;
     preguntas: number;
+    pendientes?: number;
     next_action: string;
   };
 }

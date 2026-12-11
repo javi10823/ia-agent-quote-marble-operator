@@ -474,9 +474,39 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
           faldones: 0,
           faldon_ml: 0,
         },
-        gaps: [],
-        questions: [],
-        status: { level: "listo", bloqueantes: 0, a_revisar: 0, preguntas: 0, next_action: "Revisá las piezas y confirmá" },
+        gaps: [
+          {
+            kind: "medidas",
+            piece_ids: pieces.slice(0, 1).map((p) => p.id),
+            reason: "1 medida por confirmar",
+            detail: ["El plano tiene dos cotas distintas: tomé la mayor."],
+            severity: "revisar",
+          },
+        ],
+        assumed: ["sin frentín", "sin alzada", "zócalo solo donde el plano lo marca", "patas de 90 cm"],
+        questions: _ANSWERED_QUOTES.has(quoteId)
+          ? []
+          : [
+              {
+                id: "isla_profundidad",
+                label: "Profundidad de la isla",
+                question: "¿Qué profundidad tiene la isla?",
+                options: [
+                  { value: "0.60", label: "0.60 m (estándar residencial)" },
+                  { value: "0.70", label: "0.70 m" },
+                ],
+                recommended: "0.60",
+                detail_placeholder: null,
+              },
+            ],
+        status: {
+          level: "revisar",
+          bloqueantes: 0,
+          a_revisar: 1,
+          preguntas: _ANSWERED_QUOTES.has(quoteId) ? 0 : 1,
+          pendientes: _ANSWERED_QUOTES.has(quoteId) ? 1 : 2,
+          next_action: _ANSWERED_QUOTES.has(quoteId) ? "1 cosa antes de confirmar" : "2 cosas antes de confirmar",
+        },
       },
     };
     if (isRejected) base.rejected = true;
@@ -513,6 +543,18 @@ async function ensureList(quoteId: string): Promise<PieceList> {
   const seeded = await seedPieceList(quoteId);
   _piecesStore.set(quoteId, seeded);
   return seeded;
+}
+
+const _ANSWERED_QUOTES = new Set<string>();
+
+export async function answerPendingQuestions(
+  quoteId: string,
+  _answers: Array<{ id: string; value: string; label?: string; detail?: string }>,
+  _options?: { signal?: AbortSignal; note?: string },
+): Promise<PieceList> {
+  _ANSWERED_QUOTES.add(quoteId);
+  _piecesStore.delete(quoteId); // fuerza rearmar el resumen sin las preguntas ya respondidas
+  return listPiecesForQuote(quoteId);
 }
 
 export async function updatePieceForQuote(

@@ -6,6 +6,8 @@ pregunta viven en la config editable (`despiece_summary.*` en /configuracion), n
 """
 from __future__ import annotations
 
+import re
+
 from app.core import company_config
 from app.modules.quote_engine.piece_review import tramo_review_reason, zocalo_review_reason
 
@@ -20,6 +22,40 @@ _SEVERIDAD_RESPALDO = {
     "verificar": REVISAR,
     "ambiguedad": REVISAR,
 }
+
+
+# Política de preguntas (respaldo; la real vive en config `despiece_summary.preguntas`).
+# modo: "preguntar" = se muestra · "asumir" = no se pregunta, se usa la regla del taller y se lista
+# en «Asumí» · "contexto" = se oculta si el Paso 2 ya cargó el dato.
+_PREGUNTAS_RESPALDO = {
+    "isla_profundidad": {"modo": "preguntar"},
+    "isla_patas": {"modo": "preguntar"},
+    "material": {"modo": "contexto"},
+    "localidad": {"modo": "contexto"},
+    "anafe_count": {"modo": "contexto"},
+    "isla_presence": {"modo": "contexto"},
+    "zocalos": {"modo": "asumir", "asumo": "zócalo solo donde el plano lo marca"},
+    "alzada": {"modo": "asumir", "asumo": "sin alzada"},
+    "frentin": {"modo": "asumir", "asumo": "sin frentín"},
+    "regrueso": {"modo": "asumir", "asumo": "sin regrueso"},
+    "colocacion": {"modo": "asumir", "asumo": "con colocación"},
+    "isla_patas_alto": {"modo": "asumir", "asumo": "patas de 90 cm"},
+    "pileta_simple_doble": {"modo": "asumir", "asumo": "pileta simple"},
+}
+_MAX_RESPALDO = 3
+_REGION_RE = re.compile(r"Regi[oó]n\s+(\w+)", re.IGNORECASE)
+
+
+def _politica(qid: str) -> dict:
+    cfg = company_config.get("despiece_summary.preguntas", None)
+    if isinstance(cfg, dict) and isinstance(cfg.get(qid), dict):
+        return cfg[qid]
+    return _PREGUNTAS_RESPALDO.get(qid, {"modo": "preguntar"})
+
+
+def _tope(clave: str) -> int:
+    v = company_config.get(f"despiece_summary.{clave}", None)
+    return int(v) if isinstance(v, (int, float)) and v >= 1 else _MAX_RESPALDO
 
 
 def _severidad(kind: str) -> str:
@@ -42,39 +78,95 @@ def _gap(kind: str, piece_id: str | None, reason: str) -> dict:
     return {"kind": kind, "piece_id": piece_id, "reason": reason, "severity": _severidad(kind)}
 
 
-def _preguntas(dual_read: dict) -> list[dict]:
-    recomendadas = company_config.get("despiece_summary.preguntas_recomendadas", None)
-    recomendadas = recomendadas if isinstance(recomendadas, dict) else {}
-    out = []
-    for q in dual_read.get("pending_questions") or []:
-        if not isinstance(q, dict) or not q.get("id"):
-            continue
-        valores = {str(o.get("value")) for o in q.get("options") or [] if isinstance(o, dict)}
-        rec = recomendadas.get(q["id"])
-        out.append({
-            "id": q["id"],
-            "label": q.get("label") or "",
-            "question": q.get("question") or "",
-            "options": [o for o in q.get("options") or [] if isinstance(o, dict)],
-            "recommended": str(rec) if rec is not None and str(rec) in valores else None,
-        })
+def _resueltas_por_contexto(context: dict | None) -> set[str]:
+    """Preguntas que el Paso 2 (contexto) ya contestó: material, localidad y anafe."""
+    c = context if isinstance(context, dict) else {}
+    out: set[str] = set()
+    if c.get("material"):
+        out.add("material")
+    if c.get("localidad"):
+        out.add("localidad")
+    if c.get("anafe") is not None:
+        out.update({"anafe_count"})
     return out
 
 
-def build_despiece_summary(dual_read: dict | None) -> dict:
-    """{detected, gaps, questions, status}. Con `dual_read` vacío devuelve todo en cero."""
+def _preguntas(dual_read: dict, context: dict | None = None) -> tuple[list[dict], list[str], int]:
+    """(preguntas a mostrar, supuestos «Asumí», cuántas quedaron fuera por el tope)."""
+    recomendadas = company_config.get("despiece_summary.preguntas_recomendadas", None)
+    recomendadas = recomendadas if isinstance(recomendadas, dict) else {}
+    resueltas = _resueltas_por_contexto(context)
+    respondidas = {a.get("id") for a in dual_read.get("operator_answers") or [] if isinstance(a, dict)}
+    out: list[dict] = []
+    asumidos: list[str] = []
+    for q in dual_read.get("pending_questions") or []:
+        if not isinstance(q, dict) or not q.get("id"):
+            continue
+        qid = q["id"]
+        pol = _politica(qid)
+        modo = pol.get("modo", "preguntar")
+        if qid in respondidas or (modo == "contexto" and qid in resueltas):
+            continue
+        if modo == "asumir":
+            texto = pol.get("asumo")
+            if texto and texto not in asumidos:
+                asumidos.append(str(texto))
+            continue
+        valores = {str(o.get("value")) for o in q.get("options") or [] if isinstance(o, dict)}
+        rec = recomendadas.get(qid)
+        out.append({
+            "id": qid,
+            "label": q.get("label") or "",
+            "question": q.get("question") or "",
+            "options": [o for o in q.get("options") or [] if isinstance(o, dict)],
+            "detail_placeholder": q.get("detail_placeholder") or None,
+            "recommended": str(rec) if rec is not None and str(rec) in valores else None,
+        })
+    tope = _tope("max_preguntas")
+    return out[:tope], asumidos, max(0, len(out) - tope)
+
+
+def _agrupar_dudas(gaps: list[dict]) -> list[dict]:
+    """Junta las dudas por tipo: 1 línea «N medidas por confirmar» en vez de N filas repetidas.
+    El texto técnico queda en `detail`, que el panel muestra colapsado."""
+    faltan = [g for g in gaps if g["severity"] == BLOQUEANTE]
+    dudan = [g for g in gaps if g["severity"] != BLOQUEANTE]
+    out: list[dict] = []
+    if faltan:
+        ids = [g["piece_id"] for g in faltan if g["piece_id"]]
+        n = len(faltan)
+        out.append({"kind": "faltan", "severity": BLOQUEANTE, "piece_ids": ids,
+                    "reason": f"{n} pieza{'s' if n != 1 else ''} con datos que faltan", "detail": [g["reason"] for g in faltan]})
+    if dudan:
+        ids = list(dict.fromkeys(g["piece_id"] for g in dudan if g["piece_id"]))
+        sueltas = [g for g in dudan if not g["piece_id"]]
+        n = len(ids) + len(sueltas)
+        out.append({"kind": "medidas", "severity": REVISAR, "piece_ids": ids,
+                    "reason": f"{n} medida{'s' if n != 1 else ''} por confirmar", "detail": [g["reason"] for g in dudan]})
+    return out
+
+
+def build_despiece_summary(dual_read: dict | None, context: dict | None = None) -> dict:
+    """{detected, gaps, questions, assumed, notes, status}. Con `dual_read` vacío devuelve todo en cero.
+
+    `context` = lo que el Paso 2 ya cargó ({material, localidad, anafe}): esas preguntas no se repiten.
+    Las dudas llegan agrupadas y las preguntas con tope; el resto se asume con la regla del taller.
+    """
     dr = dual_read if isinstance(dual_read, dict) else {}
     sectores = dr.get("sectores") or []
     gaps: list[dict] = []
     tramos_n = 0
     m2 = zocalo_ml = alzada_ml = faldon_ml = 0.0
     faldones_n = 0
+    ambiguedades: list[str] = []
+    altos_defecto = False
+    anafe_resuelto = isinstance(context, dict) and context.get("anafe") is not None
 
     for sector in sectores:
         for amb in sector.get("ambiguedades") or []:
             texto = amb.get("texto") if isinstance(amb, dict) else amb
             if texto:
-                gaps.append(_gap("ambiguedad", None, str(texto)))
+                ambiguedades.append(str(texto))
         for n, tramo in enumerate(sector.get("tramos") or [], 1):
             tid = str(tramo.get("id") or f"t{n}")
             tramos_n += 1
@@ -98,7 +190,7 @@ def build_despiece_summary(dual_read: dict | None) -> dict:
                 else:
                     zocalo_ml += ml
                 if z.get("alto_por_defecto"):
-                    gaps.append(_gap("alto_por_defecto", zid, f"Alto no escrito en el plano: se usó {alto:.2f} m por defecto"))
+                    altos_defecto = True
                 else:
                     razon = zocalo_review_reason(z)
                     if razon:
@@ -112,17 +204,31 @@ def build_despiece_summary(dual_read: dict | None) -> dict:
                 faldones_n += 1
                 faldon_ml += ml
                 if f.get("alto_por_defecto"):
-                    gaps.append(_gap("alto_por_defecto", fid, f"Alto no escrito en el plano: se usó {alto:.2f} m por defecto"))
+                    altos_defecto = True
 
+    # Una ambigüedad de «Región R4» que ya tiene su tramo marcado es la misma duda: no se repite.
+    con_aviso = {g["piece_id"] for g in gaps}
+    for texto in ambiguedades:
+        m = _REGION_RE.search(texto)
+        if m and m.group(1) in con_aviso:
+            continue
+        if anafe_resuelto and "anafe" in texto.lower():
+            continue
+        gaps.append(_gap("ambiguedad", m.group(1) if m else None, texto))
+
+    gaps = _agrupar_dudas(gaps)[: _tope("max_dudas")]
+    questions, asumidos, fuera = _preguntas(dr, context)
+    if altos_defecto:
+        asumidos.append("alto de zócalo o faldón que no figura en el plano: el de la configuración")
     bloqueantes = sum(1 for g in gaps if g["severity"] == BLOQUEANTE)
-    nivel = "bloqueado" if bloqueantes else ("revisar" if gaps else "listo")
-    questions = _preguntas(dr)
+    pendientes = len(gaps) + len(questions)
+    nivel = "bloqueado" if bloqueantes else ("revisar" if pendientes else "listo")
     if nivel == "listo":
-        siguiente = "Revisá las piezas y confirmá" if not questions else f"Respondé {len(questions)} pregunta(s) y confirmá"
+        siguiente = "Revisá las piezas y confirmá"
     elif nivel == "bloqueado":
-        siguiente = f"Completá {bloqueantes} dato(s) que faltan antes de confirmar"
+        siguiente = "Completá los datos que faltan antes de confirmar"
     else:
-        siguiente = f"Revisá {len(gaps)} punto(s) dudoso(s) y confirmá"
+        siguiente = f"{pendientes} cosa{'s' if pendientes != 1 else ''} antes de confirmar"
     return {
         "detected": {
             "sectores": len(sectores),
@@ -135,6 +241,55 @@ def build_despiece_summary(dual_read: dict | None) -> dict:
         },
         "gaps": gaps,
         "questions": questions,
+        "questions_hidden": fuera,
+        "assumed": asumidos,
+        "notes": [n for n in dr.get("operator_notes") or [] if isinstance(n, str)],
         "status": {"level": nivel, "bloqueantes": bloqueantes, "a_revisar": len(gaps) - bloqueantes,
-                   "preguntas": len(questions), "next_action": siguiente},
+                   "preguntas": len(questions), "pendientes": pendientes, "next_action": siguiente},
     }
+
+
+def apply_pending_answers(dual_read: dict, answers: list[dict], note: str | None = None) -> str | None:
+    """Aplica por código las respuestas a las preguntas pendientes del despiece (sin modelo).
+
+    Devuelve None si salió bien o un código de error: `pregunta_no_encontrada` si el id no está
+    pendiente, `respuesta_invalida` si el valor no es una de las opciones. Las preguntas respondidas
+    se quitan de `pending_questions` y se anotan en `operator_answers`.
+    """
+    from app.modules.quote_engine.pending_questions import apply_answers
+
+    pendientes = {q.get("id"): q for q in dual_read.get("pending_questions") or [] if isinstance(q, dict)}
+    for a in answers:
+        q = pendientes.get(a.get("id"))
+        if q is None:
+            return "pregunta_no_encontrada"
+        valores = {str(o.get("value")) for o in q.get("options") or [] if isinstance(o, dict)}
+        if valores and str(a.get("value")) not in valores:
+            return "respuesta_invalida"
+    if note and note.strip():
+        dual_read.setdefault("operator_notes", []).append(note.strip()[:500])
+    if answers:
+        apply_answers(dual_read, answers)
+        _materializar_patas(dual_read, answers)
+    ids = {a["id"] for a in answers}
+    dual_read["pending_questions"] = [q for q in dual_read.get("pending_questions") or [] if q.get("id") not in ids]
+    dual_read.setdefault("operator_answers", []).extend(answers)
+    return None
+
+
+def _materializar_patas(dual_read: dict, nuevas: list[dict]) -> None:
+    """Las patas de la isla son piezas del despiece: se arman igual que al confirmar el contexto.
+    Si no se preguntó el alto (se asume), se usa el de la configuración (`measurements.default_pata_height`)."""
+    from app.modules.quote_engine.dual_reader import build_derived_isla_pieces, merge_derived_pieces_into_dual_read
+
+    todas = [a for a in (dual_read.get("operator_answers") or []) if isinstance(a, dict)] + list(nuevas)
+    if not any(a.get("id") == "isla_patas" for a in todas):
+        return
+    if not any(a.get("id") == "isla_patas_alto" for a in todas):
+        alto = company_config.get("measurements.default_pata_height", 0.90)
+        todas.append({"id": "isla_patas_alto", "value": f"{float(alto):.2f}"})
+    piezas, _avisos = build_derived_isla_pieces(operator_answers=todas, verified_measurements=dual_read)
+    fusionado = merge_derived_pieces_into_dual_read(dual_read, piezas)
+    if fusionado is not dual_read:
+        dual_read.clear()
+        dual_read.update(fusionado)
