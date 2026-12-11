@@ -16,9 +16,9 @@ COCINA = {"mesadas": [{"nombre": "Cocina", "con_pileta": False, "tramos": [
         {"tipo": "alzada", "largo": [1.16], "alto": 0.65, "tramo": 3, "lado": "trasero"}]}]}
 
 
-def _armar(monkeypatch, modo, data=COCINA):
+def _armar(monkeypatch, modo, data=COCINA, notas=NOTAS):
     monkeypatch.setattr(tr, "modo", lambda: modo)
-    return build_dual_result(copy.deepcopy(data), COTAS, [], NOTAS)
+    return build_dual_result(copy.deepcopy(data), COTAS + [1.59], [], notas)
 
 
 def _tramo3(r):
@@ -66,3 +66,29 @@ def test_modo_invalido_o_sin_config_es_off(monkeypatch):
     assert tr.modo() == "off"
     monkeypatch.setattr(ct, "get_ai_config", lambda: {})
     assert tr.modo() == "off"
+
+
+FALDON = {"mesadas": [{"nombre": "Baño", "con_pileta": False, "tramos": [{"largo": [1.6], "ancho": [0.59]}],
+                       "extras": [{"tipo": "faldon", "largo": [1.59], "alto": None, "tramo": 1, "lado": "frente"}]}]}
+
+NOTAS_F = ["Faldón frente"]
+
+
+def _faldones(r):
+    return [f for s in r["sectores"] for t in s["tramos"] for f in t["frentin"]]
+
+
+def test_faldon_sin_alto_usa_el_parametro_solo_en_enforce(monkeypatch):
+    import app.core.company_config as cc
+    monkeypatch.setattr(cc, "get", lambda path, default=None: 0.05 if path == "measurements.default_faldon_height" else default)
+    assert _faldones(_armar(monkeypatch, "off", FALDON, NOTAS_F)) == []
+    assert _faldones(_armar(monkeypatch, "shadow", FALDON, NOTAS_F)) == []
+    f = _faldones(_armar(monkeypatch, "enforce", FALDON, NOTAS_F))
+    assert len(f) == 1 and f[0]["alto_m"] == 0.05 and f[0]["ml"] == pytest.approx(1.59)
+    assert f[0]["status"] == "UNANCHORED" and "faldón" in f[0]["unanchored_reason"]
+
+
+def test_el_alto_del_faldon_sale_de_la_config(monkeypatch):
+    import app.core.company_config as cc
+    monkeypatch.setattr(cc, "get", lambda path, default=None: 0.04 if path == "measurements.default_faldon_height" else default)
+    assert _faldones(_armar(monkeypatch, "enforce", FALDON, NOTAS_F))[0]["alto_m"] == 0.04

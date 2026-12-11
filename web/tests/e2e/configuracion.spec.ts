@@ -17,6 +17,7 @@ test.describe("Configuración · render base", () => {
     for (const key of [
       "default_zocalo_height",
       "default_alzada_height",
+      "default_faldon_height",
       "default_depth",
       "delivery_zone_sku",
       "forma_pago",
@@ -34,6 +35,12 @@ test.describe("Configuración · render base", () => {
     await expect(page.locator('[data-testid="config-helper-default_zocalo_height"]')).toContainText(
       "5cm",
     );
+  });
+
+  test("faldón arranca en 0.05 y el helper dice '5cm' (regla del taller 11/12)", async ({ page }) => {
+    await page.goto("/configuracion");
+    await expect(page.locator('[data-testid="config-input-default_faldon_height"]')).toHaveValue("0.05");
+    await expect(page.locator('[data-testid="config-helper-default_faldon_height"]')).toContainText("5cm");
   });
 
   test("helper de alzada muestra '60cm'", async ({ page }) => {
