@@ -1098,6 +1098,7 @@ async function _piecesRequest(
     status: data.status ?? "done",
     timeline: data.timeline ?? [],
     warnings: data.warnings ?? [],
+    summary: data.summary ?? null,
   } as PieceList;
 }
 

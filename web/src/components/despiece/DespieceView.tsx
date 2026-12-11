@@ -38,6 +38,7 @@ import { DespieceEmptyState } from "./DespieceEmptyState";
 import { DespieceChatPanel } from "./DespieceChatPanel";
 import { DespieceEmptyChat } from "./DespieceEmptyChat";
 import { RecoveryBlock } from "./RecoveryBlock";
+import { DespieceSummaryPanel } from "./DespieceSummaryPanel";
 import { SessionInfoBanner } from "./SessionInfoBanner";
 import { CorrectionReason } from "./CorrectionReason";
 import type { CorrectionAction } from "@/lib/despieceReasons";
@@ -61,6 +62,18 @@ function NewPieceDefaults(): Omit<Piece, "id" | "origin" | "confidence" | "extra
   };
 }
 
+/** Salta a la fila de una pieza y la resalta 2 segundos. */
+function goToPiece(pieceId: string) {
+  const row = document.querySelector<HTMLElement>(`[data-testid="piece-row-${pieceId}"]`);
+  if (!row) return;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  const prev = row.style.outline;
+  row.style.outline = "2px solid var(--warn)";
+  window.setTimeout(() => {
+    row.style.outline = prev;
+  }, 2000);
+}
+
 export function DespieceView({ quoteId }: Props) {
   const router = useRouter();
   const {
@@ -78,6 +91,7 @@ export function DespieceView({ quoteId }: Props) {
     rejected,
     chatFlagged,
     warnings,
+    summary,
   } = useDespiece(quoteId);
 
   const [focusedPieceId, setFocusedPieceId] = useState<string | null>(null);
@@ -622,6 +636,8 @@ export function DespieceView({ quoteId }: Props) {
             onDismiss={() => setPendingReason(null)}
           />
         )}
+
+        {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} />}
 
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">

@@ -140,6 +140,7 @@ export function useDespiece(quoteId: string) {
   const timeline: TimelineStep[] = data?.timeline ?? [];
   const status = data?.status ?? "pending";
   const warnings = data?.warnings ?? [];
+  const summary = data?.summary ?? null;
   const isDirty = pieces.some(
     (p) => p.edited === true || p.origin === "EDITADO" || p.origin === "AGREGADO_MANUAL",
   );
@@ -156,6 +157,7 @@ export function useDespiece(quoteId: string) {
     timeline,
     status,
     warnings,
+    summary,
     state,
     error,
     updatePiece,

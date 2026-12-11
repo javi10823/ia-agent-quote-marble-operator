@@ -464,6 +464,20 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
       status: "done",
       timeline: TIMELINE_BY_QUOTE_ID[baseId] ?? buildDoneTimeline(pieces.length, total),
       warnings: [],
+      summary: {
+        detected: {
+          sectores: 1,
+          mesadas: pieces.filter((p) => p.type !== "zocalo" && p.type !== "alzada" && p.type !== "faldon").length,
+          m2: Math.round(total * 100) / 100,
+          zocalo_ml: 0,
+          alzada_ml: 0,
+          faldones: 0,
+          faldon_ml: 0,
+        },
+        gaps: [],
+        questions: [],
+        status: { level: "listo", bloqueantes: 0, a_revisar: 0, preguntas: 0, next_action: "Revisá las piezas y confirmá" },
+      },
     };
     if (isRejected) base.rejected = true;
     if (isFlagged) {
