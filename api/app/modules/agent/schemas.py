@@ -147,6 +147,20 @@ class QuotePatchRequest(BaseModel):
     delivery_days: Optional[str] = Field(None, max_length=200)
 
 
+class ContextConfirmRequest(BaseModel):
+    """Datos del Paso 2 (contexto). Lo que no viene se toma de lo ya guardado en el presupuesto."""
+    client_name: Optional[str] = Field(None, max_length=500)
+    project: Optional[str] = Field(None, max_length=500)
+    material: Optional[str] = Field(None, max_length=500)
+    localidad: Optional[str] = Field(None, max_length=200)
+    anafe: Optional[bool] = None
+    colocacion: Optional[bool] = None
+    pileta: Optional[str] = Field(None, max_length=50)
+    plazo: Optional[str] = Field(None, max_length=200)
+    forma_pago: Optional[str] = Field(None, max_length=200)
+    tipo_obra: Optional[str] = Field(None, pattern=r"^(particular|edificio)$")
+
+
 class DeriveMaterialRequest(BaseModel):
     """Create a new quote derived from an existing one with a different material.
     Copies client/project/pieces/options, recalculates everything from scratch."""

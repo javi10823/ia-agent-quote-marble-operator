@@ -372,7 +372,7 @@
     "default_plazo": "60 DIAS HÁBILES DESDE LA TOMA DE MEDIDAS EN OBRA"
   },
   "contexto": {
-    "_comment": "Datos del Paso 2 (contexto) que el presupuesto necesita. obligatorio=true bloquea el paso hasta completarlo; si no es obligatorio y tiene default/default_clave, cuenta como completo y se muestra como 'regla del taller'. validar: catalogo (material) | zona_flete (localidad). Editable desde /configuracion.",
+    "_comment": "Datos del Paso 2 (contexto) que el presupuesto necesita. obligatorio=true bloquea el paso hasta completarlo; si no es obligatorio y tiene default/default_clave, cuenta como completo y se muestra como 'regla del taller'. validar: catalogo (material) | zona_flete (localidad). Editable desde /configuracion. bloqueo_activo: si es true, el chat también rechaza [CONTEXT_CONFIRMED] sin todos los datos (se activa cuando el formulario ya muestra los faltantes).",
     "campos": {
       "client_name": {
         "etiqueta": "Cliente",
@@ -416,6 +416,7 @@
         "obligatorio": false,
         "default": "particular"
       }
-    }
+    },
+    "bloqueo_activo": false
   }
 }
