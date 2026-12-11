@@ -57,3 +57,23 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+
+/** Preguntas pendientes del despiece como texto plano numerado, listo para pegar en WhatsApp. */
+export function questionsToWhatsapp(
+  questions: Array<{
+    question: string;
+    options: Array<{ value: string; label: string }>;
+    recommended: string | null;
+  }>,
+): string {
+  if (questions.length === 0) return "";
+  const lines = ["Hola, necesito confirmar estos puntos para terminar el presupuesto:", ""];
+  questions.forEach((q, i) => {
+    lines.push(`${i + 1}. ${q.question}`);
+    for (const o of q.options) {
+      lines.push(`   - ${o.label}${o.value === q.recommended ? " (lo habitual)" : ""}`);
+    }
+  });
+  return lines.join("\n");
+}
