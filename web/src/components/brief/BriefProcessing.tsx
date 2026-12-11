@@ -153,7 +153,9 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            // .processing-stage centra sus hijos (align-items:center): sin width 100% el panel se achica.
+            width: "100%",
+            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
             gap: 20,
             alignItems: "stretch",
           }}
@@ -164,7 +166,7 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
               flexDirection: "column",
               alignItems: "center",
               gap: 14,
-              padding: 24,
+              padding: 28,
               border: "1px solid var(--line, #e4dfd5)",
               borderRadius: 16,
               background: "var(--surface, #fff)",
@@ -172,20 +174,20 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
           >
             <div
               aria-hidden="true"
-              style={{ position: "relative", width: 200, height: 200, display: "flex", alignItems: "center", justifyContent: "center" }}
+              style={{ position: "relative", width: 240, height: 240, display: "flex", alignItems: "center", justifyContent: "center" }}
             >
               <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: "radial-gradient(circle,#0F766E 0%,transparent 70%)", animation: "bp-pulse 2.6s ease-in-out infinite" }} />
-              <div style={{ position: "absolute", inset: 10, borderRadius: "50%", border: "2px dashed #9CC9C3", animation: "bp-spin 14s linear infinite" }} />
-              <div style={{ position: "absolute", inset: 34, borderRadius: "50%", border: "2px solid #CFE5E1", borderTopColor: "#0F766E", borderRightColor: "#0F766E", animation: "bp-spin 1.6s linear infinite" }} />
-              <div style={{ position: "absolute", inset: 58, borderRadius: "50%", border: "2px solid #E6EFED", borderBottomColor: "#0B5F58", animation: "bp-spinrev 2.4s linear infinite" }} />
+              <div style={{ position: "absolute", inset: 12, borderRadius: "50%", border: "2px dashed #9CC9C3", animation: "bp-spin 14s linear infinite" }} />
+              <div style={{ position: "absolute", inset: 42, borderRadius: "50%", border: "2px solid #CFE5E1", borderTopColor: "#0F766E", borderRightColor: "#0F766E", animation: "bp-spin 1.6s linear infinite" }} />
+              <div style={{ position: "absolute", inset: 70, borderRadius: "50%", border: "2px solid #E6EFED", borderBottomColor: "#0B5F58", animation: "bp-spinrev 2.4s linear infinite" }} />
               <div style={{ position: "absolute", inset: 0, animation: "bp-spin 5s linear infinite" }}>
                 <div style={{ position: "absolute", top: 2, left: "50%", marginLeft: -6, width: 12, height: 12, borderRadius: "50%", background: "#D97757" }} />
               </div>
-              <div style={{ position: "relative", width: 72, height: 72, borderRadius: "50%", background: "radial-gradient(circle at 32% 28%,#fff 0%,#D9D4C9 38%,#8E9490 100%)", boxShadow: "0 8px 20px rgba(31,36,33,.22)", animation: "bp-bob 3s ease-in-out infinite" }} />
+              <div style={{ position: "relative", width: 88, height: 88, borderRadius: "50%", background: "radial-gradient(circle at 32% 28%,#fff 0%,#D9D4C9 38%,#8E9490 100%)", boxShadow: "0 8px 20px rgba(31,36,33,.22)", animation: "bp-bob 3s ease-in-out infinite" }} />
             </div>
             <div style={{ textAlign: "center" }} data-testid="brief-progress-current">
-              <div style={{ fontSize: 17, fontWeight: 600 }}>{STEPS[active].label}</div>
-              <div style={{ fontSize: 14, marginTop: 4, color: "var(--ink-mute)" }}>{STEPS[active].detail}</div>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>{STEPS[active].label}</div>
+              <div style={{ fontSize: 15, marginTop: 6, color: "var(--ink-mute)" }}>{STEPS[active].detail}</div>
             </div>
             {planName && (
               <span style={{ fontSize: 13, color: "var(--ink-mute)" }} data-testid="brief-status-snapshot">
