@@ -1708,7 +1708,9 @@ def _extract_quote_info(user_message: str) -> dict:
     «X · Ambiente:». El ambiente del chip es la obra salvo que el texto traiga «Obra:» / «Proyecto:».
     """
     import re as _re
-    msg = (user_message or "").strip()
+    # El navegador manda los saltos de línea del textarea como \r\n: sin normalizarlos, la línea en
+    # blanco que separa los chips del brief no se reconoce y «Ambiente»/«Plazo» se pegan al cliente.
+    msg = (user_message or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     chips: dict = {}
     # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
     # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
@@ -1869,7 +1871,11 @@ def _extract_quote_info_raw(user_message: str) -> dict:
             # frase. Sin esto la coma decimal de "2,40" partía la frase y
             # quedaba "Silestone Blanco Norte 20mm. Mesada en L: tramo 1 de 2".
             from app.modules.quote_engine.brief_analyzer import _clean_material
-            info["material"] = _clean_material(msg[start:end].strip()) or msg[start:end].strip()
+            _mat_raw = msg[start:end].strip()
+            # «silestone blanco norte de 2 x 0,60»: las medidas no son parte del nombre del material.
+            _mat_raw = re.sub(r"(?i)\s+(?:de\s+)?\d[\d.,]*\s*(?:x|×|por)\b.*$", "", _mat_raw).strip()
+            _mat_raw = re.sub(r"(?i)\s+de\s+\d*$", "", _mat_raw).strip() or _mat_raw
+            info["material"] = _clean_material(_mat_raw) or _mat_raw
             break
 
     return info
