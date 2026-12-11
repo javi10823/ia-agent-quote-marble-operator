@@ -1085,7 +1085,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         status="done",
         timeline=[],
         warnings=plan_warnings(dual_read),
-        summary=build_despiece_summary(dual_read, _contexto_del_presupuesto(quote.material, quote.localidad, breakdown)),
+        summary=_resumen_despiece(dual_read, quote, breakdown),
     )
 
 
@@ -1093,6 +1093,16 @@ def _contexto_del_presupuesto(material, localidad, breakdown) -> dict:
     """Lo que el Paso 2 ya cargó, para que el resumen del despiece no lo vuelva a preguntar."""
     bd = breakdown if isinstance(breakdown, dict) else {}
     return {"material": material, "localidad": localidad, "anafe": bd.get("anafe")}
+
+
+def _resumen_despiece(dual_read, quote, breakdown) -> dict:
+    """Resumen del despiece + qué datos del Paso 2 faltan (presupuestos viejos que llegaron al Paso 3
+    sin contexto completo: el panel avisa y lleva a completarlo)."""
+    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes
+
+    resumen = build_despiece_summary(dual_read, _contexto_del_presupuesto(quote.material, quote.localidad, breakdown))
+    resumen["contexto_incompleto"] = faltantes(contexto_desde_quote(quote))["faltantes"]
+    return resumen
 
 
 async def _mutate_card(quote_id: str, db: AsyncSession, fn):
@@ -1136,7 +1146,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     pieces = _serialize_dual_read_to_pieces(dr)
     return PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
-        summary=build_despiece_summary(dr, _contexto_del_presupuesto(quote.material, quote.localidad, bd)),
+        summary=_resumen_despiece(dr, quote, bd),
     ), (out[0] if isinstance(out, tuple) else None)
 
 

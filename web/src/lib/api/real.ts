@@ -1569,6 +1569,24 @@ export async function patchQuoteFields(
   }
 }
 
+/* ─── reopenContext · vuelve al Paso 2 para completar datos (POST /reopen-context) ─── */
+export async function reopenContext(quoteId: string): Promise<void> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/reopen-context`,
+    { method: "POST" },
+    30_000,
+  );
+  if (response.ok) return;
+  let detail = `HTTP ${response.status}`;
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === "string" && body.detail) detail = body.detail;
+  } catch {
+    /* sin cuerpo */
+  }
+  throw new ApiError("REOPEN_CONTEXT_FAILED", detail, response.status);
+}
+
 /* ─── confirmContext · Paso 2 ─────────────────────────────────────────
    POST /api/quotes/{id}/context/confirm. 422 contexto_incompleto → ContextIncompleteError
    con la lista de faltantes (el backend no guarda nada a medias). */
