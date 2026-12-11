@@ -370,5 +370,52 @@
       "NO INCLUYE PILETAS."
     ],
     "default_plazo": "60 DIAS HÁBILES DESDE LA TOMA DE MEDIDAS EN OBRA"
+  },
+  "contexto": {
+    "_comment": "Datos del Paso 2 (contexto) que el presupuesto necesita. obligatorio=true bloquea el paso hasta completarlo; si no es obligatorio y tiene default/default_clave, cuenta como completo y se muestra como 'regla del taller'. validar: catalogo (material) | zona_flete (localidad). Editable desde /configuracion.",
+    "campos": {
+      "client_name": {
+        "etiqueta": "Cliente",
+        "obligatorio": true
+      },
+      "project": {
+        "etiqueta": "Obra",
+        "obligatorio": true
+      },
+      "material": {
+        "etiqueta": "Material",
+        "obligatorio": true,
+        "validar": "catalogo"
+      },
+      "localidad": {
+        "etiqueta": "Localidad",
+        "obligatorio": true,
+        "validar": "zona_flete"
+      },
+      "anafe": {
+        "etiqueta": "Anafe",
+        "obligatorio": true
+      },
+      "colocacion": {
+        "etiqueta": "Colocación",
+        "obligatorio": false,
+        "default_clave": "defaults.colocacion_particulares"
+      },
+      "plazo": {
+        "etiqueta": "Plazo de entrega",
+        "obligatorio": false,
+        "default_clave": "delivery_days.display"
+      },
+      "forma_pago": {
+        "etiqueta": "Forma de pago",
+        "obligatorio": false,
+        "default_clave": "defaults.forma_pago"
+      },
+      "tipo_obra": {
+        "etiqueta": "Tipo de obra",
+        "obligatorio": false,
+        "default": "particular"
+      }
+    }
   }
 }
