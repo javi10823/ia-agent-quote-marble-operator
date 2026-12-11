@@ -363,9 +363,14 @@ interface RealCreateQuoteResponse {
 
 export async function createDraftQuote(
   input: CreateDraftQuoteInput,
-  options?: { signal?: AbortSignal; bearerToken?: string | null },
+  options?: {
+    signal?: AbortSignal;
+    bearerToken?: string | null;
+    /** Recibe cada aviso `action` del agente ("📐 Leyendo medidas…") para mostrarlo en vivo. */
+    onProgress?: (text: string) => void;
+  },
 ): Promise<CreateDraftQuoteResponse> {
-  const { signal, bearerToken } = options ?? {};
+  const { signal, bearerToken, onProgress } = options ?? {};
 
   // ── Paso 1) POST /api/quotes → quote_id
   // Body opcional `{status}` se omite · backend default = "draft".
@@ -460,6 +465,9 @@ export async function createDraftQuote(
           const chunk = JSON.parse(json) as ChatStreamChunk;
           if (chunk.type === "error") {
             streamError = chunk.content ?? chunk.message ?? "El agente reportó un error.";
+          }
+          if (chunk.type === "action" && chunk.content) {
+            onProgress?.(chunk.content);
           }
           if (chunk.type === "done") {
             if (chunk.error) {

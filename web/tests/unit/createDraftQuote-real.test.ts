@@ -120,6 +120,25 @@ describe("createDraftQuote real · secuencia 2-calls", () => {
     expect((files[2] as File).name).toBe("foto2.jpg");
   });
 
+  test("onProgress · recibe cada aviso `action` del agente, en orden, y no los demás chunks", async () => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("quote-prog"))
+      .mockResolvedValueOnce(
+        sseStream([
+          { type: "action", content: "📐 Leyendo medidas del plano..." },
+          { type: "text", content: "hola" },
+          { type: "action", content: "Verificando lectura del plano..." },
+          { type: "done" },
+        ]),
+      );
+    const avisos: string[] = [];
+    await createDraftQuote(
+      { planFile: FAKE_PLAN, briefText: "cocina" },
+      { onProgress: (t) => avisos.push(t) },
+    );
+    expect(avisos).toEqual(["📐 Leyendo medidas del plano...", "Verificando lectura del plano..."]);
+  });
+
   test("briefText vacío · usa message placeholder no-vacío que el backend espera", async () => {
     fetchMock
       .mockResolvedValueOnce(createQuoteResponse("quote-003"))

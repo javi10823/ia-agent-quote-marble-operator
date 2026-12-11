@@ -7,7 +7,10 @@
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-test.skip(!process.env.NEXT_PUBLIC_API_URL, "requiere NEXT_PUBLIC_API_URL · default CI corre mocks");
+test.skip(
+  !process.env.NEXT_PUBLIC_API_URL,
+  "requiere NEXT_PUBLIC_API_URL · default CI corre mocks",
+);
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 const QID = "calc-edit-001";
@@ -57,23 +60,48 @@ function response(lines: Line[]) {
     labor: { rows: [], subtotal: fmt },
     piletas: { chipLabel: "—", variant: "na" },
     flete: { zona: "Rosario", qty: "—", basePrice: "—", total: "—" },
-    totals: { ars: { value: fmt, meta: "MO + flete (ARS)" }, usd: { value: "USD 0", meta: "Material" } },
-    datosPdf: { plazo: "30 días", anticipoPct: "50%", saldo: "Contra entrega", envio: "—", notas: "", vigenciaDias: "30" },
+    totals: {
+      ars: { value: fmt, meta: "MO + flete (ARS)" },
+      usd: { value: "USD 0", meta: "Material" },
+    },
+    datosPdf: {
+      plazo: "30 días",
+      anticipoPct: "50%",
+      saldo: "Contra entrega",
+      envio: "—",
+      notas: "",
+      vigenciaDias: "30",
+    },
     lines,
     hasEdits: lines.some((l) => l.edited),
     editsLost: false,
   };
 }
 
-const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const json = (body: unknown) => ({
+  status: 200,
+  contentType: "application/json",
+  body: JSON.stringify(body),
+});
 
 async function mockBackend(page: Page) {
   let lines = initial();
   const feedback: unknown[] = [];
   await page.route(`${BASE}/api/quotes/${QID}`, (r: Route) =>
-    r.fulfill(json({ id: QID, client_name: "C", project: "P", material: "M", status: "draft", quote_breakdown: {} })),
+    r.fulfill(
+      json({
+        id: QID,
+        client_name: "C",
+        project: "P",
+        material: "M",
+        status: "draft",
+        quote_breakdown: {},
+      }),
+    ),
   );
-  await page.route(`${BASE}/api/quotes/${QID}/calculation`, (r: Route) => r.fulfill(json(response(lines))));
+  await page.route(`${BASE}/api/quotes/${QID}/calculation`, (r: Route) =>
+    r.fulfill(json(response(lines))),
+  );
   await page.route(`${BASE}/api/quotes/${QID}/calculation/lines/*`, (r: Route) => {
     const key = decodeURIComponent(r.request().url().split("/lines/")[1]);
     if (r.request().method() === "PATCH") {
@@ -91,7 +119,9 @@ async function mockBackend(page: Page) {
       lines =
         key === "all"
           ? initial()
-          : lines.map((l) => (l.key === key ? mk(l.key, l.label, l.original.qty, l.original.unitPrice) : l));
+          : lines.map((l) =>
+              l.key === key ? mk(l.key, l.label, l.original.qty, l.original.unitPrice) : l,
+            );
     }
     return r.fulfill(json(response(lines)));
   });
@@ -102,7 +132,9 @@ async function mockBackend(page: Page) {
   return feedback;
 }
 
-test("cambiar un precio recalcula el total, marca la línea editada y pide el motivo", async ({ page }) => {
+test("cambiar un precio recalcula el total, marca la línea editada y pide el motivo", async ({
+  page,
+}) => {
   const feedback = await mockBackend(page);
   await page.goto(`/quotes/${QID}/calculo`);
   await page.locator('[data-testid="calc-lines-toggle"]').click();
@@ -117,7 +149,11 @@ test("cambiar un precio recalcula el total, marca la línea editada y pide el mo
 
   await page.locator('[data-testid="correction-reason-precio_distinto"]').click();
   await expect.poll(() => feedback.length).toBe(1);
-  expect(feedback[0]).toMatchObject({ action: "calc_edit", reason: "precio_distinto", piece_id: "mo-0" });
+  expect(feedback[0]).toMatchObject({
+    action: "calc_edit",
+    reason: "precio_distinto",
+    piece_id: "mo-0",
+  });
 });
 
 test("eliminar una línea y deshacerla", async ({ page }) => {
@@ -126,14 +162,20 @@ test("eliminar una línea y deshacerla", async ({ page }) => {
   await page.locator('[data-testid="calc-lines-toggle"]').click();
   await page.locator('[data-testid="calc-line-delete-mo-1"]').click();
   await expect(page.locator('[data-testid="grand-total-ars"]')).toContainText("$4.000");
-  await expect(page.locator('[data-testid="calc-line-mo-1"]')).toHaveAttribute("data-deleted", "true");
+  await expect(page.locator('[data-testid="calc-line-mo-1"]')).toHaveAttribute(
+    "data-deleted",
+    "true",
+  );
   await page.locator('[data-testid="correction-reason-no_aplica"]').click();
   await expect.poll(() => feedback.length).toBe(1);
   expect(feedback[0]).toMatchObject({ action: "calc_delete", reason: "no_aplica" });
 
   await page.locator('[data-testid="calc-line-undo-mo-1"]').click();
   await expect(page.locator('[data-testid="grand-total-ars"]')).toContainText("$4.500");
-  await expect(page.locator('[data-testid="calc-line-mo-1"]')).toHaveAttribute("data-edited", "false");
+  await expect(page.locator('[data-testid="calc-line-mo-1"]')).toHaveAttribute(
+    "data-edited",
+    "false",
+  );
 });
 
 test("un valor inválido no se guarda", async ({ page }) => {

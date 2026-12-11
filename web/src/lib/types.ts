@@ -9,6 +9,13 @@
 /** Estado del state machine del paso 1 (mockups 00 A/B/C). */
 export type BriefUploadState = "idle" | "submitting" | "error";
 
+/** Aviso de progreso del agente mientras lee el plano (chunk SSE `action`). */
+export interface BriefProgressItem {
+  text: string;
+  /** Segundos desde que arrancó el procesamiento. */
+  atSec: number;
+}
+
 /** Form data del paso 1 antes de submit.
  *
  * Sprint 4 paso-1-chips-brief-libre: extendido con 3 chips opcionales

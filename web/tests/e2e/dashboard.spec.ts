@@ -52,7 +52,9 @@ test.describe("Header · 2 filas", () => {
 test.describe("Lista de presupuestos · uso diario", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("clic en cualquier celda de la fila abre el presupuesto (no solo el nombre)", async ({ page }) => {
+  test("clic en cualquier celda de la fila abre el presupuesto (no solo el nombre)", async ({
+    page,
+  }) => {
     await page.goto("/");
     // La 2ª celda es el material: antes no hacía nada.
     await page.locator('[data-testid="quote-row-PRES-2026-018"] td').nth(1).click();

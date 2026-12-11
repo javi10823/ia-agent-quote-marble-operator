@@ -276,18 +276,14 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
         ],
       },
     });
-    expect(ctx.contacto.value).toBe(
-      "Tel: 3464696027 · Email: micaela@ejemplo.com",
-    );
+    expect(ctx.contacto.value).toBe("Tel: 3464696027 · Email: micaela@ejemplo.com");
     expect(ctx.contacto.origin).toBe("BRIEF");
   });
 
   test("data_known 'Contacto' phone only → 'Tel: X' + BRIEF", () => {
     const ctx = breakdownToContext({
       context_analysis_pending: {
-        data_known: [
-          { field: "Contacto", value: "Tel: 3464696027", source: "brief" },
-        ],
+        data_known: [{ field: "Contacto", value: "Tel: 3464696027", source: "brief" }],
       },
     });
     expect(ctx.contacto.value).toBe("Tel: 3464696027");
@@ -297,9 +293,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
   test("sin data_known 'Contacto' → contacto null + FALTA (current UX preservada)", () => {
     const ctx = breakdownToContext({
       context_analysis_pending: {
-        data_known: [
-          { field: "Cliente", value: "Juan", source: "brief" },
-        ],
+        data_known: [{ field: "Cliente", value: "Juan", source: "brief" }],
       },
     });
     expect(ctx.contacto.value).toBeNull();
@@ -315,8 +309,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
           { field: "Cliente", value: "Micaela Volattire", source: "brief" },
           {
             field: "Contacto",
-            value:
-              "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
+            value: "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
             source: "brief",
           },
           { field: "Localidad", value: "Casilda", source: "brief" },
@@ -332,9 +325,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
       },
     });
     expect(ctx.cliente.value).toBe("Micaela Volattire");
-    expect(ctx.contacto.value).toBe(
-      "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
-    );
+    expect(ctx.contacto.value).toBe("Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com");
     expect(ctx.contacto.origin).toBe("BRIEF");
     expect(ctx.localidad.value).toBe("Casilda");
   });
@@ -792,7 +783,10 @@ describe("breakdownToContext · obra / proyecto", () => {
 
   test("vacío o solo espacios → FALTA", () => {
     expect(breakdownToContext({ project: "" }).project).toEqual({ value: null, origin: "FALTA" });
-    expect(breakdownToContext({ project: "   " }).project).toEqual({ value: null, origin: "FALTA" });
+    expect(breakdownToContext({ project: "   " }).project).toEqual({
+      value: null,
+      origin: "FALTA",
+    });
     expect(breakdownToContext(null).project).toEqual({ value: null, origin: "FALTA" });
   });
 
