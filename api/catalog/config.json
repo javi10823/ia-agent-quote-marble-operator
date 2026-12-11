@@ -73,7 +73,7 @@
     }
   },
   "despiece_summary": {
-    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id -> valor recomendado. max_preguntas/max_dudas: tope visible. preguntas.<id>.modo: preguntar | asumir (no se pregunta, se usa la regla del taller y se lista en 'Asumí', texto en 'asumo') | contexto (se oculta si el Paso 2 ya lo cargó). Editable desde /configuracion.",
+    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id -> valor recomendado. max_preguntas/max_dudas: tope visible. preguntas.<id>.modo: preguntar | asumir (no se pregunta, se usa la regla del taller y se lista en 'Asumí', texto en 'asumo') | contexto (dato del Paso 2: nunca se pregunta en el despiece; si falta, el Paso 2 no deja seguir). Editable desde /configuracion.",
     "severidad": {
       "medida_faltante": "bloqueante",
       "descartado": "bloqueante",
@@ -103,7 +103,7 @@
         "modo": "contexto"
       },
       "isla_presence": {
-        "modo": "contexto"
+        "modo": "preguntar"
       },
       "zocalos": {
         "modo": "asumir",
@@ -122,16 +122,14 @@
         "asumo": "sin regrueso"
       },
       "colocacion": {
-        "modo": "asumir",
-        "asumo": "con colocación"
+        "modo": "contexto"
       },
       "isla_patas_alto": {
         "modo": "asumir",
         "asumo": "patas de 90 cm"
       },
       "pileta_simple_doble": {
-        "modo": "asumir",
-        "asumo": "pileta simple"
+        "modo": "contexto"
       }
     }
   },

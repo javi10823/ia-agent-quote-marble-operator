@@ -94,12 +94,21 @@ def test_las_11_preguntas_quedan_en_2_y_el_resto_se_asume():
     r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op(i) for i in ids]), ctx)
     assert [q["id"] for q in r["questions"]] == ["isla_profundidad", "isla_patas"]
     assert "sin frentín" in r["assumed"] and "sin alzada" in r["assumed"]
+    assert not any("colocación" in a for a in r["assumed"])  # colocación es del Paso 2
     assert r["status"]["pendientes"] == 2
 
 
-def test_pregunta_de_contexto_se_muestra_si_el_paso_2_no_cargo_el_dato():
-    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op("material")]), {"material": None})
-    assert [q["id"] for q in r["questions"]] == ["material"]
+def test_las_preguntas_de_contexto_nunca_se_hacen_en_el_despiece():
+    # Si falta material, localidad, anafe, colocación o pileta es un problema del Paso 2 (no deja seguir),
+    # no una pregunta del Paso 3: el despiece pregunta SOLO lo que sale del plano.
+    ctx_ids = ["material", "localidad", "anafe_count", "colocacion", "pileta_simple_doble"]
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op(i) for i in ctx_ids]), {"material": None, "localidad": None})
+    assert r["questions"] == [] and r["status"]["level"] == "listo"
+
+
+def test_isla_presence_es_del_plano_y_se_pregunta():
+    r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op("isla_presence")]))
+    assert [q["id"] for q in r["questions"]] == ["isla_presence"]
 
 
 def test_tope_de_preguntas_y_oculto(monkeypatch):
@@ -134,3 +143,14 @@ def test_recomendada_fuera_de_las_opciones_se_ignora(monkeypatch):
     monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: {"isla_profundidad": "9.99"} if path == "despiece_summary.preguntas_recomendadas" else default)
     q = {"id": "isla_profundidad", "options": [{"value": "0.60"}]}
     assert ds.build_despiece_summary(_dr([_tramo()], pending_questions=[q]))["questions"][0]["recommended"] is None
+
+
+def test_config_real_clasifica_cada_pregunta_conocida():
+    import json
+    from pathlib import Path
+
+    cfg = json.loads((Path(__file__).parent.parent / "catalog" / "config.json").read_text())["despiece_summary"]["preguntas"]
+    modo = {k: v["modo"] for k, v in cfg.items()}
+    assert {k for k, m in modo.items() if m == "contexto"} == {"material", "localidad", "anafe_count", "colocacion", "pileta_simple_doble"}
+    assert {k for k, m in modo.items() if m == "preguntar"} == {"isla_profundidad", "isla_patas", "isla_presence"}
+    assert {k: v["modo"] for k, v in ds._PREGUNTAS_RESPALDO.items()} == modo
