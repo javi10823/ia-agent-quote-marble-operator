@@ -28,6 +28,7 @@ BASE_DIR = Path(__file__).parent.parent.parent.parent
 
 # Materials that MUST have merma
 from app.core.company_config import get as _cfg
+from app.core.company_config import forma_pago_por_defecto as _forma_pago_defecto, plazo_por_defecto as _plazo_defecto
 _SYNTHETIC_MATERIALS = _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
 
 
@@ -720,8 +721,8 @@ async def _run_dual_read(
                     # de ai_engine.* vía get_ai_config → la key no existe ahí →
                     # caía SIEMPRE al fallback hardcodeado (bug financiero · cerrado #501).
                     "default_zocalo_height": _cfg("measurements.default_zocalo_height", 0.05),
-                    "default_payment": "Contado",
-                    "default_delivery_days": "30 días",
+                    "default_payment": _forma_pago_defecto(),
+                    "default_delivery_days": _plazo_defecto(),
                 }
                 _ctx_quote = {
                     "client_name": _ck_quote.client_name if _ck_quote else None,
@@ -3388,8 +3389,8 @@ class AgentService:
                         from app.modules.quote_engine.context_analyzer import build_context_analysis as _bca
                         _sib_cfg = {
                             "default_zocalo_height": _cfg("measurements.default_zocalo_height", 0.05),
-                            "default_payment": "Contado",
-                            "default_delivery_days": "30 días",
+                            "default_payment": _forma_pago_defecto(),
+                            "default_delivery_days": _plazo_defecto(),
                         }
                         yield {"type": "action", "content": "🧩 Armando los presupuestos de los otros materiales..."}
                         _sibs, _sibs_failed = await create_material_siblings(
@@ -3448,8 +3449,8 @@ class AgentService:
                                 "default_zocalo_height": _cfg(
                                     "measurements.default_zocalo_height", 0.05
                                 ),
-                                "default_payment": "Contado",
-                                "default_delivery_days": "30 días",
+                                "default_payment": _forma_pago_defecto(),
+                                "default_delivery_days": _plazo_defecto(),
                             }
                             _ctx_quote_tp = {
                                 "client_name": _persist_update.get("client_name")

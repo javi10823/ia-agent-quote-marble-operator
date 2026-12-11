@@ -19,6 +19,7 @@ ALLOWED_MIME_TYPES = {"application/pdf", "image/jpeg", "image/png", "image/webp"
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 MAX_FILES = 10
 
+from app.core import company_config
 from app.core.database import get_db
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import AgentService
@@ -832,7 +833,7 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
     )
 
     # ── DatosPdf defaults · desde columnas Quote + breakdown ──
-    delivery_days = breakdown.get("delivery_days") or "30 días"
+    delivery_days = breakdown.get("delivery_days") or company_config.plazo_por_defecto()
     datos_pdf = DatosPdfDefaultsSchema(
         plazo=str(delivery_days),
         anticipoPct="50%",
@@ -891,7 +892,7 @@ def _pending_calculation_response(quote_id: str, summary: str) -> CalculationRes
             usd=GrandTotalsCurrencySchema(value="—", meta=""),
         ),
         datosPdf=DatosPdfDefaultsSchema(
-            plazo="30 días", anticipoPct="50%", saldo="Contra entrega",
+            plazo=company_config.plazo_por_defecto(), anticipoPct="50%", saldo="Contra entrega",
             envio="—", notas="", vigenciaDias="30",
         ),
     )
@@ -2277,7 +2278,7 @@ async def derive_material(
         "project": original.project or "",
         "material": body.material,
         "pieces": pieces,
-        "localidad": original.localidad or _bd.get("localidad") or "rosario",
+        "localidad": original.localidad or _bd.get("localidad") or company_config.localidad_por_defecto(),
         # El breakdown es el cálculo real: manda sobre la columna, que en el
         # flujo Operador vale False por defecto aunque se haya cobrado colocación.
         "colocacion": (

@@ -148,7 +148,8 @@
     "colocacion_particulares": true,
     "delivery_zone_sku": "ENVIOROS",
     "forma_pago": "Contado",
-    "sin_pileta_cobra_agujero": true
+    "sin_pileta_cobra_agujero": true,
+    "localidad_por_defecto": "rosario"
   },
   "colocacion": {
     "min_quantity": 1.0
