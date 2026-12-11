@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { calcEditErrorMessage, changedValue, editedCount, formatLineMoney, formatNumberAr, parseLocaleNumber } from "@/lib/calcEdit";
+import {
+  calcEditErrorMessage,
+  changedValue,
+  editedCount,
+  formatLineMoney,
+  formatNumberAr,
+  parseLocaleNumber,
+} from "@/lib/calcEdit";
 import { CORRECTION_PROMPT, CORRECTION_REASONS } from "@/lib/despieceReasons";
 import type { CalcLine } from "@/lib/api/types";
 
@@ -32,10 +39,26 @@ describe("formatLineMoney / editedCount", () => {
     expect(formatLineMoney(1234.5, "ARS")).toBe("$1.234,5");
   });
   it("cuenta las líneas editadas", () => {
-    const base: Omit<CalcLine, "edited"> = { key: "a", section: "mo", label: "x", qty: 1, qtyUnit: "", unitPrice: 1,
-      total: 1, currency: "ARS", deleted: false, editedFields: [], original: { qty: 1, unitPrice: 1, total: 1 } };
+    const base: Omit<CalcLine, "edited"> = {
+      key: "a",
+      section: "mo",
+      label: "x",
+      qty: 1,
+      qtyUnit: "",
+      unitPrice: 1,
+      total: 1,
+      currency: "ARS",
+      deleted: false,
+      editedFields: [],
+      original: { qty: 1, unitPrice: 1, total: 1 },
+    };
     expect(editedCount(undefined)).toBe(0);
-    expect(editedCount([{ ...base, edited: true }, { ...base, key: "b", edited: false }])).toBe(1);
+    expect(
+      editedCount([
+        { ...base, edited: true },
+        { ...base, key: "b", edited: false },
+      ]),
+    ).toBe(1);
   });
 });
 
@@ -70,7 +93,9 @@ describe("formatNumberAr (hasta 4 decimales, como guarda el backend)", () => {
 
 describe("calcEditErrorMessage", () => {
   it("presupuesto_enviado explica que está enviado", () => {
-    expect(calcEditErrorMessage({ code: "presupuesto_enviado", status: 409 }, "x")).toMatch(/ya fue enviado/);
+    expect(calcEditErrorMessage({ code: "presupuesto_enviado", status: 409 }, "x")).toMatch(
+      /ya fue enviado/,
+    );
   });
   it("otro 409 (calculo_no_editable) NO dice que está enviado", () => {
     expect(calcEditErrorMessage({ code: "calculo_no_editable", status: 409 }, "x")).toBe("x");

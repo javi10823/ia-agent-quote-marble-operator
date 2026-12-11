@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { activeStep } from "@/components/brief/BriefProcessing";
+
+const aviso = (text: string, atSec = 1) => ({ text, atSec });
+
+describe("activeStep · el paso sale solo de los avisos reales del agente", () => {
+  it("sin avisos: ya está leyendo (paso 1)", () => {
+    expect(activeStep([])).toBe(1);
+  });
+  it("sube con cada aviso que nombra un paso", () => {
+    expect(activeStep([aviso("📐 Leyendo medidas del plano...")])).toBe(1);
+    expect(
+      activeStep([
+        aviso("📐 Leyendo medidas del plano..."),
+        aviso("Verificando lectura del plano..."),
+      ]),
+    ).toBe(2);
+    expect(activeStep([aviso("Calculando precios por material...")])).toBe(3);
+  });
+  it("nunca baja aunque llegue un aviso viejo después", () => {
+    expect(
+      activeStep([aviso("Calculando precios por material..."), aviso("📐 Analizando plano...")]),
+    ).toBe(3);
+  });
+  it("un aviso desconocido no mueve nada", () => {
+    expect(activeStep([aviso("⏳ Esperando disponibilidad... (5s)")])).toBe(1);
+  });
+});

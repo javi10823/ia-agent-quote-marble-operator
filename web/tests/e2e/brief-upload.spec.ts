@@ -131,7 +131,9 @@ test("CTA en /v2 navega a /quotes/new", async ({ page }) => {
 
 /* ─── Sprint 4 paso-1-chips-brief-libre · LITERAL mockup A/B/C ─────── */
 
-test("Estado A · 3 brief-chips Cliente (obligatorio)/Ambiente/Plazo renderean", async ({ page }) => {
+test("Estado A · 3 brief-chips Cliente (obligatorio)/Ambiente/Plazo renderean", async ({
+  page,
+}) => {
   await page.goto("/quotes/new");
   await expect(page.locator('[data-testid="brief-chip-cliente"]')).toBeVisible();
   await expect(page.locator('[data-testid="brief-chip-ambiente"]')).toBeVisible();
@@ -301,11 +303,15 @@ test("Estado A · h2 LITERAL 'Subí lo que tengas y arranco' + lead con CTA 'Car
   await expect(page.locator(".brief-hero .lead")).toContainText("Cargá los datos a mano");
 });
 
-test("cliente obligatorio · con plano cargado pero sin cliente no se puede procesar", async ({ page }) => {
+test("cliente obligatorio · con plano cargado pero sin cliente no se puede procesar", async ({
+  page,
+}) => {
   await page.goto("/quotes/new");
   await uploadPdf(page);
   await expect(page.locator('[data-testid="brief-submit"]')).toBeDisabled();
-  await expect(page.locator('[data-testid="brief-missing-cliente"]')).toContainText("Falta el cliente");
+  await expect(page.locator('[data-testid="brief-missing-cliente"]')).toContainText(
+    "Falta el cliente",
+  );
 });
 
 test("cliente obligatorio · «Cargar a mano» sin cliente avisa y no avanza", async ({ page }) => {

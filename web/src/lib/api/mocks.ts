@@ -61,7 +61,7 @@ function validateInput(input: CreateDraftQuoteInput): void {
 
 export async function createDraftQuote(
   input: CreateDraftQuoteInput,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; onProgress?: (text: string) => void },
 ): Promise<CreateDraftQuoteResponse> {
   validateInput(input);
   const latency = 2000 + Math.random() * 3000;
@@ -71,8 +71,11 @@ export async function createDraftQuote(
       return;
     }
     const timeout = setTimeout(resolve, latency);
+    const avisos = ["📐 Leyendo medidas del plano...", "Verificando lectura del plano...", "Calculando precios por material..."];
+    const avisoTimers = avisos.map((a, i) => setTimeout(() => options?.onProgress?.(a), (latency / avisos.length) * i));
     options?.signal?.addEventListener("abort", () => {
       clearTimeout(timeout);
+      avisoTimers.forEach(clearTimeout);
       reject(new DOMException("Aborted", "AbortError"));
     });
   });

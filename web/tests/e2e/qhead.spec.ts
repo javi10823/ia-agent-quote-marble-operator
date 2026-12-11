@@ -35,7 +35,9 @@ test("Qhead UUID desconocida · NO renderea '— — —' puro (bug original)", 
   expect(txt.trim()).not.toBe("—");
   expect(txt.trim().length).toBeGreaterThan(0);
   // El sub nunca muestra el UUID completo (es larguísimo).
-  await expect(page.locator('[data-testid="qhead-sub"]')).not.toContainText("web-9543be47-cafe-1234-9876-deadbeefcafe");
+  await expect(page.locator('[data-testid="qhead-sub"]')).not.toContainText(
+    "web-9543be47-cafe-1234-9876-deadbeefcafe",
+  );
 });
 
 test("Qhead helper se aplica · título no es em-dash literal (regresion MINOR #10)", async ({
