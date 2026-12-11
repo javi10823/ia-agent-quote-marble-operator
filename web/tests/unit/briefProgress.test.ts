@@ -22,6 +22,9 @@ describe("activeStep · el paso sale solo de los avisos reales del agente", () =
       activeStep([aviso("Calculando precios por material..."), aviso("📐 Analizando plano...")]),
     ).toBe(3);
   });
+  it("los avisos nuevos de lectura no saltean pasos", () => {
+    expect(activeStep([aviso("🔎 Reconociendo mesadas y cotas del plano..."), aviso("🧩 Leí 3 tramos en 2 sectores")])).toBe(1);
+  });
   it("un aviso desconocido no mueve nada", () => {
     expect(activeStep([aviso("⏳ Esperando disponibilidad... (5s)")])).toBe(1);
   });

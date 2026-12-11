@@ -593,6 +593,17 @@ async def _run_dual_read(
         if _dual_result.get("error"):
             logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
             return (False, chunks)
+        # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
+        try:
+            _sects = _dual_result.get("sectores") or []
+            _tramos = sum(len(sc.get("tramos") or []) for sc in _sects)
+            if _tramos:
+                chunks.append({
+                    "type": "action",
+                    "content": f"🧩 Leí {_tramos} tramo{'s' if _tramos != 1 else ''} en {len(_sects)} sector{'es' if len(_sects) != 1 else ''}",
+                })
+        except Exception:  # noqa: BLE001 — el aviso nunca debe romper la lectura
+            pass
 
         # Anchor validator — rechaza medidas que el VLM emitió sin respaldo
         # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
@@ -4725,6 +4736,7 @@ class AgentService:
                                     _dr_chunks = []
                                 else:
                                     _extracted_cota_values_pl = [c.value for c in _cotas] if _cotas else []
+                                    yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                                     _handled, _dr_chunks = await _run_dual_read(
                                         db,
                                         quote_id,
@@ -4827,6 +4839,7 @@ class AgentService:
                                                 )
                                 except Exception as _e_cot:
                                     logging.warning(f"[cotas/single-cocina] extraction failed (non-fatal): {_e_cot}")
+                                yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                                 _handled_nopl, _chunks_nopl = await _run_dual_read(
                                     db,
                                     quote_id,
@@ -4875,6 +4888,7 @@ class AgentService:
                         _buf_img = _io_img.BytesIO()
                         _img.save(_buf_img, format="JPEG", quality=85)
                         _draw_bytes_img = _buf_img.getvalue()
+                        yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                         _handled_img, _chunks_img = await _run_dual_read(
                             db,
                             quote_id,
