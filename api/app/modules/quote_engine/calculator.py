@@ -8,6 +8,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
+from app.core.company_config import localidad_por_defecto as _localidad_defecto
 
 
 def _is_faldon_desc(desc) -> bool:
@@ -1319,7 +1320,7 @@ def calculate_quote(input_data: dict) -> dict:
 
     material_name = input_data["material"]
     pieces = input_data["pieces"]
-    localidad = input_data.get("localidad") or "rosario"  # Default Rosario if empty
+    localidad = input_data.get("localidad") or _localidad_defecto()  # zona por defecto del taller (config)
     skip_flete = input_data.get("skip_flete", False)
     colocacion = input_data.get("colocacion", True)
     is_edificio = input_data.get("is_edificio", False)
@@ -1764,11 +1765,11 @@ def calculate_quote(input_data: dict) -> dict:
         logging.info(f"Flete skipped: skip_flete=True (cliente retira en fábrica)")
     else:
         flete_result = _find_flete(localidad)
-        # Fallback to Rosario if zone not found
-        if not flete_result.get("found") and localidad.lower().strip() != "rosario":
-            warnings.append(f"⚠️ Zona '{localidad}' no encontrada en zone_aliases. Usando flete Rosario como fallback. Agregar alias en config.json si es una zona válida.")
-            logging.warning(f"Flete: zona '{localidad}' no encontrada, usando fallback Rosario")
-            flete_result = _find_flete("rosario")
+        # Zona no encontrada → flete de la zona por defecto del taller (config), avisando
+        if not flete_result.get("found") and localidad.lower().strip() != _localidad_defecto():
+            warnings.append(f"⚠️ Zona '{localidad}' no encontrada en zone_aliases. Usando flete {_localidad_defecto().title()} como fallback. Agregar alias en config.json si es una zona válida.")
+            logging.warning(f"Flete: zona '{localidad}' no encontrada, usando fallback {_localidad_defecto()}")
+            flete_result = _find_flete(_localidad_defecto())
         if flete_result.get("found"):
             flete_price = flete_result.get("price_ars", 0)
             flete_base = flete_result.get("price_ars_base", 0)

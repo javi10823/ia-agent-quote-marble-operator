@@ -62,3 +62,26 @@ def get(path: str, default: Any = None) -> Any:
         if val is None:
             return default
     return val
+
+
+# ── Valores por defecto del taller (editables en /configuracion; el respaldo es el valor de siempre) ──
+
+def forma_pago_por_defecto() -> str:
+    """Forma de pago cuando el brief no dice nada (`defaults.forma_pago`)."""
+    v = get("defaults.forma_pago", None)
+    return str(v) if v else "Contado"
+
+
+def plazo_por_defecto() -> str:
+    """Plazo corto, como «30 días», desde `delivery_days.default` (días)."""
+    v = get("delivery_days.default", None)
+    try:
+        return f"{int(v)} días"
+    except (TypeError, ValueError):
+        return "30 días"
+
+
+def localidad_por_defecto() -> str:
+    """Zona de flete cuando no hay localidad (`defaults.localidad_por_defecto`), en minúscula."""
+    v = get("defaults.localidad_por_defecto", None)
+    return str(v).lower().strip() if v else "rosario"
