@@ -233,6 +233,13 @@ Los 15 JSONs en `api/catalog/` son la fuente de verdad de precios. Todos sin IVA
 ### Lectura de planos sin texto: banco de regresión
 
 - Antes de mergear un cambio de prompt o de reglas en la lectura de planos (`quote_engine/scanned_plan_pieces.py`, `multi_crop_reader.py`, `dual_reader.py`, `cotas_extractor.py`), o de cambiar `PLANOS_MODEL` / `ANTHROPIC_MODEL`, correr `python scripts/bench_planos.py --n 2` (desde `api/`). **Ningún plano puede empeorar** en m² de mesadas ni en ml de zócalo; si alguno empeora, no se mergea. Pegar la tabla del antes/después en el PR.
-- El banco vive en `bench-planos/` en la raíz del repo, **fuera de git** (son planos de clientes). Cada caso lleva `esperado.json` (presupuesto real del taller) y, según el plano: sin texto → `plano.jpg` + `etapa1.json` (etapa 1 congelada); con texto (PDF de CAD) → `plano.pdf` + `caso.json` (`{"brief": ...}`).
+- El banco vive en `bench-planos/` en la raíz del repo (anonimizado, ver `bench-planos/README.md`; los resultados de cada corrida quedan en `bench-planos/resultados/`, fuera de git). Cada caso lleva `esperado.json` (presupuesto real del taller) y, según el plano: sin texto → `plano.jpg` + `etapa1.json` (etapa 1 congelada); con texto (PDF de CAD) → `plano.pdf` + `caso.json` (`{"brief": ...}`).
 - Cuando un plano sale mal en producción y hay presupuesto real del taller, se agrega como caso **antes** de arreglarlo.
 - Costo: ~3 centavos de dólar por plano y corrida (sin texto, Sonnet 5.5; con texto, Sonnet 4.6). Los 8 planos × 2 corridas: ~0,50 USD.
+
+### Piso de eficiencia de la lectura de planos (Javi, 11/12/2026)
+
+- **El banco tiene que dar al menos 95 % global** (`python scripts/bench_planos.py --n 5 --puntuar` desde `api/`; el global es el del reporte) y, como objetivo, ningún caso con media bajo 90 %.
+- **Mientras el banco no dé ese piso no se frena**: se sigue midiendo, diagnosticando y mejorando, a menos que Javi dé otra instrucción que diga lo contrario.
+- Cada cambio mantiene la regla de arriba: cero regresiones contra `bench-planos/lineas-base/casos.json`, con N ≥ 5 (N = 10 en los casos inestables: c02, c03 y c05; una baja de un solo caso inestable se repite antes de atribuirla al cambio). Las reglas de negocio nuevas van detrás de un flag en `ai_engine` y se prenden primero con el banco, después en producción.
+
