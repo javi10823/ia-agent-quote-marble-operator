@@ -265,6 +265,8 @@ export interface DespieceSummary {
   assumed?: string[];
   /** Notas libres que dejó el operador para el taller. */
   notes?: string[];
+  /** Datos del Paso 2 que faltan (presupuestos viejos): el panel avisa y lleva a completarlos. */
+  contexto_incompleto?: ContextFaltante[];
   status: {
     level: "listo" | "revisar" | "bloqueado";
     bloqueantes: number;

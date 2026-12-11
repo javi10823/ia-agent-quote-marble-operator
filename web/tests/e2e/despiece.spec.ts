@@ -330,3 +330,23 @@ test("regenerate keep-edits — preserva la edición de R1, re-genera el resto (
   // Sigue habiendo 5 piezas.
   await expect(page.locator('[data-testid^="piece-row-"]')).toHaveCount(5);
 });
+
+test("presupuesto viejo sin contexto — avisa qué falta, bloquea confirmar y lleva a completarlo", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018-SINCONTEXTO/despiece");
+  const aviso = page.locator('[data-testid="despiece-contexto-incompleto"]');
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText("Material, Localidad");
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeDisabled();
+  await page.locator('[data-testid="completar-contexto"]').click();
+  await page.waitForURL("**/quotes/PRES-2026-018-SINCONTEXTO/contexto");
+});
+
+test("presupuesto con contexto completo — no muestra el aviso y deja confirmar", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018/despiece");
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeEnabled();
+  await expect(page.locator('[data-testid="despiece-contexto-incompleto"]')).toHaveCount(0);
+});

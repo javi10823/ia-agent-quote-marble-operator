@@ -24,6 +24,7 @@ import {
   patchQuoteFields,
   piecesTotalM2,
   sendDespieceFeedback,
+  reopenContext,
   streamChat,
   IS_REAL_API,
   type Piece,
@@ -142,6 +143,7 @@ export function DespieceView({ quoteId }: Props) {
   // Si el cálculo sigue pendiente (Valentina pidió un dato) nos quedamos acá
   // con el chat abierto.
   const [confirming, setConfirming] = useState(false);
+  const [reopeningContext, setReopeningContext] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"ok" | "error" | null>(null);
   // Cliente y obra son obligatorios para calcular (regla de negocio): si faltan, se piden
@@ -445,8 +447,22 @@ export function DespieceView({ quoteId }: Props) {
   /* ── A / B / C / manual ────────────────────────────────────────────── */
   const showTimeline = timeline.length > 0 && status !== "failed";
   const symbolsCount = pieces.reduce((n, p) => n + (p.detected_symbols?.length ?? 0), 0);
+  const faltantesContexto = summary?.contexto_incompleto ?? [];
+  const contextoIncompleto = faltantesContexto.length > 0;
   const canConfirm =
-    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming;
+    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming && !contextoIncompleto;
+
+  async function completarContexto() {
+    setReopeningContext(true);
+    setConfirmError(null);
+    try {
+      // Presupuesto todavía sin confirmar el Paso 2: alcanza con ir al formulario.
+      await reopenContext(quoteId).catch(() => undefined);
+      router.push(`/quotes/${quoteId}/contexto`);
+    } finally {
+      setReopeningContext(false);
+    }
+  }
 
   return (
     <div
@@ -636,6 +652,33 @@ export function DespieceView({ quoteId }: Props) {
             onPick={(code) => void submitReason(code)}
             onDismiss={() => setPendingReason(null)}
           />
+        )}
+
+        {contextoIncompleto && (
+          <section
+            role="alert"
+            className="missing-required"
+            data-testid="despiece-contexto-incompleto"
+            style={{ display: "grid", gap: 8 }}
+          >
+            <div className="mr-title">⚠ Faltan datos del Paso 2</div>
+            <div className="mr-text">
+              Para calcular necesito: {faltantesContexto.map((f) => f.etiqueta).join(", ")}. Hasta completarlos no se
+              puede confirmar el despiece.
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn primary"
+                style={{ minHeight: 44 }}
+                data-testid="completar-contexto"
+                disabled={reopeningContext}
+                onClick={() => void completarContexto()}
+              >
+                {reopeningContext ? "Abriendo…" : "Completar contexto"}
+              </button>
+            </div>
+          </section>
         )}
 
         {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} onAnswer={answerQuestions} busy={confirming || state === "saving"} />}
