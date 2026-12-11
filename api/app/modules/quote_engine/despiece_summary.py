@@ -26,21 +26,22 @@ _SEVERIDAD_RESPALDO = {
 
 # Política de preguntas (respaldo; la real vive en config `despiece_summary.preguntas`).
 # modo: "preguntar" = se muestra · "asumir" = no se pregunta, se usa la regla del taller y se lista
-# en «Asumí» · "contexto" = se oculta si el Paso 2 ya cargó el dato.
+# en «Asumí» · "contexto" = es del Paso 2 (datos del presupuesto): NUNCA se pregunta acá. Si falta, el
+# Paso 2 no deja seguir; en el despiece solo se pregunta lo que sale del plano.
 _PREGUNTAS_RESPALDO = {
     "isla_profundidad": {"modo": "preguntar"},
     "isla_patas": {"modo": "preguntar"},
     "material": {"modo": "contexto"},
     "localidad": {"modo": "contexto"},
     "anafe_count": {"modo": "contexto"},
-    "isla_presence": {"modo": "contexto"},
+    "isla_presence": {"modo": "preguntar"},
     "zocalos": {"modo": "asumir", "asumo": "zócalo solo donde el plano lo marca"},
     "alzada": {"modo": "asumir", "asumo": "sin alzada"},
     "frentin": {"modo": "asumir", "asumo": "sin frentín"},
     "regrueso": {"modo": "asumir", "asumo": "sin regrueso"},
-    "colocacion": {"modo": "asumir", "asumo": "con colocación"},
+    "colocacion": {"modo": "contexto"},
     "isla_patas_alto": {"modo": "asumir", "asumo": "patas de 90 cm"},
-    "pileta_simple_doble": {"modo": "asumir", "asumo": "pileta simple"},
+    "pileta_simple_doble": {"modo": "contexto"},
 }
 _MAX_RESPALDO = 3
 _REGION_RE = re.compile(r"Regi[oó]n\s+(\w+)", re.IGNORECASE)
@@ -78,24 +79,10 @@ def _gap(kind: str, piece_id: str | None, reason: str) -> dict:
     return {"kind": kind, "piece_id": piece_id, "reason": reason, "severity": _severidad(kind)}
 
 
-def _resueltas_por_contexto(context: dict | None) -> set[str]:
-    """Preguntas que el Paso 2 (contexto) ya contestó: material, localidad y anafe."""
-    c = context if isinstance(context, dict) else {}
-    out: set[str] = set()
-    if c.get("material"):
-        out.add("material")
-    if c.get("localidad"):
-        out.add("localidad")
-    if c.get("anafe") is not None:
-        out.update({"anafe_count"})
-    return out
-
-
 def _preguntas(dual_read: dict, context: dict | None = None) -> tuple[list[dict], list[str], int]:
     """(preguntas a mostrar, supuestos «Asumí», cuántas quedaron fuera por el tope)."""
     recomendadas = company_config.get("despiece_summary.preguntas_recomendadas", None)
     recomendadas = recomendadas if isinstance(recomendadas, dict) else {}
-    resueltas = _resueltas_por_contexto(context)
     respondidas = {a.get("id") for a in dual_read.get("operator_answers") or [] if isinstance(a, dict)}
     out: list[dict] = []
     asumidos: list[str] = []
@@ -105,8 +92,8 @@ def _preguntas(dual_read: dict, context: dict | None = None) -> tuple[list[dict]
         qid = q["id"]
         pol = _politica(qid)
         modo = pol.get("modo", "preguntar")
-        if qid in respondidas or (modo == "contexto" and qid in resueltas):
-            continue
+        if qid in respondidas or modo == "contexto":
+            continue  # las de contexto son del Paso 2, no del despiece
         if modo == "asumir":
             texto = pol.get("asumo")
             if texto and texto not in asumidos:
