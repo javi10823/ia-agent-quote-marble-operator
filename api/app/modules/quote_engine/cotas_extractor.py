@@ -661,6 +661,9 @@ def _group_words_into_lines(words: list[dict], y_tolerance: float = 3.0) -> list
     ]
 
 
+_NEGACIONES_NOTA = ("sin", "no")
+
+
 def extract_specs_from_table(page, table_x0: float) -> list[str]:
     """Extraé líneas de la tabla de características / leyenda del plano.
 
@@ -708,6 +711,12 @@ def extract_specs_from_table(page, table_x0: float) -> list[str]:
                 break
             con_resto.append(o)
             ultimo = o
+        # La negación de la izquierda también es parte de la nota: «SIN ZÓCALO» no puede quedar en «ZÓCALO».
+        izq = [o for o in en_dibujo
+               if abs(o.get("top", 0) - kw.get("top", 0)) < 3 and o.get("x1", 0) <= kw.get("x0", 0) + 1
+               and kw.get("x0", 0) - o.get("x1", 0) <= 14
+               and str(o.get("text", "")).strip().lower().strip(".,:;") in _NEGACIONES_NOTA]
+        con_resto.extend(izq)
     unicos = {id(w): w for w in table_words + con_resto}
     lines = _group_words_into_lines(list(unicos.values())) + _rotated_spec_lines(page, table_x0)
     specs = [ln for ln in lines if _is_spec_line(ln)]

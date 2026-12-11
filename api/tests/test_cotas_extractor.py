@@ -375,3 +375,22 @@ class TestTextoGiradoEnSentidoHorario:
         page._w = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400)]
         valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
         assert 0.45 in valores and 54.0 not in valores
+
+
+def test_la_negacion_de_la_izquierda_forma_parte_de_la_nota():
+    """«SIN ZÓCALO» llegaba como «ZÓCALO»: la palabra clave perdía el «SIN» que está a su izquierda."""
+    from app.modules.quote_engine.cotas_extractor import extract_specs_from_table
+
+    def w(t, x0, x1, top=100):
+        return {"text": t, "x0": x0, "x1": x1, "top": top, "bottom": top + 8}
+
+    class Pagina:
+        height, width, chars = 800, 600, []
+        def __init__(self, ws): self._ws = ws
+        def extract_words(self, **kw): return self._ws
+
+    assert extract_specs_from_table(Pagina([w("SIN", 135, 150), w("ZÓCALO", 153, 191)]), 10**9) == ["SIN ZÓCALO"]
+    # una palabra lejana no se pega
+    assert extract_specs_from_table(Pagina([w("SIN", 20, 35), w("ZÓCALO", 153, 191)]), 10**9) == ["ZÓCALO"]
+    # sin negación, igual que antes
+    assert extract_specs_from_table(Pagina([w("ZOCALOS", 108, 167), w("DE", 171, 188), w("15", 191, 205)]), 10**9) == ["ZOCALOS DE 15"]
