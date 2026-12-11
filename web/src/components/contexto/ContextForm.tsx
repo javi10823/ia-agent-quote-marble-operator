@@ -275,8 +275,9 @@ export function ContextForm({
             </>
           ) : faltan.length > 0 ? (
             <>
-              <em>Valentina</em> sacó del brief y del plano todo lo que pudo. Solo te pido{" "}
-              {faltan.length === 1 ? "el dato" : "los datos"} que no aparecían.
+              <em>Valentina</em> extrajo del brief y del plano
+              {usableBriefSummary(briefSummary) ? `: ${usableBriefSummary(briefSummary)}` : " todo lo que pudo"}. Solo te
+              pido {faltan.length === 1 ? "el dato" : "los datos"} que no aparecían.
               <div className="sub">El resto ya está cargado abajo: revisalo y editá lo que haga falta.</div>
             </>
           ) : (
