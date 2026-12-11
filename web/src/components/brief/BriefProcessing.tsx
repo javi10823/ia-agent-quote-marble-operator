@@ -123,7 +123,7 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
   };
 
   return (
-    <div className="col brief-stage bp-anim" data-step="brief" data-state="C">
+    <div className="col brief-stage bp-anim" data-step="brief" data-state="C" style={{ maxWidth: "none", paddingLeft: 48, paddingRight: 48 }}>
       <style>{CSS}</style>
       <div className="brief-hero">
         <div className="vbubble-lg" />
