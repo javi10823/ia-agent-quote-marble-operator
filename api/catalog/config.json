@@ -72,6 +72,19 @@
       "laminatto": "especial"
     }
   },
+  "despiece_summary": {
+    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id de pregunta pendiente -> valor recomendado. Editable desde /configuracion.",
+    "severidad": {
+      "medida_faltante": "bloqueante",
+      "descartado": "bloqueante",
+      "alto_por_defecto": "revisar",
+      "verificar": "revisar",
+      "ambiguedad": "revisar"
+    },
+    "preguntas_recomendadas": {
+      "isla_profundidad": "0.60"
+    }
+  },
   "measurements": {
     "default_depth": 0.6,
     "default_zocalo_height": 0.05,

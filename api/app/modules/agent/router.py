@@ -23,6 +23,7 @@ from app.core.database import get_db
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
+from app.modules.quote_engine.despiece_summary import build_despiece_summary
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
     tramo_review_reason,
@@ -1081,6 +1082,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         status="done",
         timeline=[],
         warnings=plan_warnings(dual_read),
+        summary=build_despiece_summary(dual_read),
     )
 
 
@@ -1125,6 +1127,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     pieces = _serialize_dual_read_to_pieces(dr)
     return PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
+        summary=build_despiece_summary(dr),
     ), (out[0] if isinstance(out, tuple) else None)
 
 
