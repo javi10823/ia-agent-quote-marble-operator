@@ -461,6 +461,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                       notas: list[str] | None = None) -> dict | None:
     """JSON del modelo → dual_read_result con el schema del lector multi-crop,
     o None si no armó ninguna pieza."""
+    from app.modules.quote_engine import taller_rules as _tr
+    _modo_taller = _tr.modo()
     tramos = []
     altos_notas = alturas_de_notas(notas)
     sin_piedra = hay_revestimiento(notas)
@@ -471,6 +473,8 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
             continue
         nombre = str(mesada.get("nombre") or f"Mesada {i}")[:40]
         pileta = bool(mesada.get("con_pileta"))
+        if _modo_taller != "off":
+            _tr.registrar(_tr.pata_por_suma(mesada, aplicar=_modo_taller == "enforce"), _modo_taller == "enforce")
         mesada_vals: list[tuple[float, float]] = []
         pata_en_blanco = False
         first_tramo_idx = len(tramos)
@@ -546,6 +550,9 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
         build_extras(mesada.get("extras"), cotas, altos_notas, tramos[first_tramo_idx:], notas, sin_piedra,
                      textos_plano)
         _sin_cabecera_duplicada(tramos[first_tramo_idx:])
+        if _modo_taller != "off":
+            _tr.registrar(_tr.alzada_resta_zocalo(tramos[first_tramo_idx:], aplicar=_modo_taller == "enforce"),
+                          _modo_taller == "enforce")
         propios = tramos[first_tramo_idx:]
         n_zoc = sum(len(t["zocalos"]) for t in propios)
         if len(propios) >= 2 and n_zoc == 1:
@@ -636,6 +643,9 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             notas=" | ".join(notas or []) or "(ninguno)",
             finas=hint_barras_finas(cotas) + hint_zocalos_rotulados(notas),
         )
+        from app.modules.quote_engine import taller_rules
+        if taller_rules.modo() == "enforce":
+            prompt += taller_rules.PROMPT_EXTRA
         if brief_text and brief_text.strip():
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
         response = await asyncio.wait_for(
