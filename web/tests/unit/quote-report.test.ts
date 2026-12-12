@@ -36,3 +36,22 @@ describe("formatQuoteReport", () => {
     expect(t).toContain("ID: q1");
   });
 });
+
+describe("brief original completo", () => {
+  test("si el presupuesto es uno de varios materiales, se copia el pedido entero", () => {
+    const txt = formatQuoteReport({
+      detail: {
+        id: "x",
+        quote_breakdown: { brief_original: "mesada en silestone y en negro brasil" },
+        messages: [],
+      },
+    });
+    expect(txt).toContain("BRIEF ORIGINAL (completo)");
+    expect(txt).toContain("mesada en silestone y en negro brasil");
+  });
+  test("sin brief original no agrega la sección", () => {
+    expect(formatQuoteReport({ detail: { id: "x", messages: [] } })).not.toContain(
+      "BRIEF ORIGINAL",
+    );
+  });
+});

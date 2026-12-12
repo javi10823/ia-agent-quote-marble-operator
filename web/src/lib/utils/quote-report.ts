@@ -56,6 +56,10 @@ export function formatQuoteReport(input: QuoteReportInput): string {
         ].join("\n"),
       ),
     );
+    // Con varios materiales cada presupuesto trae solo su parte: el pedido completo, tal como se escribió, va aparte.
+    const bd = (detail.quote_breakdown ?? {}) as Record<string, unknown>;
+    const original = typeof bd.brief_original === "string" ? bd.brief_original.trim() : "";
+    if (original) out.push(section("BRIEF ORIGINAL (completo)", original));
     out.push(section("BRIEF / CONVERSACIÓN", conversation(detail)));
   } else out.push(section("PEDIDO", err("detail")));
 
