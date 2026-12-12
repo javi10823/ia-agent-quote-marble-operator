@@ -88,3 +88,39 @@ async def test_sugerencias_del_paso_2_por_descripcion(client):
     t = _tabla()
     ops = r.json()["opciones"]
     assert ops and all(t[o]["color"] == "blanco" for o in ops[:4])
+
+
+def test_un_material_importado_sin_fila_entra_a_las_busquedas(monkeypatch):
+    """Importar materiales nuevos no obliga a regenerar la tabla: se deduce del nombre en el momento."""
+    from app.modules.quote_engine import material_resolver as mr
+
+    base = mr._catalogo()
+    nuevo = ("SILESTONE BLANCO ARTICO", "silestone")
+    monkeypatch.setattr(mr, "_catalogo", lambda: base + [nuevo])
+    fila = ma.tabla()[ma._norm(nuevo[0])]
+    assert (fila["color"], fila["textura"]) == ("blanco", "liso") and "nuevo" in fila["origen"]
+    assert nuevo[0] in [c["nombre"] for c in ma.candidatos_por_atributos("liso blanco", limite=60)]
+
+
+def test_la_fila_revisada_manda_sobre_la_deduccion(monkeypatch):
+    from app.modules.agent.tools import catalog_tool
+
+    real = catalog_tool._load_catalog
+
+    def falso(name):
+        if name == "material-atributos":
+            return [{"name": "SILESTONE BLANCO NORTE", "color": "beige", "textura": "veteado", "origen": "revisado"}]
+        return real(name)
+
+    monkeypatch.setattr(catalog_tool, "_load_catalog", falso)
+    f = ma.tabla()[ma._norm("SILESTONE BLANCO NORTE")]
+    assert (f["color"], f["textura"], f["origen"]) == ("beige", "veteado", "revisado")
+
+
+def test_un_material_borrado_del_catalogo_no_se_ofrece(monkeypatch):
+    from app.modules.quote_engine import material_resolver as mr
+
+    sin = [x for x in mr._catalogo() if x[0] != "SILESTONE BLANCO NORTE"]
+    monkeypatch.setattr(mr, "_catalogo", lambda: sin)
+    assert ma._norm("SILESTONE BLANCO NORTE") not in ma.tabla()
+    assert "SILESTONE BLANCO NORTE" not in [c["nombre"] for c in ma.candidatos_por_atributos("liso blanco", limite=60)]
