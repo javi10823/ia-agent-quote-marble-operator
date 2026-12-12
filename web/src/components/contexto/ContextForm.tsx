@@ -212,7 +212,14 @@ export function ContextForm({
   const faltan = REQUERIDOS.filter((r) => {
     const f = context[r.name];
     if (r.type === "boolean") return f.origin === "FALTA" && f.edited !== true;
+    // Material que no se pudo identificar con seguridad: se pregunta entre los más parecidos.
+    if (r.name === "material" && f.opciones?.length && f.edited !== true) return true;
     return !String(f.value ?? "").trim();
+  }).map((r) => {
+    const f = context[r.name];
+    return r.name === "material" && f.opciones?.length
+      ? { ...r, type: "opciones" as const, opciones: f.opciones, hint: `no sé cuál es «${f.value ?? ""}» · elegí uno` }
+      : r;
   });
   const marcados = new Set(serverFaltantes.map((f) => f.campo));
 

@@ -34,17 +34,8 @@ _STOP = {"mesada", "mesadas", "isla", "tramo", "alzada", "zocalo", "zócalo", "p
 
 
 def material_mentions(text: str) -> set[str]:
-    """Materiales distintos nombrados en el texto (aprox.): barato, solo decide si vale la pena llamar a la IA."""
-    keys: set[str] = set()
-    for m in _MATERIAL_WORD.finditer(text or ""):
-        words = [m.group(1).lower().replace(" ", "")]
-        for w in m.group(2).split():
-            w = w.lower().strip(".,;:()")
-            if w in _STOP or not w.isalpha():
-                break
-            words.append(w)
-        keys.add(" ".join(words[:3]))
-    return keys
+    """Materiales distintos nombrados en el texto, por cercanía con el catálogo."""
+    return {n.lower() for _i, _f, n in _menciones(text or "")}
 
 
 def might_have_several_materials(text: str) -> bool:
@@ -58,42 +49,69 @@ _FAMILIAS = {"silestone", "dekton", "neolith", "puraprima", "purastone", "lamina
 _CONECTOR = re.compile(r"^\s*(?:,|/|\+|\by\b|\be\b|\bo\b)?\s*(?:(?:en|con)\s+)?$", re.IGNORECASE)
 
 
-def _menciones(text: str) -> list[tuple[int, int, str]]:
-    """(inicio, fin, nombre) de cada material nombrado, con sus palabras de apellido (Blanco Norte, Carrara).
+_PALABRA = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]+")
+_UNIDA = re.compile(r"^\s*(?:,|/|\+|\by\b|\be\b|\bo\b)\s*(?:(?:en|con)\s+)?$", re.IGNORECASE)
 
-    El apellido se lee a mano después de la familia: con una sola regex, «negro brasil o silestone blanco norte»
-    se comía el «silestone» como apellido del anterior y la mención se perdía.
+
+def _menciones(text: str) -> list[tuple[int, int, str]]:
+    """(inicio, fin, nombre) de cada material nombrado.
+
+    Se detecta por CERCANÍA contra el catálogo, no con una lista fija: «brasil uvatuba» es «Granito Verde
+    Ubatuba» aunque nadie lo haya escrito antes. Una frase cuenta como material si calza con alguno del
+    catálogo, y las que no traen la familia («negro brasil») solo si van unidas por «y/o/,/en» a otra mención.
+    Si el catálogo no alcanza a decidir cuál es, queda con lo que escribió el operador (el Paso 2 pregunta).
     """
-    out: list[tuple[int, int, str]] = []
-    pos = 0
-    for m in _MATERIAL_WORD_SOLA.finditer(text):
-        if m.start(1) < pos:
+    from app.modules.quote_engine.material_resolver import FAMILIAS as _FAM, distintiva, resolver_material
+
+    words = [(m.start(), m.end(), m.group()) for m in _PALABRA.finditer(text or "")]
+    runs: list[dict] = []
+    i = 0
+    while i < len(words):
+        if words[i][2].lower() in _STOP:
+            i += 1
             continue
-        words = [m.group(1)]
-        end = m.end(1)
-        while len(words) < 4:
-            w = _SIGUIENTE.match(text, end)
-            if not w:
+        pick = None
+        for L in (3, 2, 1):
+            v = words[i:i + L]
+            if len(v) < L or any(text[a[1]:b[0]].strip(" \t") for a, b in zip(v, v[1:])):
+                continue
+            if any(x[2].lower() in _STOP for x in v):
+                continue
+            frase = " ".join(x[2] for x in v)
+            tiene_fam = any(_norm_fam(x[2]) in _FAM for x in v)
+            solo_fam = L == 1 and tiene_fam
+            r = resolver_material(frase)
+            top = (r["candidatos"] or [{"score": 0}])[0]["score"]
+            if solo_fam or (r["candidatos"] and top >= 0.5 and (tiene_fam or distintiva(frase))):
+                nombre = r["nombre"] if r["confiable"] and r["nombre"] else frase
+                pick = {"ini": v[0][0], "fin": v[-1][1], "nombre": nombre.title(), "fam": tiene_fam, "n": L, "conf": bool(r["confiable"])}
                 break
-            token = w.group(1)
-            if token.lower() in _STOP or not token.isalpha() or _MATERIAL_WORD_SOLA.fullmatch(token):
+        if pick:
+            runs.append(pick)
+            i += pick["n"]
+        else:
+            i += 1
+    # sin la familia solo valen si están unidas por «y/o/,» a otra mención (descarta «zona norte»)
+    ok = []
+    for r in runs:
+        if r["fam"] or (r["n"] >= 2 and r["conf"]):  # «gris mara» ya es un material entero
+            ok.append(r)
+            continue
+        for o in runs:
+            if o is r:
+                continue
+            a, b = (o, r) if o["fin"] <= r["ini"] else (r, o)
+            if a["fin"] <= b["ini"] and _UNIDA.match(text[a["fin"]:b["ini"]]):
+                ok.append(r)
                 break
-            words.append(token)
-            end = w.end()
-        pos = end
-        out.append((m.start(1), end, " ".join(words).title()))
-    familia = ""
-    arreglado: list[tuple[int, int, str]] = []
-    for ini, fin, nombre in out:
-        primera = nombre.split()[0].lower()
-        if primera in _FAMILIAS:
-            familia = nombre.split()[0]
-        elif primera in {"negro", "gris"}:
-            # «negro brasil», «gris mara», «negro absoluto» son GRANITOS, vengan después de lo que vengan
-            # (después de «silestone» salía «Silestone Negro Brasil», que no existe).
-            nombre = f"Granito {nombre}"
-        arreglado.append((ini, fin, nombre))
-    return arreglado
+    ok.sort(key=lambda r: r["ini"])
+    return [(r["ini"], r["fin"], r["nombre"]) for r in ok]
+
+
+def _norm_fam(w: str) -> str:
+    import unicodedata
+
+    return unicodedata.normalize("NFKD", w).encode("ascii", "ignore").decode().lower()
 
 
 def alternativas_split(text: str) -> "Split | None":

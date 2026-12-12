@@ -50,6 +50,8 @@ export interface ContextFaltante {
   campo: string;
   etiqueta: string;
   mensaje: string;
+  /** Los más parecidos entre los que elegir (material ambiguo). */
+  opciones?: string[];
 }
 
 /** El backend no deja confirmar el Paso 2: faltan datos obligatorios. */
@@ -95,6 +97,8 @@ export interface ContextField<T = string | number | boolean | null> {
   value: T;
   origin: ContextOrigin;
   edited?: boolean;
+  /** Valores posibles para elegir (ej: los materiales más parecidos). */
+  opciones?: string[];
 }
 
 export interface ContextData {
