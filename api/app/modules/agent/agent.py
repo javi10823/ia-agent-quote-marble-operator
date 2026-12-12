@@ -3716,6 +3716,16 @@ class AgentService:
                 pass
 
         system_prompt = build_system_prompt(has_plan=has_plan, is_building=is_building, user_message=user_message, conversation_history=messages)
+        # Lo que el operador ya contestó en el Paso 2 (localidad, pileta, zócalo por ambiente…): que no se repregunte.
+        try:
+            from app.modules.quote_engine.context_requirements import bloque_datos_confirmados
+
+            _q_ctx = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+            _bloque = bloque_datos_confirmados(_q_ctx) if _q_ctx is not None else ""
+            if _bloque:
+                system_prompt = [*system_prompt, {"type": "text", "text": _bloque}]
+        except Exception as _e_bc:  # noqa: BLE001
+            logging.warning(f"[datos-confirmados] no se pudo armar el bloque: {_e_bc}")
 
         # ── Operator web: 1 material / 1 presupuesto guardrail ──
         # If the fresh brief mentions 2+ distinct canonical materials (and the
@@ -7017,6 +7027,29 @@ class AgentService:
         elif name == "calculate_quote":
             save_to_qid = inputs.pop("target_quote_id", None) or quote_id
 
+            # ── Un presupuesto por material: cada cálculo va al hermano de SU material ──
+            # Antes, tres cálculos seguidos (uno por material) se guardaban encima del mismo presupuesto y
+            # solo sobrevivía el último.
+            try:
+                from app.modules.agent.material_siblings import hermano_para_material
+                _qq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                if _qq is not None:
+                    _dest, _hay = await hermano_para_material(db, _qq, inputs.get("material"))
+                    if _hay and _dest is None:
+                        return {
+                            "ok": False,
+                            "error": (
+                                f"El material «{inputs.get('material')}» no es de ninguno de los presupuestos de este "
+                                "pedido. No lo calcules acá: avisale al operador que ese material no está confirmado "
+                                "en el Paso 2."
+                            ),
+                        }
+                    if _hay and _dest is not None and _dest.id != save_to_qid:
+                        logging.info(f"[material-gate] cálculo de {inputs.get('material')!r}: {save_to_qid} → {_dest.id}")
+                        save_to_qid = _dest.id
+            except Exception as _e_mg:  # noqa: BLE001
+                logging.warning(f"[material-gate] no se pudo decidir el destino: {_e_mg}")
+
             # ── Auto-create independent quote for different material ──
             # Create a NEW quote only when operator explicitly wants alternatives
             # (quote already has docs/validated). In DRAFT without docs, overwrite
@@ -7348,9 +7381,11 @@ class AgentService:
             # Con varios ambientes el operador contestó pileta/anafe de cada uno en el Paso 2: ese agregado
             # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
             try:
-                from app.modules.quote_engine.context_requirements import servicios_para_calculo
+                from app.modules.quote_engine.context_requirements import servicios_para_calculo, servicios_del_quote
                 _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
                 _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
+                # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
+                _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
                     _agg = servicios_para_calculo(_spa)
                     if _agg["hay_respuesta"]:

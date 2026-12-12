@@ -2728,6 +2728,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     if not bd:
         raise HTTPException(status_code=400, detail="Este presupuesto no tiene datos de cálculo (quote_breakdown)")
 
+    # Sin cálculo no hay PDF: antes salía un PDF de $0,00 sin renglones (banco G01/G05).
+    if not bd.get("material_name") or (not bd.get("total_ars") and not bd.get("total_usd") and not bd.get("calc_edits")):
+        raise HTTPException(
+            status_code=409,
+            detail="Este presupuesto todavía no está calculado. Terminá el cálculo (Paso 4) antes de generar el PDF.",
+        )
+
     # Sub-PR paso-5-pdf-real-wire: copia full breakdown como /validate y
     # /regenerate. Antes este endpoint copiaba 14 keys a mano · faltaban
     # sobrante_m2/total, mo_discount_pct/amount, has_m2_override, is_edificio,

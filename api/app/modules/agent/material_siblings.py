@@ -203,3 +203,30 @@ def ambientes_del_quote_bd(bd: dict) -> list[dict]:
     from app.modules.quote_engine.context_requirements import ambientes_del_quote
 
     return ambientes_del_quote(bd)
+
+
+async def hermano_para_material(db, quote, material: str | None):
+    """Elige a qué presupuesto del pedido le corresponde un cálculo con este material.
+
+    - Si el propio presupuesto es de ese material → él mismo.
+    - Si otro hermano es de ese material → ese hermano (así tres cálculos en un turno no se pisan).
+    - Si el pedido tiene hermanos pero ninguno es de ese material → `None` (no se calcula en otro presupuesto).
+    - Si el presupuesto no es parte de un pedido con hermanos → el mismo (comportamiento de siempre).
+    Devuelve (quote_o_None, hay_hermanos)."""
+    from sqlalchemy import or_, select
+
+    from app.models.quote import Quote
+    from app.modules.quote_engine.text_parser import _same_material
+
+    raiz = quote.parent_quote_id or quote.id
+    grupo = (await db.execute(
+        select(Quote).where(or_(Quote.id == raiz, Quote.parent_quote_id == raiz))
+    )).scalars().all()
+    if len(grupo) < 2 or not (material or "").strip():
+        return quote, False
+    if _same_material(quote.material, material):
+        return quote, True
+    for h in grupo:
+        if h.id != quote.id and _same_material(h.material, material):
+            return h, True
+    return None, True

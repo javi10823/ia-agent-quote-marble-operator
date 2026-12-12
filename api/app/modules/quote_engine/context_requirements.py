@@ -297,6 +297,18 @@ def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | No
             tot["valor"] = round(tot["valor"] + agregado, 2)
 
 
+def servicios_del_quote(spa: dict | None, bd: dict | None) -> dict:
+    """Deja solo las respuestas de los ambientes que ESTE presupuesto tiene.
+
+    El Paso 2 se contesta una vez por pedido, pero cada presupuesto (uno por material) puede traer solo
+    una parte de los ambientes: el de solo vanitory no paga el anafe ni la pileta de la cocina.
+    Si el presupuesto no tiene ambientes identificables, no se filtra nada."""
+    claves = {a["clave"] for a in ambientes_del_quote(bd)}
+    if not claves or not isinstance(spa, dict):
+        return dict(spa or {})
+    return {k: v for k, v in spa.items() if normalizar_ambiente(k) in claves}
+
+
 def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None) -> dict:
     """Lo que contestó el operador por ambiente → lo que lee el cálculo. Función pura.
 
@@ -364,3 +376,45 @@ def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: l
             aplicar_zocalo_trasero(bd, alto, sector_ids=a["sector_ids"])
     if textos:
         bd["zocalo"] = " · ".join(textos)
+
+
+def bloque_datos_confirmados(quote: Any) -> str:
+    """Texto para el prompt del agente con lo que el operador ya contestó en el Paso 2.
+
+    Sin esto el agente no veía nada de eso (el Paso 2 confirma con `answers: []`) y volvía a preguntar
+    la localidad, la pileta, el zócalo y el material (banco G01-G06). Vacío si el Paso 2 no se confirmó."""
+    bd = getattr(quote, "quote_breakdown", None) or {}
+    if not bd.get("verified_context_analysis"):
+        return ""
+    ctx = contexto_desde_quote(quote)
+    lineas: list[str] = []
+
+    def _add(etq: str, v: Any) -> None:
+        if not _vacio(v) and v is not None:
+            lineas.append(f"- {etq}: {v}")
+
+    _add("Cliente", ctx.get("client_name"))
+    _add("Obra", ctx.get("project"))
+    _add("Material de ESTE presupuesto", ctx.get("material"))
+    _add("Localidad (flete)", ctx.get("localidad"))
+    if ctx.get("anafe") is not None:
+        lineas.append(f"- Anafe: {'sí' if ctx['anafe'] else 'no'}")
+    spa = servicios_del_quote(ctx.get("servicios_por_ambiente"), bd)
+    if spa:
+        for clave, r in spa.items():
+            if isinstance(r, dict):
+                partes = [f"{k}: {v}" for k, v in r.items() if k != "clave" and not _vacio(v)]
+                lineas.append(f"- {clave.title()}: " + ", ".join(partes))
+    else:
+        _add("Pileta", ctx.get("pileta"))
+        _add("Zócalo", ctx.get("zocalo"))
+    if ctx.get("colocacion") is not None:
+        lineas.append(f"- Colocación: {'sí' if ctx['colocacion'] else 'no'}")
+    _add("Plazo", ctx.get("plazo"))
+    if not lineas:
+        return ""
+    return (
+        "## DATOS CONFIRMADOS EN EL PASO 2 — NO LOS VUELVAS A PREGUNTAR\n"
+        "El operador ya contestó esto en el formulario. Usalo tal cual en el cálculo; "
+        "no lo preguntes de nuevo ni pidas confirmarlo.\n" + "\n".join(lineas)
+    )
