@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
 
-_CHIP = re.compile(r"(?i)^\s*(cliente|ambiente|plazo):\s*\S")
+_CHIP = re.compile(r"(?i)^\s*(cliente|ambiente|plazo):(\s*\S.*)?$")
 _MATERIAL_WORD = re.compile(
     r"\b(silestone|dekton|neolith|puraprima|pura\s*prima|purastone|pura\s*stone|laminatto|granito|m[aá]rmol|marmol|cuarzo"
     r"|negro\s+brasil|gris\s+mara|negro\s+absoluto|blanco\s+norte)\b"
@@ -114,12 +114,76 @@ def _norm_fam(w: str) -> str:
     return unicodedata.normalize("NFKD", w).encode("ascii", "ignore").decode().lower()
 
 
+_DESCRIPTORES = {"brillitos", "brillos", "brillante", "glitter", "granulado", "moteado", "punteado", "liso", "lisos", "veteado", "veteados"}
+_COLORES_SUELTOS = {"blanco", "blancos", "negro", "negros", "gris", "grises", "beige", "crema", "marron", "verde", "azul"}
+_FRAGMENTO_EN = re.compile(r"\ben\s+(?:el\s+|la\s+|los\s+|las\s+)?([A-Za-zÁÉÍÓÚÑáéíóúñ ]{3,40}?)(?=\s*[,.;:()]|\s*$|\s+(?:con|sin|q|que)\b)", re.IGNORECASE)
+
+
+def _material_de_alternativa(linea: str, ini: int, nombre: str) -> str:
+    """«blanco» suelto, dicho junto a «el cuarzo con brillitos»: se arma «Blanco con brillitos» para poder buscarlo."""
+    if nombre.lower() not in _COLORES_SUELTOS:
+        return nombre
+    desc = [w for w in _PALABRA.findall(linea[:ini]) if w.lower() in _DESCRIPTORES]
+    return f"{nombre} con {' '.join(desc)}" if desc else nombre
+
+
+def _pide_atributos(frag: str) -> bool:
+    from app.modules.quote_engine.material_atributos import pide_atributos
+
+    return pide_atributos(frag) is not None
+
+
+def _material_fijo(linea: str, excluir: set[str]) -> str | None:
+    """Material que una línea (fuera de las alternativas) pide para SU ambiente: «baños: 2 mesadas de 1,20 en travertino»."""
+    from app.modules.quote_engine.material_resolver import distintiva, resolver_material
+
+    for m in _FRAGMENTO_EN.finditer(linea):
+        frag = m.group(1).strip()
+        if not frag or frag.lower() in excluir or any(w.lower() in _STOP for w in frag.split()):
+            continue
+        if frag.lower() in _COLORES_SUELTOS:
+            continue
+        r = resolver_material(frag)
+        top = (r["candidatos"] or [{"score": 0}])[0]["score"]
+        # «travertino» solo calza con 4 del catálogo: es claramente un material, el Paso 2 pregunta cuál.
+        if top >= 0.9 and not _pide_atributos(frag):
+            return r["nombre"] if r["confiable"] and r["nombre"] else frag.title()
+    return None
+
+
+def _cadena_en_linea(linea: str) -> tuple[int, int, list[str]] | None:
+    """(inicio, fin, nombres) si la línea nombra DOS o más materiales unidos solo por conectores («A o en B»)."""
+    men = _menciones(linea)
+    if len(men) < 2:
+        return None
+    nombres: list[str] = []
+    for _, _, n in men:
+        if n.lower() not in [x.lower() for x in nombres]:
+            nombres.append(n)
+    concretos = [n for n in nombres if len(n.split()) > 1 or n.split()[0].lower() not in {"granito", "marmol", "mármol", "cuarzo"}]
+    if len(concretos) < 2 or len(nombres) != len(men):
+        return None
+    for a, b in zip(men, men[1:]):
+        if not _CONECTOR.match(linea[a[1]:b[0]]):
+            return None
+    return men[0][0], men[-1][1], nombres
+
+
+def _reemplazar_cadena(linea: str, ini: int, fin: int, nombre: str) -> str:
+    prefijo = re.sub(r"(?i)\b(?:en|con)\s+$", "", linea[:ini])
+    resto = re.sub(r"(?i)\s*\(\s*cotizar\s+(?:las\s+)?(?:2|dos|ambas)\s*\)", "", linea[fin:])
+    return (prefijo + ("en " if prefijo.rstrip() != linea[:ini].rstrip() else "") + nombre + resto).strip()
+
+
 def alternativas_split(text: str) -> "Split | None":
     """El brief nombra DOS materiales para las mismas piezas («mesada de 1,20 x 0,60 en silestone y en mármol»).
 
     No hay líneas que repartir: cada material lleva TODAS las piezas. Solo aplica si las menciones forman
     una cadena unida por conectores («y», «e», «o», «,», «/», «en») sin medidas ni otras palabras en el medio;
     si los materiales aparecen en lugares distintos del texto, es el caso de siempre (la IA separa por líneas).
+
+    Si otras líneas piden OTRO material para su ambiente («baños: … en travertino»), esas líneas no entran a las
+    opciones: van en su propio presupuesto, y las líneas sin material (pileta, plazo…) valen para todos.
     """
     lines = number_lines(text)
     chips = chip_line_indexes(lines)
@@ -139,18 +203,46 @@ def alternativas_split(text: str) -> "Split | None":
         if not _CONECTOR.match(body[a[1]:b[0]]):
             return None
     ini, fin = men[0][0], men[-1][1]
-    # «en silestone blanco norte y en marmol carrara»: se saca el «en» que precede a la primera mención
-    prefijo = re.sub(r"(?i)\b(?:en|con)\s+$", "", body[:ini])
+    # línea (índice en `lines`) donde está la cadena de opciones
+    acumulado, linea_alt = 0, body_idx[0]
+    for i in body_idx:
+        if acumulado + len(lines[i]) >= ini:
+            linea_alt = i
+            break
+        acumulado += len(lines[i]) + 1
+    materiales = [_material_de_alternativa(body, ini, n) for n in nombres]
+    # líneas que piden OTRO material para su ambiente
+    fijas = {}
+    for i in body_idx:
+        if i == linea_alt:
+            continue
+        mat = _material_fijo(lines[i], {n.lower() for n in nombres})
+        if mat and mat.lower() not in [m.lower() for m in materiales]:
+            fijas[i] = mat
+    pre = "\n".join(lines[i] for i in chips)
+
+    def _armar(indices: list[int], texto_alt: str | None) -> str:
+        cuerpo = "\n".join(texto_alt if (i == linea_alt and texto_alt is not None) else lines[i] for i in indices)
+        return (pre + "\n\n" if pre else "") + cuerpo.strip()
+
+    resto = [i for i in body_idx if i not in fijas]
     textos: list[str] = []
-    for n in nombres:
-        cuerpo = (prefijo + ("en " if prefijo.rstrip() != body[:ini].rstrip() else "") + n + body[fin:]).strip()
-        pre = "\n".join(lines[i] for i in chips)
-        textos.append((pre + "\n\n" if pre else "") + cuerpo)
-    return Split(
-        lineas=lines, chips=chips, comun=[],
-        secciones=[Section(nombre="", material=n, lineas=body_idx) for n in nombres],
-        textos=textos,
-    )
+    secciones: list[Section] = []
+    for n, mat in zip(nombres, materiales):
+        ini_l = body.index(lines[linea_alt]) if lines[linea_alt] in body else 0
+        rel = ini - ini_l
+        rel_fin = fin - ini_l
+        textos.append(_armar(resto, _reemplazar_cadena(lines[linea_alt], max(rel, 0), max(rel_fin, 0), mat)))
+        secciones.append(Section(nombre="", material=mat, lineas=resto, alternativa=True))
+    por_material: dict[str, list[int]] = {}
+    for i, mat in fijas.items():
+        por_material.setdefault(mat, []).append(i)
+    comunes = [i for i in body_idx if i not in fijas and i != linea_alt]
+    for mat, idxs in por_material.items():
+        etiqueta = (lines[idxs[0]].split(":", 1)[0].strip() if ":" in lines[idxs[0]] else "")[:30]
+        textos.append(_armar(sorted(set(comunes) | set(idxs)), None))
+        secciones.append(Section(nombre=etiqueta.title(), material=mat, lineas=sorted(set(comunes) | set(idxs))))
+    return Split(lineas=lines, chips=chips, comun=[], secciones=secciones, textos=textos)
 
 
 @dataclass
@@ -158,6 +250,8 @@ class Section:
     nombre: str
     material: str
     lineas: list[int]
+    # Es una opción entre materiales («en A o en B»): el cliente elige UNA, así que lleva su propio flete.
+    alternativa: bool = False
 
 
 @dataclass
@@ -246,7 +340,43 @@ def build_split(lines: list[str], data: object) -> Split | None:
         return None
     sp = Split(lineas=lines, chips=chips, comun=sorted(set(comun)), secciones=secciones)
     _repartir_encabezados(sp)
+    _expandir_alternativas(sp)
     return sp
+
+
+def _expandir_alternativas(sp: "Split") -> None:
+    """«isla en neolith cement o en silestone dusk (cotizar las 2)» dentro de UNA sección: la sección se abre en una
+    opción por material (la IA solo agrupa líneas y se quedaba con una de las dos)."""
+    base = [sp.section_text(i) for i in range(len(sp.secciones))]
+    nuevas: list[Section] = []
+    textos: list[str] = []
+    cambio = False
+    for i, sec in enumerate(sp.secciones):
+        texto = base[i]
+        lineas = texto.split("\n")
+        hallada = None
+        for k, l in enumerate(lineas):
+            if _CHIP.match(l):
+                continue
+            ch = _cadena_en_linea(l)
+            if ch:
+                hallada = (k, ch)
+                break
+        if not hallada:
+            nuevas.append(sec)
+            textos.append(texto)
+            continue
+        cambio = True
+        k, (ini, fin, nombres) = hallada
+        raiz = re.sub(r"(?i)\s*opci[oó]n\s*\d+\s*$", "", sec.nombre or "").strip()
+        for n, nombre in enumerate(nombres, start=1):
+            mat = _material_de_alternativa(lineas[k], ini, nombre)
+            nl = list(lineas)
+            nl[k] = _reemplazar_cadena(lineas[k], ini, fin, mat)
+            textos.append("\n".join(nl))
+            nuevas.append(Section(nombre=f"{raiz} opción {n}".strip(), material=mat, lineas=sec.lineas, alternativa=True))
+    if cambio:
+        sp.secciones, sp.textos = nuevas, textos
 
 
 def _repartir_encabezados(sp: "Split") -> None:

@@ -245,6 +245,16 @@ def _build_assumptions(
     has_cocina = any((s.get("tipo") or "").lower() == "cocina" for s in sectores)
     has_banio = any((s.get("tipo") or "").lower() in ("baño", "banio") for s in sectores)
 
+    # Piezas que el brief nombra pero sin medida («el baño, después te paso la medida»): no se inventan ni se
+    # pierden en silencio; se avisan para que el operador las cargue en el despiece.
+    if dual_result.get("sin_medida"):
+        assumptions.append({
+            "field": "Piezas sin medida",
+            "value": ", ".join(dual_result["sin_medida"]),
+            "source": "brief",
+            "note": "El pedido las nombra pero no trae la medida: no entran al cálculo hasta que las agregues en el despiece.",
+        })
+
     # Regla D'Angelo: en cocina, pileta SIEMPRE empotrada (no apoyo).
     # Solo agregar la assumption si hay cocina Y pileta mencionada/detectada,
     # Y el brief NO declaró explícitamente `pileta_type="apoyo"` (Bug 4

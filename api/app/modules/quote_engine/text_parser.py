@@ -95,11 +95,40 @@ Respondé SOLO con JSON válido, sin markdown ni explicaciones:
 PARSE_SYSTEM = _parse_system()
 
 
-async def parse_measurements(notes: str, material: str, project: str = "") -> dict | None:
-    """Parse free-text measurements into structured pieces using Claude.
+_INTENTOS_LECTURA = 3
+_AVISO_REINTENTO = (
+    "\n\n(Intento anterior sin resultado: devolvé SOLO el objeto JSON, sin texto antes ni después, y extraé TODAS las "
+    "piezas con medida que aparezcan en el texto.)"
+)
 
-    Returns dict with 'pieces' and parameters, or None if parsing fails.
-    """
+
+async def parse_measurements(notes: str, material: str, project: str = "") -> dict | None:
+    """Lee las medidas del texto; reintenta si el modelo contestó algo inservible (JSON con texto de más, vacío,
+    sin piezas). Es no determinístico: una sola llamada fallaba al azar y el presupuesto quedaba sin tarjeta."""
+    for intento in range(_INTENTOS_LECTURA):
+        res = await _parse_measurements_una_vez(notes, material, project, aviso=_AVISO_REINTENTO if intento else "")
+        if res is not None:
+            return res
+        if not notes or not notes.strip():
+            return None
+        logger.warning(f"Lectura de medidas sin resultado (intento {intento + 1}/{_INTENTOS_LECTURA})")
+    return None
+
+
+def _json_del_texto(text: str):
+    """Primer objeto JSON del texto (ignora ``` y cualquier cosa antes o después)."""
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        text = text[:-3] if text.endswith("```") else text
+    i = text.find("{")
+    if i < 0:
+        raise json.JSONDecodeError("sin objeto JSON", text, 0)
+    obj, _ = json.JSONDecoder().raw_decode(text[i:])
+    return obj
+
+
+async def _parse_measurements_una_vez(notes: str, material: str, project: str = "", aviso: str = "") -> dict | None:
+    """Una llamada al modelo. Devuelve dict con 'pieces' y parámetros, o None si no sirvió."""
     if not notes or not notes.strip():
         return None
 
@@ -109,7 +138,7 @@ async def parse_measurements(notes: str, material: str, project: str = "") -> di
         user_msg = f"Material: {material}\n"
         if project:
             user_msg += f"Proyecto: {project}\n"
-        user_msg += f"\nTexto del cliente:\n{notes}"
+        user_msg += f"\nTexto del cliente:\n{notes}" + aviso
 
         response = await client.messages.create(
             model=settings.ANTHROPIC_MODEL,
@@ -133,24 +162,27 @@ async def parse_measurements(notes: str, material: str, project: str = "") -> di
         # Haiku se quedó sin presupuesto antes de cerrar el JSON.
         stop_reason = getattr(response, "stop_reason", None)
 
-        # Strip markdown code fences if present
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1] if "\n" in text else text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-            text = text.strip()
-
-        parsed = json.loads(text)
+        parsed = _json_del_texto(text)
 
         # Validate minimum structure
         if not parsed.get("pieces") or not isinstance(parsed["pieces"], list):
             logger.warning(f"Parser returned no pieces: {text[:200]}")
             return None
 
+        # Una pieza sin medida («el baño de arriba, después te paso la medida») no tira abajo todo el pedido:
+        # se saca de la lectura, se avisa en la tarjeta (m2_warning) y el operador la agrega en el despiece.
+        con_medida, sin_medida = [], []
         for p in parsed["pieces"]:
-            if "largo" not in p or not isinstance(p["largo"], (int, float)):
+            if "largo" in p and isinstance(p["largo"], (int, float)) and not isinstance(p["largo"], bool):
+                con_medida.append(p)
+            else:
                 logger.warning(f"Piece missing largo: {p}")
-                return None
+                sin_medida.append(str(p.get("description") or "una pieza").strip())
+        if not con_medida:
+            return None
+        parsed["pieces"] = con_medida
+        if sin_medida:
+            parsed["sin_medida"] = sin_medida
 
         logger.info(f"Parsed {len(parsed['pieces'])} pieces from text ({len(notes)} chars)")
         return parsed
@@ -559,7 +591,11 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         "source": "TEXT",
         "view_type": "texto",
         "view_type_reason": "Card generada desde texto del operador (sin plano adjunto)",
-        "m2_warning": None,
+        "m2_warning": (
+            "No se leyó la medida de: " + ", ".join(parsed["sin_medida"]) + ". Agregala en el despiece."
+            if parsed.get("sin_medida") else None
+        ),
+        "sin_medida": list(parsed.get("sin_medida") or []),
         "_retry": True,
     }
 
