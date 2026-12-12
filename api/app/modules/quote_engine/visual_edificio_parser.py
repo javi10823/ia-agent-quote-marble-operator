@@ -31,7 +31,13 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ───────────────────────────────────────────────────────────────
 
-EXTRACTION_MODEL = "claude-sonnet-4-20250514"
+def extraction_model() -> str:
+    """Modelo de lectura de planos de edificio: el de la config (el ID fijo anterior fue retirado por Anthropic)."""
+    from app.core.config import settings
+
+    return settings.ANTHROPIC_MODEL
+
+
 MAX_CONCURRENCY = 3
 MAX_TOKENS_PER_PAGE = 4000
 DPI = 200  # Balance quality vs token cost
@@ -150,12 +156,18 @@ def _build_extraction_request(page_image: bytes) -> dict:
 
     Separated so asyncio.to_thread can call client.messages.create with these args.
     """
+    from app.modules.quote_engine.scanned_plan_pieces import params_de_modelo
+
+    # Los modelos 4.x aceptan temperature=0 (pipeline determinístico, lección #57); los 5.x la rechazan y
+    # piensan antes de responder: necesitan más margen de max_tokens.
+    base = params_de_modelo(extraction_model())
+    params = (
+        {"model": base["model"], "max_tokens": MAX_TOKENS_PER_PAGE, "temperature": 0}
+        if "temperature" in base
+        else {"model": base["model"], "max_tokens": base["max_tokens"]}
+    )
     return {
-        "model": EXTRACTION_MODEL,
-        "max_tokens": MAX_TOKENS_PER_PAGE,
-        # temperature=0 universal en pipeline determinístico
-        # (lección #57 generalizada · sub-PR 22.3)
-        "temperature": 0,
+        **params,
         "system": EXTRACTION_SYSTEM_PROMPT,
         "messages": [{
             "role": "user",
