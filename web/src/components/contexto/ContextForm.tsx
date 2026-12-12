@@ -75,12 +75,28 @@ export const GROUPS: Group[] = [
 ];
 
 /** Datos que el presupuesto necesita sí o sí (los mismos que valida el backend). */
-const REQUERIDOS: Array<{ name: keyof ContextData; apiName: string; label: string; hint: string; type?: "text" | "boolean" }> = [
+const REQUERIDOS: Array<{ name: keyof ContextData; apiName: string; label: string; hint: string; type?: "text" | "boolean" | "opciones"; opciones?: string[] }> = [
   { name: "cliente", apiName: "client_name", label: "Cliente", hint: "arquitecta / razón social" },
   { name: "project", apiName: "project", label: "Obra", hint: "título del sector en el PDF" },
   { name: "material", apiName: "material", label: "Material", hint: "piedra o engineered, como figura en el catálogo" },
   { name: "localidad", apiName: "localidad", label: "Localidad", hint: "obra · ciudad (define el flete)" },
   { name: "anafe", apiName: "anafe", label: "Anafe", hint: "¿lleva anafe?", type: "boolean" },
+  {
+    name: "pileta",
+    apiName: "pileta",
+    label: "Pileta",
+    hint: "tipo de pileta",
+    type: "opciones",
+    opciones: ["Empotrada", "De apoyo", "Integrada", "No lleva"],
+  },
+  {
+    name: "zocalo",
+    apiName: "zocalo",
+    label: "Zócalo",
+    hint: "contra pared · ¿lleva? ¿de cuánto?",
+    type: "opciones",
+    opciones: ["No lleva", "Sí, 5 cm", "Sí, 7 cm", "Sí, 10 cm"],
+  },
 ];
 
 function FaltaCampo({
@@ -99,7 +115,22 @@ function FaltaCampo({
       <label htmlFor={id} style={{ fontWeight: 600, fontSize: 14 }}>
         {def.label} <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {def.hint}</span>
       </label>
-      {def.type === "boolean" ? (
+      {def.type === "opciones" ? (
+        <div role="group" aria-label={def.label} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {(def.opciones ?? []).map((op) => (
+            <button
+              key={op}
+              type="button"
+              className="btn"
+              style={{ minHeight: 44, minWidth: 88 }}
+              data-testid={`context-falta-${def.name}-${op.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+              onClick={() => onCommit(op)}
+            >
+              {op}
+            </button>
+          ))}
+        </div>
+      ) : def.type === "boolean" ? (
         <div role="group" aria-label={def.label} style={{ display: "flex", gap: 8 }}>
           {[true, false].map((v) => (
             <button
@@ -174,8 +205,6 @@ export function ContextForm({
 }: Props) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
-  // Zócalo sin contestar: antes de seguir se le pregunta al operador si está seguro de que NO lleva.
-  const [preguntarZocalo, setPreguntarZocalo] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [serverFaltantes, setServerFaltantes] = useState<ContextFaltante[]>([]);
   // Datos obligatorios: la IA ya los infirió del brief y del plano. Solo se piden los que no
@@ -206,24 +235,15 @@ export function ContextForm({
       localidad: t(context.localidad.value),
       plazo: t(context.plazo.value),
       tipo_obra: context.tipo_obra.value,
+      pileta: t(context.pileta.value),
+      zocalo: t(context.zocalo.value),
       ...(anafe.origin === "FALTA" && anafe.edited !== true ? {} : { anafe: anafe.value }),
     };
   }
 
   // Confirmar el Paso 2: primero el backend valida que estén TODOS los datos obligatorios (si falta
   // alguno responde cuáles y no guarda nada); recién después se promueve el contexto y se pasa al despiece.
-  const zocaloSinDefinir = context.zocalo.origin === "FALTA" && context.zocalo.edited !== true;
-
-  function pedirConfirmacion() {
-    if (zocaloSinDefinir) {
-      setPreguntarZocalo(true);
-      return;
-    }
-    void handleConfirm();
-  }
-
   async function handleConfirm() {
-    setPreguntarZocalo(false);
     setConfirming(true);
     setConfirmError(null);
     setServerFaltantes([]);
@@ -412,31 +432,12 @@ export function ContextForm({
           type="button"
           className="btn primary"
           data-testid="confirm-context"
-          onClick={pedirConfirmacion}
+          onClick={handleConfirm}
           disabled={confirming || saving || faltan.length > 0}
           title={faltan.length > 0 ? `Falta: ${faltan.map((f) => f.label).join(", ")}` : undefined}
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
-        {preguntarZocalo && (
-          <div
-            role="alertdialog"
-            data-testid="zocalo-confirm"
-            style={{ marginTop: 10, padding: 12, border: "1px solid var(--line, #444)", borderRadius: 10, fontSize: 14 }}
-          >
-            <div style={{ marginBottom: 8 }}>
-              El zócalo no figura en el brief. ¿Estás seguro de que <b>no lleva zócalo</b>?
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button type="button" className="btn primary" data-testid="zocalo-confirm-no-lleva" onClick={() => void handleConfirm()}>
-                Sí, no lleva zócalo
-              </button>
-              <button type="button" className="btn ghost" data-testid="zocalo-confirm-volver" onClick={() => setPreguntarZocalo(false)}>
-                Volver a completarlo
-              </button>
-            </div>
-          </div>
-        )}
         {faltan.length > 0 && (
           <div data-testid="context-confirm-reason" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}>
             Para continuar completá: {faltan.map((f) => f.label).join(", ")}.

@@ -7234,6 +7234,18 @@ class AgentService:
                 except Exception as e:
                     logging.warning(f"Could not read pileta field from quote {save_to_qid}: {e}")
 
+            # El operador contestó «No lleva pileta» en el Paso 2: manda sobre lo que diga el modelo o el texto.
+            try:
+                _np = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                if _np is not None and (_np.quote_breakdown or {}).get("pileta_qty_cero"):
+                    inputs["pileta"] = None
+                    inputs["pileta_qty"] = 0
+                    inputs["pileta_apoyo_extra"] = 0
+                    inputs.pop("pileta_sku", None)
+                    inputs.pop("pileta_modelos", None)
+            except Exception as _e_np:  # noqa: BLE001
+                logging.warning(f"[pileta-no-lleva] no se pudo evaluar: {_e_np}")
+
             # Gather all operator text for keyword detection (used in multiple checks)
             _pileta_all_text = current_user_message.lower()
             if conversation_history:
@@ -7554,28 +7566,18 @@ class AgentService:
             except Exception as _e_fo:  # noqa: BLE001
                 logging.warning(f"[brief-guard-flete-obra] no se pudo evaluar: {_e_fo}")
 
-            # Guard 1g: el plazo que escribió el operador («Plazo: 30 días») manda sobre el que
-            # inventa el modelo (prueba 30/11: salía «30 días desde la toma de medidas» en 2 de 3).
+            # Guard 1g: el plazo es de TALLER, no del cliente: «30 días desde la toma de medidas» (config
+            # delivery_days). Lo que el brief diga («Plazo: 2 semanas») no manda; solo manda lo que el operador
+            # corrigió a mano en el Paso 2 (queda en quote_breakdown.plazo).
             try:
-                _plazo_brief = None
-                _user_texts = [current_user_message or ""]
-                for _m in (conversation_history or []):
-                    if _m.get("role") != "user":
-                        continue
-                    _c = _m.get("content", "")
-                    if isinstance(_c, str):
-                        _user_texts.append(_c)
-                    elif isinstance(_c, list):
-                        _user_texts.extend(b.get("text", "") for b in _c if isinstance(b, dict) and b.get("type") == "text")
-                for _t in _user_texts:
-                    _plazo_brief = (_extract_quote_info(_t) or {}).get("plazo")
-                    if _plazo_brief:
-                        break
-                if _plazo_brief and str(inputs.get("plazo") or "").strip() != str(_plazo_brief).strip():
+                _pz_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _pz_bd = (_pz_q.quote_breakdown or {}) if _pz_q is not None else {}
+                _plazo_taller = str(_pz_bd.get("plazo") or "").strip() or _plazo_defecto()
+                if str(inputs.get("plazo") or "").strip() != _plazo_taller:
                     logging.warning(
-                        f"[brief-guard-plazo] {save_to_qid}: brief dice {_plazo_brief!r} | sonnet={inputs.get('plazo')!r}"
+                        f"[brief-guard-plazo] {save_to_qid}: taller={_plazo_taller!r} | sonnet={inputs.get('plazo')!r}"
                     )
-                    inputs["plazo"] = str(_plazo_brief).strip()
+                    inputs["plazo"] = _plazo_taller
             except Exception as _e_pz:  # noqa: BLE001
                 logging.warning(f"[brief-guard-plazo] no se pudo evaluar: {_e_pz}")
 

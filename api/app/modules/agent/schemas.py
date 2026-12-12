@@ -156,6 +156,7 @@ class ContextConfirmRequest(BaseModel):
     anafe: Optional[bool] = None
     colocacion: Optional[bool] = None
     pileta: Optional[str] = Field(None, max_length=50)
+    zocalo: Optional[str] = Field(None, max_length=100)
     plazo: Optional[str] = Field(None, max_length=200)
     forma_pago: Optional[str] = Field(None, max_length=200)
     tipo_obra: Optional[str] = Field(None, pattern=r"^(particular|edificio)$")

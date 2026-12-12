@@ -34,11 +34,11 @@ async def test_presupuesto_sin_contexto_avisa_que_datos_faltan(client, db_sessio
     r = await client.get(f"/api/quotes/{qid}/pieces")
     assert r.status_code == 200, r.text
     codes = [f["code"] for f in r.json()["summary"]["contexto_incompleto"]]
-    assert codes == ["falta_material", "falta_localidad", "falta_anafe"]
+    assert codes == ["falta_material", "falta_localidad", "falta_anafe", "falta_pileta", "falta_zocalo"]
 
 
 @pytest.mark.asyncio
 async def test_presupuesto_completo_no_avisa(client, db_session):
-    qid = await _seed(db_session, material="Silestone Blanco Norte", localidad="Rosario", bd={"anafe": False})
+    qid = await _seed(db_session, material="Silestone Blanco Norte", localidad="Rosario", bd={"anafe": False, "pileta": "Empotrada", "zocalo": "No lleva"})
     r = await client.get(f"/api/quotes/{qid}/pieces")
     assert r.json()["summary"]["contexto_incompleto"] == []

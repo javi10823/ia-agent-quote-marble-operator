@@ -401,12 +401,15 @@ def _build_assumptions(
     })
 
     # Demora default
-    demora = analysis.get("demora_dias") or config_defaults.get("default_delivery_days", "30 días")
+    # El plazo es del taller («30 días desde la toma de medidas»), no lo que pida el cliente: lo que diga el
+    # brief no manda. El operador lo puede corregir a mano en el Paso 2.
+    demora = config_defaults.get("default_delivery_days", "30 días")
     demora_str = demora if isinstance(demora, str) else f"{demora} días"
     assumptions.append({
         "field": "Demora",
         "value": demora_str,
-        "source": "brief" if analysis.get("demora_dias") else "config_default",
+        "source": "config_default",
+        "note": "Plazo del taller, desde la toma de medidas.",
     })
 
     # Tipo particular/edificio

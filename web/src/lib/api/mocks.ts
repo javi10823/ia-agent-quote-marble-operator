@@ -127,7 +127,10 @@ export async function getContextForQuote(
     seeded.localidad = { value: null, origin: "FALTA" };
     seeded.anafe = { value: false, origin: "FALTA" };
   }
-  if (sinZocalo) seeded.zocalo = { value: null, origin: "FALTA" };
+  if (sinZocalo) {
+    seeded.zocalo = { value: null, origin: "FALTA" };
+    seeded.pileta = { value: null, origin: "FALTA" };
+  }
   _contextStore.set(quoteId, seeded);
   return seeded;
 }

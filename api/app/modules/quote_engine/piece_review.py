@@ -67,9 +67,11 @@ def _otros_presupuestos_warnings(dual_read: dict | None) -> list[str]:
     otros = dr.get("otros_presupuestos") or []
     if otros:
         nombres = ", ".join(str(o.get("material") or o.get("nombre")) for o in otros)
+        n = len(otros)
+        resto = "El otro presupuesto está" if n == 1 else f"Los otros {n} presupuestos están"
         out.append(
-            f"El pedido tenía varios materiales: este presupuesto es solo uno. Los otros {len(otros)} "
-            f"({nombres}) están armados aparte; los ves en el menú «Variantes» de arriba."
+            f"El pedido tiene {n + 1} materiales y se armó un presupuesto por cada uno. Este es solo uno. "
+            f"{resto} aparte ({nombres}): lo ves en el menú «Variantes» de arriba."
         )
     if dr.get("flete_en_principal"):
         out.append(

@@ -33,7 +33,12 @@ async def _build_one(
     project = (
         (info.get("project") if obra_explicita else None) or section.nombre or info.get("project") or base.get("project") or ""
     )
-    material = info.get("material") or section.material
+    # El material de la sección (ya resuelto con su familia: «Granito Negro Brasil») manda sobre lo que la extracción
+    # por texto saque del renglón («Negro Brasil» a secas, sin familia, no se encuentra en el catálogo).
+    from app.modules.quote_engine.brief_splitter import _FAMILIAS
+
+    _mi = info.get("material")
+    material = _mi if _mi and any(f in _mi.lower() for f in _FAMILIAS) else (section.material or _mi)
     card = await parse_card(text, material or "", project)
     if not card:
         logger.warning("[material-siblings] sección %s sin medidas legibles", section.nombre)
@@ -101,3 +106,46 @@ async def create_material_siblings(
         ))
         created.append({"id": qid, "material": res["material"], "nombre": res["nombre"]})
     return created, failed
+
+
+# Datos del pedido que valen para TODOS los materiales (el material y las piezas no).
+_COMPARTIDOS_COL = ("localidad", "anafe", "pileta", "colocacion", "client_name", "project")
+_COMPARTIDOS_BD = ("localidad", "anafe", "pileta", "pileta_qty_cero", "zocalo", "plazo", "forma_pago", "tipo_obra", "colocacion")
+
+
+async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
+    """Lo que el operador contestó en un presupuesto (localidad, anafe, pileta, zócalo…) se copia a los
+    otros materiales del mismo pedido, solo donde todavía está vacío. Sin esto, el segundo material quedaba
+    sin localidad (sin flete) y sin anafe aunque ya se hubieran contestado. Devuelve los ids tocados."""
+    from sqlalchemy import or_, select, update
+
+    from app.models.quote import Quote
+    from app.modules.quote_engine.context_requirements import aplicar_zocalo_trasero, zocalo_lleva
+
+    raiz = quote.parent_quote_id or quote.id
+    hermanos = (await db.execute(
+        select(Quote).where(or_(Quote.id == raiz, Quote.parent_quote_id == raiz), Quote.id != quote.id)
+    )).scalars().all()
+    tocados: list[str] = []
+    for h in hermanos:
+        if getattr(h, "quote_kind", None) not in (None, "obra_material", "standard") and h.id != raiz:
+            continue
+        hbd = dict(h.quote_breakdown or {})
+        hcols: dict = {}
+        for k in _COMPARTIDOS_COL:
+            if k in cols and cols[k] is not None and getattr(h, k, None) in (None, "") and not (k in ("anafe", "colocacion") and getattr(h, k, None)):
+                hcols[k] = cols[k]
+        for k in _COMPARTIDOS_BD:
+            if k in bd and bd[k] not in (None, "") and hbd.get(k) in (None, ""):
+                hbd[k] = bd[k]
+        if "anafe" in bd and "anafe" not in (h.quote_breakdown or {}):
+            hcols["anafe"] = bd["anafe"]
+        if str(bd.get("zocalo") or "").startswith("Sí") and not any(
+            t.get("zocalos") for s_ in ((hbd.get("dual_read_result") or {}).get("sectores")) or [] for t in s_.get("tramos") or []
+        ):
+            aplicar_zocalo_trasero(hbd, zocalo_lleva(bd["zocalo"])[1])
+        if hcols or hbd != (h.quote_breakdown or {}):
+            hcols["quote_breakdown"] = hbd
+            await db.execute(update(Quote).where(Quote.id == h.id).values(**hcols))
+            tocados.append(h.id)
+    return tocados

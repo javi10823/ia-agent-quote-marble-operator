@@ -70,8 +70,8 @@ const STEPS: { label: string; detail: string; match: RegExp }[] = [
     match: /verific/i,
   },
   {
-    label: "Armando los presupuestos",
-    detail: "Calculo precios por material.",
+    label: "Armando el despiece",
+    detail: "Ordeno las piezas por material para que las revises.",
     match: /presupuesto|calculando|cat[aá]logos|precios/i,
   },
 ];
