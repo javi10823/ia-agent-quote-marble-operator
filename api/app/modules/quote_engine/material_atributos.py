@@ -94,15 +94,28 @@ def deducir(nombre: str, familia: str, vocab: dict | None = None) -> dict:
 
 
 def tabla() -> dict[str, dict]:
-    """{nombre normalizado → {color, textura, origen, nombre}} desde el catálogo `material-atributos`."""
-    from app.modules.agent.tools.catalog_tool import _load_catalog
+    """{nombre normalizado → {nombre, color, textura, origen}} para los materiales VIGENTES del catálogo.
 
+    La fila guardada en `material-atributos` (la que alguien revisó o corrigió) manda. Un material que
+    todavía no tiene fila —recién importado— se deduce de su nombre en el momento, así entra a las búsquedas
+    sin tener que regenerar nada. Una fila de un material que ya no está en el catálogo no se ofrece.
+    """
+    from app.modules.agent.tools.catalog_tool import _load_catalog
+    from app.modules.quote_engine.material_resolver import _catalogo
+
+    guardadas = {_norm(str(it.get("name") or "")): it for it in (_load_catalog("material-atributos") or [])}
+    vocab = vocabulario()
     out: dict[str, dict] = {}
-    for it in _load_catalog("material-atributos") or []:
-        nombre = str(it.get("name") or "").strip()
-        if nombre:
-            out[_norm(nombre)] = {"nombre": nombre, "color": it.get("color"), "textura": it.get("textura"),
-                                  "origen": it.get("origen")}
+    for nombre, familia in _catalogo():
+        k = _norm(nombre)
+        fila = guardadas.get(k)
+        if fila:
+            out[k] = {"nombre": nombre, "color": fila.get("color"), "textura": fila.get("textura"),
+                      "origen": fila.get("origen")}
+        else:
+            d = deducir(nombre, familia, vocab)
+            out[k] = {"nombre": nombre, "color": d["color"], "textura": d["textura"],
+                      "origen": "inferido del nombre (material nuevo)"}
     return out
 
 
