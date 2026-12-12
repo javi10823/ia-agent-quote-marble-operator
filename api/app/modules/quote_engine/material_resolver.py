@@ -49,6 +49,19 @@ def _tokens(s: str) -> list[str]:
     return [t for t in _norm(s).split() if t not in _RUIDO]
 
 
+def _canon_familia(t: str) -> str:
+    """«decton» → «dekton», «silestón» → «silestone»: una palabra casi igual a una familia es esa familia."""
+    if t in FAMILIAS or len(t) < 5:
+        return t
+    mejor, clave = 0.0, t
+    for f in FAMILIAS:
+        if len(f) >= 5:
+            r = SequenceMatcher(None, t, f).ratio()
+            if r > mejor:
+                mejor, clave = r, f
+    return clave if mejor >= 0.8 else t
+
+
 def _es_numero(t: str) -> bool:
     return bool(re.fullmatch(r"\d+(mm|cm)?", t))
 
@@ -151,7 +164,7 @@ def _resolver_base(texto: str, catalogo: list[tuple[str, str]] | None = None) ->
 def _resolver(texto: str, catalogo, filtrar_familia: bool) -> dict:
     """{nombre, confiable, exacto, score, candidatos:[{nombre, score}]}. Ver el docstring del módulo."""
     items = catalogo if catalogo is not None else _catalogo()
-    q_all = _tokens(texto)
+    q_all = [_canon_familia(t) for t in _tokens(texto)]
     familia = next((FAMILIAS[t] for t in q_all if t in FAMILIAS), None)
     q = [t for t in q_all if t not in FAMILIAS and not _es_numero(t)]
     vacio = {"nombre": None, "confiable": False, "exacto": False, "score": 0.0, "candidatos": []}

@@ -147,10 +147,20 @@ async def parse_measurements(notes: str, material: str, project: str = "") -> di
             logger.warning(f"Parser returned no pieces: {text[:200]}")
             return None
 
+        # Una pieza sin medida («el baño de arriba, después te paso la medida») no tira abajo todo el pedido:
+        # se saca de la lectura, se avisa en la tarjeta (m2_warning) y el operador la agrega en el despiece.
+        con_medida, sin_medida = [], []
         for p in parsed["pieces"]:
-            if "largo" not in p or not isinstance(p["largo"], (int, float)):
+            if "largo" in p and isinstance(p["largo"], (int, float)) and not isinstance(p["largo"], bool):
+                con_medida.append(p)
+            else:
                 logger.warning(f"Piece missing largo: {p}")
-                return None
+                sin_medida.append(str(p.get("description") or "una pieza").strip())
+        if not con_medida:
+            return None
+        parsed["pieces"] = con_medida
+        if sin_medida:
+            parsed["sin_medida"] = sin_medida
 
         logger.info(f"Parsed {len(parsed['pieces'])} pieces from text ({len(notes)} chars)")
         return parsed
@@ -559,7 +569,11 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         "source": "TEXT",
         "view_type": "texto",
         "view_type_reason": "Card generada desde texto del operador (sin plano adjunto)",
-        "m2_warning": None,
+        "m2_warning": (
+            "No se leyó la medida de: " + ", ".join(parsed["sin_medida"]) + ". Agregala en el despiece."
+            if parsed.get("sin_medida") else None
+        ),
+        "sin_medida": list(parsed.get("sin_medida") or []),
         "_retry": True,
     }
 

@@ -51,7 +51,9 @@ async def _build_one(
         "is_building": False,
     }
     # Alternativas («en A o en B»): el cliente elige UNA, así que cada presupuesto lleva su propio flete.
-    card["flete_en_principal"] = split.textos is None
+    # Un presupuesto que NO es una opción (p. ej. los baños en travertino al lado de dos opciones de cocina) no lleva
+    # flete propio: lo carga el principal.
+    card["flete_en_principal"] = split.textos is None or not section.alternativa
     context = await build_context(text, ctx_quote, card, cfg)
     return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"],
             "project": project, "material": material, "nombre": section.nombre}
