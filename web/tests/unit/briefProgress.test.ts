@@ -34,3 +34,18 @@ describe("activeStep · el paso sale solo de los avisos reales del agente", () =
     expect(activeStep([aviso("⏳ Esperando disponibilidad... (5s)")])).toBe(1);
   });
 });
+
+import { stepsFor } from "@/components/brief/BriefProcessing";
+describe("pasos del panel sin plano", () => {
+  it("con texto solo no menciona el plano", () => {
+    const t = stepsFor(false)
+      .map((s) => `${s.label} ${s.detail}`)
+      .join(" ")
+      .toLowerCase();
+    expect(t).not.toContain("plano");
+    expect(stepsFor(false)[1].label).toBe("Leyendo las medidas del texto");
+  });
+  it("con plano queda como estaba", () => {
+    expect(stepsFor(true)[1].label).toBe("Leyendo las medidas del plano");
+  });
+});
