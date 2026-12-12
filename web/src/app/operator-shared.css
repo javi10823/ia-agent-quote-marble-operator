@@ -5157,3 +5157,9 @@ body[data-audit="on"] .audit-tray { display: grid; }
 }
 .missing-required .mr-text { flex: 1 1 100%; font-size: 14px; }
 .missing-required .input { flex: 1 1 200px; min-width: 0; }
+
+/* Dato pendiente de Valentina: el botón del chat titila 3 veces y deja el globo «1» hasta que se responde. */
+.btn.chat-blink { animation: chat-blink 1.2s ease-in-out 3; position: relative; }
+.chat-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 8px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; }
+@keyframes chat-blink { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .btn.chat-blink { animation: none; } }

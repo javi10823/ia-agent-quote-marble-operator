@@ -38,6 +38,8 @@ interface Props {
    * de Valentina flagged. Click en btn-feedback → FeedbackBanner +
    * composer prefill. */
   flaggedPreset?: ChatFlaggedPreset | null;
+  /** Texto que ya viene escrito en el cuadro de respuesta (editable). */
+  composerPrefill?: string;
 }
 
 const STEP_SUGGESTIONS = [
@@ -62,8 +64,13 @@ export function DespieceChatPanel({
   onSend,
   onClose,
   flaggedPreset = null,
+  composerPrefill = "",
 }: Props) {
-  const [draft, setDraft] = useState(() => flaggedPreset?.composerPrefill ?? "");
+  const [draft, setDraft] = useState(() => flaggedPreset?.composerPrefill ?? composerPrefill);
+  // Si el panel ya estaba abierto y se pasa a «responder lo pendiente», el cuadro arranca con el texto precargado.
+  useEffect(() => {
+    if (composerPrefill) setDraft(composerPrefill);
+  }, [composerPrefill]);
   const streamRef = useRef<HTMLDivElement>(null);
   const isStreaming = panelState === "streaming";
   const focused = focusedPiece !== null;
@@ -81,8 +88,8 @@ export function DespieceChatPanel({
 
   // Stream a mostrar: preset (4 mock) o messages reales del useChatScoped.
   const streamMessages = useMemo(
-    () => (flaggedPreset ? flaggedPreset.messages : messages),
-    [flaggedPreset, messages],
+    () => (flaggedPreset && composerPrefill === "" ? flaggedPreset.messages : messages),
+    [flaggedPreset, messages, composerPrefill],
   );
 
   useEffect(() => {
@@ -122,9 +129,9 @@ export function DespieceChatPanel({
                 </span>
               </>
             ) : focused ? (
-              "Scoped · enfocado en 1 pieza"
+              "Enfocado en 1 pieza"
             ) : (
-              `Scoped · viendo ${pieceCount} piezas`
+              `Viendo ${pieceCount} piezas`
             )}
           </div>
         </div>
@@ -194,6 +201,7 @@ export function DespieceChatPanel({
         )}
       </div>
 
+      {composerPrefill === "" && (
       <div className="sugs">
         {suggestions.map((s) => (
           <span
@@ -214,6 +222,7 @@ export function DespieceChatPanel({
           </span>
         ))}
       </div>
+      )}
 
       <div className="composer">
         <div className={`field${flaggedPreset && draft ? "" : ""}`}>
@@ -230,7 +239,7 @@ export function DespieceChatPanel({
             }}
             disabled={isStreaming}
             data-testid="chat-input"
-            autoFocus={flaggedPreset !== null}
+            autoFocus={flaggedPreset !== null || composerPrefill !== ""}
           />
           <button
             type="button"

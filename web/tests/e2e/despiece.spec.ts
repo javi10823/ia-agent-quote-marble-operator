@@ -350,3 +350,35 @@ test("presupuesto con contexto completo — no muestra el aviso y deja confirmar
   await expect(page.locator('[data-testid="confirm-despiece"]')).toBeEnabled();
   await expect(page.locator('[data-testid="despiece-contexto-incompleto"]')).toHaveCount(0);
 });
+
+test("dato pendiente — aviso, responder en el chat, persiste al volver y titila hasta contestar", async ({
+  page,
+}) => {
+  const url = "/quotes/PRES-2026-018-FLAGGED/despiece";
+  await gotoLoaded(page, url);
+  await page.locator('[data-testid="confirm-despiece"]').click();
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible({ timeout: 8000 });
+  // El botón del chat avisa que hay algo pendiente.
+  await expect(page.locator('[data-testid="pending-badge"]')).toBeVisible();
+  await expect(page.locator('[data-testid="despiece-open-chat"]')).toHaveAttribute("data-pending", "true");
+  await expect(page.locator('[data-testid="confirm-error"]')).toContainText("Respondeme esto por el chat");
+
+  await page.locator('[data-testid="pending-reply-btn"]').click();
+  // Mensaje de Valentina ya escrito + respuesta precargada.
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Para calcular me falta esto");
+  const input = page.locator('[data-testid="chat-input"]');
+  await expect(input).toHaveValue("Respuesta: ");
+  await input.fill("Respuesta: pileta Johnson");
+  await input.press("Enter");
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Anotado");
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Cerrá este chat");
+  await page.locator('[data-testid="chat-close"]').click();
+
+  // Ir a otra pantalla y volver: el aviso sigue.
+  await page.goto("/quotes/PRES-2026-018-FLAGGED/contexto");
+  await page.goto(url);
+  await expect(page.locator('[data-testid="piece-row-R1"]')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible();
+  await expect(page.locator('[data-testid="pending-badge"]')).toBeVisible();
+  await expect(page.locator('[data-testid="confirm-error"]')).toContainText("Respuesta anotada: 1");
+});
