@@ -16,6 +16,7 @@
  */
 "use client";
 
+import { RichText } from "@/components/chat/RichText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -163,7 +164,7 @@ export function DespieceView({ quoteId }: Props) {
   }, []);
   // Un turno del chat: drena el stream y devuelve lo que dijo Valentina.
   async function runChatTurn(message: string): Promise<string> {
-    const reader = streamChat(quoteId, message, "despiece").getReader();
+    const reader = streamChat(quoteId, message, "despiece", { flow: true }).getReader();
     let failed = false;
     let text = "";
     while (true) {
@@ -224,7 +225,7 @@ export function DespieceView({ quoteId }: Props) {
           return;
         }
         // La pregunta queda a la vista en la barra; abrir el chat la tapaba.
-        setConfirmError(question.slice(-400));
+        setConfirmError(question.length > 600 ? `${question.slice(0, 600).trimEnd()}…` : question);
         setConfirming(false);
         return;
       }
@@ -772,7 +773,7 @@ export function DespieceView({ quoteId }: Props) {
         {confirmError && (
           <div className="missing-required" role="alert" data-testid="confirm-error">
             <div className="mr-title">⚠ Valentina necesita algo antes de seguir</div>
-            <div className="mr-text">{confirmError}</div>
+            <div className="mr-text"><RichText text={confirmError} /></div>
           </div>
         )}
 

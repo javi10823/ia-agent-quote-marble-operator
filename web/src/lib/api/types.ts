@@ -165,6 +165,8 @@ export interface ChatStreamChunk {
     | "done"
     | "error";
   content?: string;
+  /** Código del corte (rate_limit, overloaded, usage_limit, api_error) en `error`. */
+  code?: string;
   /** sólo en `error` del mock legacy. */
   message?: string;
   /** `done` con `error: true` en el error-path del backend. */

@@ -5155,5 +5155,5 @@ body[data-audit="on"] .audit-tray { display: grid; }
   display: flex; align-items: center; gap: 8px;
   font-weight: 600; color: var(--warn);
 }
-.missing-required .mr-text { flex: 1 1 100%; white-space: pre-wrap; font-size: 14px; }
+.missing-required .mr-text { flex: 1 1 100%; font-size: 14px; }
 .missing-required .input { flex: 1 1 200px; min-width: 0; }

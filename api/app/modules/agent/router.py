@@ -3456,6 +3456,7 @@ async def chat(
     request: Request,
     message: str = Form(...),
     plan_files: List[UploadFile] = File([]),
+    scope: str = Form("flujo"),
     db: AsyncSession = Depends(get_db),
 ):
     from app.main import touch_chat_activity
@@ -3629,6 +3630,11 @@ async def chat(
     # alucina el material. La skip-lógica del dual_read check previene la
     # re-emisión de la card.
     _is_system_trigger_only = message.startswith("[SYSTEM_TRIGGER:")
+    # El chat de ayuda de un paso no usa el plano (ver help_chat.py).
+    from app.modules.agent.help_chat import es_scope_ayuda as _es_ayuda
+    _is_help_chat = _es_ayuda(scope) and not validated_files
+    if _is_help_chat:
+        _is_system_trigger_only = True
     if not validated_files and quote.source_files and not _is_system_trigger_only:
         from app.core.static import OUTPUT_DIR as _OUT_RE
         # Tomamos el archivo más reciente (último en la lista)
@@ -3720,12 +3726,16 @@ async def chat(
                 extra_files=extra_files,
                 db=db,
                 request=request,
+                scope=scope,
             ):
                 if chunk["type"] == "ping":
                     # SSE keepalive comment — prevents proxy timeout
                     yield ": keepalive\n\n"
                 elif chunk["type"] == "text":
                     full_response += chunk["content"]
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                elif chunk["type"] == "error":
+                    # Corte del modelo o del servicio: texto para el operador + done con error.
                     yield f"data: {json.dumps(chunk)}\n\n"
                 elif chunk["type"] == "action":
                     # Tool use event (generating docs, uploading, etc.)
@@ -3744,7 +3754,7 @@ async def chat(
                     logging.warning(f"[SSE] Unknown chunk type: {chunk.get('type')} for quote {quote_id}")
         except Exception as e:
             logging.error(f"SSE stream error for quote {quote_id}: {e}", exc_info=True)
-            error_chunk = {"type": "error", "content": f"⚠️ Error inesperado: {str(e)[:200]}. Intentá de nuevo."}
+            error_chunk = {"type": "error", "content": "⚠️ Algo falló de nuestro lado. Probá de nuevo en un momento."}
             yield f"data: {json.dumps(error_chunk)}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'content': '', 'error': True})}\n\n"
 

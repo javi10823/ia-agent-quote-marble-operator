@@ -363,7 +363,7 @@ export function ContextForm({
     try {
       await confirmContext(quoteId, datosParaConfirmar());
       const payload = JSON.stringify({ answers: [] });
-      const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${payload}`, "contexto");
+      const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${payload}`, "contexto", { flow: true });
       const reader = stream.getReader();
       let rechazo: string | null = null;
       while (true) {
