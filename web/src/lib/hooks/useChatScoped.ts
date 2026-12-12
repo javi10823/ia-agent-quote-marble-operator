@@ -47,6 +47,24 @@ export function useChatScoped(quoteId: string, scope: ChatScope, targetPieceId?:
 
   const open = useCallback(() => setPanelState("open"), []);
 
+  /** Abre el panel con un mensaje de Valentina ya escrito (sin llamar al modelo). */
+  const openWith = useCallback((valentinaText: string) => {
+    setMessages([
+      { id: makeId(), role: "valentina", content: valentinaText, timestamp: new Date().toISOString() },
+    ]);
+    setPanelState("open");
+  }, []);
+
+  /** Suma un intercambio resuelto por código (respuesta del operador + acuse), sin llamar al modelo. */
+  const addLocalExchange = useCallback((userText: string, valentinaText: string) => {
+    const now = new Date().toISOString();
+    setMessages((prev) => [
+      ...prev,
+      { id: makeId(), role: "user", content: userText, timestamp: now },
+      { id: makeId(), role: "valentina", content: valentinaText, timestamp: now },
+    ]);
+  }, []);
+
   const close = useCallback(() => {
     abortRef.current?.abort();
     setPanelState("closed");
@@ -150,5 +168,5 @@ export function useChatScoped(quoteId: string, scope: ChatScope, targetPieceId?:
     [quoteId, scope, targetPieceId],
   );
 
-  return { panelState, messages, lastAction, lastCard, open, close, send };
+  return { panelState, messages, lastAction, lastCard, open, openWith, addLocalExchange, close, send };
 }

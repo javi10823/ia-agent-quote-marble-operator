@@ -17,6 +17,16 @@
 "use client";
 
 import { RichText } from "@/components/chat/RichText";
+import {
+  PENDING_ACK,
+  PENDING_PREFILL,
+  clearPending,
+  confirmTurn2,
+  loadPending,
+  pendingGreeting,
+  savePending,
+  type PendingInput,
+} from "@/lib/pendingInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -146,6 +156,12 @@ export function DespieceView({ quoteId }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [reopeningContext, setReopeningContext] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Dato que Valentina pidió y falta para calcular: sobrevive a ir al Paso 2 y volver.
+  const [pending, setPending] = useState<PendingInput | null>(null);
+  const [replyMode, setReplyMode] = useState(false);
+  useEffect(() => {
+    setPending(loadPending(quoteId));
+  }, [quoteId]);
   const [copied, setCopied] = useState<"ok" | "error" | null>(null);
   // Cliente y obra son obligatorios para calcular (regla de negocio): si faltan, se piden
   // acá mismo. Antes Valentina respondía «¿Cliente y proyecto?» detrás del panel de
@@ -213,7 +229,7 @@ export function DespieceView({ quoteId }: Props) {
         // Turno 2: es la confirmación que el operador escribiría después del
         // resumen del Paso 1; con eso el agente corre calculate_quote.
         valentinaText =
-          (await runChatTurn("Confirmo las piezas y medidas. Seguí con el Paso 2.")) ||
+          (await runChatTurn(confirmTurn2(loadPending(quoteId)?.answers ?? []))) ||
           valentinaText;
         calc = await getCalculationForQuote(quoteId);
         if (!mountedRef.current) return;
@@ -224,11 +240,20 @@ export function DespieceView({ quoteId }: Props) {
           router.push(`/quotes/${quoteId}/calculo`);
           return;
         }
-        // La pregunta queda a la vista en la barra; abrir el chat la tapaba.
-        setConfirmError(question.length > 600 ? `${question.slice(0, 600).trimEnd()}…` : question);
+        // La pregunta queda a la vista en la barra, con un botón para contestarla en el chat.
+        const shown = question.length > 600 ? `${question.slice(0, 600).trimEnd()}…` : question;
+        const next: PendingInput = {
+          question: shown,
+          answers: [],
+          createdAt: new Date().toISOString(),
+        };
+        savePending(quoteId, next);
+        setPending(next);
         setConfirming(false);
         return;
       }
+      clearPending(quoteId);
+      setPending(null);
       router.push(`/quotes/${quoteId}/calculo`);
       // El encabezado (m², material) viene del server layout: sin refresh
       // mostraría los valores previos al cálculo.
@@ -263,12 +288,31 @@ export function DespieceView({ quoteId }: Props) {
     setFocusedPieceId(null);
     chat.open();
   }
+  // «Responder en el chat»: abre el panel con el mensaje de Valentina ya escrito y la respuesta
+  // precargada. Lo que escribe el operador se anota (sin modelo) y viaja con «Confirmar y seguir».
+  function openReplyChat() {
+    if (!pending) return;
+    setFocusedPieceId(null);
+    setReplyMode(true);
+    chat.openWith(pendingGreeting(pending.question));
+  }
+  function sendFromPanel(text: string) {
+    if (replyMode && pending) {
+      const next = { ...pending, answers: [...pending.answers, text] };
+      savePending(quoteId, next);
+      setPending(next);
+      chat.addLocalExchange(text, PENDING_ACK);
+      return;
+    }
+    chat.send(text);
+  }
   function openPieceChat(pieceId: string) {
     setFocusedPieceId(pieceId);
     chat.open();
   }
   function closeChat() {
     chat.close();
+    setReplyMode(false);
     setFocusedPieceId(null);
   }
 
@@ -437,8 +481,9 @@ export function DespieceView({ quoteId }: Props) {
             pieceCount={pieces.length}
             editedCount={editedCount}
             focusedPiece={focusedPiece}
-            onSend={chat.send}
+            onSend={sendFromPanel}
             onClose={closeChat}
+            composerPrefill={replyMode ? PENDING_PREFILL : ""}
           />
         )}
       </div>
@@ -770,10 +815,31 @@ export function DespieceView({ quoteId }: Props) {
           </div>
         )}
 
-        {confirmError && (
+        {(confirmError || pending) && (
           <div className="missing-required" role="alert" data-testid="confirm-error">
-            <div className="mr-title">⚠ Valentina necesita algo antes de seguir</div>
-            <div className="mr-text"><RichText text={confirmError} /></div>
+            <div className="mr-title">
+              {pending ? "⚠ Valentina necesita un dato antes de calcular" : "⚠ Valentina necesita algo antes de seguir"}
+            </div>
+            <div className="mr-text">
+              <RichText text={pending ? pending.question : (confirmError ?? "")} />
+            </div>
+            {pending && (
+              <>
+                <div className="mr-text" style={{ fontSize: 13 }}>
+                  Respondeme esto por el chat y después apretá «Confirmar y seguir →».
+                  {pending.answers.length > 0 && ` (Respuesta anotada: ${pending.answers.length})`}
+                </div>
+                <button
+                  type="button"
+                  className="btn primary"
+                  data-testid="pending-reply-btn"
+                  style={{ minHeight: 44 }}
+                  onClick={openReplyChat}
+                >
+                  💬 Responder en el chat
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -802,11 +868,17 @@ export function DespieceView({ quoteId }: Props) {
           </button>
           <button
             type="button"
-            className="btn ghost"
+            className={`btn ghost${pending ? " chat-blink" : ""}`}
             data-testid="despiece-open-chat"
-            onClick={openStepChat}
+            data-pending={pending ? "true" : "false"}
+            onClick={pending ? openReplyChat : openStepChat}
           >
             💬 Ayuda con esta sección
+            {pending && (
+              <span className="chat-badge" data-testid="pending-badge" aria-label="1 dato pendiente">
+                1
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -828,9 +900,10 @@ export function DespieceView({ quoteId }: Props) {
           pieceCount={pieces.length}
           editedCount={editedCount}
           focusedPiece={focusedPiece}
-          onSend={chat.send}
+          onSend={sendFromPanel}
           onClose={closeChat}
           flaggedPreset={chatFlagged}
+          composerPrefill={replyMode ? PENDING_PREFILL : ""}
         />
       )}
     </div>
