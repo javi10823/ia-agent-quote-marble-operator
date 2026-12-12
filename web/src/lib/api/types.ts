@@ -76,6 +76,8 @@ export interface ContextConfirmInput {
   plazo?: string;
   tipo_obra?: "particular" | "edificio";
   ambientes?: AmbienteRespuestaInput[];
+  /** Otros materiales para las mismas piezas: cada uno genera su propio presupuesto. */
+  materiales_extra?: string[];
 }
 
 /** Validaciones declarativas (defensa en profundidad — la UI también valida). */

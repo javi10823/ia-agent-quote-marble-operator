@@ -34,6 +34,7 @@ export const getContextForQuote = USE_REAL_API ? real.getContextForQuote : mocks
 export const updateContextForQuote = mocks.updateContextForQuote;
 export const reopenContext = USE_REAL_API ? real.reopenContext : mocks.reopenContext;
 export const confirmContext = USE_REAL_API ? real.confirmContext : mocks.confirmContext;
+export const suggestMaterials = USE_REAL_API ? real.suggestMaterials : mocks.suggestMaterials;
 /* Contexto editable: en modo real SOLO `project` se persiste (PATCH
    /api/quotes/{id}); el resto de los campos es edición local sin backend
    (deuda · ver useContextForm). */

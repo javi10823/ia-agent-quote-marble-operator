@@ -1639,3 +1639,19 @@ export async function dismissGmailRequest(_id: string): Promise<void> {}
 export async function createQuoteFromGmail(_id: string): Promise<string> {
   return "mock-quote";
 }
+
+
+const MOCK_MATERIALES = [
+  "SILESTONE BLANCO NORTE",
+  "PURASTONE BLANCO PALOMA",
+  "GRANITO GRIS MARA",
+  "GRANITO NEGRO BRASIL",
+  "DEKTON KELYA",
+];
+
+/** Mock de las sugerencias: filtra una lista fija por lo que escribió el operador. */
+export async function suggestMaterials(q: string): Promise<string[]> {
+  const t = q.trim().toLowerCase();
+  if (t.length < 2) return [];
+  return MOCK_MATERIALES.filter((m) => m.toLowerCase().includes(t));
+}

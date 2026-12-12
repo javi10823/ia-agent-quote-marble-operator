@@ -217,3 +217,19 @@ test("contexto completo — no muestra ningún bloque de faltantes", async ({ pa
   await expect(page.locator('[data-testid="context-missing"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="confirm-context"]')).toBeEnabled();
 });
+
+test("lista de materiales — se agrega uno del catálogo tocando la sugerencia y se puede quitar", async ({ page }) => {
+  await gotoContexto(page);
+  const box = page.locator('[data-testid="materiales-extra"]');
+  await expect(box).toBeVisible();
+  await expect(box.locator('[data-testid="material-principal"]')).toContainText("Silestone");
+  await box.locator('[data-testid="material-extra-input"]').fill("paloma");
+  await box.locator('[data-testid="material-sugerido"]').first().click();
+  await expect(box.locator('[data-testid="material-extra-item"]')).toHaveCount(1);
+  await expect(box.locator('[data-testid="material-extra-item"]')).toContainText("PALOMA");
+  // Lo escrito sin elegir de la lista no se agrega.
+  await box.locator('[data-testid="material-extra-input"]').fill("cuarzo con brillitos");
+  await expect(box.locator('[data-testid="material-extra-item"]')).toHaveCount(1);
+  await box.locator('[data-testid="material-extra-quitar"]').click();
+  await expect(box.locator('[data-testid="material-extra-item"]')).toHaveCount(0);
+});

@@ -108,6 +108,75 @@ async def create_material_siblings(
     return created, failed
 
 
+def _contexto_con_material(ctx, material: str):
+    """Copia del análisis de contexto con el material cambiado (sin candidatos ni nota del material anterior)."""
+    import copy
+
+    out = copy.deepcopy(ctx)
+
+    def _walk(o):
+        if isinstance(o, dict):
+            if str(o.get("field", "")).lower() == "material":
+                o["value"] = material
+                o.pop("candidatos", None)
+                o.pop("note", None)
+            for v in o.values():
+                _walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                _walk(v)
+
+    _walk(out)
+    return out
+
+
+async def clonar_para_materiales(db, quote, materiales: list[str]) -> list[dict]:
+    """Un presupuesto nuevo por cada material extra elegido en el Paso 2, con las MISMAS piezas.
+
+    Se crean recién cuando el operador confirma la lista. Cada uno queda enlazado a la obra
+    (`parent_quote_id`), con su propio flete (son alternativas: el cliente elige una) y su propio
+    contexto por confirmar. Los materiales que el pedido ya tiene no se repiten. No hace commit.
+    """
+    import copy
+
+    from sqlalchemy import or_, select
+
+    from app.modules.quote_engine.text_parser import _same_material
+
+    raiz = quote.parent_quote_id or quote.id
+    grupo = (await db.execute(
+        select(Quote).where(or_(Quote.id == raiz, Quote.parent_quote_id == raiz))
+    )).scalars().all()
+    ya = [g.material for g in grupo if g.material]
+    bd0 = quote.quote_breakdown or {}
+    creados: list[dict] = []
+    for mat in materiales:
+        if any(_same_material(mat, y) for y in ya):
+            continue
+        bd = {k: copy.deepcopy(bd0[k]) for k in ("dual_read_result", "brief_original", "brief_analysis", "servicios_por_ambiente")
+              if k in bd0}
+        if isinstance(bd.get("dual_read_result"), dict):
+            bd["dual_read_result"]["flete_en_principal"] = False
+        ctx = bd0.get("context_analysis_pending") or bd0.get("verified_context_analysis")
+        if ctx:
+            bd["context_analysis_pending"] = _contexto_con_material(ctx, mat)
+        bd["material_name"] = mat
+        msgs = [{"role": "user", "content": [{"type": "text", "text": bd.get("brief_original") or ""}]}]
+        if bd.get("context_analysis_pending"):
+            msgs.append({"role": "assistant",
+                         "content": f"__CONTEXT_ANALYSIS__{json.dumps(bd['context_analysis_pending'], ensure_ascii=False)}"})
+        qid = str(uuid.uuid4())
+        db.add(Quote(
+            id=qid, client_name=quote.client_name or "", project=quote.project or "", material=mat,
+            localidad=quote.localidad, messages=msgs, status=QuoteStatus.DRAFT,
+            source=quote.source or "operator", parent_quote_id=raiz, quote_kind="obra_material",
+            quote_breakdown=bd,
+        ))
+        ya.append(mat)
+        creados.append({"id": qid, "material": mat})
+    return creados
+
+
 # Datos del pedido que valen para TODOS los materiales (el material y las piezas no).
 _COMPARTIDOS_COL = ("localidad", "anafe", "pileta", "colocacion", "client_name", "project")
 _COMPARTIDOS_BD = ("localidad", "anafe", "pileta", "pileta_qty_cero", "zocalo", "plazo", "forma_pago", "tipo_obra", "colocacion")
