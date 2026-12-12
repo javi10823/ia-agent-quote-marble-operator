@@ -25,6 +25,8 @@ def current_options(bd: dict) -> dict:
         "pileta_qty": sum(int(s.get("quantity") or 0) for s in sinks) or int(bd.get("pileta_qty") or 0),
         "pileta_modelo": (sinks[0].get("name") if sinks else None),
         "anafe": bool(bd.get("anafe")),
+        "anafe_qty": int(bd.get("anafe_qty") or 0) if bd.get("anafe") else 0,
+        "pileta_apoyo_extra": int(bd.get("pileta_apoyo_extra") or 0),
         "tomas_qty": tomas,
         "regrueso_ml": float(bd.get("regrueso_ml") or 0) if bd.get("regrueso") else 0.0,
         "colocacion": bool(bd.get("colocacion")),
@@ -40,6 +42,10 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
     opts = current_options(bd)
     if opts["tomas_qty"] and not calc_input.get("tomas_qty"):
         calc_input["tomas_qty"] = opts["tomas_qty"]
+    if opts["anafe_qty"] > 1 and calc_input.get("anafe") and not calc_input.get("anafe_qty"):
+        calc_input["anafe_qty"] = opts["anafe_qty"]
+    if opts["pileta_apoyo_extra"] and not calc_input.get("pileta_apoyo_extra"):
+        calc_input["pileta_apoyo_extra"] = opts["pileta_apoyo_extra"]
     if calc_input.get("pileta") and not calc_input.get("pileta_qty"):
         calc_input["pileta_qty"] = opts["pileta_qty"] or 1
     if (
@@ -75,6 +81,10 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
         data["mo_discount_pct"] = bd["mo_discount_pct"]
     if opts["tomas_qty"]:
         data["tomas_qty"] = opts["tomas_qty"]
+    if opts["anafe_qty"] > 1:
+        data["anafe_qty"] = opts["anafe_qty"]
+    if opts["pileta_apoyo_extra"]:
+        data["pileta_apoyo_extra"] = opts["pileta_apoyo_extra"]
     if opts["regrueso_ml"]:
         data["regrueso"] = True
         data["regrueso_ml"] = opts["regrueso_ml"]
