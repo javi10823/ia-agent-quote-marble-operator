@@ -1638,6 +1638,24 @@ export async function confirmContext(
   throw new ApiError("CONTEXT_CONFIRM_FAILED", typeof d === "string" && d ? d : `HTTP ${response.status}`, response.status);
 }
 
+/** Materiales del catálogo parecidos a lo que escribe el operador (nunca inventa). */
+export async function suggestMaterials(q: string, options?: { signal?: AbortSignal }): Promise<string[]> {
+  const texto = q.trim();
+  if (texto.length < 2) return [];
+  try {
+    const response = await apiFetch(
+      `/api/materials/suggest?q=${encodeURIComponent(texto)}`,
+      { signal: options?.signal },
+      10_000,
+    );
+    if (!response.ok) return [];
+    const data = (await response.json()) as { opciones?: string[] };
+    return data.opciones ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /* ─── getCalculationForQuote · Sprint 4 calculation-real-wire ────────────
    GET /api/quotes/{id}/calculation · backend serializa `quote_breakdown`
    al shape `CalculationResult` (residential top-level · edificio out-of-scope

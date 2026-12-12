@@ -171,6 +171,8 @@ class ContextConfirmRequest(BaseModel):
     tipo_obra: Optional[str] = Field(None, pattern=r"^(particular|edificio)$")
     # Con 2+ ambientes: una respuesta por ambiente (reemplaza a `pileta`, `zocalo` y, si corresponde, `anafe`).
     ambientes: Optional[list[AmbienteServiciosIn]] = None
+    # Otros materiales para las MISMAS piezas: cada uno genera su propio presupuesto (hasta 4 extra).
+    materiales_extra: Optional[list[str]] = Field(None, max_length=4)
 
 
 class DeriveMaterialRequest(BaseModel):

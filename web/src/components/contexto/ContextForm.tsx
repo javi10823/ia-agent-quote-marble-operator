@@ -10,6 +10,7 @@
  */
 "use client";
 
+import { MaterialesExtra } from "./MaterialesExtra";
 import { usableBriefSummary } from "@/lib/contextBanner";
 
 import { useState } from "react";
@@ -289,6 +290,8 @@ export function ContextForm({
   const porAmbiente = ambientes.length >= 2;
   const anafeEnAmbientes = porAmbiente && ambientes.some((a) => a.servicios.includes("anafe"));
   const [respAmb, setRespAmb] = useState<Record<string, RespAmb>>({});
+  // Otros materiales para las mismas piezas: cada uno genera su propio presupuesto al confirmar.
+  const [materialesExtra, setMaterialesExtra] = useState<string[]>([]);
   const respDe = (a: AmbienteContexto): RespAmb => ({ ...a.respuestas, ...(respAmb[a.clave] ?? {}) });
   const faltanAmb = new Set<string>();
   if (porAmbiente) {
@@ -312,6 +315,7 @@ export function ContextForm({
       ? { ...r, type: "opciones" as const, opciones: f.opciones, hint: `no sé cuál es «${f.value ?? ""}» · elegí uno` }
       : r;
   });
+  const pendientesMaterial = faltan.some((r) => r.name === "material");
   const marcados = new Set(serverFaltantes.map((f) => f.campo));
   const marcadosAmb = new Set(serverFaltantes.filter((f) => f.ambiente).map((f) => `${f.campo}:${f.ambiente}`));
   const pendientes = faltan.length + faltanAmb.size;
@@ -335,6 +339,7 @@ export function ContextForm({
       localidad: t(context.localidad.value),
       plazo: t(context.plazo.value),
       tipo_obra: context.tipo_obra.value,
+      ...(materialesExtra.length ? { materiales_extra: materialesExtra } : {}),
       ...(porAmbiente
         ? {
             ambientes: ambientes.map((a) => ({
@@ -501,6 +506,15 @@ export function ContextForm({
             ))}
         </section>
       )}
+
+      {String(context.material.value ?? "").trim() !== "" || (context.material.opciones?.length ?? 0) > 0 ? (
+        <MaterialesExtra
+          principal={pendientesMaterial ? "" : String(context.material.value ?? "")}
+          candidatos={context.material.opciones ?? []}
+          extras={materialesExtra}
+          onChange={setMaterialesExtra}
+        />
+      ) : null}
 
       {GROUPS.map((group) => (
         <div key={group.title}>

@@ -2385,6 +2385,22 @@ _PATCH_STALES_DOCUMENT = _PATCH_STALES_CALCULATION | {
 }
 
 
+@router.get("/materials/suggest")
+async def suggest_materials(q: str = ""):
+    """Materiales del catálogo parecidos a lo que escribe el operador (para elegir, nunca para inventar)."""
+    from app.modules.quote_engine.material_resolver import resolver_material
+
+    texto = (q or "").strip()
+    if len(texto) < 2:
+        return {"opciones": []}
+    res = resolver_material(texto)
+    nombres: list[str] = []
+    if res["confiable"] and res["nombre"]:
+        nombres.append(res["nombre"])
+    nombres += [c["nombre"] for c in res["candidatos"] if c["nombre"] not in nombres]
+    return {"opciones": nombres[:6]}
+
+
 @router.post("/quotes/{quote_id}/context/confirm")
 async def confirm_context(
     quote_id: str, body: ContextConfirmRequest, request: Request, db: AsyncSession = Depends(get_db)
@@ -2406,6 +2422,7 @@ async def confirm_context(
     ctx = contexto_desde_quote(quote)
     nuevos = body.model_dump(exclude_none=True)
     amb_in = nuevos.pop("ambientes", None)
+    extras_in = nuevos.pop("materiales_extra", None) or []
     ctx.update(nuevos)
     if amb_in:
         # Una respuesta por ambiente; lo ya guardado se conserva donde no se contestó de nuevo.
@@ -2421,6 +2438,23 @@ async def confirm_context(
         if _rm["confiable"] and _rm["nombre"] and not _rm["exacto"]:
             ctx["material"] = _rm["nombre"]
     resultado = faltantes(ctx)
+    # Materiales extra: cada uno tiene que ser UN material del catálogo (si no, se pide elegir de la lista).
+    extras: list[str] = []
+    if extras_in:
+        from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion
+        from app.modules.quote_engine.material_resolver import resolver_material as _rm2
+
+        for _e in extras_in:
+            _r = _rm2(str(_e))
+            if _r["confiable"] and _r["nombre"] and not _parece_lista_o_descripcion(str(_e)):
+                if _r["nombre"] not in extras:
+                    extras.append(_r["nombre"])
+            else:
+                resultado["faltantes"].append({
+                    "code": "material_no_en_catalogo", "campo": "materiales_extra", "etiqueta": "Materiales",
+                    "mensaje": f"El material «{_e}» no está en el catálogo: elegí uno de la lista",
+                })
+                resultado["ok"] = False
     if not resultado["ok"]:
         raise HTTPException(
             status_code=422,
@@ -2480,14 +2514,21 @@ async def confirm_context(
     cols["quote_breakdown"] = bd
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**cols))
     # Lo que contestó acá vale para los demás materiales del mismo pedido (solo donde todavía está vacío).
+    creados: list[dict] = []
+    if extras:
+        from app.modules.agent.material_siblings import clonar_para_materiales
+
+        quote.quote_breakdown = bd  # los clones heredan el despiece y el contexto ya guardados
+        quote.material = cols.get("material", quote.material)
+        creados = await clonar_para_materiales(db, quote, extras)
     await propagar_a_hermanos(db, quote, cols, bd)
     await log_event(
         db, event_type="quote.context_confirmed", source="router",
         summary="Context confirmed with all required data", request=request, quote_id=quote_id,
-        payload={"defaults": sorted(defectos)},
+        payload={"defaults": sorted(defectos), "materiales_creados": [c["material"] for c in creados]},
     )
     await db.commit()
-    return {"ok": True, "por_defecto": resultado["por_defecto"]}
+    return {"ok": True, "por_defecto": resultado["por_defecto"], "materiales_creados": creados}
 
 
 @router.patch("/quotes/{quote_id}")
