@@ -1712,6 +1712,8 @@ def _extract_quote_info(user_message: str) -> dict:
     # blanco que separa los chips del brief no se reconoce y «Ambiente»/«Plazo» se pegan al cliente.
     msg = (user_message or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     chips: dict = {}
+    # Un chip puede venir vacío («Cliente: · Ambiente: cocina · Plazo:»): el operador no lo completó. Sigue siendo
+    # la línea de chips; el dato vacío queda sin cargar (el Paso 2 lo pide), no se confunde con el siguiente rótulo.
     # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
     # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
     first, sep, rest = msg.partition("\n\n")
@@ -1719,7 +1721,7 @@ def _extract_quote_info(user_message: str) -> dict:
     if (
         sep
         and "\n" not in first
-        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):\s*\S", x) for x in segs)
+        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):(\s*\S.*)?$", x) for x in segs)
         and not _re.search(r"(?i)\b(obra|proyecto|material|tel|tel[eé]fono|e-?mail)\s*:", first.split(":", 1)[1])
     ):
         for x in segs:
