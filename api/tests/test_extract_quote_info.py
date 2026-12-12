@@ -297,3 +297,18 @@ def test_cliente_en_una_linea_clasico_no_cambia():
 
     info = _extract_quote_info("Cliente: Juan Pérez, Obra: Casa Laprida\nmesada de 2 x 0,6 en silestone blanco norte")
     assert info["client_name"] == "Juan Pérez" and info["project"] == "Casa Laprida"
+
+
+def test_el_cliente_de_la_tarde_no_es_un_nombre():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("pasame presu para el cliente de la tarde (no le pedi el nombre, despues lo agrego)\ncocina: 2,75 x 0,65 en granito negro")
+    assert not info.get("client_name"), info
+
+
+def test_nombres_reales_con_cliente_siguen_andando():
+    from app.modules.agent.agent import _extract_quote_info
+
+    assert _extract_quote_info("cliente Juan Pérez mesada 2 x 0,6 en silestone blanco norte")["client_name"] == "Juan Pérez"
+    assert _extract_quote_info("Cliente: Del Valle Construcciones\nmesada 2 x 0,6")["client_name"] == "Del Valle Construcciones"
+    assert _extract_quote_info("clienta: Ana De La Vega, mesada 2 x 0,6")["client_name"] == "Ana De La Vega"

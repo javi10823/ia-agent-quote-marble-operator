@@ -1814,7 +1814,15 @@ def _extract_quote_info_raw(user_message: str) -> dict:
         msg, re.IGNORECASE,
     )
     if match:
-        info["client_name"] = _preserve_case(match.group(1))
+        # «el cliente de la tarde (no le pedí el nombre)» habla del cliente, no lo nombra: sin dos puntos, una
+        # preposición o la palabra «nombre» después de «cliente» no es un nombre.
+        crudo = match.group(1).strip()
+        con_dos_puntos = ":" in msg[match.start():match.start(1)]
+        no_es_nombre = "nombre" in crudo.lower() or (
+            not con_dos_puntos and re.match(r"(?i)(de|del|que|q|para|nuevo|nueva|y|o)\b", crudo)
+        )
+        if not no_es_nombre:
+            info["client_name"] = _preserve_case(crudo)
 
     # 2) "Proyecto: Y" / "Obra: Y" (ambos aceptados).
     # PR #410 — cortar también por `material:` (mismo bug de header
