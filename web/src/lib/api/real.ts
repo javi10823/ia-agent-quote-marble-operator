@@ -275,7 +275,14 @@ export function streamChat(
   quoteId: string,
   message: string,
   _scope: ChatScope,
-  options?: { signal?: AbortSignal; targetPieceId?: string; planFiles?: File[] },
+  options?: {
+    signal?: AbortSignal;
+    targetPieceId?: string;
+    planFiles?: File[];
+    /** true = turno del flujo del presupuesto (botones «Confirmar»): el agente completo, con herramientas.
+     *  Sin esto, el scope manda al chat de AYUDA del paso, que explica y no ejecuta. */
+    flow?: boolean;
+  },
 ): ReadableStream<ChatStreamChunk> {
   return new ReadableStream<ChatStreamChunk>({
     async start(controller) {
@@ -286,6 +293,7 @@ export function streamChat(
         const focused = _scope === "despiece" && options?.targetPieceId;
         form.append("message", focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message);
         for (const f of options?.planFiles ?? []) form.append("plan_files", f);
+        if (!options?.flow) form.append("scope", _scope);
 
         const response = await apiFetch(
           `/api/quotes/${encodeURIComponent(quoteId)}/chat`,
@@ -295,7 +303,10 @@ export function streamChat(
         if (!response.ok || !response.body) {
           controller.enqueue({
             type: "error",
-            content: `Chat falló: ${response.status}`,
+            content:
+              response.status === 429
+                ? "Se llegó al tope de uso del mes. Avisale a Javi."
+                : "Valentina no pudo responder ahora. Probá de nuevo en un momento.",
           });
           controller.enqueue({ type: "done", error: true });
           controller.close();

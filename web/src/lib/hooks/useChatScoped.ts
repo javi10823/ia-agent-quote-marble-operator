@@ -108,16 +108,38 @@ export function useChatScoped(quoteId: string, scope: ChatScope, targetPieceId?:
             if (value.type === "zone_selector") {
               console.warn("[useChatScoped] zone_selector recibido — UI pendiente (Sprint 4)");
             }
+          } else if (value.type === "error") {
+            // Corte del modelo o del servicio: se ve en la burbuja, nunca vacía.
+            const msg = value.content || "Valentina no pudo responder. Probá de nuevo.";
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === valentinaId
+                  ? { ...m, content: m.content ? `${m.content}\n\n${msg}` : msg, partial: false, failed: true }
+                  : m,
+              ),
+            );
           } else if (value.type === "done") {
             setMessages((prev) =>
-              prev.map((m) => (m.id === valentinaId ? { ...m, partial: false } : m)),
+              prev.map((m) =>
+                m.id === valentinaId
+                  ? {
+                      ...m,
+                      partial: false,
+                      content: m.content || "Valentina no pudo responder. Probá de nuevo.",
+                    }
+                  : m,
+              ),
             );
           }
         }
       } catch {
-        // AbortError o error de stream: marcar como no-partial
+        // AbortError o error de stream: marcar como no-partial (y nunca dejar la burbuja vacía)
         setMessages((prev) =>
-          prev.map((m) => (m.id === valentinaId ? { ...m, partial: false } : m)),
+          prev.map((m) =>
+            m.id === valentinaId
+              ? { ...m, partial: false, content: m.content || "Se cortó la conexión. Probá de nuevo." }
+              : m,
+          ),
         );
       } finally {
         // Si seguimos abiertos, volver a estado open. Si close() ya

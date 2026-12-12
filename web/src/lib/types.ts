@@ -47,6 +47,8 @@ export interface ChatMessage {
   timestamp: string;
   /** true mientras la respuesta de Valentina se está streameando. */
   partial?: boolean;
+  /** El turno terminó con error (la burbuja muestra el aviso). */
+  failed?: boolean;
 }
 
 export type ChatPanelState = "closed" | "open" | "streaming";

@@ -6,6 +6,7 @@
  * un cursor parpadeante al final del texto durante streaming.
  */
 import type { ChatMessage } from "@/lib/types";
+import { RichText } from "@/components/chat/RichText";
 
 interface Props {
   message: ChatMessage;
@@ -20,7 +21,7 @@ export function ValentinaMessage({ message }: Props) {
     >
       <div className="name">Valentina</div>
       <div className="body">
-        {message.content}
+        <RichText text={message.content} />
         {message.partial && (
           <span
             aria-hidden="true"

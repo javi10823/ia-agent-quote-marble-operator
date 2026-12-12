@@ -286,7 +286,7 @@ export function streamChat(
   _quoteId: string,
   message: string,
   scope: ChatScope,
-  options?: { signal?: AbortSignal; targetPieceId?: string },
+  options?: { signal?: AbortSignal; targetPieceId?: string; flow?: boolean },
 ): ReadableStream<ChatStreamChunk> {
   const text = pickResponse(scope, message, options?.targetPieceId);
   const tokens = text.split(/(\s+)/);

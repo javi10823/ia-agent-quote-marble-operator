@@ -2275,6 +2275,7 @@ class AgentService:
         extra_files: Optional[list] = None,
         db: AsyncSession = None,
         request=None,  # FastAPI Request — opcional, usado por audit log_event.
+        scope: str = "flujo",
     ) -> AsyncGenerator[dict, None]:
         # PR #385 — traza de entrada al loop agéntico. Sabemos qué llega
         # del frontend (mensaje, adjuntos) y qué estado del breakdown
@@ -2351,6 +2352,37 @@ class AgentService:
             except Exception as _e_pq:  # noqa: BLE001
                 logging.warning(f"[piece-chat] {quote_id}/{_pq_id}: {_e_pq}")
                 yield {"type": "text", "content": "No pude responder sobre esta pieza ahora. Probá de nuevo en un momento."}
+            yield {"type": "done", "content": ""}
+            return
+
+        # ── Chat de ayuda de un paso (Contexto, Despiece, Cálculo, PDF): explica, no ejecuta.
+        # SIN herramientas, sin plano y sin tocar `quote.messages` ni el breakdown.
+        from app.modules.agent import help_chat as _hc
+        if _hc.es_scope_ayuda(scope) and not plan_bytes and not extra_files:
+            _hc_scope = scope.strip().lower()
+            _hc_kind = _hc.clasificar(user_message)
+            if _hc_kind == "avanzar":
+                yield {"type": "text", "content": _hc.texto_avanzar(_hc_scope)}
+            elif _hc_kind == "cambio":
+                yield {"type": "text", "content": _hc.texto_cambio(_hc_scope)}
+            else:
+                try:
+                    _hc_quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                    _hc_bd = (_hc_quote.quote_breakdown or {}) if _hc_quote else {}
+                    _hc_ctx = _hc.build_help_context(_hc_scope, _hc_quote, _hc_bd.get("brief_original"))
+                    _hc_resp = await self.client.messages.create(
+                        model=settings.ANTHROPIC_MODEL,
+                        max_tokens=500,
+                        system=_hc.SYSTEM,
+                        messages=[{"role": "user", "content": f"{_hc_ctx}\n\nPREGUNTA DEL OPERADOR: {user_message}"}],
+                    )
+                    _hc_text = "".join(b.text for b in _hc_resp.content if getattr(b, "type", "") == "text").strip()
+                    yield {"type": "text", "content": _hc_text or "No pude armar la respuesta. Probá de nuevo."}
+                except Exception as _e_hc:  # noqa: BLE001
+                    logging.warning(f"[help-chat] {quote_id}/{_hc_scope}: {_e_hc}")
+                    yield {"type": "error", "content": "No pude responder ahora. Probá de nuevo en un momento."}
+                    yield {"type": "done", "content": "", "error": True}
+                    return
             yield {"type": "done", "content": ""}
             return
 
@@ -2870,6 +2902,7 @@ class AgentService:
             if (
                 not _just_confirmed_dual_read
                 and user_message
+                and not is_pure_question(user_message)
                 and is_card_modification_message(user_message)
             ):
                 _cm_q = await db.execute(select(Quote).where(Quote.id == quote_id))
@@ -5326,8 +5359,8 @@ class AgentService:
                 except anthropic.RateLimitError:
                     if attempt == MAX_RETRIES:
                         logging.error("Rate limit exceeded after all retries")
-                        yield {"type": "action", "content": "⚠️ Servicio temporalmente no disponible. Intentá de nuevo en un minuto."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "rate_limit", "content": "Valentina está saturada. Probá de nuevo en un minuto."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
                     delay = RETRY_DELAYS[attempt]
                     logging.warning(f"Rate limit hit, retrying in {delay}s (attempt {attempt + 1}/{MAX_RETRIES})")
@@ -5341,8 +5374,8 @@ class AgentService:
                     if is_overloaded:
                         if attempt == MAX_RETRIES:
                             logging.error(f"API overloaded after all {MAX_RETRIES} retries for quote {quote_id}. Giving up.")
-                            yield {"type": "action", "content": "⚠️ Servicio sobrecargado. Intentá de nuevo en unos minutos."}
-                            yield {"type": "done", "content": ""}
+                            yield {"type": "error", "code": "overloaded", "content": "Valentina está saturada. Probá de nuevo en un minuto."}
+                            yield {"type": "done", "content": "", "error": True}
                             return
                         delay = RETRY_DELAYS[attempt]
                         logging.warning(f"API overloaded, retrying in {delay}s (attempt {attempt + 1}/{MAX_RETRIES})")
@@ -5352,13 +5385,13 @@ class AgentService:
                             yield {"type": "ping", "content": ""}
                     elif "usage limits" in str(e).lower() or "reached your specified" in str(e).lower():
                         logging.error(f"API usage limit reached: {e}")
-                        yield {"type": "text", "content": "⚠️ Se alcanzó el límite de uso de la API de Anthropic. Contactá al administrador para revisar los límites en console.anthropic.com."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "usage_limit", "content": "Se llegó al tope de uso del mes. Avisale a Javi."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
                     else:
                         logging.error(f"Anthropic API error: {e}")
-                        yield {"type": "action", "content": f"⚠️ Error del servicio. Intentá de nuevo en unos segundos."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "api_error", "content": "Valentina tuvo un problema. Probá de nuevo en unos segundos."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
 
             # ── Plan verification (skip — Opus reads the plan directly now) ──
