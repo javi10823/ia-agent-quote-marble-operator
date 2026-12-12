@@ -350,10 +350,15 @@ export function breakdownToContext(
   // valor". El fix requiere migrar a `boolean | null` + refactor
   // de la UI row anafe — scope separado coordinado con maqueta.
   let anafe: ContextField<boolean>;
-  if (raw.anafe_mentioned === true) {
+  if (raw.anafe_count === 0) {
+    // «sin anafe» dicho en el brief: decisión explícita, no se vuelve a preguntar ni se cobra.
+    anafe = { value: false, origin: "BRIEF" };
+  } else if (raw.anafe_mentioned === true) {
     anafe = { value: true, origin: "BRIEF" };
   } else if (raw.anafe_mentioned === false) {
-    anafe = { value: false, origin: "DEFAULT" };
+    // Cocina sin una palabra sobre el anafe: se pregunta (es obligatorio). En otros ambientes, «No» por defecto.
+    const esCocina = (raw.work_types ?? []).some((w) => String(w).toLowerCase().includes("cocina"));
+    anafe = esCocina ? { value: false, origin: "FALTA" } : { value: false, origin: "DEFAULT" };
   } else {
     anafe = { value: false, origin: "FALTA" };
   }

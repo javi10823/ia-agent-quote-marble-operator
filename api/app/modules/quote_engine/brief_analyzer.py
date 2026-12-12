@@ -292,6 +292,22 @@ _PILETA_EMPOTRADA = re.compile(r"\b(empotrada|bajomesada|bajo\s+mesada)\b", re.I
 _JOHNSON = re.compile(r"\bjohnson\s+([A-Z0-9\s]+?)(?=\s+en\s|\s+con\s|\s+cliente|\s*[,;.]|$)", re.IGNORECASE)
 _ANAFE = re.compile(r"\banafe", re.IGNORECASE)
 _ANAFE_DUAL = re.compile(r"anafe\s+(a\s+)?gas.*el[eé]ctrico|2\s+anafes", re.IGNORECASE)
+_ANAFE_NO = re.compile(
+    r"\b(?:sin|ni|no\s+(?:lleva|tiene|va|hay|con)|nada\s+de)\s+(?:el\s+|un\s+|ning[uú]n\s+)?(?:agujero\s+(?:de\s+|para\s+)?)?anafes?\b",
+    re.IGNORECASE,
+)
+
+
+def _aplicar_negacion_anafe(brief: str, result: dict) -> dict:
+    """«sin anafe» / «no lleva anafe»: el anafe NO va. Queda anotado como cantidad 0 (decisión explícita del
+    operador), no como «mencionado»: antes un «SIN anafe» se leía como anafe mencionado y se cobraba el agujero."""
+    if _ANAFE_NO.search(brief or "") and not _ANAFE_COUNT.search(brief or ""):
+        result["anafe_mentioned"] = False
+        result["anafe_count"] = 0
+        result["anafe_gas_y_electrico"] = False
+    return result
+
+
 _ANAFE_COUNT = re.compile(r"(\d+)\s+anafes?\b", re.IGNORECASE)
 _ISLA = re.compile(r"\bisla\b", re.IGNORECASE)
 _BANIO = re.compile(r"\b(ba[ñn]o|vanitory)\b", re.IGNORECASE)
@@ -546,7 +562,7 @@ def _analyze_regex_fallback(brief: str) -> dict:
     elif _PULIDO_YES.search(b):
         result["pulido"] = "yes"
 
-    return result
+    return _aplicar_negacion_anafe(brief, result)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -644,4 +660,4 @@ async def analyze_brief(brief: str) -> dict:
     _validate_llm_word_mentions(brief, result)
     result["material"] = _clean_material(result.get("material"))
 
-    return result
+    return _aplicar_negacion_anafe(brief, result)

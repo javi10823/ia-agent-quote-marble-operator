@@ -747,10 +747,42 @@ def compute_mo_totals(
     }
 
 
+_ZONA_ABREV = {"gral": "general", "cap": "capitan", "grl": "general", "pto": "puerto", "sta": "santa", "sn": "san"}
+_ZONA_RUIDO = {"pueblo", "ciudad", "localidad", "barrio", "zona", "centro", "de", "del", "la", "el", "en", "a", "villa"}
+
+
+def _zona_clave(localidad: str, aliases: dict) -> str:
+    """Clave de zona para una localidad escrita como la escribe un operador («Roldán», «Gral Lagos», «Pueblo Esther»).
+
+    Primero el nombre tal cual; después sin tildes ni puntuación; y por último buscando un alias completo
+    dentro del texto («rosario centro» → rosario, «cap bermudez» → bermudez), el más largo primero.
+    Solo devuelve zonas que existen en zone_aliases: nunca inventa un flete.
+    """
+    import re
+    import unicodedata
+
+    crudo = (localidad or "").lower().strip()
+    if crudo in aliases:
+        return crudo
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", crudo) if unicodedata.category(c) != "Mn")
+    toks = [_ZONA_ABREV.get(t, t) for t in re.sub(r"[^a-z0-9]+", " ", sin_tildes).split()]
+    limpio = " ".join(toks)
+    if limpio in aliases:
+        return limpio
+    sin_ruido = " ".join(t for t in toks if t not in _ZONA_RUIDO)
+    if sin_ruido in aliases:
+        return sin_ruido
+    for key in sorted(aliases, key=lambda k: -len(k)):
+        kt = key.split()
+        if any(toks[i:i + len(kt)] == kt for i in range(len(toks) - len(kt) + 1)):
+            return key
+    return crudo
+
+
 def _find_flete(localidad: str) -> dict:
     """Find flete price for a zone using exact match from config.json zone_aliases."""
-    zone_key = localidad.lower().strip()
     aliases = _load_zone_aliases()
+    zone_key = _zona_clave(localidad, aliases)
     zone_info = aliases.get(zone_key)
     if zone_info:
         result = catalog_lookup("delivery-zones", zone_info["sku"])

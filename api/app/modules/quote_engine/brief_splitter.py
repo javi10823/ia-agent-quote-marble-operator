@@ -19,10 +19,17 @@ logger = logging.getLogger(__name__)
 
 _CHIP = re.compile(r"(?i)^\s*(cliente|ambiente|plazo):\s*\S")
 _MATERIAL_WORD = re.compile(
-    r"\b(silestone|dekton|neolith|puraprima|pura\s*prima|purastone|pura\s*stone|laminatto|granito|m[aá]rmol|marmol|cuarzo)\b"
+    r"\b(silestone|dekton|neolith|puraprima|pura\s*prima|purastone|pura\s*stone|laminatto|granito|m[aá]rmol|marmol|cuarzo"
+    r"|negro\s+brasil|gris\s+mara|negro\s+absoluto|blanco\s+norte)\b"
     r"((?:\s+[A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+){0,3})",
     re.IGNORECASE,
 )
+_MATERIAL_WORD_SOLA = re.compile(
+    r"\b(silestone|dekton|neolith|puraprima|pura\s*prima|purastone|pura\s*stone|laminatto|granito|m[aá]rmol|marmol|cuarzo"
+    r"|negro\s+brasil|gris\s+mara|negro\s+absoluto|blanco\s+norte)\b",
+    re.IGNORECASE,
+)
+_SIGUIENTE = re.compile(r"\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+)")
 _STOP = {"de", "en", "para", "con", "y", "o", "a", "el", "la", "los", "las", "un", "una", "20mm", "2cm", "esp", "mm", "cm", "20", "2"}
 
 
@@ -47,23 +54,44 @@ def might_have_several_materials(text: str) -> bool:
     return len(concretos) >= 2
 
 
+_FAMILIAS = {"silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto", "granito", "marmol", "mármol", "cuarzo"}
 _CONECTOR = re.compile(r"^\s*(?:,|/|\+|\by\b|\be\b|\bo\b)?\s*(?:(?:en|con)\s+)?$", re.IGNORECASE)
 
 
 def _menciones(text: str) -> list[tuple[int, int, str]]:
-    """(inicio, fin, nombre) de cada material nombrado, con sus palabras de apellido (Blanco Norte, Carrara)."""
+    """(inicio, fin, nombre) de cada material nombrado, con sus palabras de apellido (Blanco Norte, Carrara).
+
+    El apellido se lee a mano después de la familia: con una sola regex, «negro brasil o silestone blanco norte»
+    se comía el «silestone» como apellido del anterior y la mención se perdía.
+    """
     out: list[tuple[int, int, str]] = []
-    for m in _MATERIAL_WORD.finditer(text):
+    pos = 0
+    for m in _MATERIAL_WORD_SOLA.finditer(text):
+        if m.start(1) < pos:
+            continue
         words = [m.group(1)]
         end = m.end(1)
-        for w in re.finditer(r"\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+)", m.group(2)):
+        while len(words) < 4:
+            w = _SIGUIENTE.match(text, end)
+            if not w:
+                break
             token = w.group(1)
-            if token.lower() in _STOP or not token.isalpha():
+            if token.lower() in _STOP or not token.isalpha() or _MATERIAL_WORD_SOLA.fullmatch(token):
                 break
             words.append(token)
-            end = m.end(1) + w.end()
+            end = w.end()
+        pos = end
         out.append((m.start(1), end, " ".join(words).title()))
-    return out
+    familia = ""
+    arreglado: list[tuple[int, int, str]] = []
+    for ini, fin, nombre in out:
+        primera = nombre.split()[0].lower()
+        if primera in _FAMILIAS:
+            familia = nombre.split()[0]
+        elif familia and primera in {"negro", "gris"}:
+            nombre = f"{familia} {nombre}"  # «negro brasil» suelto hereda «granito» de la mención anterior
+        arreglado.append((ini, fin, nombre))
+    return arreglado
 
 
 def alternativas_split(text: str) -> "Split | None":
@@ -136,7 +164,16 @@ class Split:
 
 
 def number_lines(text: str) -> list[str]:
-    return (text or "").split("\n")
+    """Líneas del brief. Un párrafo largo con varios materiales se parte en «;» y «. » para poder repartirlo:
+    sin esto, un brief escrito de corrido (un solo renglón) nunca se separaba y un sector se perdía."""
+    out: list[str] = []
+    for l in (text or "").split("\n"):
+        if len(l) > 120 and len(material_mentions(l)) >= 2 and not _CHIP.match(l):
+            partes = [x for x in re.split(r"(?<=[;.])\s+", l) if x.strip()]
+            out.extend(partes or [l])
+        else:
+            out.append(l)
+    return out
 
 
 def chip_line_indexes(lines: list[str]) -> list[int]:

@@ -1860,7 +1860,7 @@ def _extract_quote_info_raw(user_message: str) -> dict:
             start = max(0, msg.rfind(" ", 0, idx) + 1)
             # Limit start to at most 10 chars before idx (avoid capturing
             # markdown headers like "**MATERIAL:**" or prior lines).
-            start = max(start, idx - 10)
+            start = max(start, idx - 10, msg.rfind("\n", 0, idx) + 1)  # nunca cruza al renglón anterior
             # End: prefer newline/comma/" con ", fallback to +40 chars
             candidates = []
             for delim in ["\n", "\r", ",", " con ", " — ", " - "]:
@@ -1878,6 +1878,11 @@ def _extract_quote_info_raw(user_message: str) -> dict:
             # «silestone blanco norte de 2 x 0,60»: las medidas no son parte del nombre del material.
             _mat_raw = re.sub(r"(?i)\s+(?:de\s+)?\d[\d.,]*\s*(?:x|×|por)\b.*$", "", _mat_raw).strip()
             _mat_raw = re.sub(r"(?i)\s+de\s+\d*$", "", _mat_raw).strip() or _mat_raw
+            # «silestone blanco zeus mesada 2»: lo que sigue ya es la descripción de una pieza, no el material.
+            _mat_raw = re.sub(
+                r"(?i)\s+(?:mesadas?|isla|alzada|pileta|bacha|anafe|z[oó]calos?|frent[ií]n|regrueso|tramo|pata|patas|"
+                r"tomas?|ba[ñn]os?|cocina|lavadero|quincho|vanitory)\b.*$", "", _mat_raw,
+            ).strip() or _mat_raw
             info["material"] = _clean_material(_mat_raw) or _mat_raw
             break
 
@@ -3334,7 +3339,10 @@ class AgentService:
                 try:
                     from app.modules.quote_engine.text_parser import parse_brief_to_card
                     _info_hint = _extract_quote_info(user_message)
-                    if _mm_split is not None and _mm_split.secciones[0].nombre:
+                    # Una «Obra:» / «Proyecto:» escrita por el operador no se pisa con el título del sector.
+                    if _mm_split is not None and _mm_split.secciones[0].nombre and not re.search(
+                        r"(?i)\b(obra|proyecto)\s*:", _mm_original or ""
+                    ):
                         _info_hint["project"] = _mm_split.secciones[0].nombre
                     await _audit(
                         db=db,
@@ -7084,6 +7092,15 @@ class AgentService:
                         f"[project-fallback] calculate_quote sin project válido · "
                         f"usando el del quote {save_to_qid}: {inputs['project']!r}"
                     )
+                # La localidad confirmada en el Paso 2 (columna) gana sobre la que el modelo relee del brief:
+                # antes el operador corregía la localidad y el cálculo cobraba el flete de la anterior.
+                _loc_col = (getattr(existing_quote, "localidad", None) or "").strip() if existing_quote else ""
+                if _loc_col and (inputs.get("localidad") or "").strip().lower() != _loc_col.lower():
+                    logging.info(
+                        f"[localidad-wins] calculate_quote · localidad del quote {save_to_qid} "
+                        f"({_loc_col!r}) gana sobre la del LLM ({inputs.get('localidad')!r})"
+                    )
+                    inputs["localidad"] = _loc_col
                 # La obra fijada por el operador/brief (columna válida sin marca
                 # "inferred") gana sobre lo que mande el LLM. Si es inferida, un
                 # valor válido del LLM la pisa (comportamiento previo).

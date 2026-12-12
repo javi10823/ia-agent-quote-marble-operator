@@ -45,3 +45,41 @@ def test_obra_es_el_ambiente_del_chip_y_no_una_frase_del_brief():
 def test_obra_explicita_le_gana_al_chip():
     msg = "Cliente: X · Ambiente: Cocina\n\nObra: Casa Laprida, mesada 1,20 x 0,60 en silestone blanco norte"
     assert _extract_quote_info(msg)["project"].lower().startswith("casa laprida")
+
+
+def test_sin_anafe_no_cuenta_como_anafe_mencionado():
+    for txt in ("pileta empotrada, SIN anafe", "mesada 1,20 x 0,60 no lleva anafe", "sin agujero de anafe"):
+        r = _analyze_regex_fallback(txt)
+        assert r["anafe_mentioned"] is False and r["anafe_count"] == 0, txt
+    r = _analyze_regex_fallback("mesada 1,20 x 0,60 con anafe")
+    assert r["anafe_mentioned"] is True and r["anafe_count"] is None
+
+
+def test_localidades_escritas_como_las_escribe_un_operador_encuentran_su_flete():
+    from app.modules.quote_engine.calculator import _find_flete
+    for txt in ("Roldán", "roldan", "Pueblo Esther", "Gral Lagos", "cap. bermudez", "Rosario centro", "Funes"):
+        assert _find_flete(txt).get("found"), txt
+    assert not _find_flete("Venado Tuerto").get("found")  # una zona sin flete sigue sin inventarse
+
+
+def test_tres_alternativas_con_material_suelto_arman_tres_presupuestos():
+    t = "Cliente: A · Ambiente: Cocina · Plazo: 2 semanas\n\ncotizar cocina en granito gris mara, negro brasil o silestone blanco norte, mesada 3 x 0,62"
+    sp = alternativas_split(t)
+    assert sp is not None and [x.material for x in sp.secciones] == ["Granito Gris Mara", "Granito Negro Brasil", "Silestone Blanco Norte"]
+    assert all("3 x 0,62" in sp.section_text(i) for i in range(3))
+
+
+def test_parrafo_largo_con_sectores_se_parte_para_poder_separarlo():
+    from app.modules.quote_engine.brief_splitter import number_lines
+    t = ("Cliente: B · Ambiente: Cocina\n\ncocina granito negro brasil mesada 1.9x.62 y 2,35 x 0,62 con pileta bajo mesada que pone el cliente; "
+         "quincho en gris mara mesada parrilla 230x65 cm, mesada 1,2x0,65 con pileta de apoyo en el quincho que va aparte de todo lo demas.")
+    assert len(number_lines(t)) >= 4
+
+
+def test_material_no_arrastra_la_descripcion_de_la_pieza():
+    for txt, esperado in (
+        ("Cliente: Perez\nmesada en silestone blanco zeus mesada 2 de 1,5 x 0,6", "silestone blanco zeus"),
+        ("Cliente: Perez\npurastone statuario mesada con pileta", "purastone statuario"),
+    ):
+        assert _extract_quote_info(txt)["material"].lower().startswith(esperado), txt
+        assert "mesada" not in _extract_quote_info(txt)["material"].lower().replace("mesada en", "")
