@@ -2305,7 +2305,7 @@ async def derive_material(
     # breakdown if they existed. Sin este carry-over un derive_material
     # perdería el regrueso del original.
     if original.quote_breakdown:
-        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "mo_discount_pct"):
+        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "mo_discount_pct"):
             val = original.quote_breakdown.get(key)
             if val:
                 calc_input[key] = val
