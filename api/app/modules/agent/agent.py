@@ -2829,13 +2829,24 @@ class AgentService:
                 # ni "proyecto" literal (la regex matchea "cliente[:\s]+…"
                 # y "proyecto[:\s]+…"). Fix A adicional: en este turno se
                 # salta la extracción de todos modos (defensa en profundidad).
-                user_message = (
-                    "El operador acaba de confirmar las medidas del plano. "
-                    "Tenés las medidas verificadas en tu system prompt. "
-                    "Seguí con el flujo: si falta algún dato comercial, "
-                    "pedilo; si ya están todos, avanzá al Paso 2 "
-                    "(búsqueda de precios y cálculo)."
-                )
+                if _bd0.get("verified_context_analysis"):
+                    # El Paso 2 (formulario) ya se contestó: los datos comerciales están en el system prompt
+                    # («DATOS CONFIRMADOS EN EL PASO 2»). Antes este texto decía «si falta algún dato comercial,
+                    # pedilo» y el agente volvía a preguntar pileta, zócalo y localidad.
+                    user_message = (
+                        "El operador acaba de confirmar las medidas. "
+                        "Tenés las medidas verificadas y los datos comerciales ya contestados en tu system prompt "
+                        "(sección DATOS CONFIRMADOS EN EL PASO 2). No vuelvas a preguntar nada de eso. "
+                        "Avanzá directo al cálculo (búsqueda de precios y calculate_quote)."
+                    )
+                else:
+                    user_message = (
+                        "El operador acaba de confirmar las medidas del plano. "
+                        "Tenés las medidas verificadas en tu system prompt. "
+                        "Seguí con el flujo: si falta algún dato comercial, "
+                        "pedilo; si ya están todos, avanzá al Paso 2 "
+                        "(búsqueda de precios y cálculo)."
+                    )
                 # NOTA: NO limpiamos plan_bytes — Claude necesita el plano +
                 # planilla (material, pileta, ubicación) para el Paso 2. Sin
                 # eso alucina (ej: reporta Silestone cuando el plano es
