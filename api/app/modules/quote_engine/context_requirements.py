@@ -155,6 +155,15 @@ def contexto_desde_quote(quote: Any) -> dict:
     }
 
 
+def _parece_lista_o_descripcion(texto: str) -> bool:
+    """«cuarzo blanco con brillitos, travertino»: varias cosas juntas o una descripción, no UN material.
+    El catálogo lo «encontraba» por una palabra suelta y el cálculo salía con el material equivocado."""
+    import re
+
+    t = f" {texto.strip().lower()} "
+    return "," in t or bool(re.search(r"\s(o|y|con|tipo|como)\s", t)) and len(t.split()) >= 5
+
+
 def _default(campo: str, spec: dict) -> Any:
     clave = spec.get("default_clave")
     if clave:
@@ -227,7 +236,7 @@ def faltantes(ctx: dict | None) -> dict:
                 falta.append({"code": "material_ambiguo", "campo": campo, "etiqueta": etiqueta,
                               "mensaje": f"No sé cuál es «{valor}»: elegí uno de los más parecidos",
                               "opciones": [c["nombre"] for c in r["candidatos"]]})
-            elif not _material_valido(str(valor)):
+            elif _parece_lista_o_descripcion(str(valor)) or not _material_valido(str(valor)):
                 falta.append({"code": "material_no_en_catalogo", "campo": campo, "etiqueta": etiqueta,
                               "mensaje": f"El material «{valor}» no está en el catálogo: elegí uno de la lista"})
         if validar == "zona_flete" and not _zona_con_flete(str(valor)):
@@ -415,6 +424,8 @@ def bloque_datos_confirmados(quote: Any) -> str:
         return ""
     return (
         "## DATOS CONFIRMADOS EN EL PASO 2 — NO LOS VUELVAS A PREGUNTAR\n"
-        "El operador ya contestó esto en el formulario. Usalo tal cual en el cálculo; "
-        "no lo preguntes de nuevo ni pidas confirmarlo.\n" + "\n".join(lineas)
+        "El operador ya contestó esto en el formulario (Paso 2). Esta lista MANDA sobre cualquier regla anterior que "
+        "diga de preguntar la pileta, el zócalo, el anafe, la localidad, el material, el cliente o la colocación: "
+        "usalo tal cual en el cálculo, no lo preguntes de nuevo ni pidas confirmarlo. "
+        "Preguntá solo lo que NO figure acá y sea imprescindible.\n" + "\n".join(lineas)
     )

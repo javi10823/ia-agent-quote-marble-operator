@@ -68,3 +68,18 @@ def test_bloque_vacio_si_el_paso_2_no_se_confirmo():
     from types import SimpleNamespace
     from app.modules.quote_engine.context_requirements import bloque_datos_confirmados
     assert bloque_datos_confirmados(SimpleNamespace(quote_breakdown={"localidad": "Rosario"})) == ""
+
+
+@pytest.mark.parametrize("texto", ["cuarzo blanco con brillitos, travertino", "silestone blanco o granito negro", "algo claro como mármol y liso"])
+def test_una_lista_o_descripcion_no_pasa_como_material(texto):
+    from app.modules.quote_engine.context_requirements import faltantes
+    r = faltantes({"material": texto, "localidad": "Rosario", "client_name": "A", "project": "B", "anafe": False,
+                   "pileta": "No lleva", "zocalo": "No lleva", "colocacion": True})
+    assert any(f["campo"] == "material" for f in r["faltantes"])
+
+
+def test_un_material_normal_sigue_pasando():
+    from app.modules.quote_engine.context_requirements import faltantes
+    r = faltantes({"material": "Silestone Blanco Norte", "localidad": "Rosario", "client_name": "A", "project": "B",
+                   "anafe": False, "pileta": "No lleva", "zocalo": "No lleva", "colocacion": True})
+    assert not any(f["campo"] == "material" for f in r["faltantes"])

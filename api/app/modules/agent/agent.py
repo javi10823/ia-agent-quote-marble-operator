@@ -8379,6 +8379,9 @@ class AgentService:
                             "context_analysis_pending", "verified_context_analysis",
                             "brief_analysis", "brief_original",
                             "opciones_material",
+                            # Lo que el operador contestó por ambiente (pileta, zócalo, anafe): sin esto el
+                            # cálculo lo perdía y el siguiente turno lo volvía a preguntar.
+                            "servicios_por_ambiente",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
