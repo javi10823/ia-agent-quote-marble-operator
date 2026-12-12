@@ -140,6 +140,21 @@ test("confirm — click navega a /quotes/PRES-2026-018/despiece", async ({ page 
   await expect(page.locator(".stepper")).toHaveAttribute("data-current-step", "despiece");
 });
 
+test("zócalo sin definir — pregunta si está seguro antes de seguir", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-ZOCALO/contexto");
+  await expect(page.locator('[data-testid="context-form"]')).toBeVisible();
+  await page.locator('[data-testid="confirm-context"]').click();
+  await expect(page.locator('[data-testid="zocalo-confirm"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/contexto$/);
+  // «Volver» no sigue y deja corregirlo
+  await page.locator('[data-testid="zocalo-confirm-volver"]').click();
+  await expect(page.locator('[data-testid="zocalo-confirm"]')).toHaveCount(0);
+  // «Sí, no lleva» sí sigue
+  await page.locator('[data-testid="confirm-context"]').click();
+  await page.locator('[data-testid="zocalo-confirm-no-lleva"]').click();
+  await page.waitForURL("**/quotes/PRES-2026-018-ZOCALO/despiece");
+});
+
 test("faltan datos — pide SOLO los que el brief y el plano no dieron y no deja seguir hasta completarlos", async ({
   page,
 }) => {

@@ -86,6 +86,11 @@ CHEQUEOS = [
     (10, "«cap. bermudez» encuentra su flete", lambda: _find_flete("cap. bermudez").get("found")),
     (10, "un párrafo con 2 materiales se parte en renglones", lambda: len(number_lines(CASES[9][1])) >= 3),
     (10, "dos materiales detectados", lambda: might_have_several_materials(CASES[9][1])),
+    (11, "brief simple de 2 materiales («silestone … y en negro brasil») → Silestone + GRANITO Negro Brasil",
+        lambda: _camino_real(10) == ["Silestone Blanco Norte", "Granito Negro Brasil"]),
+    (11, "cada material lleva mesada Y isla", lambda: all(
+        "2,50 x 0,60" in alternativas_split(_cuerpo(10)).section_text(k) and "isla de 2,20" in alternativas_split(_cuerpo(10)).section_text(k)
+        for k in range(2))),
     (0, "el \\r\\n del navegador no ensucia el cliente", lambda: "\r" not in _info(0)["client_name"] and ":" not in _info(0)["client_name"]),
 ]
 

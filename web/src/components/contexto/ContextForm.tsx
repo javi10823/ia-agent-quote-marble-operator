@@ -174,6 +174,8 @@ export function ContextForm({
 }: Props) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
+  // Zócalo sin contestar: antes de seguir se le pregunta al operador si está seguro de que NO lleva.
+  const [preguntarZocalo, setPreguntarZocalo] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [serverFaltantes, setServerFaltantes] = useState<ContextFaltante[]>([]);
   // Datos obligatorios: la IA ya los infirió del brief y del plano. Solo se piden los que no
@@ -210,7 +212,18 @@ export function ContextForm({
 
   // Confirmar el Paso 2: primero el backend valida que estén TODOS los datos obligatorios (si falta
   // alguno responde cuáles y no guarda nada); recién después se promueve el contexto y se pasa al despiece.
+  const zocaloSinDefinir = context.zocalo.origin === "FALTA" && context.zocalo.edited !== true;
+
+  function pedirConfirmacion() {
+    if (zocaloSinDefinir) {
+      setPreguntarZocalo(true);
+      return;
+    }
+    void handleConfirm();
+  }
+
   async function handleConfirm() {
+    setPreguntarZocalo(false);
     setConfirming(true);
     setConfirmError(null);
     setServerFaltantes([]);
@@ -399,12 +412,31 @@ export function ContextForm({
           type="button"
           className="btn primary"
           data-testid="confirm-context"
-          onClick={handleConfirm}
+          onClick={pedirConfirmacion}
           disabled={confirming || saving || faltan.length > 0}
           title={faltan.length > 0 ? `Falta: ${faltan.map((f) => f.label).join(", ")}` : undefined}
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
+        {preguntarZocalo && (
+          <div
+            role="alertdialog"
+            data-testid="zocalo-confirm"
+            style={{ marginTop: 10, padding: 12, border: "1px solid var(--line, #444)", borderRadius: 10, fontSize: 14 }}
+          >
+            <div style={{ marginBottom: 8 }}>
+              El zócalo no figura en el brief. ¿Estás seguro de que <b>no lleva zócalo</b>?
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="btn primary" data-testid="zocalo-confirm-no-lleva" onClick={() => void handleConfirm()}>
+                Sí, no lleva zócalo
+              </button>
+              <button type="button" className="btn ghost" data-testid="zocalo-confirm-volver" onClick={() => setPreguntarZocalo(false)}>
+                Volver a completarlo
+              </button>
+            </div>
+          </div>
+        )}
         {faltan.length > 0 && (
           <div data-testid="context-confirm-reason" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}>
             Para continuar completá: {faltan.map((f) => f.label).join(", ")}.

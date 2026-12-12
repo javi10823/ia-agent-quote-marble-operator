@@ -117,7 +117,9 @@ export async function getContextForQuote(
     await import("../mocks/canonicalQuote");
   // Sufijo -FALTAN (E2E): el brief y el plano no dieron material, localidad ni anafe.
   const faltan = quoteId.endsWith("-FALTAN");
-  const baseId = faltan ? quoteId.slice(0, -"-FALTAN".length) : quoteId;
+  // Sufijo -ZOCALO (E2E): todo lo obligatorio está, pero el zócalo no se dijo en ningún lado.
+  const sinZocalo = quoteId.endsWith("-ZOCALO");
+  const baseId = faltan ? quoteId.slice(0, -"-FALTAN".length) : sinZocalo ? quoteId.slice(0, -"-ZOCALO".length) : quoteId;
   const base = CONTEXT_BY_QUOTE_ID[baseId] ?? CANONICAL_CONTEXT_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as ContextResponse;
   if (faltan) {
@@ -125,6 +127,7 @@ export async function getContextForQuote(
     seeded.localidad = { value: null, origin: "FALTA" };
     seeded.anafe = { value: false, origin: "FALTA" };
   }
+  if (sinZocalo) seeded.zocalo = { value: null, origin: "FALTA" };
   _contextStore.set(quoteId, seeded);
   return seeded;
 }

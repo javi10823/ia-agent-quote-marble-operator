@@ -127,3 +127,13 @@ def test_encabezado_con_dos_materiales_se_reparte_a_cada_seccion():
     t0, t1 = sp.section_text(0), sp.section_text(1)
     assert "silestone" in t0.lower() and "carrara" not in t0.lower() and "2,50 x 0,62" in t0
     assert "carrara" in t1.lower() and "silestone" not in t1.lower() and "vanitory" in t1
+
+
+def test_negro_brasil_despues_de_silestone_es_granito_no_silestone():
+    from app.modules.quote_engine.brief_splitter import alternativas_split
+
+    sp = alternativas_split(
+        "Cliente: pepe · Ambiente: cocina · Plazo: 1 mes\n\nmesada de 2,50 x 0,60 e isla de 2,20 x 1 metro "
+        "en silestone blanco norte y en negro brasil con pileta integrada con anafe en rosario con colocacion"
+    )
+    assert [s.material for s in sp.secciones] == ["Silestone Blanco Norte", "Granito Negro Brasil"]

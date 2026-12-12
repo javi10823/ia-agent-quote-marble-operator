@@ -90,6 +90,9 @@ con colocacion"""),
     # 10 · un solo parrafo, formatos mezclados, quincho, cel
     ("Cliente: Ruiz Diaz · Ambiente: Cocina y quincho · Plazo: 30 dias",
      """cap. bermudez cel 341 555-1234 cocina granito negro brasil mesada 1.9x.62 y 2,35 x 0,62 zocalo 5, anafe a gas, la pileta la pone el cliente bajo mesada; quincho en gris mara mesada parrilla 230x65 cm, mesada 1,2x0,65, zocalo 7cm, pileta de apoyo. colocacion en ambos."""),
+    # 11 · el brief real de Javi (11/12): dos materiales, silestone y «y en negro brasil», isla, pileta integrada
+    ("Cliente: pepe · Ambiente: cocina · Plazo: 1 mes",
+     "mesada de 2,50 x 0,60 e isla de 2,20 x 1 metro en silestone blanco norte y en negro brasil con pileta integrada con anafe en rosario con colocacion"),
 ]
 
 
