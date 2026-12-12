@@ -119,7 +119,15 @@ export async function getContextForQuote(
   const faltan = quoteId.endsWith("-FALTAN");
   // Sufijo -ZOCALO (E2E): todo lo obligatorio está, pero el zócalo no se dijo en ningún lado.
   const sinZocalo = quoteId.endsWith("-ZOCALO");
-  const baseId = faltan ? quoteId.slice(0, -"-FALTAN".length) : sinZocalo ? quoteId.slice(0, -"-ZOCALO".length) : quoteId;
+  // Sufijo -AMBIENTES (E2E): cocina y baño en el mismo pedido; cada uno lleva su pileta y zócalo.
+  const conAmbientes = quoteId.endsWith("-AMBIENTES");
+  const baseId = faltan
+    ? quoteId.slice(0, -"-FALTAN".length)
+    : sinZocalo
+      ? quoteId.slice(0, -"-ZOCALO".length)
+      : conAmbientes
+        ? quoteId.slice(0, -"-AMBIENTES".length)
+        : quoteId;
   const base = CONTEXT_BY_QUOTE_ID[baseId] ?? CANONICAL_CONTEXT_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as ContextResponse;
   if (faltan) {
@@ -130,6 +138,14 @@ export async function getContextForQuote(
   if (sinZocalo) {
     seeded.zocalo = { value: null, origin: "FALTA" };
     seeded.pileta = { value: null, origin: "FALTA" };
+  }
+  if (conAmbientes) {
+    seeded.pileta = { value: null, origin: "FALTA" };
+    seeded.zocalo = { value: null, origin: "FALTA" };
+    seeded.ambientes = [
+      { clave: "cocina", etiqueta: "Cocina", servicios: ["pileta", "zocalo"], piezas: ["Mesada cocina", "Isla"], respuestas: {} },
+      { clave: "bano", etiqueta: "Baño", servicios: ["pileta", "zocalo"], piezas: ["Vanitory baño"], respuestas: {} },
+    ];
   }
   _contextStore.set(quoteId, seeded);
   return seeded;

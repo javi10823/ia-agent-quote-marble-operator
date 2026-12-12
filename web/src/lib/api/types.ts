@@ -50,6 +50,8 @@ export interface ContextFaltante {
   campo: string;
   etiqueta: string;
   mensaje: string;
+  /** Ambiente al que se refiere (pileta/zócalo/anafe de ese ambiente). */
+  ambiente?: string;
   /** Los más parecidos entre los que elegir (material ambiguo). */
   opciones?: string[];
 }
@@ -73,6 +75,7 @@ export interface ContextConfirmInput {
   zocalo?: string;
   plazo?: string;
   tipo_obra?: "particular" | "edificio";
+  ambientes?: AmbienteRespuestaInput[];
 }
 
 /** Validaciones declarativas (defensa en profundidad — la UI también valida). */
@@ -116,9 +119,30 @@ export interface ContextData {
   anafe: boolean;
 }
 
+/** Un ambiente del pedido (cocina, baño…) con lo que se le pregunta y lo que ya se contestó. */
+export interface AmbienteContexto {
+  clave: string;
+  etiqueta: string;
+  /** Qué servicios se preguntan en este ambiente (viene de la config del backend). */
+  servicios: Array<"pileta" | "zocalo" | "anafe">;
+  piezas: string[];
+  respuestas: { pileta?: string; zocalo?: string; anafe?: boolean };
+}
+
 export type ContextResponse = {
   [K in keyof ContextData]: ContextField<ContextData[K]>;
+} & {
+  /** Con 2 o más ambientes, pileta/zócalo (y anafe) se contestan por ambiente; vacío si es uno solo. */
+  ambientes?: AmbienteContexto[];
 };
+
+/** Lo que contestó el operador para un ambiente, tal como lo recibe el backend. */
+export interface AmbienteRespuestaInput {
+  clave: string;
+  pileta?: string;
+  zocalo?: string;
+  anafe?: boolean;
+}
 
 /* ─── Chat scoped (SSE) ──────────────────────────────────────────── */
 

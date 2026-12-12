@@ -157,6 +157,29 @@ test("pileta y zócalo sin decir — se preguntan como los demás y no deja segu
   await page.waitForURL("**/quotes/PRES-2026-018-ZOCALO/despiece");
 });
 
+test("cocina y baño — pileta y zócalo se preguntan por ambiente y recién entonces deja seguir", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018-AMBIENTES/contexto");
+  await expect(page.locator('[data-testid="context-form"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-ambiente-cocina"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-ambiente-bano"]')).toBeVisible();
+  // No aparece la pregunta global: se contesta una vez por ambiente.
+  await expect(page.locator('[data-testid="context-falta-pileta"]')).toHaveCount(0);
+  const confirm = page.locator('[data-testid="confirm-context"]');
+  await expect(confirm).toBeDisabled();
+  await page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]').click();
+  await page.locator('[data-testid="context-falta-zocalo-cocina-no-lleva"]').click();
+  // Con la cocina contestada y el baño sin contestar todavía no deja seguir.
+  await expect(confirm).toBeDisabled();
+  await page.locator('[data-testid="context-falta-pileta-bano-de-apoyo"]').click();
+  await expect(confirm).toBeDisabled();
+  await page.locator('[data-testid="context-falta-zocalo-bano-s-5-cm"]').click();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await page.waitForURL("**/quotes/PRES-2026-018-AMBIENTES/despiece");
+});
+
 test("faltan datos — pide SOLO los que el brief y el plano no dieron y no deja seguir hasta completarlos", async ({
   page,
 }) => {

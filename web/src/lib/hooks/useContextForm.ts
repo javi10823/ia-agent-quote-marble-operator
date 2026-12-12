@@ -176,8 +176,9 @@ export function useContextForm(quoteId: string) {
     [quoteId],
   );
 
-  const isDirty = context ? Object.values(context).some((f) => f.edited === true) : false;
-  const editedCount = context ? Object.values(context).filter((f) => f.edited === true).length : 0;
+  const campos = context ? Object.entries(context).filter(([k]) => k !== "ambientes").map(([, f]) => f as { edited?: boolean }) : [];
+  const isDirty = campos.some((f) => f.edited === true);
+  const editedCount = campos.filter((f) => f.edited === true).length;
 
   return { context, state, error, fieldError, updateField, isDirty, editedCount };
 }

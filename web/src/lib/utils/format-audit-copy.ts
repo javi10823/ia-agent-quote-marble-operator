@@ -173,7 +173,12 @@ export function formatAuditCopy(
       lines.push(SEP);
       lines.push(`[ADAPTER OUTPUT · ContextResponse · ${snapshot.step}]`);
       lines.push(SEP);
-      for (const [key, f] of Object.entries(snapshot.contextResponse)) {
+      for (const [key, campo] of Object.entries(snapshot.contextResponse)) {
+        if (key === "ambientes") {
+          lines.push(`ambientes: ${JSON.stringify(campo)}`);
+          continue;
+        }
+        const f = campo as { value?: unknown; origin?: string };
         const val = f?.value;
         const valStr = val === null || val === undefined ? "null" : JSON.stringify(val);
         lines.push(`${key}: {value=${valStr}, origin="${f?.origin ?? "?"}"}`);

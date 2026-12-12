@@ -2395,7 +2395,8 @@ async def confirm_context(
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
     from app.modules.agent.material_siblings import propagar_a_hermanos
     from app.modules.quote_engine.context_requirements import (
-        aplicar_zocalo_trasero, contexto_desde_quote, faltantes, pileta_a_codigo, zocalo_lleva,
+        anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero, contexto_desde_quote,
+        faltantes, modo_por_ambiente, pileta_a_codigo, zocalo_lleva,
     )
 
     quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
@@ -2404,7 +2405,14 @@ async def confirm_context(
 
     ctx = contexto_desde_quote(quote)
     nuevos = body.model_dump(exclude_none=True)
+    amb_in = nuevos.pop("ambientes", None)
     ctx.update(nuevos)
+    if amb_in:
+        # Una respuesta por ambiente; lo ya guardado se conserva donde no se contestó de nuevo.
+        spa = {k: dict(v) for k, v in (ctx.get("servicios_por_ambiente") or {}).items()}
+        for a in amb_in:
+            spa.setdefault(a["clave"], {}).update({k: v for k, v in a.items() if k != "clave" and v is not None})
+        ctx["servicios_por_ambiente"] = spa
     # El material se guarda con el nombre del catálogo (si la cercanía es clara): «brasil uvatuba» → «GRANITO VERDE UBATUBA».
     if ctx.get("material"):
         from app.modules.quote_engine.material_resolver import resolver_material
@@ -2429,18 +2437,25 @@ async def confirm_context(
         if ctx.get(campo) is not None:
             cols[col] = ctx[campo]
             bd[clave_bd] = ctx[campo]
-    # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
-    if ctx.get("pileta") is not None:
-        _cod, _txt = pileta_a_codigo(ctx["pileta"])
-        cols["pileta"] = _cod
-        bd["pileta"] = _txt
-        bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
-    # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
-    if ctx.get("zocalo") is not None:
-        _lleva, _alto = zocalo_lleva(ctx["zocalo"])
-        bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
-        if _lleva:
-            aplicar_zocalo_trasero(bd, _alto)
+    ambientes = ctx.get("_ambientes") or []
+    if modo_por_ambiente(ambientes):
+        # Con varios ambientes cada uno lleva su pileta, zócalo y anafe: se guarda todo por ambiente y,
+        # para el cálculo y el PDF, el agregado en las claves de siempre.
+        aplicar_servicios_por_ambiente(bd, cols, ctx.get("servicios_por_ambiente") or {}, ambientes,
+                                       anafe_por_amb=anafe_por_ambiente(ambientes))
+    else:
+        # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
+        if ctx.get("pileta") is not None:
+            _cod, _txt = pileta_a_codigo(ctx["pileta"])
+            cols["pileta"] = _cod
+            bd["pileta"] = _txt
+            bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
+        # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
+        if ctx.get("zocalo") is not None:
+            _lleva, _alto = zocalo_lleva(ctx["zocalo"])
+            bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
+            if _lleva:
+                aplicar_zocalo_trasero(bd, _alto)
     defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
     colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
     if colocacion is not None:
