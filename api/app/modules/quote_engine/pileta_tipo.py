@@ -30,3 +30,29 @@ def notas_del_plano_text(quote_breakdown: dict | None) -> str:
     dual = (quote_breakdown or {}).get("dual_read_result") or {}
     notas = dual.get("notas_del_plano") if isinstance(dual, dict) else None
     return " ".join(str(n) for n in notas or []).lower()
+
+
+_APOYO_CANT = re.compile(r"\b(?:bacha|pileta|lavatorio|cuenco)s?\s+(?:de\s+|para\s+)?apoyo\b", re.IGNORECASE)
+_EMPOTRADA = re.compile(
+    r"\bpileta\b[^.;\n]{0,40}?(?:empotrad|bajo\s*mesada|johnson|luxor)|(?:empotrad|johnson|luxor)[^.;\n]{0,20}?\bpileta\b",
+    re.IGNORECASE,
+)
+
+
+def mezcla_piletas(text: str | None) -> dict | None:
+    """El pedido pide piletas de apoyo Y de otro tipo (ej: cocina con Johnson + lavadero con bacha de apoyo).
+
+    El cálculo tiene UN tipo de pileta por presupuesto: sin esto, la de apoyo se cobraba como «agujero y pegado»
+    (y la Johnson doble como 2 pegados). Devuelve {"apoyo": n, "empotradas": m} o None si no hay mezcla.
+    «x2 bachas de apoyo» cuenta 2. Una Johnson doble es UNA pileta (un pegado). Función pura.
+    """
+    t = text or ""
+    apoyo = 0
+    for m in _APOYO_CANT.finditer(t):
+        previo = t[max(0, m.start() - 8):m.start()]
+        n = re.search(r"[x×]\s*(\d+)\s*$", previo, re.IGNORECASE)
+        apoyo += int(n.group(1)) if n else 1
+    empotradas = len(_EMPOTRADA.findall(t))
+    if apoyo and empotradas:
+        return {"apoyo": apoyo, "empotradas": empotradas}
+    return None

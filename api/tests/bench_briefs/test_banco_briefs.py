@@ -19,6 +19,7 @@ from app.modules.quote_engine.brief_splitter import (
     alternativas_split, might_have_several_materials, number_lines, split_brief,
 )
 from app.modules.quote_engine.calculator import _find_flete
+from app.modules.quote_engine.pileta_tipo import mezcla_piletas
 from tests.bench_briefs.briefs_data import CASES, message
 
 PISO = 0.95
@@ -79,6 +80,7 @@ CHEQUEOS = [
     (7, "«rosario centro» → Rosario", lambda: _find_flete("rosario centro").get("found")),
     (8, "cliente con apellido compuesto y tilde", lambda: "ibañez" in _info(7)["client_name"].lower() or "ibanez" in _info(7)["client_name"].lower()),
     (8, "varios materiales detectados", lambda: might_have_several_materials(CASES[7][1])),
+    (8, "Johnson doble en cocina + apoyo en lavadero/baños = piletas mezcladas", lambda: (mezcla_piletas(CASES[7][1]) or {}).get("apoyo") == 4),
     (9, "«SIN anafe» = anafe NO", lambda: _analyze_regex_fallback(CASES[8][1])["anafe_count"] == 0),
     (9, "Venado Tuerto sigue SIN flete (no se inventa)", lambda: not _find_flete("Venado Tuerto").get("found")),
     (10, "«cap. bermudez» encuentra su flete", lambda: _find_flete("cap. bermudez").get("found")),

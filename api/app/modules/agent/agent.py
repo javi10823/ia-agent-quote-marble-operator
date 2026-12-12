@@ -7247,6 +7247,20 @@ class AgentService:
                                 if isinstance(blk, dict) and blk.get("type") == "text":
                                     _pileta_all_text += " " + blk.get("text", "").lower()
 
+            # Piletas de tipos mezclados (Johnson en la cocina + bacha de apoyo en el lavadero): el cálculo tiene
+            # un tipo por presupuesto, así que las de apoyo van como agujeros extra y el resto con su pegado.
+            try:
+                from app.modules.quote_engine.pileta_tipo import mezcla_piletas
+                _mezcla = mezcla_piletas(_pileta_all_text)
+                if _mezcla and inputs.get("pileta") in ("empotrada_cliente", "empotrada_johnson", "apoyo"):
+                    if inputs.get("pileta") == "apoyo":
+                        inputs["pileta"] = "empotrada_cliente"
+                    inputs["pileta_qty"] = _mezcla["empotradas"]
+                    inputs["pileta_apoyo_extra"] = _mezcla["apoyo"]
+                    logging.info(f"[pileta-mezcla] {save_to_qid}: {_mezcla['empotradas']} con pegado + {_mezcla['apoyo']} de apoyo")
+            except Exception as _e_mz:  # noqa: BLE001
+                logging.warning(f"[pileta-mezcla] no se pudo evaluar: {_e_mz}")
+
             # Lo escrito en el plano escaneado ("Pileta de apoyo") cuenta como texto del pedido.
             try:
                 from app.modules.quote_engine.pileta_tipo import notas_del_plano_text

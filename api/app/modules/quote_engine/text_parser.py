@@ -178,6 +178,50 @@ def _field(valor: float) -> dict:
     return {"opus": None, "sonnet": None, "valor": valor, "status": "CONFIRMADO"}
 
 
+def descontar_patas_del_faldon(pieces: list[dict]) -> list[dict]:
+    """«faldón perimetral» en una isla con patas: los lados donde van las patas NO llevan faldón.
+
+    El modelo reparte mal el perímetro (en una prueba dejó el faldón sobre los lados de 1,0 m donde iban las
+    patas). Con patas + un faldón «perimetral», el código rearma los lados: los 4 de la tapa menos los que cubre
+    cada pata (por largo), agrupados por medida. Un faldón que no dice «perimetral» queda como vino.
+    """
+    patas = [p for p in pieces if "pata" in str(p.get("description") or "").lower()]
+    perim = [p for p in pieces if is_faldon(p) and "perimetr" in str(p.get("description") or "").lower()]
+    if not patas or not perim:
+        return pieces
+    tapas = [
+        p for p in pieces
+        if p.get("prof") and p.get("largo") and p not in patas and not is_faldon(p)
+        and "zocalo" not in str(p.get("description") or "").lower()
+    ]
+    if not tapas:
+        return pieces
+    tapa = max(tapas, key=lambda p: float(p["largo"]) * float(p["prof"]))
+    L, P = round(float(tapa["largo"]), 2), round(float(tapa["prof"]), 2)
+    lados = [L, L, P, P]
+    for pt in patas:
+        for _ in range(int(pt.get("quantity") or 1)):
+            medida = round(float(pt.get("largo") or 0), 2)
+            for i, lado in enumerate(lados):
+                if abs(lado - medida) <= 0.02:
+                    del lados[i]
+                    break
+    molde = perim[0]
+    nuevos = []
+    for medida in sorted(set(lados), reverse=True):
+        nuevos.append({**molde, "largo": medida, "quantity": lados.count(medida)})
+    out: list[dict] = []
+    puesto = False
+    for p in pieces:
+        if p in perim:
+            if not puesto:
+                out.extend(nuevos)
+                puesto = True
+            continue
+        out.append(p)
+    return out
+
+
 def is_faldon(p: dict) -> bool:
     """Un faldón/frentín (pieza vertical del borde) no es un zócalo aunque tenga largo × alto.
 
@@ -264,6 +308,7 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
     tramos: list[dict] = []
     pending_zocalos: list[dict] = []
     pending_faldones: list[dict] = []
+    parsed = {**parsed, "pieces": descontar_patas_del_faldon(parsed["pieces"])}
     pieces, otros_materiales = split_by_material(parsed["pieces"], material)
     for p in pieces:
         largo = p.get("largo")
