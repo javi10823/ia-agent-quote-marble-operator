@@ -112,3 +112,18 @@ def test_anafe_no_se_exige_si_el_presupuesto_no_tiene_cocina():
     cocina = NS(quote_breakdown={"dual_read_result": {"sectores": [{"tipo": "cocina"}]}}, anafe=False)
     assert contexto_desde_quote(bano)["anafe"] is False
     assert contexto_desde_quote(cocina)["anafe"] is None
+
+
+def test_encabezado_con_dos_materiales_se_reparte_a_cada_seccion():
+    from app.modules.quote_engine.brief_splitter import build_split, number_lines
+    t = ("Cliente: C · Ambiente: Obra\n\ncocina y lavadero en silestone blanco norte, baños en marmol carrara:\n"
+         "cocina mesada 2,50 x 0,62\nlavadero 1,30 x 0,60\nbaño principal vanitory 1,40 x 0,52")
+    L = number_lines(t)
+    sp = build_split(L, {"comun": [], "secciones": [
+        {"nombre": "Cocina y lavadero", "material": "Silestone Blanco Norte", "lineas": [2, 3, 4]},
+        {"nombre": "Baños", "material": "Marmol Carrara", "lineas": [5]},
+    ]})
+    assert sp is not None
+    t0, t1 = sp.section_text(0), sp.section_text(1)
+    assert "silestone" in t0.lower() and "carrara" not in t0.lower() and "2,50 x 0,62" in t0
+    assert "carrara" in t1.lower() and "silestone" not in t1.lower() and "vanitory" in t1
