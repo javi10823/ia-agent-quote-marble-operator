@@ -224,7 +224,43 @@ def build_split(lines: list[str], data: object) -> Split | None:
     if sin_grupo:
         logger.warning("[brief-splitter] líneas sin grupo %s: no se separa", sin_grupo)
         return None
-    return Split(lineas=lines, chips=chips, comun=sorted(set(comun)), secciones=secciones)
+    sp = Split(lineas=lines, chips=chips, comun=sorted(set(comun)), secciones=secciones)
+    _repartir_encabezados(sp)
+    return sp
+
+
+def _repartir_encabezados(sp: "Split") -> None:
+    """«cocina y lavadero en silestone…, baños en mármol carrara:» nombra DOS materiales en un mismo renglón.
+
+    La IA lo deja en una sola sección y la otra queda sin saber su material. Cada sección recibe de ese renglón
+    solo el tramo que nombra SU material (corte en «,» o «;»), en su lugar original.
+    """
+    encabezados = [
+        n for n, l in enumerate(sp.lineas)
+        if n not in sp.chips and l.strip() and not re.search(r"\d", l) and len(material_mentions(l)) >= 2
+        and any(n in sec.lineas for sec in sp.secciones)
+    ]
+    if not encabezados:
+        return
+    textos: list[str] = []
+    for i, sec in enumerate(sp.secciones):
+        propios = {m for m in material_mentions(sec.material)} or {sec.material.lower()}
+        keep = set(sp.chips) | set(sp.comun) | set(sec.lineas)
+        # el renglón de encabezado va solo en las secciones que nombra, y recortado a su tramo
+        out: list[str] = []
+        for n in sorted(keep | set(encabezados)):
+            linea = sp.lineas[n]
+            if n in encabezados:
+                tramos = [t for t in re.split(r"[,;]\s*", linea) if t.strip()]
+                mios = [t for t in tramos if material_mentions(t) & propios]
+                if not mios:
+                    continue
+                linea = ", ".join(t.strip() for t in mios)
+            out.append(linea)
+            if n in sp.chips and n == max(sp.chips):
+                out.append("")
+        textos.append(re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip())
+    sp.textos = textos
 
 
 SPLIT_SYSTEM = """Sos un asistente de una marmolería. Recibís un pedido de presupuesto con las líneas NUMERADAS.

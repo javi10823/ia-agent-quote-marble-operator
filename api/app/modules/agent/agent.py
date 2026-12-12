@@ -7528,7 +7528,13 @@ class AgentService:
             try:
                 if _cfg("flete.una_vez_por_obra", True) and not inputs.get("skip_flete"):
                     _fl_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
-                    if _fl_q is not None and _fl_q.parent_quote_id and _fl_q.quote_kind == "obra_material":
+                    # Alternativas («en A o en B»): el cliente elige UNA, así que cada una lleva SU flete
+                    # (la tarjeta lo marca con flete_en_principal=False).
+                    _fl_dr = ((_fl_q.quote_breakdown or {}).get("dual_read_result") or {}) if _fl_q is not None else {}
+                    if (
+                        _fl_q is not None and _fl_q.parent_quote_id and _fl_q.quote_kind == "obra_material"
+                        and _fl_dr.get("flete_en_principal", True)
+                    ):
                         inputs["skip_flete"] = True
                         logging.info(f"[brief-guard-flete-obra] {save_to_qid}: flete cobrado en el presupuesto principal")
             except Exception as _e_fo:  # noqa: BLE001
