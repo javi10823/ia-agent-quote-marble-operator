@@ -300,7 +300,8 @@ export function breakdownToContext(
   } else if (raw.pileta_type) {
     pileta = field<string | null>(raw.pileta_type, "BRIEF");
   } else if (raw.pileta_mentioned === true) {
-    pileta = field<string | null>("mencionada", "BRIEF");
+    // «con pileta» sin decir de qué tipo: no se adivina, se pregunta.
+    pileta = field<string | null>(null, "FALTA");
   } else {
     pileta = field<string | null>(null, "FALTA");
   }

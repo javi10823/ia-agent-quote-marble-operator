@@ -35,7 +35,7 @@ async def test_caso_real_sin_material_ni_localidad_ni_anafe_da_422_y_no_guarda(c
     assert r.status_code == 422, r.text
     d = r.json()["detail"]
     assert d["code"] == "contexto_incompleto"
-    assert [f["code"] for f in d["faltantes"]] == ["falta_material", "falta_localidad", "falta_anafe"]
+    assert [f["code"] for f in d["faltantes"]] == ["falta_material", "falta_localidad", "falta_anafe", "falta_pileta", "falta_zocalo"]
     q = await _reload(db_session, qid)
     assert q.material is None and q.localidad is None and "material_name" not in q.quote_breakdown
 
@@ -44,7 +44,7 @@ async def test_caso_real_sin_material_ni_localidad_ni_anafe_da_422_y_no_guarda(c
 async def test_datos_mal_cargados_tampoco_pasan(client, db_session):
     qid = await _seed(db_session)
     r = await client.post(f"/api/quotes/{qid}/context/confirm",
-                          json={"material": "Marmol inventado", "localidad": "Marte", "anafe": False})
+                          json={"material": "Marmol inventado", "localidad": "Marte", "anafe": False, "pileta": "Empotrada", "zocalo": "No lleva"})
     assert r.status_code == 422
     assert [f["code"] for f in r.json()["detail"]["faltantes"]] == ["material_no_en_catalogo", "localidad_sin_flete"]
 
@@ -53,7 +53,7 @@ async def test_datos_mal_cargados_tampoco_pasan(client, db_session):
 async def test_completo_guarda_columnas_breakdown_y_valores_del_taller(client, db_session):
     qid = await _seed(db_session)
     r = await client.post(f"/api/quotes/{qid}/context/confirm",
-                          json={"material": "Silestone Blanco Norte", "localidad": "Rosario", "anafe": True})
+                          json={"material": "Silestone Blanco Norte", "localidad": "Rosario", "anafe": True, "pileta": "Integrada", "zocalo": "No lleva"})
     assert r.status_code == 200, r.text
     q = await _reload(db_session, qid)
     assert (q.material, q.localidad, q.anafe) == ("Silestone Blanco Norte", "Rosario", True)
@@ -67,7 +67,7 @@ async def test_completo_guarda_columnas_breakdown_y_valores_del_taller(client, d
 @pytest.mark.asyncio
 async def test_usa_lo_ya_guardado_y_lo_que_el_operador_eligio_gana(client, db_session):
     qid = await _seed(db_session, material="Silestone Blanco Norte", localidad="Rosario", colocacion=False,
-                      bd={"anafe": False, "colocacion": False})
+                      bd={"anafe": False, "colocacion": False, "pileta": "Empotrada", "zocalo": "No lleva"})
     r = await client.post(f"/api/quotes/{qid}/context/confirm", json={"anafe": True})
     assert r.status_code == 200, r.text
     q = await _reload(db_session, qid)

@@ -17,7 +17,7 @@ def _sin_config_ni_catalogo(monkeypatch):
 
 def _ctx(**kw):
     base = {"client_name": "Cliente", "project": "Obra", "material": "Silestone Blanco Norte",
-            "localidad": "Rosario", "anafe": False}
+            "localidad": "Rosario", "anafe": False, "pileta": "Empotrada", "zocalo": "No lleva"}
     base.update(kw)
     return base
 
@@ -36,7 +36,7 @@ def test_completo_pasa_y_los_valores_del_taller_se_informan():
 def test_caso_real_sin_material_ni_localidad_ni_anafe_no_pasa():
     r = cr.faltantes(_ctx(material=None, localidad=None, anafe=None))
     assert not r["ok"]
-    assert _codes(r) == ["falta_material", "falta_localidad", "falta_anafe"]
+    assert _codes(r) == ["falta_material", "falta_localidad", "falta_anafe"]  # pileta y zócalo vienen en _ctx
 
 
 @pytest.mark.parametrize("vacio", ["", "   ", "N/A", "null", None])
@@ -66,6 +66,8 @@ def test_lo_que_ya_tiene_valor_no_se_marca_por_defecto():
 
 def test_la_config_decide_que_bloquea(monkeypatch):
     cfg = {"contexto.campos": {"material": {"etiqueta": "Material", "obligatorio": False},
+                               "pileta": {"etiqueta": "Pileta", "obligatorio": False},
+                               "zocalo": {"etiqueta": "Zócalo", "obligatorio": False},
                                "forma_pago": {"etiqueta": "Forma de pago", "obligatorio": True}}}
     monkeypatch.setattr(cr.company_config, "get", lambda p, d=None: cfg.get(p, d))
     r = cr.faltantes({"client_name": "x"})
@@ -78,7 +80,8 @@ def test_sin_dict_no_rompe():
 
 def test_contexto_desde_quote_lee_columnas_y_breakdown():
     q = SimpleNamespace(client_name="C", project="P", material=None, localidad=None, anafe=False, colocacion=None,
-                        quote_breakdown={"material_name": "Silestone Blanco Norte", "localidad": "Funes", "anafe": False})
+                        quote_breakdown={"material_name": "Silestone Blanco Norte", "localidad": "Funes", "anafe": False,
+                                       "pileta": "Empotrada", "zocalo": "No lleva"})
     ctx = cr.contexto_desde_quote(q)
     assert ctx["material"] == "Silestone Blanco Norte" and ctx["localidad"] == "Funes" and ctx["anafe"] is False
     assert cr.faltantes(ctx)["ok"]
@@ -99,3 +102,31 @@ def test_respaldo_y_catalogo_real_tienen_los_mismos_campos():
     assert set(cfg) == set(cr._CAMPOS_RESPALDO)
     for k, v in cr._CAMPOS_RESPALDO.items():
         assert bool(cfg[k].get("obligatorio")) == bool(v.get("obligatorio")), k
+
+
+def test_pileta_y_zocalo_son_obligatorios_aunque_la_config_guardada_no_los_tenga(monkeypatch):
+    """La config de producción es una copia vieja sin esos dos campos: igual se piden."""
+    cfg = {"contexto.campos": {"client_name": {"etiqueta": "Cliente", "obligatorio": True}}}
+    monkeypatch.setattr(cr.company_config, "get", lambda p, d=None: cfg.get(p, d))
+    assert _codes(cr.faltantes({"client_name": "x"})) == ["falta_pileta", "falta_zocalo"]
+
+
+def test_pileta_y_zocalo_traducen_la_respuesta_del_operador():
+    assert cr.pileta_a_codigo("Apoyo") == ("apoyo", "De apoyo")
+    assert cr.pileta_a_codigo("integrada") == ("empotrada_cliente", "Integrada")
+    assert cr.pileta_a_codigo("Johnson doble") == ("empotrada_johnson", "Johnson")
+    assert cr.pileta_a_codigo("No lleva") == (None, "No lleva")
+    assert cr.zocalo_lleva("Sí, 7 cm") == (True, 0.07)
+    assert cr.zocalo_lleva("Sí") == (True, None)
+    assert cr.zocalo_lleva("No lleva") == (False, None)
+
+
+def test_zocalo_si_agrega_el_trasero_a_cada_mesada_menos_la_isla():
+    bd = {"dual_read_result": {"sectores": [{"tramos": [
+        {"descripcion": "Mesada", "largo_m": {"valor": 2.5}, "quantity": 1, "zocalos": []},
+        {"descripcion": "Isla", "largo_m": {"valor": 2.2}, "quantity": 1, "zocalos": []},
+    ], "m2_total": {"valor": 3.7}}]}}
+    cr.aplicar_zocalo_trasero(bd, 0.06)
+    t = bd["dual_read_result"]["sectores"][0]["tramos"]
+    assert t[0]["zocalos"][0]["ml"] == 2.5 and t[0]["zocalos"][0]["alto_m"] == 0.06 and t[1]["zocalos"] == []
+    assert bd["dual_read_result"]["sectores"][0]["m2_total"]["valor"] == 3.85

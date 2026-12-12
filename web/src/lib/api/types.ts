@@ -67,6 +67,8 @@ export interface ContextConfirmInput {
   material?: string;
   localidad?: string;
   anafe?: boolean;
+  pileta?: string;
+  zocalo?: string;
   plazo?: string;
   tipo_obra?: "particular" | "edificio";
 }

@@ -21,6 +21,8 @@ _CAMPOS_RESPALDO: dict[str, dict] = {
     "material": {"etiqueta": "Material", "obligatorio": True, "validar": "catalogo"},
     "localidad": {"etiqueta": "Localidad", "obligatorio": True, "validar": "zona_flete"},
     "anafe": {"etiqueta": "Anafe", "obligatorio": True},
+    "pileta": {"etiqueta": "Pileta", "obligatorio": True},
+    "zocalo": {"etiqueta": "Zócalo", "obligatorio": True},
     "colocacion": {"etiqueta": "Colocación", "obligatorio": False, "default_clave": "defaults.colocacion_particulares"},
     "plazo": {"etiqueta": "Plazo de entrega", "obligatorio": False, "default_clave": "delivery_days.display"},
     "forma_pago": {"etiqueta": "Forma de pago", "obligatorio": False, "default_clave": "defaults.forma_pago"},
@@ -32,7 +34,12 @@ def campos_config() -> dict[str, dict]:
     """Campos de contexto: de la config si está cargada, si no el respaldo."""
     cfg = company_config.get("contexto.campos", None)
     if isinstance(cfg, dict) and cfg:
-        return {k: v for k, v in cfg.items() if isinstance(v, dict) and not k.startswith("_")}
+        campos = {k: v for k, v in cfg.items() if isinstance(v, dict) and not k.startswith("_")}
+        # Campos nuevos (pileta, zócalo) que la config guardada todavía no tiene: entran con el respaldo,
+        # así no hace falta tocar la base. Si la config los define, manda la config.
+        for k in ("pileta", "zocalo"):
+            campos.setdefault(k, _CAMPOS_RESPALDO[k])
+        return campos
     return _CAMPOS_RESPALDO
 
 
@@ -58,6 +65,8 @@ def contexto_desde_quote(quote: Any) -> dict:
         "material": getattr(quote, "material", None) or bd.get("material_name"),
         "localidad": getattr(quote, "localidad", None) or bd.get("localidad"),
         "anafe": anafe,
+        "pileta": bd.get("pileta") or getattr(quote, "pileta", None),
+        "zocalo": bd.get("zocalo"),
         "colocacion": bd["colocacion"] if "colocacion" in bd else (True if getattr(quote, "colocacion", None) else None),
         "plazo": bd.get("plazo") or bd.get("delivery_days"),
         "forma_pago": bd.get("forma_pago"),
@@ -117,3 +126,60 @@ def faltantes(ctx: dict | None) -> dict:
             falta.append({"code": "localidad_sin_flete", "campo": campo, "etiqueta": etiqueta,
                           "mensaje": f"La localidad «{valor}» no tiene flete cargado: elegí otra o pedí que se cargue"})
     return {"ok": not falta, "faltantes": falta, "por_defecto": defecto}
+
+
+def pileta_a_codigo(valor: Any) -> tuple[str | None, str]:
+    """Lo que el operador contesta de la pileta → (código del cálculo, texto para mostrar).
+
+    «no lleva» → (None, «No lleva»). Apoyo → «apoyo». Empotrada, integrada o el modelo Johnson → pegado
+    de pileta (`empotrada_cliente`, o `empotrada_johnson` si dice Johnson). Función pura.
+    """
+    t = str(valor or "").strip().lower()
+    if not t or t in ("no lleva", "no", "sin pileta", "ninguna"):
+        return None, "No lleva"
+    if "apoy" in t:
+        return "apoyo", "De apoyo"
+    if "johnson" in t:
+        return "empotrada_johnson", "Johnson"
+    if "integr" in t:
+        return "empotrada_cliente", "Integrada"
+    return "empotrada_cliente", "Empotrada"
+
+
+def zocalo_lleva(valor: Any) -> tuple[bool, float | None]:
+    """«Sí, 5 cm» → (True, 0.05). «No lleva» → (False, None). Sin alto → None (se usa el de la config)."""
+    import re
+
+    t = str(valor or "").strip().lower()
+    if not t or t.startswith("no") or "no lleva" in t or t in ("sin zocalo", "sin zócalo"):
+        return False, None
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*cm", t)
+    return True, (float(m.group(1).replace(",", ".")) / 100 if m else None)
+
+
+def aplicar_zocalo_trasero(bd: dict, alto_m: float | None) -> None:
+    """Agrega el zócalo trasero (largo de la mesada × alto) a cada mesada de la tarjeta que no tenga uno.
+
+    Las islas y las patas no llevan zócalo. Si el brief ya trajo zócalos en ese tramo, no se toca.
+    El alto sin dato sale de `measurements.default_zocalo_height`. Modifica `bd` en el lugar.
+    """
+    alto = alto_m or float(company_config.get("measurements.default_zocalo_height", 0.05) or 0.05)
+    for sector in ((bd.get("dual_read_result") or {}).get("sectores")) or []:
+        agregado = 0.0
+        for tramo in sector.get("tramos") or []:
+            desc = str(tramo.get("descripcion") or "").lower()
+            if tramo.get("zocalos") or "isla" in desc or "pata" in desc:
+                continue
+            largo = (tramo.get("largo_m") or {}).get("valor")
+            if not largo:
+                continue
+            qty = int(tramo.get("quantity") or 1)
+            tramo["zocalos"] = [{
+                "tipo": "zocalo", "lado": "trasero", "ml": round(float(largo), 2), "alto_m": round(alto, 3),
+                "m2": round(float(largo) * alto * qty, 2), "quantity": qty, "status": "CONFIRMADO",
+                "opus_ml": None, "sonnet_ml": None,
+            }]
+            agregado += float(largo) * alto * qty
+        tot = sector.get("m2_total")
+        if agregado and isinstance(tot, dict) and isinstance(tot.get("valor"), (int, float)):
+            tot["valor"] = round(tot["valor"] + agregado, 2)

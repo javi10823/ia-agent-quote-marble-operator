@@ -49,3 +49,11 @@ describe("pasos del panel sin plano", () => {
     expect(stepsFor(true)[1].label).toBe("Leyendo las medidas del plano");
   });
 });
+
+describe("punto 1 · el último paso del panel", () => {
+  it("dice «Armando el despiece», no «presupuestos»", () => {
+    for (const hasPlan of [true, false]) {
+      expect(stepsFor(hasPlan)[3].label).toBe("Armando el despiece");
+    }
+  });
+});

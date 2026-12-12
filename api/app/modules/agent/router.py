@@ -2393,7 +2393,10 @@ async def confirm_context(
     la lista y no guarda nada. Si está completo guarda en las columnas y en el breakdown lo que el
     cálculo lee, y anota qué valores salieron de la regla del taller."""
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
-    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes
+    from app.modules.agent.material_siblings import propagar_a_hermanos
+    from app.modules.quote_engine.context_requirements import (
+        aplicar_zocalo_trasero, contexto_desde_quote, faltantes, pileta_a_codigo, zocalo_lleva,
+    )
 
     quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
     if not quote:
@@ -2414,11 +2417,23 @@ async def confirm_context(
     for campo, col, clave_bd in (
         ("client_name", "client_name", "client_name"), ("project", "project", "project"),
         ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
-        ("anafe", "anafe", "anafe"), ("pileta", "pileta", "pileta"),
+        ("anafe", "anafe", "anafe"),
     ):
         if ctx.get(campo) is not None:
             cols[col] = ctx[campo]
             bd[clave_bd] = ctx[campo]
+    # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
+    if ctx.get("pileta") is not None:
+        _cod, _txt = pileta_a_codigo(ctx["pileta"])
+        cols["pileta"] = _cod
+        bd["pileta"] = _txt
+        bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
+    # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
+    if ctx.get("zocalo") is not None:
+        _lleva, _alto = zocalo_lleva(ctx["zocalo"])
+        bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
+        if _lleva:
+            aplicar_zocalo_trasero(bd, _alto)
     defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
     colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
     if colocacion is not None:
@@ -2442,6 +2457,8 @@ async def confirm_context(
         cols.update(total_ars=None, total_usd=None)
     cols["quote_breakdown"] = bd
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**cols))
+    # Lo que contestó acá vale para los demás materiales del mismo pedido (solo donde todavía está vacío).
+    await propagar_a_hermanos(db, quote, cols, bd)
     await log_event(
         db, event_type="quote.context_confirmed", source="router",
         summary="Context confirmed with all required data", request=request, quote_id=quote_id,

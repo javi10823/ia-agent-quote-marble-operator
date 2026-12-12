@@ -140,18 +140,20 @@ test("confirm — click navega a /quotes/PRES-2026-018/despiece", async ({ page 
   await expect(page.locator(".stepper")).toHaveAttribute("data-current-step", "despiece");
 });
 
-test("zócalo sin definir — pregunta si está seguro antes de seguir", async ({ page }) => {
+test("pileta y zócalo sin decir — se preguntan como los demás y no deja seguir hasta contestarlos", async ({
+  page,
+}) => {
   await page.goto("/quotes/PRES-2026-018-ZOCALO/contexto");
   await expect(page.locator('[data-testid="context-form"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-falta-zocalo"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-falta-pileta"]')).toBeVisible();
+  await expect(page.locator('[data-testid="confirm-context"]')).toBeDisabled();
+  await page.locator('[data-testid="context-falta-pileta-integrada"]').click();
+  await expect(page.locator('[data-testid="context-falta-pileta"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="confirm-context"]')).toBeDisabled();
+  await page.locator('[data-testid="context-falta-zocalo-no-lleva"]').click();
+  await expect(page.locator('[data-testid="confirm-context"]')).toBeEnabled();
   await page.locator('[data-testid="confirm-context"]').click();
-  await expect(page.locator('[data-testid="zocalo-confirm"]')).toBeVisible();
-  await expect(page).toHaveURL(/\/contexto$/);
-  // «Volver» no sigue y deja corregirlo
-  await page.locator('[data-testid="zocalo-confirm-volver"]').click();
-  await expect(page.locator('[data-testid="zocalo-confirm"]')).toHaveCount(0);
-  // «Sí, no lleva» sí sigue
-  await page.locator('[data-testid="confirm-context"]').click();
-  await page.locator('[data-testid="zocalo-confirm-no-lleva"]').click();
   await page.waitForURL("**/quotes/PRES-2026-018-ZOCALO/despiece");
 });
 

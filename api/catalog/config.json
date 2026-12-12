@@ -395,6 +395,14 @@
         "etiqueta": "Anafe",
         "obligatorio": true
       },
+      "pileta": {
+        "etiqueta": "Pileta",
+        "obligatorio": true
+      },
+      "zocalo": {
+        "etiqueta": "Zócalo",
+        "obligatorio": true
+      },
       "colocacion": {
         "etiqueta": "Colocación",
         "obligatorio": false,
