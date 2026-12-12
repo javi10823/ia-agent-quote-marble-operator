@@ -76,6 +76,18 @@ const STEPS: { label: string; detail: string; match: RegExp }[] = [
   },
 ];
 
+/** Sin plano subido (solo texto) los pasos no hablan de "plano". */
+export function stepsFor(hasPlan: boolean) {
+  if (hasPlan) return STEPS;
+  return STEPS.map((st, i) =>
+    i === 0
+      ? { ...st, detail: "Ya tengo el brief." }
+      : i === 1
+        ? { ...st, label: "Leyendo las medidas del texto", detail: "Busco las medidas y reconozco cada mesada." }
+        : st,
+  );
+}
+
 /** Antes del primer aviso el agente ya está leyendo: el paso activo mínimo es el 1. */
 export function activeStep(progress: BriefProgressItem[]): number {
   let idx = 1;
@@ -109,6 +121,7 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
 
   const showPartialCommit = elapsedSec >= THRESHOLD_PARTIAL_COMMIT_SEC;
   const active = activeStep(progress);
+  const steps = stepsFor(!!planName);
   const lastAtSec = progress.length ? progress[progress.length - 1].atSec : 0;
   const slow = elapsedSec - lastAtSec >= SLOW_NOTICE_SEC;
   const lastNews = progress.slice(-4).reverse();
@@ -186,8 +199,8 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
               <div style={{ position: "relative", width: 88, height: 88, borderRadius: "50%", background: "radial-gradient(circle at 32% 28%,#fff 0%,#D9D4C9 38%,#8E9490 100%)", boxShadow: "0 8px 20px rgba(31,36,33,.22)", animation: "bp-bob 3s ease-in-out infinite" }} />
             </div>
             <div style={{ textAlign: "center" }} data-testid="brief-progress-current">
-              <div style={{ fontSize: 20, fontWeight: 600 }}>{STEPS[active].label}</div>
-              <div style={{ fontSize: 15, marginTop: 6, color: "var(--ink-mute)" }}>{STEPS[active].detail}</div>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>{steps[active].label}</div>
+              <div style={{ fontSize: 15, marginTop: 6, color: "var(--ink-mute)" }}>{steps[active].detail}</div>
             </div>
             {planName && (
               <span style={{ fontSize: 13, color: "var(--ink-mute)" }} data-testid="brief-status-snapshot">
@@ -201,7 +214,7 @@ export function BriefProcessing({ onCancel, planName, progress = [] }: Props) {
               data-testid="brief-progress-steps"
               style={{ listStyle: "none", margin: 0, padding: "16px 20px", border: "1px solid var(--line, #e4dfd5)", borderRadius: 16, background: "var(--surface, #fff)", display: "flex", flexDirection: "column", gap: 10 }}
             >
-              {STEPS.map((st, i) => {
+              {steps.map((st, i) => {
                 const done = i < active;
                 const isActive = i === active;
                 return (

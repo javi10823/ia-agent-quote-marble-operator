@@ -88,8 +88,10 @@ def _menciones(text: str) -> list[tuple[int, int, str]]:
         primera = nombre.split()[0].lower()
         if primera in _FAMILIAS:
             familia = nombre.split()[0]
-        elif familia and primera in {"negro", "gris"}:
-            nombre = f"{familia} {nombre}"  # «negro brasil» suelto hereda «granito» de la mención anterior
+        elif primera in {"negro", "gris"}:
+            # «negro brasil», «gris mara», «negro absoluto» son GRANITOS, vengan después de lo que vengan
+            # (después de «silestone» salía «Silestone Negro Brasil», que no existe).
+            nombre = f"Granito {nombre}"
         arreglado.append((ini, fin, nombre))
     return arreglado
 
