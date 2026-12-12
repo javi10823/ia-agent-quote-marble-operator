@@ -147,6 +147,15 @@ class QuotePatchRequest(BaseModel):
     delivery_days: Optional[str] = Field(None, max_length=200)
 
 
+class AmbienteServiciosIn(BaseModel):
+    """Lo que contestó el operador para UN ambiente (cocina, baño…): su pileta, zócalo y anafe."""
+    clave: str = Field(..., max_length=50)
+    pileta: Optional[str] = Field(None, max_length=50)
+    pileta_qty: Optional[int] = Field(None, ge=1, le=20)
+    zocalo: Optional[str] = Field(None, max_length=100)
+    anafe: Optional[bool] = None
+
+
 class ContextConfirmRequest(BaseModel):
     """Datos del Paso 2 (contexto). Lo que no viene se toma de lo ya guardado en el presupuesto."""
     client_name: Optional[str] = Field(None, max_length=500)
@@ -160,6 +169,8 @@ class ContextConfirmRequest(BaseModel):
     plazo: Optional[str] = Field(None, max_length=200)
     forma_pago: Optional[str] = Field(None, max_length=200)
     tipo_obra: Optional[str] = Field(None, pattern=r"^(particular|edificio)$")
+    # Con 2+ ambientes: una respuesta por ambiente (reemplaza a `pileta`, `zocalo` y, si corresponde, `anafe`).
+    ambientes: Optional[list[AmbienteServiciosIn]] = None
 
 
 class DeriveMaterialRequest(BaseModel):

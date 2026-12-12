@@ -127,20 +127,31 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
         select(Quote).where(or_(Quote.id == raiz, Quote.parent_quote_id == raiz), Quote.id != quote.id)
     )).scalars().all()
     tocados: list[str] = []
+    spa_origen = bd.get("servicios_por_ambiente") or {}
+    # Si lo contestó por ambiente, la pileta/zócalo se reparten por ambiente (más abajo), no se copian globales.
+    saltear = {"pileta", "pileta_qty_cero", "zocalo"} if spa_origen else set()
+    if spa_origen and any("anafe" in (r or {}) for r in spa_origen.values()):
+        saltear.add("anafe")
     for h in hermanos:
         if getattr(h, "quote_kind", None) not in (None, "obra_material", "standard") and h.id != raiz:
             continue
         hbd = dict(h.quote_breakdown or {})
         hcols: dict = {}
         for k in _COMPARTIDOS_COL:
+            if k in saltear:
+                continue
             if k in cols and cols[k] is not None and getattr(h, k, None) in (None, "") and not (k in ("anafe", "colocacion") and getattr(h, k, None)):
                 hcols[k] = cols[k]
         for k in _COMPARTIDOS_BD:
+            if k in saltear:
+                continue
             if k in bd and bd[k] not in (None, "") and hbd.get(k) in (None, ""):
                 hbd[k] = bd[k]
-        if "anafe" in bd and "anafe" not in (h.quote_breakdown or {}):
+        if "anafe" in bd and "anafe" not in (h.quote_breakdown or {}) and "anafe" not in saltear:
             hcols["anafe"] = bd["anafe"]
-        if str(bd.get("zocalo") or "").startswith("Sí") and not any(
+        if spa_origen:
+            _repartir_por_ambiente(hbd, hcols, spa_origen)
+        if not spa_origen and str(bd.get("zocalo") or "").startswith("Sí") and not any(
             t.get("zocalos") for s_ in ((hbd.get("dual_read_result") or {}).get("sectores")) or [] for t in s_.get("tramos") or []
         ):
             aplicar_zocalo_trasero(hbd, zocalo_lleva(bd["zocalo"])[1])
@@ -149,3 +160,46 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
             await db.execute(update(Quote).where(Quote.id == h.id).values(**hcols))
             tocados.append(h.id)
     return tocados
+
+
+def _repartir_por_ambiente(hbd: dict, hcols: dict, spa_origen: dict) -> None:
+    """Pasa a un presupuesto hermano lo contestado por ambiente, solo para los ambientes que él tiene
+    y donde todavía no hay respuesta. Con un solo ambiente queda como pileta/zócalo comunes; con varios,
+    por ambiente. Modifica `hbd` y `hcols`."""
+    from app.modules.quote_engine.context_requirements import (
+        anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero, modo_por_ambiente,
+        pileta_a_codigo, zocalo_lleva,
+    )
+
+    amb = ambientes_del_quote_bd(hbd)
+    if not amb:
+        return
+    hspa = {k: dict(v) for k, v in (hbd.get("servicios_por_ambiente") or {}).items()}
+    for a in amb:
+        origen = spa_origen.get(a["clave"])
+        if origen:
+            for k, v in origen.items():
+                hspa.setdefault(a["clave"], {}).setdefault(k, v)
+    if modo_por_ambiente(amb):
+        aplicar_servicios_por_ambiente(hbd, hcols, hspa, amb, anafe_por_amb=anafe_por_ambiente(amb))
+        return
+    r = hspa.get(amb[0]["clave"]) or {}
+    if r.get("pileta") is not None and hbd.get("pileta") in (None, ""):
+        cod, txt = pileta_a_codigo(r["pileta"])
+        hcols["pileta"] = cod
+        hbd["pileta"] = txt
+        hbd["pileta_qty_cero"] = cod is None
+    if r.get("zocalo") is not None and hbd.get("zocalo") in (None, ""):
+        lleva, alto = zocalo_lleva(r["zocalo"])
+        hbd["zocalo"] = "Sí" + (f", {round(alto * 100)} cm" if alto else "") if lleva else "No lleva"
+        if lleva:
+            aplicar_zocalo_trasero(hbd, alto)
+    if r.get("anafe") is not None and "anafe" not in hbd:
+        hbd["anafe"] = bool(r["anafe"])
+        hcols["anafe"] = bool(r["anafe"])
+
+
+def ambientes_del_quote_bd(bd: dict) -> list[dict]:
+    from app.modules.quote_engine.context_requirements import ambientes_del_quote
+
+    return ambientes_del_quote(bd)

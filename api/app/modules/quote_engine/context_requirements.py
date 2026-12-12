@@ -43,6 +43,84 @@ def campos_config() -> dict[str, dict]:
     return _CAMPOS_RESPALDO
 
 
+# ── Ambientes: cada ambiente (cocina, baño, lavadero…) lleva su propia pileta, zócalo y anafe ──
+_AMBIENTES_RESPALDO: dict[str, dict] = {
+    "cocina": {"etiqueta": "Cocina", "sinonimos": ["cocina", "isla", "barra", "desayunador"], "servicios": ["pileta", "zocalo", "anafe"]},
+    "bano": {"etiqueta": "Baño", "sinonimos": ["baño", "bano", "vanitory", "toilette", "toilet"], "servicios": ["pileta", "zocalo"]},
+    "lavadero": {"etiqueta": "Lavadero", "sinonimos": ["lavadero"], "servicios": ["pileta", "zocalo"]},
+    "quincho": {"etiqueta": "Quincho", "sinonimos": ["quincho", "parrilla", "asador"], "servicios": ["pileta", "zocalo", "anafe"]},
+    "_otro": {"etiqueta": "Otro", "servicios": ["pileta", "zocalo"]},
+}
+
+
+def ambientes_config() -> dict[str, dict]:
+    """Ambientes de la config editable (`contexto.ambientes`); si no está cargada, el respaldo."""
+    cfg = company_config.get("contexto.ambientes", None)
+    if isinstance(cfg, dict) and cfg:
+        return {k: v for k, v in cfg.items() if isinstance(v, dict)}
+    return _AMBIENTES_RESPALDO
+
+
+def por_ambiente_desde() -> int:
+    try:
+        return max(2, int(company_config.get("contexto.por_ambiente_desde", 2) or 2))
+    except (TypeError, ValueError):
+        return 2
+
+
+def zocalo_excluye_piezas() -> list[str]:
+    v = company_config.get("contexto.zocalo_excluye_piezas", None)
+    return [str(x).lower() for x in v] if isinstance(v, list) and v else ["isla", "pata"]
+
+
+def _sin_acentos(t: str) -> str:
+    import unicodedata
+
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+
+
+def normalizar_ambiente(texto: Any) -> str:
+    """Lo que dice el brief («cocina», «vanitory», «baño») → clave del ambiente de la config; `_otro` si no calza."""
+    t = _sin_acentos(str(texto or ""))
+    if not t.strip():
+        return "cocina"
+    for clave, spec in ambientes_config().items():
+        for sin in spec.get("sinonimos") or []:
+            if _sin_acentos(str(sin)) in t:
+                return clave
+    return "_otro"
+
+
+def ambientes_del_quote(bd: dict | None) -> list[dict]:
+    """Ambientes con mesadas del presupuesto: [{clave, etiqueta, servicios, sector_id, piezas}], en orden."""
+    cfg = ambientes_config()
+    out: list[dict] = []
+    for sec in (((bd or {}).get("dual_read_result") or {}).get("sectores")) or []:
+        if not isinstance(sec, dict) or not (sec.get("tramos") or []):
+            continue
+        clave = normalizar_ambiente(sec.get("tipo"))
+        spec = cfg.get(clave) or cfg.get("_otro") or {}
+        existente = next((a for a in out if a["clave"] == clave), None)
+        piezas = [str(t.get("descripcion") or "") for t in sec.get("tramos") or []]
+        if existente:
+            existente["piezas"].extend(piezas)
+            existente["sector_ids"].append(sec.get("id"))
+            continue
+        out.append({"clave": clave, "etiqueta": sec.get("etiqueta") or spec.get("etiqueta") or clave.title(),
+                    "servicios": list(spec.get("servicios") or ["pileta", "zocalo"]),
+                    "sector_ids": [sec.get("id")], "piezas": piezas})
+    return out
+
+
+def modo_por_ambiente(ambientes: list[dict] | None) -> bool:
+    return bool(ambientes) and len(ambientes) >= por_ambiente_desde()
+
+
+def anafe_por_ambiente(ambientes: list[dict] | None) -> bool:
+    """El anafe se pregunta por ambiente solo si hay 2 o más ambientes que pueden llevarlo."""
+    return modo_por_ambiente(ambientes) and sum(1 for a in ambientes or [] if "anafe" in a["servicios"]) >= 2
+
+
 def _vacio(v: Any) -> bool:
     return v is None or (isinstance(v, str) and v.strip().lower() in ("", "n/a", "na", "-", "null", "none"))
 
@@ -59,7 +137,10 @@ def contexto_desde_quote(quote: Any) -> dict:
         sectores = ((bd.get("dual_read_result") or {}).get("sectores")) or []
         if sectores and not any(str(x.get("tipo") or "").lower() == "cocina" for x in sectores if isinstance(x, dict)):
             anafe = False  # sin cocina en este presupuesto no hay anafe que preguntar
+    ambientes = ambientes_del_quote(bd)
     return {
+        "_ambientes": ambientes,
+        "servicios_por_ambiente": bd.get("servicios_por_ambiente") or {},
         "client_name": getattr(quote, "client_name", None),
         "project": getattr(quote, "project", None),
         "material": getattr(quote, "material", None) or bd.get("material_name"),
@@ -106,7 +187,24 @@ def faltantes(ctx: dict | None) -> dict:
     ctx = ctx if isinstance(ctx, dict) else {}
     falta: list[dict] = []
     defecto: list[dict] = []
+    ambientes = ctx.get("_ambientes") or []
+    por_amb = modo_por_ambiente(ambientes)
+    anafe_amb = anafe_por_ambiente(ambientes)
+    spa = ctx.get("servicios_por_ambiente") if isinstance(ctx.get("servicios_por_ambiente"), dict) else {}
+    if por_amb:
+        # Pileta, zócalo (y anafe si hay 2+ ambientes que lo llevan): una respuesta por ambiente.
+        etiquetas = {"pileta": "Pileta", "zocalo": "Zócalo", "anafe": "Anafe"}
+        for a in ambientes:
+            for srv in a["servicios"]:
+                if srv == "anafe" and not anafe_amb:
+                    continue
+                if _vacio((spa.get(a["clave"]) or {}).get(srv)):
+                    falta.append({"code": f"falta_{srv}", "campo": srv, "etiqueta": f"{etiquetas[srv]} · {a['etiqueta']}",
+                                  "ambiente": a["clave"],
+                                  "mensaje": f"Falta indicar: {etiquetas[srv].lower()} de {a['etiqueta'].lower()}"})
     for campo, spec in campos_config().items():
+        if por_amb and (campo in ("pileta", "zocalo") or (campo == "anafe" and anafe_amb)):
+            continue  # ya se preguntó por ambiente
         etiqueta = spec.get("etiqueta") or campo
         valor = ctx.get(campo)
         if _vacio(valor):
@@ -167,18 +265,22 @@ def zocalo_lleva(valor: Any) -> tuple[bool, float | None]:
     return True, (float(m.group(1).replace(",", ".")) / 100 if m else None)
 
 
-def aplicar_zocalo_trasero(bd: dict, alto_m: float | None) -> None:
+def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | None = None) -> None:
     """Agrega el zócalo trasero (largo de la mesada × alto) a cada mesada de la tarjeta que no tenga uno.
 
-    Las islas y las patas no llevan zócalo. Si el brief ya trajo zócalos en ese tramo, no se toca.
+    Las piezas que no llevan zócalo (isla, pata: `contexto.zocalo_excluye_piezas`) se saltean. Si el brief ya
+    trajo zócalos en ese tramo, no se toca. Con `sector_ids` solo se aplica en esos sectores (un ambiente).
     El alto sin dato sale de `measurements.default_zocalo_height`. Modifica `bd` en el lugar.
     """
     alto = alto_m or float(company_config.get("measurements.default_zocalo_height", 0.05) or 0.05)
+    excluye = zocalo_excluye_piezas()
     for sector in ((bd.get("dual_read_result") or {}).get("sectores")) or []:
+        if sector_ids is not None and sector.get("id") not in sector_ids:
+            continue
         agregado = 0.0
         for tramo in sector.get("tramos") or []:
             desc = str(tramo.get("descripcion") or "").lower()
-            if tramo.get("zocalos") or "isla" in desc or "pata" in desc:
+            if tramo.get("zocalos") or any(x in desc for x in excluye):
                 continue
             largo = (tramo.get("largo_m") or {}).get("valor")
             if not largo:
@@ -193,3 +295,72 @@ def aplicar_zocalo_trasero(bd: dict, alto_m: float | None) -> None:
         tot = sector.get("m2_total")
         if agregado and isinstance(tot, dict) and isinstance(tot.get("valor"), (int, float)):
             tot["valor"] = round(tot["valor"] + agregado, 2)
+
+
+def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None) -> dict:
+    """Lo que contestó el operador por ambiente → lo que lee el cálculo. Función pura.
+
+    - pileta con pegado (Empotrada/Integrada/Johnson): `pileta` + `pileta_qty` (suma de cantidades).
+    - de apoyo: si hay alguna con pegado van como `pileta_apoyo_extra`; si no, `pileta="apoyo"` con su cantidad.
+    - todo «No lleva» → sin pileta.  `anafe` = algún ambiente dice sí; `anafe_qty` = cuántos.
+    """
+    pegado = 0
+    apoyo = 0
+    johnson = False
+    anafes = 0
+    hay_respuesta = False
+    for clave, r in (spa or {}).items():
+        if not isinstance(r, dict):
+            continue
+        if not _vacio(r.get("pileta")):
+            hay_respuesta = True
+            cod, _ = pileta_a_codigo(r.get("pileta"))
+            try:
+                n = max(1, min(int(r.get("pileta_qty") or 1), int(company_config.get("contexto.pileta_qty_max", 4) or 4)))
+            except (TypeError, ValueError):
+                n = 1
+            if cod == "apoyo":
+                apoyo += n
+            elif cod:
+                pegado += n
+                johnson = johnson or cod == "empotrada_johnson"
+        if r.get("anafe") is True or str(r.get("anafe")).lower() in ("sí", "si", "true", "1"):
+            anafes += 1
+    out: dict = {"hay_respuesta": hay_respuesta, "anafe": anafes > 0, "anafe_qty": anafes}
+    if pegado:
+        out.update(pileta="empotrada_johnson" if johnson and pegado == 1 and not apoyo else "empotrada_cliente",
+                   pileta_qty=pegado, pileta_apoyo_extra=apoyo)
+    elif apoyo:
+        out.update(pileta="apoyo", pileta_qty=apoyo, pileta_apoyo_extra=0)
+    else:
+        out.update(pileta=None, pileta_qty=0, pileta_apoyo_extra=0)
+    return out
+
+
+def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: list[dict], anafe_por_amb: bool = False) -> None:
+    """Guarda lo contestado por ambiente y deja el agregado en las claves que lee el cálculo.
+
+    `bd["servicios_por_ambiente"]` = lo contestado; `bd["pileta"]`/`cols["pileta"]`/`bd["pileta_qty_cero"]` =
+    el agregado (para el PDF y el chip de piletas); el zócalo trasero se agrega solo en los ambientes que
+    dicen «Sí». Modifica `bd` y `cols` en el lugar.
+    """
+    bd["servicios_por_ambiente"] = {k: dict(v) for k, v in spa.items()}
+    agg = servicios_para_calculo(spa, ambientes)
+    if agg["hay_respuesta"]:
+        cols["pileta"] = agg["pileta"]
+        bd["pileta"] = {"apoyo": "De apoyo", "empotrada_johnson": "Johnson", "empotrada_cliente": "Empotrada", None: "No lleva"}[agg["pileta"]]
+        bd["pileta_qty_cero"] = agg["pileta"] is None
+    if anafe_por_amb:
+        cols["anafe"] = agg["anafe"]
+        bd["anafe"] = agg["anafe"]
+    textos = []
+    for a in ambientes:
+        r = spa.get(a["clave"]) or {}
+        if _vacio(r.get("zocalo")):
+            continue
+        lleva, alto = zocalo_lleva(r["zocalo"])
+        textos.append(f"{a['etiqueta']}: " + ("Sí" + (f", {round(alto * 100)} cm" if alto else "") if lleva else "No lleva"))
+        if lleva:
+            aplicar_zocalo_trasero(bd, alto, sector_ids=a["sector_ids"])
+    if textos:
+        bd["zocalo"] = " · ".join(textos)
