@@ -45,7 +45,8 @@ async def _build_one(
         "localidad": base.get("localidad"),
         "is_building": False,
     }
-    card["flete_en_principal"] = True
+    # Alternativas («en A o en B»): el cliente elige UNA, así que cada presupuesto lleva su propio flete.
+    card["flete_en_principal"] = split.textos is None
     context = await build_context(text, ctx_quote, card, cfg)
     return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"],
             "project": project, "material": material, "nombre": section.nombre}

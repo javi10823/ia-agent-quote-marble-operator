@@ -7079,6 +7079,15 @@ class AgentService:
             try:
                 existing_q = await db.execute(select(Quote).where(Quote.id == save_to_qid))
                 existing_quote = existing_q.scalar_one_or_none()
+                # La localidad confirmada en el Paso 2 (columna) gana sobre la que el modelo relee del brief:
+                # antes el operador corregía la localidad y el cálculo cobraba el flete de la anterior.
+                _loc_col = (getattr(existing_quote, "localidad", None) or "").strip() if existing_quote else ""
+                if _loc_col and (inputs.get("localidad") or "").strip().lower() != _loc_col.lower():
+                    logging.info(
+                        f"[localidad-wins] calculate_quote · localidad del quote {save_to_qid} "
+                        f"({_loc_col!r}) gana sobre la del LLM ({inputs.get('localidad')!r})"
+                    )
+                    inputs["localidad"] = _loc_col
                 # Fallback determinístico: si el LLM manda project vacío o
                 # placeholder y el quote ya tiene uno válido (p.ej. el sugerido
                 # por el sistema), usarlo en vez de rechazar el cálculo.
@@ -7092,15 +7101,6 @@ class AgentService:
                         f"[project-fallback] calculate_quote sin project válido · "
                         f"usando el del quote {save_to_qid}: {inputs['project']!r}"
                     )
-                # La localidad confirmada en el Paso 2 (columna) gana sobre la que el modelo relee del brief:
-                # antes el operador corregía la localidad y el cálculo cobraba el flete de la anterior.
-                _loc_col = (getattr(existing_quote, "localidad", None) or "").strip() if existing_quote else ""
-                if _loc_col and (inputs.get("localidad") or "").strip().lower() != _loc_col.lower():
-                    logging.info(
-                        f"[localidad-wins] calculate_quote · localidad del quote {save_to_qid} "
-                        f"({_loc_col!r}) gana sobre la del LLM ({inputs.get('localidad')!r})"
-                    )
-                    inputs["localidad"] = _loc_col
                 # La obra fijada por el operador/brief (columna válida sin marca
                 # "inferred") gana sobre lo que mande el LLM. Si es inferida, un
                 # valor válido del LLM la pisa (comportamiento previo).

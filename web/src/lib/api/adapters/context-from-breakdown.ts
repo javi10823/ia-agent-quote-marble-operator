@@ -357,7 +357,12 @@ export function breakdownToContext(
     anafe = { value: true, origin: "BRIEF" };
   } else if (raw.anafe_mentioned === false) {
     // Cocina sin una palabra sobre el anafe: se pregunta (es obligatorio). En otros ambientes, «No» por defecto.
-    const esCocina = (raw.work_types ?? []).some((w) => String(w).toLowerCase().includes("cocina"));
+    // El sector de ESTE presupuesto manda: un baño que salió de un brief con cocina no pregunta anafe.
+    const sectores = (breakdown as { dual_read_result?: { sectores?: Array<{ tipo?: string }> } } | null | undefined)
+      ?.dual_read_result?.sectores;
+    const esCocina = sectores?.length
+      ? sectores.some((x) => String(x.tipo ?? "").toLowerCase() === "cocina")
+      : (raw.work_types ?? []).some((w) => String(w).toLowerCase().includes("cocina"));
     anafe = esCocina ? { value: false, origin: "FALTA" } : { value: false, origin: "DEFAULT" };
   } else {
     anafe = { value: false, origin: "FALTA" };

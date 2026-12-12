@@ -83,3 +83,32 @@ def test_material_no_arrastra_la_descripcion_de_la_pieza():
     ):
         assert _extract_quote_info(txt)["material"].lower().startswith(esperado), txt
         assert "mesada" not in _extract_quote_info(txt)["material"].lower().replace("mesada en", "")
+
+
+def test_sin_anafe_solo_si_todas_las_menciones_lo_niegan():
+    assert _analyze_regex_fallback("cocina con anafe; quincho sin anafe")["anafe_count"] is None
+    assert _analyze_regex_fallback("cocina con anafe; quincho sin anafe")["anafe_mentioned"] is True
+    for txt in ("mesada 1,2 x 0,6 anafe: no", "anafe NO lleva", "anafe no"):
+        assert _analyze_regex_fallback(txt)["anafe_count"] == 0, txt
+
+
+def test_material_de_la_tercera_alternativa_no_se_come_la_mesada_siguiente():
+    t = "Cliente: A · Ambiente: Cocina\n\ncotizar en granito gris mara, negro brasil o silestone blanco norte\nmesada en L: 2,50 x 0,62"
+    sp = alternativas_split(t)
+    assert [x.material for x in sp.secciones][-1] == "Silestone Blanco Norte"
+    assert "mesada en L" in sp.section_text(0)
+
+
+def test_alternativas_llevan_su_propio_flete():
+    import inspect
+    from app.modules.agent import material_siblings
+    assert "split.textos is None" in inspect.getsource(material_siblings)
+
+
+def test_anafe_no_se_exige_si_el_presupuesto_no_tiene_cocina():
+    from types import SimpleNamespace as NS
+    from app.modules.quote_engine.context_requirements import contexto_desde_quote
+    bano = NS(quote_breakdown={"dual_read_result": {"sectores": [{"tipo": "baño"}]}}, anafe=False)
+    cocina = NS(quote_breakdown={"dual_read_result": {"sectores": [{"tipo": "cocina"}]}}, anafe=False)
+    assert contexto_desde_quote(bano)["anafe"] is False
+    assert contexto_desde_quote(cocina)["anafe"] is None

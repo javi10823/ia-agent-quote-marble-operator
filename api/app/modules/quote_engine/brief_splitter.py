@@ -29,8 +29,8 @@ _MATERIAL_WORD_SOLA = re.compile(
     r"|negro\s+brasil|gris\s+mara|negro\s+absoluto|blanco\s+norte)\b",
     re.IGNORECASE,
 )
-_SIGUIENTE = re.compile(r"\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+)")
-_STOP = {"de", "en", "para", "con", "y", "o", "a", "el", "la", "los", "las", "un", "una", "20mm", "2cm", "esp", "mm", "cm", "20", "2"}
+_SIGUIENTE = re.compile(r"[ \t]+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+)")  # no cruza al renglón siguiente
+_STOP = {"mesada", "mesadas", "isla", "tramo", "alzada", "zocalo", "zócalo", "pileta", "cocina", "lavadero", "quincho", "bano", "baño", "en", "de", "en", "para", "con", "y", "o", "a", "el", "la", "los", "las", "un", "una", "20mm", "2cm", "esp", "mm", "cm", "20", "2"}
 
 
 def material_mentions(text: str) -> set[str]:
@@ -169,7 +169,7 @@ def number_lines(text: str) -> list[str]:
     out: list[str] = []
     for l in (text or "").split("\n"):
         if len(l) > 120 and len(material_mentions(l)) >= 2 and not _CHIP.match(l):
-            partes = [x for x in re.split(r"(?<=[;.])\s+", l) if x.strip()]
+            partes = [x for x in re.split(r"(?<=;)\s+|(?<=[a-z0-9]{4}\.)\s+", l, flags=re.IGNORECASE) if x.strip()]
             out.extend(partes or [l])
         else:
             out.append(l)

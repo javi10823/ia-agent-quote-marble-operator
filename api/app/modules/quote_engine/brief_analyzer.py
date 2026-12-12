@@ -293,22 +293,30 @@ _JOHNSON = re.compile(r"\bjohnson\s+([A-Z0-9\s]+?)(?=\s+en\s|\s+con\s|\s+cliente
 _ANAFE = re.compile(r"\banafe", re.IGNORECASE)
 _ANAFE_DUAL = re.compile(r"anafe\s+(a\s+)?gas.*el[eé]ctrico|2\s+anafes", re.IGNORECASE)
 _ANAFE_NO = re.compile(
-    r"\b(?:sin|ni|no\s+(?:lleva|tiene|va|hay|con)|nada\s+de)\s+(?:el\s+|un\s+|ning[uú]n\s+)?(?:agujero\s+(?:de\s+|para\s+)?)?anafes?\b",
+    r"\b(?:sin|ni|no\s+(?:lleva|tiene|va|hay|con)|nada\s+de)\s+(?:el\s+|un\s+|ning[uú]n\s+)?(?:agujero\s+(?:de\s+|para\s+)?)?anafes?\b"
+    r"|\banafes?\s*:?\s*(?:no\b(?!\s+(?:de|es|se)\b)|ninguno)",
     re.IGNORECASE,
 )
 
 
 def _aplicar_negacion_anafe(brief: str, result: dict) -> dict:
-    """«sin anafe» / «no lleva anafe»: el anafe NO va. Queda anotado como cantidad 0 (decisión explícita del
-    operador), no como «mencionado»: antes un «SIN anafe» se leía como anafe mencionado y se cobraba el agujero."""
-    if _ANAFE_NO.search(brief or "") and not _ANAFE_COUNT.search(brief or ""):
+    """«sin anafe» / «no lleva anafe» / «anafe: no»: el anafe NO va. Queda anotado como cantidad 0 (decisión
+    explícita del operador), no como «mencionado»: antes un «SIN anafe» se leía como anafe mencionado y se cobraba.
+
+    Solo si TODAS las veces que el brief nombra el anafe lo niegan: «cocina con anafe; quincho sin anafe» es un
+    anafe en un sector y ninguno en otro, y eso no se resuelve a ciegas (queda como mencionado).
+    """
+    texto = brief or ""
+    total = len(re.findall(r"\banafes?\b", texto, re.IGNORECASE))
+    negados = len(_ANAFE_NO.findall(texto))
+    if total and negados >= total and not _ANAFE_COUNT.search(texto):
         result["anafe_mentioned"] = False
         result["anafe_count"] = 0
         result["anafe_gas_y_electrico"] = False
     return result
 
 
-_ANAFE_COUNT = re.compile(r"(\d+)\s+anafes?\b", re.IGNORECASE)
+_ANAFE_COUNT = re.compile(r"(?<![\d.,])(\d+)\s+anafes?\b", re.IGNORECASE)  # «0,6 anafe» no es «6 anafes»
 _ISLA = re.compile(r"\bisla\b", re.IGNORECASE)
 _BANIO = re.compile(r"\b(ba[ñn]o|vanitory)\b", re.IGNORECASE)
 _COCINA = re.compile(r"\bcocina\b", re.IGNORECASE)
