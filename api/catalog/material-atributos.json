@@ -1,0 +1,2026 @@
+[
+ {
+  "sku": "AURAMOD",
+  "name": "AURA 8MM MOD",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONTRILIUM",
+  "name": "DEKTIN TRILIUM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONAURA12",
+  "name": "DEKTON AURA 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONAURA",
+  "name": "DEKTON AURA 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKAWA",
+  "name": "DEKTON AWAKE 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKAWA8",
+  "name": "DEKTON AWAKE 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONBERGEN12",
+  "name": "DEKTON BERGEN 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONBERGEN",
+  "name": "DEKTON BERGEN 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONDANAE12",
+  "name": "DEKTON DANAE 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONDANAE",
+  "name": "DEKTON DANAE 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKDAZE",
+  "name": "DEKTON DAZE 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKDAZE8",
+  "name": "DEKTON DAZE 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONDOOMOS12",
+  "name": "DEKTON DOOMOS 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONDOOMOS",
+  "name": "DEKTON DOOMOS 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKENT",
+  "name": "DEKTON ENTZO 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKENT8",
+  "name": "DEKTON ENTZO 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKGRIGIO",
+  "name": "DEKTON GRIGIO - 12MM",
+  "familia": "dekton",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONHALO12",
+  "name": "DEKTON HALO 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONHALO",
+  "name": "DEKTON HALO 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONKELYA12",
+  "name": "DEKTON KELYA 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONKELYA",
+  "name": "DEKTON KELYA 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONLAURENT12",
+  "name": "DEKTON LAURENT 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONLAURENT",
+  "name": "DEKTON LAURENT 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKLUCID12",
+  "name": "DEKTON LUCID 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKLUCID8",
+  "name": "DEKTON LUCID 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKMARINA",
+  "name": "DEKTON MARINA - 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKMARMORIO",
+  "name": "DEKTON MARMORIO 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKMODNATURA",
+  "name": "DEKTON MODULADO - NATURA - 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKMORP",
+  "name": "DEKTON MORPHEUS 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DELMORP8",
+  "name": "DEKTON MORPHEUS 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONNATURA12",
+  "name": "DEKTON NATURA 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONNATURA",
+  "name": "DEKTON NATURA 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKNEB",
+  "name": "DEKTON NEBBIA 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKNEURAL",
+  "name": "DEKTON NEURAL 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKNEURAL8",
+  "name": "DEKTON NEURAL 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONOPERA12",
+  "name": "DEKTON OPERA 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONOPERA",
+  "name": "DEKTON OPERA 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKREM8",
+  "name": "DEKTON REM - 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKSALINA",
+  "name": "DEKTON SALINAS - 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKSOKE",
+  "name": "DEKTON SOKE - 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKSOM",
+  "name": "DEKTON SOMNIA - 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONTRILIUM12",
+  "name": "DEKTON TRILIUM 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKVIGIL",
+  "name": "DEKTON VIGIL-12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKTONZENITH12",
+  "name": "DEKTON ZENITH 12MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DEKZEN8",
+  "name": "DEKTON ZENITH 8MM",
+  "familia": "dekton",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ALPH",
+  "name": "GRANITO ALPHINUS LEATHER",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ALPHPUL",
+  "name": "GRANITO ALPHINUS PULIDO",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "AMABRASIL",
+  "name": "GRANITO AMARILLO BRASIL",
+  "familia": "granito",
+  "color": "amarillo",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "AZULABRADOR",
+  "name": "GRANITO AZUL LABRADOR",
+  "familia": "granito",
+  "color": "azul",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DALLEATHER",
+  "name": "GRANITO BLANCO DALLAS LEATHER",
+  "familia": "granito",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "DELICATUS",
+  "name": "GRANITO BLANCO DELICATUS",
+  "familia": "granito",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITOCEARA",
+  "name": "GRANITO CEARA",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "COFFEEBROWN",
+  "name": "GRANITO COFEE BROWN",
+  "familia": "granito",
+  "color": "marron",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITODALLAS",
+  "name": "GRANITO BLANCO DALLAS",
+  "familia": "granito",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITOEBONY",
+  "name": "GRANITO EBONY",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "EBONYLEATHER",
+  "name": "GRANITO EBONY LEATHER",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAAVO",
+  "name": "GRANITO EXOTICO AVOCATUS LEATHER",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAJACA",
+  "name": "GRANITO EXOTICO JACARANDA",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAPATAGONIA",
+  "name": "GRANITO EXOTICO PATAGONIA",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAROMABLUE",
+  "name": "GRANITO EXOTICO ROMA BLUE LEATHER",
+  "familia": "granito",
+  "color": "azul",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITOFORTALEZA",
+  "name": "GRANITO FORTALEZA",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAGIALLO",
+  "name": "GRANITO GIALLO ANTICO",
+  "familia": "granito",
+  "color": "amarillo",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANGRISGRAPHITO",
+  "name": "GRANITO GRIS GRAPHITO",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAMARRON",
+  "name": "GRANITO MARRON CRISTAL",
+  "familia": "granito",
+  "color": "marron",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAGRAPH",
+  "name": "GRANITO MARRON GRAPHITO",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANEGABS",
+  "name": "GRANITO NEGRO ABSOLUTO",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITOABSOLUTO",
+  "name": "GRANITO NEGRO ABSOLUTO INDIO",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITONEGROBRASIL",
+  "name": "GRANITO NEGRO BRASIL EXTRA",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRABRASILLEATHER",
+  "name": "GRANITO NEGRO BRASIL LEATHER",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEGROGRAF",
+  "name": "GRANITO NEGRO GRAFITO - 20MM",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAMAORI",
+  "name": "GRANITO NEGRO MAORI - 20MM",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAPATAGONIA WOW",
+  "name": "GRANITO PATAGONIA WOW",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAN INDIANO",
+  "name": "GRANITO PRETO INDIANO",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAROMA",
+  "name": "GRANITO ROMA BLUE",
+  "familia": "granito",
+  "color": "azul",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRASEMI",
+  "name": "GRANITO SEMI ABSOLUTO",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRASILVER",
+  "name": "GRANITO SILVER GREY LETHER - 2 ESP",
+  "familia": "granito",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRANITOVERDEUBA",
+  "name": "GRANITO VERDE UBATUBA",
+  "familia": "granito",
+  "color": "verde",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "VOLGABLUE",
+  "name": "GRANITO VOLGA BLUE",
+  "familia": "granito",
+  "color": "azul",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAAMA",
+  "name": "GRANITO AMADEUS - 20MM ESPESOR",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAPUMA",
+  "name": "GRANITO BEIGE PUMA",
+  "familia": "granito",
+  "color": "beige",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "COSMIK",
+  "name": "GRANITO BLACK COSMIK 2 ESP",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRACOSMIKLEATHER",
+  "name": "GRANITO BLACK COSMIK LEATHER - 2CM ESP",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRA COSMIKLEATHER",
+  "name": "GRANITO COISMIK LEATHER",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRISMARA",
+  "name": "GRANITO GRIS MARA EXTRA 2 ESP",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRISIFIAMATADO",
+  "name": "GRANITO GRIS MARA FIAMATADO - 20MM",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARALEATHER",
+  "name": "GRANITO GRIS MARA LEATHER",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRISPERLA",
+  "name": "GRANITO GRIS PERLA 2 ESP",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PERLAFIAMATADO",
+  "name": "GRANITO GRIS PERLA FIAMATADO - 20MM",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAPERLALEATHER",
+  "name": "GRANITO GRIS PERLA LEATHER",
+  "familia": "granito",
+  "color": "gris",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LABRADORITA",
+  "name": "GRANITO LABRADORITA",
+  "familia": "granito",
+  "color": "azul",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARRONCOCO",
+  "name": "GRANITO MARRON COCO 2 ESP",
+  "familia": "granito",
+  "color": "marron",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRACOCOLEATHER",
+  "name": "GRANITO MARRON COCO LEATHER -20MM ESPESOR",
+  "familia": "granito",
+  "color": "marron",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "BOREAL",
+  "name": "GRANITO NEGRO BOREAL EXTRA 2ESP",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "BOREALEATHER",
+  "name": "GRANITO NEGRO BOREAL LEATHER",
+  "familia": "granito",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "GRAORCO",
+  "name": "GRANITO ORCOLLANO",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ROSASALTO",
+  "name": "GRANITO ROSA DEL SALTO 2ESP",
+  "familia": "granito",
+  "color": "rosa",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SANFELIP",
+  "name": "GRANITO SAN FELIPE",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SIERRACHICA",
+  "name": "GRANITO SIERRA CHICA 2 ESP",
+  "familia": "granito",
+  "color": null,
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMCRISTAL",
+  "name": "LAMIINATTO CRISTAL GOLD - 12MM",
+  "familia": "laminatto",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMCEMENTO",
+  "name": "LAMINATO CEMENTO GRIGIO - 12MM -PULIDO",
+  "familia": "laminatto",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMAMAZOMNITA",
+  "name": "LAMINATTO AMAZONITA - PULIDO - 12MM",
+  "familia": "laminatto",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMAMBER",
+  "name": "LAMINATTO AMBER PULIDO - 12MM",
+  "familia": "laminatto",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAM",
+  "name": "LAMINATTO BIANCO PURO - PULIDO - 12MM",
+  "familia": "laminatto",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMLUGANO",
+  "name": "LAMINATTO CARRARA -LUGANO - 12MM",
+  "familia": "laminatto",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMLIMESTONE",
+  "name": "LAMINATTO LIMESTONE PULIDO - 12MM",
+  "familia": "laminatto",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMNEGRO",
+  "name": "LAMINATTO NEGRO EXTREME - 12MM",
+  "familia": "laminatto",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMMARQUINA",
+  "name": "LAMINATTO NEGROI MARQUINA - 12MM - PULIDO",
+  "familia": "laminatto",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMPANDORA",
+  "name": "LAMINATTO PANDORA - 12MM - PULIDO",
+  "familia": "laminatto",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMSTATUA",
+  "name": "LAMINATTO STATUARIO- PULIDO-12MM",
+  "familia": "laminatto",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMTAJ",
+  "name": "LAMINATTO TAJ MAJAL - MATE - 12MM",
+  "familia": "laminatto",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "LAMTRAVER",
+  "name": "LAMINATTO TRAVERTINO CHIARO-12MM",
+  "familia": "laminatto",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMETRA",
+  "name": "MARMETA TRAVERTINO CLASICO MATE SIN TAPONAR - 12MM",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ANTRADARK",
+  "name": "MARMOL ANTRACITE DARK",
+  "familia": "marmol",
+  "color": "gris",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLARABESCATO",
+  "name": "MARMOL ARABESCATO",
+  "familia": "marmol",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLBLANCOTURCO",
+  "name": "MARMOL BLANCO TURCO",
+  "familia": "marmol",
+  "color": "blanco",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLBOTTICCINO",
+  "name": "MARMOL BOTTICCINO",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARCAMOU",
+  "name": "MARMOL CAMOUFLAGE 2 CM ESP",
+  "familia": "marmol",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARCARRARACD",
+  "name": "MARMOL CARRARA CD",
+  "familia": "marmol",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLCARRARA",
+  "name": "MARMOL CARRARA EXTRA",
+  "familia": "marmol",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLCREMAMARFIL",
+  "name": "MARMOL CREMA MARFIL",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARDEEP",
+  "name": "MARMOL DEEP RIVER",
+  "familia": "marmol",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLDESERTCREAM",
+  "name": "MARMOL DESERT CREAM",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MAREMPGREY",
+  "name": "MARMOL EMPERADOR GREY",
+  "familia": "marmol",
+  "color": "gris",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARINVGREY",
+  "name": "MARMOL INVISIBLE GREY 2CM ESPSOR",
+  "familia": "marmol",
+  "color": "gris",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLMARRONBOSQUE",
+  "name": "MARMOL MARRON BOSQUE",
+  "familia": "marmol",
+  "color": "marron",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLMARRONEMPERADOR",
+  "name": "MARMOL MARRON EMPERADOR",
+  "familia": "marmol",
+  "color": "marron",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMILA",
+  "name": "MARMOL MILAS LILAS",
+  "familia": "marmol",
+  "color": "rosa",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLNEGROMARQUINA",
+  "name": "MARMOL NEGRO MARQUINA",
+  "familia": "marmol",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MAROLIVE",
+  "name": "MARMOL OLIVE BROWN - 2CM ESP",
+  "familia": "marmol",
+  "color": "marron",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARPALO",
+  "name": "MARMOL PALOMINO",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLPERLADOESPANOL",
+  "name": "MARMOL PERLADO ESPANOL",
+  "familia": "marmol",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLROSSO",
+  "name": "MARMOL ROSSO VERONA - 2 ESP",
+  "familia": "marmol",
+  "color": "rojo",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLSAHARA",
+  "name": "MARMOL SAHARA",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARTRARUS",
+  "name": "MARMOL TRAVERTINO RUSTICO",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLTRAVERTINO",
+  "name": "MARMOL TRAVERTINO TURCO",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARTRAVERTINO",
+  "name": "MARMOL TRAVERTINO TURCO A LA VETA",
+  "familia": "marmol",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "TUNGREY",
+  "name": "MARMOL TUNDRA GREY",
+  "familia": "marmol",
+  "color": "gris",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MARMOLVERDEORIENTAL",
+  "name": "MARMOL VERDE ORIENTAL",
+  "familia": "marmol",
+  "color": "verde",
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOCEMENT",
+  "name": "NEOLIT CEMENT",
+  "familia": "neolith",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ABUDAK",
+  "name": "NEOLITH ABU DHABI - 12MM - MATE",
+  "familia": "neolith",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOABU",
+  "name": "NEOLITH ABU DHABI - 12MM - PULIDO",
+  "familia": "neolith",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOARTICSILK",
+  "name": "NEOLITH ARTIC SILK- SATIN",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOARTIC",
+  "name": "NEOLITH ARTIC WHITE PULIDO",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ARTICWHITESILK",
+  "name": "NEOLITH ARTIC WHITE SILK - 6MM",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOBARRO",
+  "name": "NEOLITH BARRO",
+  "familia": "neolith",
+  "color": "marron",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOBASALTGREY",
+  "name": "NEOLITH BASALT GREY",
+  "familia": "neolith",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOCALACATTA",
+  "name": "NEOLITH CALACATTA DP PULIDO",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOLUXE",
+  "name": "NEOLITH CALACATTA LUXE - 12MM",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOLLUXE",
+  "name": "NEOLITH CALACATTA LUXE - 6MM ESPESOR",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOESTATUARIO",
+  "name": "NEOLITH ESTATUARIO PULIDO - 12MM",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOESTA",
+  "name": "NEOLITH ESTATUARIO PULIDO 6MM",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ESTRATUARIO",
+  "name": "NEOLITH ESTATURIO MATE-6MM-MODULADO",
+  "familia": "neolith",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOHIMA",
+  "name": "NEOLITH HIMALAYA CRYSTAL - 12MM",
+  "familia": "neolith",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOIRONCOPPER",
+  "name": "NEOLITH IRON COOPER",
+  "familia": "neolith",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOIRONGREY",
+  "name": "NEOLITH IRON GREY",
+  "familia": "neolith",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOMARQUINA",
+  "name": "NEOLITH NEGRO MARQUINA 12MM",
+  "familia": "neolith",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEONERO",
+  "name": "NEOLITH NERO",
+  "familia": "neolith",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEODILUNA",
+  "name": "NEOLITH PIETRA DI LUNA",
+  "familia": "neolith",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEODIOSSO",
+  "name": "NEOLITH PIETRA DI OSSO",
+  "familia": "neolith",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEODIPIOMBO",
+  "name": "NEOLITH PIETRA DI PIOMBO",
+  "familia": "neolith",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "NEOZAHA",
+  "name": "NEOLITH ZAHA STONE",
+  "familia": "neolith",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMACALA",
+  "name": "PRA PRIMA CALACATTA VAGLI - PULIDO- 12MM",
+  "familia": "puraprima",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAONIX",
+  "name": "PURA PRIIMA ONIX WHITE - MATE - 12MM",
+  "familia": "puraprima",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAABSOLUTE",
+  "name": "PURA PRIMA ABSOLUTE BLACK - MATE - 12MM ESPESOR",
+  "familia": "puraprima",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAALP",
+  "name": "PURA PRIMA ALPHINUS WHITE - MATE - 12MM",
+  "familia": "puraprima",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMABRES",
+  "name": "PURA PRIMA BRESCIA IMPERIALE - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMABRONZE",
+  "name": "PURA PRIMA BRONZE ARMANI - 12MM",
+  "familia": "puraprima",
+  "color": "marron",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMATRAV",
+  "name": "PURA PRIMA TRAVERTINO NAVONA - 12MM - PULIDO",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURA ZEN",
+  "name": "PURA PRIMA ZEN PULIDO - 12MM",
+  "familia": "puraprima",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAAURORAM",
+  "name": "PURAPRIMA AURORA - MATE - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAUARORA",
+  "name": "PURAPRIMA AURORA - PULIDO - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMABIANCO",
+  "name": "PURAPRIMA BIANCO LASA - 12MM - MATE",
+  "familia": "puraprima",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMA ONIX BLACK",
+  "name": "PURAPRIMA ONIX BLACK MATE - 12MM",
+  "familia": "puraprima",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ORAPUL",
+  "name": "PURAPRIMA ORAGOLD PULIDO - 6MM",
+  "familia": "puraprima",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "ORA",
+  "name": "PURAPRIMA ORAGOLD-MATE-6MM",
+  "familia": "puraprima",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMATAJ",
+  "name": "PURAPRIMA TAJ MAJAL-12MM-MATE",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMATITANIUM",
+  "name": "PURAPRIMA TITANIUM BLACK-12MM-MATE",
+  "familia": "puraprima",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMATUNDRA",
+  "name": "PURAPRIMA TUNDRA DARK-12MM-MATE",
+  "familia": "puraprima",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PRIMAVER",
+  "name": "PURAPRIMA VERDE SELVA -12MM - MATE",
+  "familia": "puraprima",
+  "color": "verde",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PULIME",
+  "name": "PURASTONE LIME STONE - 6 MM",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAARIA",
+  "name": "PURASTONE PRIMA ARIA -PULIDO-12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAARIAMAT",
+  "name": "PURASTONE PRIMA ARIA- MATE - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURADESERT",
+  "name": "PURASTONE PRIMA DESERT BLACK MATE 12MM",
+  "familia": "puraprima",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURALIME",
+  "name": "PURASTONE PRIMA LIME STONE- MATE - 12MM",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAMACCHMAT",
+  "name": "PURASTONE PRIMA MACCHIA VECCHIA- MATE - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAMACCHIA",
+  "name": "PURASTONE PRIMA MACCHIA VECCHIA- PULIDO - 12MM",
+  "familia": "puraprima",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAMETRO",
+  "name": "PURASTONE PRIMA METRO CREAM - MATE-12MM",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAGREY",
+  "name": "PURASTONE PRIMA METRO GREY- MATE - 12MM",
+  "familia": "puraprima",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAGOLDMAT",
+  "name": "PURASTONE PRIMA ORA GOLD- MATE - 12MM",
+  "familia": "puraprima",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAORA",
+  "name": "PURASTONE PRIMA ORA GOLD- PULIDO - 12MM",
+  "familia": "puraprima",
+  "color": "amarillo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAZENMAT",
+  "name": "PURASTONE PRIMA ZEN- MATE - 12MM",
+  "familia": "puraprima",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SUPRATAJ",
+  "name": "SUPRASTONE TAJ MAJAL-PULIDO-12MM",
+  "familia": "puraprima",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACANA",
+  "name": "PURA STONE BLANCO CANA",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURABLANCO GLITTER",
+  "name": "PURA STONE BLANCO GLITTER",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURANUBE",
+  "name": "PURA STONE BLANCO NUBE",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURATOPO",
+  "name": "PURA STONE GRIS TOPO",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURANEGROGLITTER",
+  "name": "PURA STONE NEGRO GLITTER",
+  "familia": "purastone",
+  "color": "negro",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAPISA",
+  "name": "PURASTINE CREMA PISA",
+  "familia": "purastone",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURABASAL",
+  "name": "PURASTONE BASALTINA (MATE) 20 CM",
+  "familia": "purastone",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURALUXE",
+  "name": "PURASTONE BIANCO LUXE",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURSILVER",
+  "name": "PURASTONE BIANCO SILVER",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAICON",
+  "name": "PURASTONE BLANCO ICON",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PALOMA",
+  "name": "PURASTONE BLANCO PALOMA - 20MM",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACALACATTA DOR",
+  "name": "PURASTONE CALACATTA DOR - 20MM",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACALACATAGOLD",
+  "name": "PURASTONE CALACATTA GOLD",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACALACATTAVER",
+  "name": "PURASTONE CALACATTA VERSALLES-20MM",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACEMENT",
+  "name": "PURASTONE CEMENTO",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACONCRETE SAND",
+  "name": "PURASTONE CONCRETE SAND - 20MM",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAGREYGE",
+  "name": "PURASTONE GREYGE",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAFOSIL",
+  "name": "PURASTONE GRIS FOSIL",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAZEN",
+  "name": "PURASTONE GRIS ZEN",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURABERTUN",
+  "name": "PURASTONE NEGRO BETUN",
+  "familia": "purastone",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURANEROMARQUINA",
+  "name": "PURASTONE NERO MARQUINA",
+  "familia": "purastone",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAPALO",
+  "name": "PURASTONE PALOMA - 12MM",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURACONCRETE",
+  "name": "PURASTONE PURA CONCRETE",
+  "familia": "purastone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURASTATUARIETTO",
+  "name": "PURASTONE STATUARIETTO",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURASTATUARIO",
+  "name": "PURASTONE STATUARIO",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURATAJ",
+  "name": "PURASTONE TAJ - 20MM",
+  "familia": "purastone",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURATERRAZO",
+  "name": "PURASTONE TERRAZO WHITE",
+  "familia": "purastone",
+  "color": "blanco",
+  "textura": "granulado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "PURAVENATINO",
+  "name": "PURASTONE VENATINO",
+  "familia": "purastone",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILGLOW",
+  "name": "SILESOTNE ETHER GLOW",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONENORTE",
+  "name": "SILESTONE BLANCO NORTE",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEZEUS",
+  "name": "SILESTONE BLANCO ZEUS",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEZEUSSUEDE",
+  "name": "SILESTONE BLANCO ZEUS SUEDE",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILBOHE",
+  "name": "SILESTONE BOHEMIA FLAME",
+  "familia": "silestone",
+  "color": "rojo",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILBRASS",
+  "name": "SILESTONE BRASS RELISH SUEDE",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONECALACATTACLASSIC",
+  "name": "SILESTONE CALACATTA CLASSIC",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESOTNECALCATTAGOLD",
+  "name": "SILESTONE CALACATTA GOLD",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILCHARCOAL",
+  "name": "SILESTONE CHARCOAL SOAPTONE 20MM",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILPULSE",
+  "name": "SILESTONE CONCRETE PULSE SUEDE",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILDUSK",
+  "name": "SILESTONE ETHER DUSK",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESOTONEEXPO",
+  "name": "SILESTONE GRIS EXPO",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEEXPO",
+  "name": "SILESTONE GRIS EXPO SUEDE",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEMARENGO",
+  "name": "SILESTONE GRIS MARENGO",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILJARDIN",
+  "name": "SILESTONE JARDIN EMERALD - 20MM",
+  "familia": "silestone",
+  "color": "verde",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILKENSHO",
+  "name": "SILESTONE KENSHO - 2CM",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILLIME",
+  "name": "SILESTONE LIME DELIGHT SUEDE",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "MIAVENA",
+  "name": "SILESTONE MIAMI VENA 2 ESP",
+  "familia": "silestone",
+  "color": null,
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEMARQUINA",
+  "name": "SILESTONE NEGRO MARQUINA",
+  "familia": "silestone",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEMARQUINASUEDE",
+  "name": "SILESTONE NEGRO MARQUINA SUEDE",
+  "familia": "silestone",
+  "color": "negro",
+  "textura": "veteado",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONETEBAS",
+  "name": "SILESTONE NEGRO TEBAS",
+  "familia": "silestone",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESOTONETEBAS",
+  "name": "SILESTONE NEGRO TEBAS SUEDE",
+  "familia": "silestone",
+  "color": "negro",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILNOKA",
+  "name": "SILESTONE NOKA",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONENORTESUEDE",
+  "name": "SILESTONE NORTE SUEDE",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILPARI",
+  "name": "SILESTONE PARISIEN BLUE",
+  "familia": "silestone",
+  "color": "azul",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILPEARL",
+  "name": "SILESTONE PEARL JASMINE",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILASH",
+  "name": "SILESTONE ROMANTIC ASH",
+  "familia": "silestone",
+  "color": "gris",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEROUGUI",
+  "name": "SILESTONE ROUGUI LENA",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILKTIGRIS",
+  "name": "SILESTONE TIGRIS SAND 20MM ESPESOR",
+  "familia": "silestone",
+  "color": "beige",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILUNSUI",
+  "name": "SILESTONE UNSUI-20MM",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILVICTORIAN",
+  "name": "SILESTONE VICTORIAN SILVER",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILESTONEWHITESTORM",
+  "name": "SILESTONE WHITE STORM",
+  "familia": "silestone",
+  "color": "blanco",
+  "textura": "liso",
+  "origen": "inferido del nombre"
+ },
+ {
+  "sku": "SILYUKON",
+  "name": "SILESTONE YUKON - 2CM",
+  "familia": "silestone",
+  "color": null,
+  "textura": null,
+  "origen": "inferido del nombre"
+ }
+]
