@@ -42,3 +42,41 @@ def test_el_supuesto_del_paso_2_nombra_la_pieza_sin_medida():
     fila = next(a for a in res if a["field"] == "Piezas sin medida")
     assert fila["value"] == "Mesada baño"
     assert not [a for a in _build_assumptions({}, None, {"sectores": []}, {}) if a["field"] == "Piezas sin medida"]
+
+
+def _client_secuencia(*respuestas):
+    client = MagicMock()
+    client.messages.create = AsyncMock(side_effect=[
+        r if not isinstance(r, str) else MagicMock(content=[MagicMock(text=r)], stop_reason="end_turn") for r in respuestas
+    ])
+    return client
+
+
+def _parse_seq(*respuestas):
+    import asyncio
+    client = _client_secuencia(*respuestas)
+    with patch("anthropic.AsyncAnthropic", return_value=client):
+        return asyncio.run(tp.parse_measurements("cocina 3,2 x 0,62", "Silestone")), client.messages.create.await_count
+
+
+OK = json.dumps({"pieces": [{"description": "Mesada", "largo": 3.2, "prof": 0.62, "quantity": 1}]})
+
+
+def test_json_con_texto_de_mas_se_lee():
+    parsed, n = _parse_seq(OK + "\n\nNota: asumí 0,62 de profundidad.")
+    assert parsed and n == 1
+
+
+def test_json_con_texto_antes_se_lee():
+    parsed, n = _parse_seq("Acá está:\n```json\n" + OK + "\n```")
+    assert parsed and n == 1
+
+
+def test_si_contesta_vacio_o_sin_piezas_reintenta_y_lee():
+    parsed, n = _parse_seq("", json.dumps({"pieces": []}), OK)
+    assert parsed and n == 3
+
+
+def test_si_nunca_sirve_devuelve_none_tras_los_intentos():
+    parsed, n = _parse_seq("nada", "nada", "nada")
+    assert parsed is None and n == 3
