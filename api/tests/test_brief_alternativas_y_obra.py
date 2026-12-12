@@ -65,7 +65,7 @@ def test_localidades_escritas_como_las_escribe_un_operador_encuentran_su_flete()
 def test_tres_alternativas_con_material_suelto_arman_tres_presupuestos():
     t = "Cliente: A · Ambiente: Cocina · Plazo: 2 semanas\n\ncotizar cocina en granito gris mara, negro brasil o silestone blanco norte, mesada 3 x 0,62"
     sp = alternativas_split(t)
-    assert sp is not None and [x.material for x in sp.secciones] == ["Granito Gris Mara", "Granito Negro Brasil", "Silestone Blanco Norte"]
+    assert sp is not None and [x.material for x in sp.secciones] == ["Granito Gris Mara Extra 2 Esp", "Granito Negro Brasil Extra", "Silestone Blanco Norte"]
     assert all("3 x 0,62" in sp.section_text(i) for i in range(3))
 
 
@@ -136,4 +136,4 @@ def test_negro_brasil_despues_de_silestone_es_granito_no_silestone():
         "Cliente: pepe · Ambiente: cocina · Plazo: 1 mes\n\nmesada de 2,50 x 0,60 e isla de 2,20 x 1 metro "
         "en silestone blanco norte y en negro brasil con pileta integrada con anafe en rosario con colocacion"
     )
-    assert [s.material for s in sp.secciones] == ["Silestone Blanco Norte", "Granito Negro Brasil"]
+    assert [s.material for s in sp.secciones] == ["Silestone Blanco Norte", "Granito Negro Brasil Extra"]

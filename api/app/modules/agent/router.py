@@ -2405,6 +2405,13 @@ async def confirm_context(
     ctx = contexto_desde_quote(quote)
     nuevos = body.model_dump(exclude_none=True)
     ctx.update(nuevos)
+    # El material se guarda con el nombre del catálogo (si la cercanía es clara): «brasil uvatuba» → «GRANITO VERDE UBATUBA».
+    if ctx.get("material"):
+        from app.modules.quote_engine.material_resolver import resolver_material
+
+        _rm = resolver_material(str(ctx["material"]))
+        if _rm["confiable"] and _rm["nombre"] and not _rm["exacto"]:
+            ctx["material"] = _rm["nombre"]
     resultado = faltantes(ctx)
     if not resultado["ok"]:
         raise HTTPException(

@@ -45,9 +45,9 @@ async def _par(db_session):
     a, b = str(uuid.uuid4()), str(uuid.uuid4())
     db_session.add(Quote(id=a, client_name="pepe juano", project="cocina", material="Silestone Blanco Norte",
                          status=QuoteStatus.DRAFT,
-                         quote_breakdown={"dual_read_result": {**_card(), "otros_presupuestos": [{"id": b, "material": "Granito Negro Brasil"}]},
+                         quote_breakdown={"dual_read_result": {**_card(), "otros_presupuestos": [{"id": b, "material": "Granito Negro Brasil Extra"}]},
                                           "brief_original": BRIEF}))
-    db_session.add(Quote(id=b, client_name="pepe juano", project="cocina", material="Granito Negro Brasil",
+    db_session.add(Quote(id=b, client_name="pepe juano", project="cocina", material="Granito Negro Brasil Extra",
                          status=QuoteStatus.DRAFT, parent_quote_id=a, quote_kind="obra_material",
                          quote_breakdown={"dual_read_result": _card(), "brief_original": BRIEF}))
     await db_session.commit()
@@ -57,7 +57,7 @@ async def _par(db_session):
 def test_dos_materiales_y_el_segundo_es_granito():
     """Punto 2: «silestone … y en negro brasil» son DOS presupuestos; el segundo es granito, no «Silestone Negro Brasil»."""
     sp = alternativas_split(BRIEF)
-    assert [s.material for s in sp.secciones] == ["Silestone Blanco Norte", "Granito Negro Brasil"]
+    assert [s.material for s in sp.secciones] == ["Silestone Blanco Norte", "Granito Negro Brasil Extra"]
     # ... por el camino real del agente, sin llamar a la IA
     async def sin_ia(_):
         raise AssertionError("no debería llamar a la IA")
@@ -83,7 +83,7 @@ async def test_el_hermano_usa_el_material_de_su_seccion_aunque_la_extraccion_dig
 
     r = await ms._build_one(sp, 1, {"client_name": "pepe juano", "project": "cocina"}, parse_card=parse_card,
                             build_context=build_context, extract_info=lambda t: {"material": "Negro Brasil"}, cfg={})
-    assert r["material"] == "Granito Negro Brasil"
+    assert r["material"] == "Granito Negro Brasil Extra"
 
 
 def test_el_plazo_es_el_del_taller(monkeypatch):
@@ -140,3 +140,23 @@ async def test_zocalo_no_lleva_no_agrega_nada_y_pileta_no_lleva_no_cobra(client,
     assert q.pileta is None and q.quote_breakdown["pileta_qty_cero"] is True
     assert q.quote_breakdown["zocalo"] == "No lleva"
     assert all(t["zocalos"] == [] for t in q.quote_breakdown["dual_read_result"]["sectores"][0]["tramos"])
+
+
+def test_materiales_mal_escritos_se_detectan_por_cercania_con_el_catalogo():
+    """«brasil uvatuba» (Verde Ubatuba) no está en ninguna lista fija: se reconoce contra el catálogo."""
+    sp = alternativas_split("mesada de 2 x 0,6 en brasil uvatuba o silestone blanco norte")
+    assert [s.material for s in sp.secciones] == ["Granito Verde Ubatuba", "Silestone Blanco Norte"]
+    sp = alternativas_split("mesada en uvatuba y blanko norte")
+    assert [s.material for s in sp.secciones] == ["Granito Verde Ubatuba", "Silestone Blanco Norte"]
+    # «norte» de «zona norte» no es un material
+    assert alternativas_split("obra en zona norte, mesada de 2 x 0,6 en silestone blanco norte") is None
+
+
+def test_si_el_material_es_dudoso_el_paso_2_pregunta_con_opciones():
+    f = cr.faltantes({"client_name": "x", "project": "y", "material": "carrara", "localidad": "Rosario",
+                      "anafe": False, "pileta": "No lleva", "zocalo": "No lleva"})
+    mat = next(x for x in f["faltantes"] if x["campo"] == "material")
+    assert mat["code"] == "material_ambiguo" and len(mat["opciones"]) >= 2
+    f2 = cr.faltantes({"client_name": "x", "project": "y", "material": "Brasil uvatuba", "localidad": "Rosario",
+                       "anafe": False, "pileta": "No lleva", "zocalo": "No lleva"})
+    assert not [x for x in f2["faltantes"] if x["campo"] == "material"]  # claro: no pregunta

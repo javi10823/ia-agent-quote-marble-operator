@@ -184,7 +184,22 @@ def _build_data_known(
     material = (quote or {}).get("material") or analysis.get("material")
     if material:
         source = "quote" if (quote or {}).get("material") else "brief"
-        known.append({"field": "Material", "value": material, "source": source})
+        entrada = {"field": "Material", "value": material, "source": source}
+        # El material se busca por cercanía en el catálogo: si es claro se muestra el del catálogo; si no, se
+        # ofrecen los más parecidos para que el operador elija (nunca se adivina en silencio).
+        try:
+            from app.modules.quote_engine.material_resolver import resolver_material
+
+            r = resolver_material(str(material))
+            if r["confiable"] and r["nombre"]:
+                if not r["exacto"]:
+                    entrada["note"] = f"Leí «{material}» y es el del catálogo más parecido."
+                entrada["value"] = r["nombre"]
+            else:
+                entrada["candidatos"] = [c["nombre"] for c in r["candidatos"]]
+        except Exception:  # noqa: BLE001
+            pass
+        known.append(entrada)
 
     # Localidad
     loc = (quote or {}).get("localidad") or analysis.get("localidad")

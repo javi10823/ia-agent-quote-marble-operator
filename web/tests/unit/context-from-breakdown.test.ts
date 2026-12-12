@@ -803,3 +803,29 @@ describe("breakdownToContext · obra / proyecto", () => {
     expect(ctx.project.value).toBe("Casa López");
   });
 });
+
+describe("material dudoso · se pregunta entre los más parecidos", () => {
+  const conAnalisis = (entry: Record<string, unknown>) =>
+    breakdownToContext({
+      context_analysis_pending: {
+        data_known: [{ field: "Material", source: "brief", ...entry }],
+        assumptions: [],
+      },
+    } as never);
+
+  test("con candidatos: queda FALTA y trae las opciones", () => {
+    const ctx = conAnalisis({
+      value: "carrara",
+      candidatos: ["MARMOL CARRARA CD", "MARMOL CARRARA EXTRA"],
+    });
+    expect(ctx.material.origin).toBe("FALTA");
+    expect(ctx.material.opciones).toEqual(["MARMOL CARRARA CD", "MARMOL CARRARA EXTRA"]);
+  });
+
+  test("sin candidatos (el catálogo lo reconoció): queda como vino, sin preguntar", () => {
+    const ctx = conAnalisis({ value: "GRANITO VERDE UBATUBA", note: "Leí «Brasil uvatuba»" });
+    expect(ctx.material.value).toBe("GRANITO VERDE UBATUBA");
+    expect(ctx.material.origin).toBe("BRIEF");
+    expect(ctx.material.opciones).toBeUndefined();
+  });
+});

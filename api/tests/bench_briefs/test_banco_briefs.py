@@ -53,9 +53,9 @@ def _alt(i):
 CHEQUEOS = [
     (1, "cliente con apellido compuesto", lambda: _info(0)["client_name"].lower().startswith("fernandez")),
     (1, "obra = ambiente del chip (no «la obra es en Funes»)", lambda: _info(0)["project"] == "Cocina"),
-    (1, "dos materiales alternativos → 2 presupuestos", lambda: _alt(0) == ["Silestone Blanco Norte", "Granito Negro Brasil"]),
+    (1, "dos materiales alternativos → 2 presupuestos", lambda: _alt(0) == ["Silestone Blanco Norte", "Granito Negro Brasil Extra"]),
     (1, "«anafe 4 hornallas» no son 4 anafes", lambda: _analyze_regex_fallback(CASES[0][1])["anafe_count"] in (None, 1)),
-    (1, "el agente (split_brief) arma 2 presupuestos sin IA", lambda: _camino_real(0) == ["Silestone Blanco Norte", "Granito Negro Brasil"]),
+    (1, "el agente (split_brief) arma 2 presupuestos sin IA", lambda: _camino_real(0) == ["Silestone Blanco Norte", "Granito Negro Brasil Extra"]),
     (1, "Funes tiene flete", lambda: _find_flete("Funes").get("found")),
     (2, "cliente con título y apellidos", lambda: "pozzi" in _info(1)["client_name"].lower()),
     (2, "obra = ambiente del chip", lambda: _info(1)["project"].lower().startswith("cocina")),
@@ -72,7 +72,7 @@ CHEQUEOS = [
     (6, "tres materiales detectados", lambda: might_have_several_materials(CASES[5][1])),
     (6, "obra = «Casa completa»", lambda: _info(5)["project"].lower().startswith("casa")),
     (7, "tres alternativas → 3 presupuestos, familia heredada",
-        lambda: _alt(6) == ["Granito Gris Mara", "Granito Negro Brasil", "Silestone Blanco Norte"]),
+        lambda: _alt(6) == ["Granito Gris Mara Extra 2 Esp", "Granito Negro Brasil Extra", "Silestone Blanco Norte"]),
     (7, "cada alternativa lleva TODAS las piezas", lambda: all(
         "2,50 x 0,60" in alternativas_split(_cuerpo(6)).section_text(k) and "isla 2,00 x 0,95" in alternativas_split(_cuerpo(6)).section_text(k)
         for k in range(3))),
@@ -87,7 +87,7 @@ CHEQUEOS = [
     (10, "un párrafo con 2 materiales se parte en renglones", lambda: len(number_lines(CASES[9][1])) >= 3),
     (10, "dos materiales detectados", lambda: might_have_several_materials(CASES[9][1])),
     (11, "brief simple de 2 materiales («silestone … y en negro brasil») → Silestone + GRANITO Negro Brasil",
-        lambda: _camino_real(10) == ["Silestone Blanco Norte", "Granito Negro Brasil"]),
+        lambda: _camino_real(10) == ["Silestone Blanco Norte", "Granito Negro Brasil Extra"]),
     (11, "cada material lleva mesada Y isla", lambda: all(
         "2,50 x 0,60" in alternativas_split(_cuerpo(10)).section_text(k) and "isla de 2,20" in alternativas_split(_cuerpo(10)).section_text(k)
         for k in range(2))),
