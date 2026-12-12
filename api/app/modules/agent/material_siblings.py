@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
 from typing import Awaitable, Callable
 
@@ -28,7 +29,10 @@ async def _build_one(
     section = split.secciones[i]
     text = split.section_text(i)
     info = extract_info(text)
-    project = section.nombre or info.get("project") or base.get("project") or ""
+    obra_explicita = bool(re.search(r"(?i)\b(obra|proyecto)\s*:", text or ""))
+    project = (
+        (info.get("project") if obra_explicita else None) or section.nombre or info.get("project") or base.get("project") or ""
+    )
     material = info.get("material") or section.material
     card = await parse_card(text, material or "", project)
     if not card:
@@ -41,7 +45,8 @@ async def _build_one(
         "localidad": base.get("localidad"),
         "is_building": False,
     }
-    card["flete_en_principal"] = True
+    # Alternativas («en A o en B»): el cliente elige UNA, así que cada presupuesto lleva su propio flete.
+    card["flete_en_principal"] = split.textos is None
     context = await build_context(text, ctx_quote, card, cfg)
     return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"],
             "project": project, "material": material, "nombre": section.nombre}

@@ -42,6 +42,10 @@ Reglas de medidas:
 - Faldón: pieza vertical del borde frontal (dice "faldón", "FALDON" o "frentín"). NO es un
   zócalo aunque tenga largo × alto: devolvelo con `"tipo": "faldon"`, `largo` (ml) y `alto`.
   Los zócalos van SIN `tipo`.
+- Pata de isla ("pata", "patas", "lateral que baja", "2 patas de 1,00 x 0,90"): es una pieza de piedra que
+  baja al piso. Su medida es ancho × alto (ej: 1,00 x 0,90 → largo=1.0, prof=0.90) y suma al m². Devolvela
+  como pieza de `pieces` con `"description": "Pata de isla"` y su `quantity`. NO es faldón, NO es zócalo y NO
+  lleva `tipo`. Nunca cuentes los lados donde van las patas como faldón.
 - Regrueso ("regrueso", "REGRUESO frente 6,50 ml"): NO es un faldón ni una pieza: es un servicio que
   se cobra por metro lineal. No lo incluyas en `pieces`.
 

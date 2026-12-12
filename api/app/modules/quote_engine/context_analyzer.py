@@ -238,7 +238,7 @@ def _build_assumptions(
     # marca la entrada como excepción a la regla D'Angelo.
     pileta_mentioned = analysis.get("pileta_mentioned") or _card_has_pileta(dual_result)
     brief_pileta_type = analysis.get("pileta_type")  # "apoyo" | "empotrada" | "bajomesada" | None
-    if has_cocina and pileta_mentioned and brief_pileta_type != "apoyo":
+    if has_cocina and pileta_mentioned and brief_pileta_type not in ("apoyo", "integrada"):
         assumptions.append({
             "field": "Pileta (tipo de montaje)",
             "value": "Empotrada (PEGADOPILETA)",

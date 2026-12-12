@@ -48,6 +48,10 @@ def contexto_desde_quote(quote: Any) -> dict:
     """
     bd = getattr(quote, "quote_breakdown", None) or {}
     anafe = bd["anafe"] if "anafe" in bd else (True if getattr(quote, "anafe", None) else None)
+    if anafe is None:
+        sectores = ((bd.get("dual_read_result") or {}).get("sectores")) or []
+        if sectores and not any(str(x.get("tipo") or "").lower() == "cocina" for x in sectores if isinstance(x, dict)):
+            anafe = False  # sin cocina en este presupuesto no hay anafe que preguntar
     return {
         "client_name": getattr(quote, "client_name", None),
         "project": getattr(quote, "project", None),

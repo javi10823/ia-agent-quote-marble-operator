@@ -65,7 +65,7 @@ EMPTY_SCHEMA: dict = {
 
     # Pileta
     "pileta_mentioned": False,
-    "pileta_type": None,  # "apoyo" | "empotrada" | "bajomesada" | null
+    "pileta_type": None,  # "apoyo" | "empotrada" | "integrada" | "bajomesada" | null
     "pileta_count": None,
     "pileta_simple_doble": None,  # "simple" | "doble" | null (para cocina)
     "mentions_johnson": False,
@@ -138,7 +138,8 @@ trabajo, null/false/[] si no están presentes.
 7. `zocalos`: "yes" si brief dice "con zócalos" / "lleva". "no" si
    "sin zócalos" / "no lleva". null si no menciona. Alto en cm si dice.
 8. `pileta_type` (para baño): "apoyo" si dice "pileta de apoyo";
-   "empotrada" si "empotrada" / "bajomesada"; null si ambigüo.
+   "empotrada" si "empotrada" / "bajomesada"; "integrada" si dice "integrada" (es OTRO
+   tipo, no es empotrada); null si ambigüo.
 9. `pileta_simple_doble` (para cocina): "doble" si "pileta doble",
    "2 bachas"; "simple" si "1 bacha", "simple"; null si no aclara.
 10. `anafe_count`: número explícito. "2 anafes", "anafe gas + eléctrico"
@@ -183,7 +184,7 @@ trabajo, null/false/[] si no están presentes.
   "alzada_alto_cm": int|null,
   "colocacion": "yes"|"no"|null,
   "pileta_mentioned": bool,
-  "pileta_type": "apoyo"|"empotrada"|"bajomesada"|null,
+  "pileta_type": "apoyo"|"empotrada"|"integrada"|"bajomesada"|null,
   "pileta_count": int|null,
   "pileta_simple_doble": "simple"|"doble"|null,
   "mentions_johnson": bool,
@@ -286,11 +287,36 @@ _COLOC_NO = re.compile(r"\b(sin\s+colocaci[oó]n|no\s+(incluye\s+)?colocaci[oó]
 _PILETA = re.compile(r"\b(pileta|bacha)\b", re.IGNORECASE)
 _PILETA_DOBLE = re.compile(r"\b(doble\s+bacha|bacha\s+doble|pileta\s+doble|2\s+bachas)", re.IGNORECASE)
 _PILETA_APOYO = re.compile(r"\bpileta\s+(de\s+)?apoyo", re.IGNORECASE)
+_PILETA_INTEGRADA = re.compile(r"\bintegrad[ao]\b", re.IGNORECASE)
 _PILETA_EMPOTRADA = re.compile(r"\b(empotrada|bajomesada|bajo\s+mesada)\b", re.IGNORECASE)
 _JOHNSON = re.compile(r"\bjohnson\s+([A-Z0-9\s]+?)(?=\s+en\s|\s+con\s|\s+cliente|\s*[,;.]|$)", re.IGNORECASE)
 _ANAFE = re.compile(r"\banafe", re.IGNORECASE)
 _ANAFE_DUAL = re.compile(r"anafe\s+(a\s+)?gas.*el[eé]ctrico|2\s+anafes", re.IGNORECASE)
-_ANAFE_COUNT = re.compile(r"(\d+)\s+anafes?\b", re.IGNORECASE)
+_ANAFE_NO = re.compile(
+    r"\b(?:sin|ni|no\s+(?:lleva|tiene|va|hay|con)|nada\s+de)\s+(?:el\s+|un\s+|ning[uú]n\s+)?(?:agujero\s+(?:de\s+|para\s+)?)?anafes?\b"
+    r"|\banafes?\s*:?\s*(?:no\b(?!\s+(?:de|es|se)\b)|ninguno)",
+    re.IGNORECASE,
+)
+
+
+def _aplicar_negacion_anafe(brief: str, result: dict) -> dict:
+    """«sin anafe» / «no lleva anafe» / «anafe: no»: el anafe NO va. Queda anotado como cantidad 0 (decisión
+    explícita del operador), no como «mencionado»: antes un «SIN anafe» se leía como anafe mencionado y se cobraba.
+
+    Solo si TODAS las veces que el brief nombra el anafe lo niegan: «cocina con anafe; quincho sin anafe» es un
+    anafe en un sector y ninguno en otro, y eso no se resuelve a ciegas (queda como mencionado).
+    """
+    texto = brief or ""
+    total = len(re.findall(r"\banafes?\b", texto, re.IGNORECASE))
+    negados = len(_ANAFE_NO.findall(texto))
+    if total and negados >= total and not _ANAFE_COUNT.search(texto):
+        result["anafe_mentioned"] = False
+        result["anafe_count"] = 0
+        result["anafe_gas_y_electrico"] = False
+    return result
+
+
+_ANAFE_COUNT = re.compile(r"(?<![\d.,])(\d+)\s+anafes?\b", re.IGNORECASE)  # «0,6 anafe» no es «6 anafes»
 _ISLA = re.compile(r"\bisla\b", re.IGNORECASE)
 _BANIO = re.compile(r"\b(ba[ñn]o|vanitory)\b", re.IGNORECASE)
 _COCINA = re.compile(r"\bcocina\b", re.IGNORECASE)
@@ -480,6 +506,8 @@ def _analyze_regex_fallback(brief: str) -> dict:
         result["pileta_simple_doble"] = "doble"
     if _PILETA_APOYO.search(b):
         result["pileta_type"] = "apoyo"
+    elif _PILETA_INTEGRADA.search(b):
+        result["pileta_type"] = "integrada"
     elif _PILETA_EMPOTRADA.search(b):
         result["pileta_type"] = "empotrada"
 
@@ -542,7 +570,7 @@ def _analyze_regex_fallback(brief: str) -> dict:
     elif _PULIDO_YES.search(b):
         result["pulido"] = "yes"
 
-    return result
+    return _aplicar_negacion_anafe(brief, result)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -640,4 +668,4 @@ async def analyze_brief(brief: str) -> dict:
     _validate_llm_word_mentions(brief, result)
     result["material"] = _clean_material(result.get("material"))
 
-    return result
+    return _aplicar_negacion_anafe(brief, result)
