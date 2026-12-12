@@ -1712,14 +1712,20 @@ def _extract_quote_info(user_message: str) -> dict:
     # blanco que separa los chips del brief no se reconoce y «Ambiente»/«Plazo» se pegan al cliente.
     msg = (user_message or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     chips: dict = {}
+    # Un chip puede venir vacío («Cliente: · Ambiente: cocina · Plazo:»): el operador no lo completó. Sigue siendo
+    # la línea de chips; el dato vacío queda sin cargar (el Paso 2 lo pide), no se confunde con el siguiente rótulo.
     # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
     # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
     first, sep, rest = msg.partition("\n\n")
+    if "\n" in first and " · " in first.split("\n", 1)[0]:
+        # El separador de secciones (varios materiales) deja los chips pegados al texto, sin línea en blanco.
+        first, _, resto_linea = first.partition("\n")
+        sep, rest = "\n\n", (resto_linea + ("\n\n" + rest if rest else "")).strip()
     segs = [x.strip() for x in first.split(" · ")]
     if (
         sep
         and "\n" not in first
-        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):\s*\S", x) for x in segs)
+        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):(\s*\S.*)?$", x) for x in segs)
         and not _re.search(r"(?i)\b(obra|proyecto|material|tel|tel[eé]fono|e-?mail)\s*:", first.split(":", 1)[1])
     ):
         for x in segs:
@@ -1808,7 +1814,15 @@ def _extract_quote_info_raw(user_message: str) -> dict:
         msg, re.IGNORECASE,
     )
     if match:
-        info["client_name"] = _preserve_case(match.group(1))
+        # «el cliente de la tarde (no le pedí el nombre)» habla del cliente, no lo nombra: sin dos puntos, una
+        # preposición o la palabra «nombre» después de «cliente» no es un nombre.
+        crudo = match.group(1).strip()
+        con_dos_puntos = ":" in msg[match.start():match.start(1)]
+        no_es_nombre = "nombre" in crudo.lower() or (
+            not con_dos_puntos and re.match(r"(?i)(de|del|que|q|para|nuevo|nueva|y|o)\b", crudo)
+        )
+        if not no_es_nombre:
+            info["client_name"] = _preserve_case(crudo)
 
     # 2) "Proyecto: Y" / "Obra: Y" (ambos aceptados).
     # PR #410 — cortar también por `material:` (mismo bug de header
