@@ -1729,8 +1729,11 @@ def _extract_quote_info(user_message: str) -> dict:
     info = _extract_quote_info_raw(msg)
     if chips.get("cliente"):
         info["client_name"] = chips["cliente"]
-    if chips.get("ambiente") and not info.get("project"):
-        info["project"] = chips["ambiente"]
+    if chips.get("ambiente"):
+        # «la obra es en Rosario…» no es un título: solo un rótulo explícito «Obra:» / «Proyecto:» le gana al chip.
+        explicito = _re.search(r"(?i)\b(obra|proyecto)\s*:", msg)
+        if not info.get("project") or not explicito:
+            info["project"] = chips["ambiente"]
     if chips.get("plazo"):
         info["plazo"] = chips["plazo"]
     return info
