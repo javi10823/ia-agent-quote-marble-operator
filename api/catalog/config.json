@@ -491,5 +491,331 @@
       "pata"
     ],
     "pileta_qty_max": 4
+  },
+  "material_vocabulario": {
+    "_nota": "Palabras que se leen del nombre del material (y del pedido del operador) para deducir color y textura. Editable.",
+    "colores": {
+      "blanco": [
+        "blanco",
+        "blanca",
+        "blancos",
+        "blancas",
+        "bianco",
+        "white",
+        "artic",
+        "arctic",
+        "nube",
+        "cana",
+        "paloma",
+        "statuario",
+        "statuarietto",
+        "estatuario",
+        "estaturio",
+        "carrara",
+        "calacatta",
+        "onix white",
+        "alphinus white",
+        "luxe",
+        "silver",
+        "norte",
+        "arabescato"
+      ],
+      "negro": [
+        "negro",
+        "negra",
+        "negros",
+        "negras",
+        "nero",
+        "black",
+        "absolute",
+        "absoluto",
+        "ebony",
+        "preto",
+        "marquina",
+        "cosmik",
+        "cosmic",
+        "extreme",
+        "basaltina",
+        "betun"
+      ],
+      "gris": [
+        "gris",
+        "grises",
+        "grey",
+        "gray",
+        "grigio",
+        "graphito",
+        "grafito",
+        "cemento",
+        "cement",
+        "concrete",
+        "expo",
+        "marengo",
+        "perla",
+        "topo",
+        "fosil",
+        "greyge",
+        "charcoal",
+        "basalt",
+        "iron grey",
+        "pietra di piombo",
+        "zen",
+        "ash",
+        "antracite"
+      ],
+      "beige": [
+        "beige",
+        "crema",
+        "cream",
+        "marfil",
+        "sand",
+        "limestone",
+        "lime stone",
+        "arena",
+        "desert",
+        "palomino",
+        "sahara",
+        "taj",
+        "botticcino",
+        "travertino",
+        "pietra di osso",
+        "osso",
+        "ariena"
+      ],
+      "marron": [
+        "marron",
+        "brown",
+        "cofee",
+        "coffee",
+        "coco",
+        "bosque",
+        "emperador",
+        "bronze",
+        "barro",
+        "tabaco",
+        "olive brown"
+      ],
+      "verde": [
+        "verde",
+        "green",
+        "ubatuba",
+        "emerald",
+        "selva",
+        "oriental"
+      ],
+      "azul": [
+        "azul",
+        "blue",
+        "labrador",
+        "labradorita",
+        "roma blue",
+        "volga"
+      ],
+      "rosa": [
+        "rosa",
+        "lilas",
+        "rose"
+      ],
+      "rojo": [
+        "rojo",
+        "rosso",
+        "flame",
+        "bohemia"
+      ],
+      "amarillo": [
+        "amarillo",
+        "giallo",
+        "gold",
+        "dorado",
+        "ora",
+        "oragold",
+        "amber"
+      ]
+    },
+    "texturas": {
+      "liso": [
+        "liso",
+        "lisa",
+        "lisos",
+        "lisas",
+        "uniforme",
+        "unicolor",
+        "sin veta",
+        "sin vetas",
+        "plano"
+      ],
+      "veteado": [
+        "veteado",
+        "veteada",
+        "veteados",
+        "veteadas",
+        "veta",
+        "vetas",
+        "vena",
+        "marmolado",
+        "marmolada",
+        "venatino",
+        "calacatta",
+        "carrara",
+        "statuario",
+        "statuarietto",
+        "estatuario",
+        "estaturio",
+        "arabescato",
+        "marquina",
+        "travertino",
+        "onix",
+        "brescia",
+        "imperiale",
+        "perlado",
+        "macchia",
+        "himalaya",
+        "deep river",
+        "camouflage",
+        "emperador",
+        "vein"
+      ],
+      "granulado": [
+        "granulado",
+        "granulada",
+        "moteado",
+        "moteada",
+        "puntitos",
+        "brillitos",
+        "punteado",
+        "glitter",
+        "cosmik",
+        "cosmic",
+        "terrazo",
+        "terrazzo"
+      ]
+    },
+    "familias_granulado": [
+      "granito"
+    ],
+    "familias_lisas_si_nombre_simple": [
+      "silestone",
+      "purastone",
+      "puraprima",
+      "neolith",
+      "dekton",
+      "laminatto"
+    ],
+    "descripcion": {
+      "_nota": "Palabras con las que el operador DESCRIBE un material sin nombrarlo («dos blancos lisos»). Más acotado que `colores`/`texturas`, que sirven para deducir del nombre.",
+      "colores": {
+        "blanco": [
+          "blanco",
+          "blanca",
+          "blancos",
+          "blancas",
+          "bianco",
+          "white"
+        ],
+        "negro": [
+          "negro",
+          "negra",
+          "negros",
+          "negras",
+          "nero",
+          "black"
+        ],
+        "gris": [
+          "gris",
+          "grises",
+          "grey",
+          "gray",
+          "grigio"
+        ],
+        "beige": [
+          "beige",
+          "crema",
+          "cream"
+        ],
+        "marron": [
+          "marron",
+          "marrones",
+          "brown"
+        ],
+        "verde": [
+          "verde",
+          "verdes",
+          "green"
+        ],
+        "azul": [
+          "azul",
+          "azules",
+          "blue"
+        ],
+        "rosa": [
+          "rosa",
+          "rosas"
+        ],
+        "rojo": [
+          "rojo",
+          "rojos"
+        ],
+        "amarillo": [
+          "amarillo",
+          "amarillos",
+          "dorado",
+          "dorados"
+        ]
+      },
+      "texturas": {
+        "liso": [
+          "liso",
+          "lisa",
+          "lisos",
+          "lisas",
+          "uniforme",
+          "unicolor"
+        ],
+        "veteado": [
+          "veteado",
+          "veteada",
+          "veteados",
+          "veteadas",
+          "veta",
+          "vetas",
+          "vena",
+          "marmolado",
+          "marmolada"
+        ],
+        "granulado": [
+          "granulado",
+          "granulada",
+          "moteado",
+          "moteada",
+          "punteado",
+          "puntitos",
+          "brillitos"
+        ]
+      },
+      "ignorar": [
+        "dos",
+        "tres",
+        "cuatro",
+        "uno",
+        "una",
+        "otro",
+        "otra",
+        "otros",
+        "otras",
+        "algun",
+        "alguno",
+        "alguna",
+        "cuarzo",
+        "piedra",
+        "color",
+        "colores",
+        "tipo",
+        "material",
+        "materiales",
+        "mas",
+        "distinto",
+        "distintos"
+      ]
+    }
   }
 }

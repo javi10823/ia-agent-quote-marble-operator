@@ -122,6 +122,23 @@ def _hay_palabra(q: list[str], items: list[tuple[str, str]]) -> bool:
 
 
 def resolver_material(texto: str, catalogo: list[tuple[str, str]] | None = None) -> dict:
+    r = _resolver_base(texto, catalogo)
+    if not r["confiable"] and catalogo is None:
+        # «liso blanco», «negro veteado»: no hay un nombre que buscar; se proponen los que calzan por color y textura.
+        try:
+            from app.modules.quote_engine.material_atributos import candidatos_por_atributos
+
+            extra = candidatos_por_atributos(texto)
+            if extra:
+                vistos = {c["nombre"] for c in extra}
+                r["candidatos"] = extra + [c for c in r["candidatos"] if c["nombre"] not in vistos]
+                r["candidatos"] = r["candidatos"][:6]
+        except Exception:  # noqa: BLE001
+            pass
+    return r
+
+
+def _resolver_base(texto: str, catalogo: list[tuple[str, str]] | None = None) -> dict:
     r = _resolver(texto, catalogo, filtrar_familia=True)
     if not r["candidatos"] and any(t in FAMILIAS for t in _tokens(texto)):
         # «silestone negro brasil»: esa combinación no existe; se busca sin la familia (da «Granito Negro Brasil»,
