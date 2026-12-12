@@ -2829,13 +2829,24 @@ class AgentService:
                 # ni "proyecto" literal (la regex matchea "cliente[:\s]+…"
                 # y "proyecto[:\s]+…"). Fix A adicional: en este turno se
                 # salta la extracción de todos modos (defensa en profundidad).
-                user_message = (
-                    "El operador acaba de confirmar las medidas del plano. "
-                    "Tenés las medidas verificadas en tu system prompt. "
-                    "Seguí con el flujo: si falta algún dato comercial, "
-                    "pedilo; si ya están todos, avanzá al Paso 2 "
-                    "(búsqueda de precios y cálculo)."
-                )
+                if _bd0.get("verified_context_analysis"):
+                    # El Paso 2 (formulario) ya se contestó: los datos comerciales están en el system prompt
+                    # («DATOS CONFIRMADOS EN EL PASO 2»). Antes este texto decía «si falta algún dato comercial,
+                    # pedilo» y el agente volvía a preguntar pileta, zócalo y localidad.
+                    user_message = (
+                        "El operador acaba de confirmar las medidas. "
+                        "Tenés las medidas verificadas y los datos comerciales ya contestados en tu system prompt "
+                        "(sección DATOS CONFIRMADOS EN EL PASO 2). No vuelvas a preguntar nada de eso. "
+                        "Avanzá directo al cálculo (búsqueda de precios y calculate_quote)."
+                    )
+                else:
+                    user_message = (
+                        "El operador acaba de confirmar las medidas del plano. "
+                        "Tenés las medidas verificadas en tu system prompt. "
+                        "Seguí con el flujo: si falta algún dato comercial, "
+                        "pedilo; si ya están todos, avanzá al Paso 2 "
+                        "(búsqueda de precios y cálculo)."
+                    )
                 # NOTA: NO limpiamos plan_bytes — Claude necesita el plano +
                 # planilla (material, pileta, ubicación) para el Paso 2. Sin
                 # eso alucina (ej: reporta Silestone cuando el plano es
@@ -3716,6 +3727,16 @@ class AgentService:
                 pass
 
         system_prompt = build_system_prompt(has_plan=has_plan, is_building=is_building, user_message=user_message, conversation_history=messages)
+        # Lo que el operador ya contestó en el Paso 2 (localidad, pileta, zócalo por ambiente…): que no se repregunte.
+        try:
+            from app.modules.quote_engine.context_requirements import bloque_datos_confirmados
+
+            _q_ctx = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+            _bloque = bloque_datos_confirmados(_q_ctx) if _q_ctx is not None else ""
+            if _bloque:
+                system_prompt = [*system_prompt, {"type": "text", "text": _bloque}]
+        except Exception as _e_bc:  # noqa: BLE001
+            logging.warning(f"[datos-confirmados] no se pudo armar el bloque: {_e_bc}")
 
         # ── Operator web: 1 material / 1 presupuesto guardrail ──
         # If the fresh brief mentions 2+ distinct canonical materials (and the
@@ -7017,6 +7038,29 @@ class AgentService:
         elif name == "calculate_quote":
             save_to_qid = inputs.pop("target_quote_id", None) or quote_id
 
+            # ── Un presupuesto por material: cada cálculo va al hermano de SU material ──
+            # Antes, tres cálculos seguidos (uno por material) se guardaban encima del mismo presupuesto y
+            # solo sobrevivía el último.
+            try:
+                from app.modules.agent.material_siblings import hermano_para_material
+                _qq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                if _qq is not None:
+                    _dest, _hay = await hermano_para_material(db, _qq, inputs.get("material"))
+                    if _hay and _dest is None:
+                        return {
+                            "ok": False,
+                            "error": (
+                                f"El material «{inputs.get('material')}» no es de ninguno de los presupuestos de este "
+                                "pedido. No lo calcules acá: avisale al operador que ese material no está confirmado "
+                                "en el Paso 2."
+                            ),
+                        }
+                    if _hay and _dest is not None and _dest.id != save_to_qid:
+                        logging.info(f"[material-gate] cálculo de {inputs.get('material')!r}: {save_to_qid} → {_dest.id}")
+                        save_to_qid = _dest.id
+            except Exception as _e_mg:  # noqa: BLE001
+                logging.warning(f"[material-gate] no se pudo decidir el destino: {_e_mg}")
+
             # ── Auto-create independent quote for different material ──
             # Create a NEW quote only when operator explicitly wants alternatives
             # (quote already has docs/validated). In DRAFT without docs, overwrite
@@ -7344,6 +7388,31 @@ class AgentService:
                     inputs["pileta"] = "empotrada_cliente"
                 # Ensure no pileta_sku leaks through and triggers sink lookup
                 inputs.pop("pileta_sku", None)
+
+            # Con varios ambientes el operador contestó pileta/anafe de cada uno en el Paso 2: ese agregado
+            # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
+            try:
+                from app.modules.quote_engine.context_requirements import servicios_para_calculo, servicios_del_quote
+                _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
+                # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
+                _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
+                if _spa:
+                    _agg = servicios_para_calculo(_spa)
+                    if _agg["hay_respuesta"]:
+                        inputs["pileta"] = _agg["pileta"]
+                        inputs["pileta_qty"] = _agg["pileta_qty"]
+                        inputs["pileta_apoyo_extra"] = _agg["pileta_apoyo_extra"]
+                        if _agg["pileta"] is None:
+                            inputs.pop("pileta_sku", None)
+                            inputs.pop("pileta_modelos", None)
+                    _anafe_resp = [r.get("anafe") for r in _spa.values() if isinstance(r, dict) and r.get("anafe") is not None]
+                    if _anafe_resp:
+                        inputs["anafe"] = _agg["anafe"]
+                        if _agg["anafe"]:
+                            inputs["anafe_qty"] = _agg["anafe_qty"]
+            except Exception as _e_spa:  # noqa: BLE001
+                logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
             # ── MO list authority ──────────────────────────────────────────
             # If the operator explicitly listed the MO items (markers like
@@ -8321,6 +8390,9 @@ class AgentService:
                             "context_analysis_pending", "verified_context_analysis",
                             "brief_analysis", "brief_original",
                             "opciones_material",
+                            # Lo que el operador contestó por ambiente (pileta, zócalo, anafe): sin esto el
+                            # cálculo lo perdía y el siguiente turno lo volvía a preguntar.
+                            "servicios_por_ambiente",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]

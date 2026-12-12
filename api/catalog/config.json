@@ -424,6 +424,72 @@
         "default": "particular"
       }
     },
-    "bloqueo_activo": false
+    "bloqueo_activo": false,
+    "ambientes": {
+      "cocina": {
+        "etiqueta": "Cocina",
+        "sinonimos": [
+          "cocina",
+          "isla",
+          "barra",
+          "desayunador"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo",
+          "anafe"
+        ]
+      },
+      "bano": {
+        "etiqueta": "Baño",
+        "sinonimos": [
+          "baño",
+          "bano",
+          "vanitory",
+          "toilette",
+          "toilet"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      },
+      "lavadero": {
+        "etiqueta": "Lavadero",
+        "sinonimos": [
+          "lavadero"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      },
+      "quincho": {
+        "etiqueta": "Quincho",
+        "sinonimos": [
+          "quincho",
+          "parrilla",
+          "asador"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo",
+          "anafe"
+        ]
+      },
+      "_otro": {
+        "etiqueta": "Otro",
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      }
+    },
+    "por_ambiente_desde": 2,
+    "zocalo_excluye_piezas": [
+      "isla",
+      "pata"
+    ],
+    "pileta_qty_max": 4
   }
 }

@@ -27,7 +27,7 @@
  *
  * Pure function · vitest-testable · sin side effects.
  */
-import type { ContextField, ContextOrigin, ContextResponse } from "../types";
+import type { AmbienteContexto, ContextField, ContextOrigin, ContextResponse } from "../types";
 
 // ─── Tipos del breakdown que consumimos ───────────────────────────────
 
@@ -50,6 +50,8 @@ interface ContextAnalysis {
   // NO en top-level del breakdown. Tipado explícito acá para que las
   // fixtures de tests no requieran castings.
   _brief_analysis_raw?: BriefAnalysisRaw;
+  /** Ambientes del pedido (solo cuando hay 2 o más): el backend decide qué se pregunta en cada uno. */
+  ambientes?: Array<{ clave: string; etiqueta: string; servicios: string[]; piezas?: string[] }>;
 }
 
 interface BriefAnalysisRaw {
@@ -377,7 +379,24 @@ export function breakdownToContext(
     anafe = { value: false, origin: "FALTA" };
   }
 
+  // ── Ambientes: con 2 o más, pileta/zócalo (y anafe) se contestan por ambiente.
+  const ambs = (verified?.ambientes ?? pending?.ambientes ?? []).filter((a) => a && a.clave);
+  const respondido = (breakdown as { servicios_por_ambiente?: Record<string, AmbienteContexto["respuestas"]> } | null)
+    ?.servicios_por_ambiente;
+  const ambientes: AmbienteContexto[] | undefined = ambs.length
+    ? ambs.map((a) => ({
+        clave: a.clave,
+        etiqueta: a.etiqueta,
+        servicios: a.servicios.filter((x): x is "pileta" | "zocalo" | "anafe" =>
+          x === "pileta" || x === "zocalo" || x === "anafe",
+        ),
+        piezas: a.piezas ?? [],
+        respuestas: respondido?.[a.clave] ?? {},
+      }))
+    : undefined;
+
   return {
+    ...(ambientes ? { ambientes } : {}),
     cliente,
     project,
     contacto,

@@ -886,7 +886,22 @@ async def build_context_analysis(
         # (handler DUAL_READ_CONFIRMED lo lee para construir commercial_attrs
         # con precedencia brief > dual_read). El frontend lo ignora.
         "_brief_analysis_raw": analysis,
+        # Ambientes del pedido (cocina, baño…) con los servicios que se preguntan en cada uno. El Paso 2 los
+        # muestra uno por fila cuando hay 2 o más; la regla (sinónimos, servicios) vive en la config.
+        "ambientes": _ambientes_para_paso2(dual_result),
     }
+
+
+def _ambientes_para_paso2(dual_result: dict) -> list[dict]:
+    from app.modules.quote_engine.context_requirements import ambientes_del_quote, anafe_por_ambiente, modo_por_ambiente
+
+    amb = ambientes_del_quote({"dual_read_result": dual_result or {}})
+    if not modo_por_ambiente(amb):
+        return []
+    con_anafe = anafe_por_ambiente(amb)
+    return [{"clave": a["clave"], "etiqueta": a["etiqueta"],
+             "servicios": [x for x in a["servicios"] if x != "anafe" or con_anafe],
+             "piezas": a["piezas"]} for a in amb]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ import {
   streamChat,
   IS_REAL_API,
   ContextIncompleteError,
+  type AmbienteContexto,
   type ContextConfirmInput,
   type ContextData,
   type ContextFaltante,
@@ -177,6 +178,80 @@ function FaltaCampo({
   );
 }
 
+const PILETAS = ["Empotrada", "De apoyo", "Integrada", "No lleva"];
+const ZOCALOS = ["No lleva", "Sí, 5 cm", "Sí, 7 cm", "Sí, 10 cm"];
+
+type RespAmb = { pileta?: string; zocalo?: string; anafe?: boolean };
+
+/** Una fila por ambiente (cocina, baño…): cada uno lleva su propia pileta, zócalo y, si corresponde, anafe. */
+function FilaAmbiente({
+  amb,
+  resp,
+  invalid,
+  onChange,
+}: {
+  amb: AmbienteContexto;
+  resp: RespAmb;
+  invalid: Set<string>;
+  onChange: (cambio: RespAmb) => void;
+}) {
+  const grupo = (srv: "pileta" | "zocalo", opciones: string[], etiqueta: string) => (
+    <div data-testid={`context-falta-${srv}-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
+      <div style={{ fontWeight: 600, fontSize: 14 }}>
+        {etiqueta}
+        {invalid.has(`${srv}:${amb.clave}`) && <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>}
+      </div>
+      <div role="group" aria-label={`${etiqueta} · ${amb.etiqueta}`} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {opciones.map((op) => (
+          <button
+            key={op}
+            type="button"
+            className="btn"
+            aria-pressed={resp[srv] === op}
+            style={{ minHeight: 44, minWidth: 88, ...(resp[srv] === op ? { outline: "2px solid var(--accent, #4ade80)" } : {}) }}
+            data-testid={`context-falta-${srv}-${amb.clave}-${op.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+            onClick={() => onChange({ [srv]: op })}
+          >
+            {op}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div data-testid={`context-ambiente-${amb.clave}`} style={{ display: "grid", gap: 10, padding: "10px 0", borderTop: "1px solid var(--line, rgba(255,255,255,.12))" }}>
+      <div style={{ fontWeight: 700 }}>
+        {amb.etiqueta} <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {amb.piezas.join(", ")}</span>
+      </div>
+      {amb.servicios.includes("pileta") && grupo("pileta", PILETAS, "Pileta")}
+      {amb.servicios.includes("zocalo") && grupo("zocalo", ZOCALOS, "Zócalo")}
+      {amb.servicios.includes("anafe") && (
+        <div data-testid={`context-falta-anafe-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>
+            Anafe
+            {invalid.has(`anafe:${amb.clave}`) && <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>}
+          </div>
+          <div role="group" aria-label={`Anafe · ${amb.etiqueta}`} style={{ display: "flex", gap: 8 }}>
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                type="button"
+                className="btn"
+                aria-pressed={resp.anafe === v}
+                style={{ minHeight: 44, minWidth: 88, ...(resp.anafe === v ? { outline: "2px solid var(--accent, #4ade80)" } : {}) }}
+                data-testid={`context-falta-anafe-${amb.clave}-${v ? "si" : "no"}`}
+                onClick={() => onChange({ anafe: v })}
+              >
+                {v ? "Sí lleva" : "No lleva"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   quoteId: string;
   context: ContextResponse;
@@ -209,7 +284,23 @@ export function ContextForm({
   const [serverFaltantes, setServerFaltantes] = useState<ContextFaltante[]>([]);
   // Datos obligatorios: la IA ya los infirió del brief y del plano. Solo se piden los que no
   // aparecieron en ninguno de los dos (valor vacío, o anafe sin contestar).
+  // Con 2 o más ambientes (cocina y baño…) pileta, zócalo y anafe se contestan por ambiente.
+  const ambientes = context.ambientes ?? [];
+  const porAmbiente = ambientes.length >= 2;
+  const anafeEnAmbientes = porAmbiente && ambientes.some((a) => a.servicios.includes("anafe"));
+  const [respAmb, setRespAmb] = useState<Record<string, RespAmb>>({});
+  const respDe = (a: AmbienteContexto): RespAmb => ({ ...a.respuestas, ...(respAmb[a.clave] ?? {}) });
+  const faltanAmb = new Set<string>();
+  if (porAmbiente) {
+    for (const a of ambientes) {
+      const r = respDe(a);
+      if (a.servicios.includes("pileta") && !r.pileta) faltanAmb.add(`pileta:${a.clave}`);
+      if (a.servicios.includes("zocalo") && !r.zocalo) faltanAmb.add(`zocalo:${a.clave}`);
+      if (a.servicios.includes("anafe") && r.anafe === undefined) faltanAmb.add(`anafe:${a.clave}`);
+    }
+  }
   const faltan = REQUERIDOS.filter((r) => {
+    if (porAmbiente && (r.name === "pileta" || r.name === "zocalo" || (r.name === "anafe" && anafeEnAmbientes))) return false;
     const f = context[r.name];
     if (r.type === "boolean") return f.origin === "FALTA" && f.edited !== true;
     // Material que no se pudo identificar con seguridad: se pregunta entre los más parecidos.
@@ -222,6 +313,8 @@ export function ContextForm({
       : r;
   });
   const marcados = new Set(serverFaltantes.map((f) => f.campo));
+  const marcadosAmb = new Set(serverFaltantes.filter((f) => f.ambiente).map((f) => `${f.campo}:${f.ambiente}`));
+  const pendientes = faltan.length + faltanAmb.size;
 
   // Sub-PR sprint-4/despiece-real-wire · cierra el gap del botón confirmar.
   // Antes: solo `router.push(/despiece)` · no triggereaba el segundo agent
@@ -242,9 +335,22 @@ export function ContextForm({
       localidad: t(context.localidad.value),
       plazo: t(context.plazo.value),
       tipo_obra: context.tipo_obra.value,
-      pileta: t(context.pileta.value),
-      zocalo: t(context.zocalo.value),
-      ...(anafe.origin === "FALTA" && anafe.edited !== true ? {} : { anafe: anafe.value }),
+      ...(porAmbiente
+        ? {
+            ambientes: ambientes.map((a) => ({
+              clave: a.clave,
+              ...(respDe(a).pileta ? { pileta: respDe(a).pileta } : {}),
+              ...(respDe(a).zocalo ? { zocalo: respDe(a).zocalo } : {}),
+              ...(respDe(a).anafe !== undefined ? { anafe: respDe(a).anafe } : {}),
+            })),
+            // Con un solo ambiente que lleva anafe, sigue siendo una respuesta común.
+            ...(!anafeEnAmbientes && !(anafe.origin === "FALTA" && anafe.edited !== true) ? { anafe: anafe.value } : {}),
+          }
+        : {
+            pileta: t(context.pileta.value),
+            zocalo: t(context.zocalo.value),
+            ...(anafe.origin === "FALTA" && anafe.edited !== true ? {} : { anafe: anafe.value }),
+          }),
     };
   }
 
@@ -313,11 +419,11 @@ export function ContextForm({
                 Click en cualquier campo para seguir editando · ✏ marca los editados
               </div>
             </>
-          ) : faltan.length > 0 ? (
+          ) : pendientes > 0 ? (
             <>
               <em>Valentina</em> extrajo del brief y del plano
               {usableBriefSummary(briefSummary) ? `: ${usableBriefSummary(briefSummary)}` : " todo lo que pudo"}. Solo te
-              pido {faltan.length === 1 ? "el dato" : "los datos"} que no aparecían.
+              pido {pendientes === 1 ? "el dato" : "los datos"} que no aparecían.
               <div className="sub">El resto ya está cargado abajo: revisalo y editá lo que haga falta.</div>
             </>
           ) : (
@@ -354,7 +460,7 @@ export function ContextForm({
         </div>
       )}
 
-      {(faltan.length > 0 || serverFaltantes.length > 0) && (
+      {(pendientes > 0 || serverFaltantes.length > 0) && (
         <section
           role="alert"
           className="missing-required"
@@ -363,7 +469,7 @@ export function ContextForm({
           style={{ display: "grid", gap: 10 }}
         >
           <div id="ctx-missing-title" className="mr-title">
-            ⚠ Para seguir necesito {faltan.length === 1 ? "este dato" : "estos datos"}
+            ⚠ Para seguir necesito {pendientes === 1 ? "este dato" : "estos datos"}
           </div>
           <div className="mr-text">
             No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si querés.
@@ -376,8 +482,18 @@ export function ContextForm({
               onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
             />
           ))}
+          {porAmbiente &&
+            ambientes.map((a) => (
+              <FilaAmbiente
+                key={a.clave}
+                amb={a}
+                resp={respDe(a)}
+                invalid={new Set(Array.from(faltanAmb).filter((k) => marcadosAmb.has(k)))}
+                onChange={(cambio) => setRespAmb((prev) => ({ ...prev, [a.clave]: { ...(prev[a.clave] ?? {}), ...cambio } }))}
+              />
+            ))}
           {serverFaltantes
-            .filter((f) => !faltan.some((r) => r.apiName === f.campo))
+            .filter((f) => !f.ambiente && !faltan.some((r) => r.apiName === f.campo))
             .map((f) => (
               <div key={f.code} data-testid={`context-server-error-${f.campo}`} style={{ color: "var(--error)", fontSize: 14 }}>
                 {f.mensaje}
@@ -440,14 +556,14 @@ export function ContextForm({
           className="btn primary"
           data-testid="confirm-context"
           onClick={handleConfirm}
-          disabled={confirming || saving || faltan.length > 0}
-          title={faltan.length > 0 ? `Falta: ${faltan.map((f) => f.label).join(", ")}` : undefined}
+          disabled={confirming || saving || pendientes > 0}
+          title={pendientes > 0 ? `Falta: ${[...faltan.map((f) => f.label), ...Array.from(faltanAmb)].join(", ")}` : undefined}
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
-        {faltan.length > 0 && (
+        {pendientes > 0 && (
           <div data-testid="context-confirm-reason" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}>
-            Para continuar completá: {faltan.map((f) => f.label).join(", ")}.
+            Para continuar completá: {[...faltan.map((f) => f.label), ...ambientes.filter((a) => Array.from(faltanAmb).some((k) => k.endsWith(`:${a.clave}`))).map((a) => `pileta/zócalo de ${a.etiqueta.toLowerCase()}`)].join(", ")}.
           </div>
         )}
         {confirmError && (

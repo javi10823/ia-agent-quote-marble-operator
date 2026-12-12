@@ -829,3 +829,42 @@ describe("material dudoso · se pregunta entre los más parecidos", () => {
     expect(ctx.material.opciones).toBeUndefined();
   });
 });
+
+describe("ambientes · pileta y zócalo por ambiente", () => {
+  const conAmbientes = (ambientes: unknown, extra: Record<string, unknown> = {}) =>
+    breakdownToContext({
+      context_analysis_pending: { data_known: [], assumptions: [], ambientes },
+      ...extra,
+    } as never);
+
+  test("con cocina y baño devuelve los dos ambientes con lo que se pregunta en cada uno", () => {
+    const ctx = conAmbientes([
+      {
+        clave: "cocina",
+        etiqueta: "Cocina",
+        servicios: ["pileta", "zocalo", "anafe"],
+        piezas: ["Mesada cocina", "Isla"],
+      },
+      {
+        clave: "bano",
+        etiqueta: "Baño",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Vanitory baño"],
+      },
+    ]);
+    expect(ctx.ambientes?.map((a) => a.clave)).toEqual(["cocina", "bano"]);
+    expect(ctx.ambientes?.[1].servicios).toEqual(["pileta", "zocalo"]);
+  });
+
+  test("lo ya contestado vuelve en `respuestas` (no se pierde al volver al Paso 2)", () => {
+    const ctx = conAmbientes(
+      [{ clave: "bano", etiqueta: "Baño", servicios: ["pileta"], piezas: [] }],
+      { servicios_por_ambiente: { bano: { pileta: "De apoyo" } } },
+    );
+    expect(ctx.ambientes?.[0].respuestas).toEqual({ pileta: "De apoyo" });
+  });
+
+  test("sin ambientes (un solo ambiente) no agrega nada: queda el formulario de siempre", () => {
+    expect(conAmbientes([]).ambientes).toBeUndefined();
+  });
+});

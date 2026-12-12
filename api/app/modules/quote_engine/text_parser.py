@@ -67,6 +67,11 @@ Material por pieza (`material`) — SOLO cuando hay más de un material:
   incluidos, el nombre del material que le corresponde.
 - Si hay un solo material, NO incluyas el campo `material`.
 
+Ambiente por pieza (`ambiente`) — SOLO cuando el texto nombra más de un ambiente:
+- Poné en CADA pieza, zócalos incluidos, el ambiente al que pertenece tal como lo dice el texto
+  ("cocina", "isla", "baño", "vanitory", "lavadero", "quincho"). La isla y la barra van con la cocina,
+  el vanitory con el baño. Si el texto habla de un solo ambiente, NO incluyas el campo `ambiente`.
+
 Detectar también:
 - pileta: "Johnson" o "johnson" → "empotrada_johnson", "empotrada" o "bajo mesada" → "empotrada_cliente", "apoyo" → "apoyo"
 - anafe: si menciona anafe/hornalla → true
@@ -249,6 +254,24 @@ def _same_material(a, b) -> bool:
     return bool(na and nb and (na == nb or na in nb or nb in na))
 
 
+def _es_material_nombrado(texto: object) -> bool:
+    """¿Es un material con nombre (familia o algo que el catálogo reconoce con claridad)?"""
+    from app.modules.quote_engine.material_resolver import FAMILIAS, resolver_material
+
+    t = str(texto or "").strip()
+    if not t:
+        return False
+    if any(w in FAMILIAS for w in resolver_tokens(t)):
+        return True
+    return bool(resolver_material(t)["confiable"])
+
+
+def resolver_tokens(texto: str) -> list[str]:
+    from app.modules.quote_engine.material_resolver import _tokens
+
+    return _tokens(texto)
+
+
 def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[dict], list[dict]]:
     """Separa las piezas del material principal de las de otros materiales.
 
@@ -260,7 +283,9 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
     labels: list[str] = []
     for p in pieces:
         m = p.get("material")
-        if m and str(m).strip() and not any(_same_material(m, l) for l in labels):
+        # «liso blancos», «algo claro»: es una descripción, no un material del catálogo. No cuenta como
+        # otro material (sus piezas se quedan en este presupuesto en vez de perderse).
+        if m and str(m).strip() and _es_material_nombrado(m) and not any(_same_material(m, l) for l in labels):
             labels.append(str(m).strip())
     if len(labels) < 2:
         return pieces, []
@@ -269,7 +294,7 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
     others: dict[str, list[dict]] = {}
     for p in pieces:
         m = p.get("material")
-        if not m or _same_material(m, primary):
+        if not m or not _es_material_nombrado(m) or _same_material(m, primary):
             keep.append(p)
             continue
         label = next(l for l in labels if _same_material(l, m))
@@ -281,6 +306,33 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
             "quantity": p.get("quantity") or 1,
         })
     return keep, [{"material": k, "piezas": v} for k, v in others.items()]
+
+
+def _sectores_por_ambiente(tramos: list[dict], m2_total_valor: float) -> list[dict]:
+    """Un sector por ambiente (cocina, baño…), para que cada uno tenga su pileta, zócalo y anafe.
+
+    Si el brief no dice ambientes (un solo ambiente), queda el sector único de siempre: «cocina».
+    El ambiente se normaliza con los sinónimos de la config (`contexto.ambientes`)."""
+    from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
+
+    def _m2(ts: list[dict]) -> float:
+        return round(sum(t["m2"]["valor"] for t in ts) + sum(z.get("m2", 0) for t in ts for z in t["zocalos"]), 2)
+
+    if not any(t.get("_ambiente") for t in tramos):
+        return [{"id": "sector_1", "tipo": "cocina", "tramos": tramos, "m2_total": _field(m2_total_valor),
+                 "ambiguedades": [], "_manual": True}]
+    grupos: dict[str, list[dict]] = {}
+    ultimo = "cocina"
+    for t in tramos:
+        clave = normalizar_ambiente(t.pop("_ambiente", None) or "") if t.get("_ambiente") else ultimo
+        ultimo = clave
+        grupos.setdefault(clave, []).append(t)
+    cfg = ambientes_config()
+    out = []
+    for i, (clave, ts) in enumerate(grupos.items(), 1):
+        out.append({"id": f"sector_{i}", "tipo": clave, "etiqueta": (cfg.get(clave) or {}).get("etiqueta") or clave.title(),
+                    "tramos": ts, "m2_total": _field(_m2(ts)), "ambiguedades": [], "_manual": True})
+    return out
 
 
 def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | None:
@@ -357,6 +409,8 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
                 # despiece lo muestre como EDITADO al abrirlo.
                 "_from_text": True,
             }
+            if p.get("ambiente"):
+                tramo["_ambiente"] = str(p["ambiente"]).strip()
             # Si hay zócalos pendientes sin tramo previo, asignarlos al primer tramo
             if pending_zocalos and not tramos:
                 tramo["zocalos"].extend(pending_zocalos)
@@ -492,17 +546,10 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         2,
     )
 
-    sector = {
-        "id": "sector_1",
-        "tipo": "cocina",
-        "tramos": tramos,
-        "m2_total": _field(m2_total_valor),
-        "ambiguedades": [],
-        "_manual": True,
-    }
+    sectores = _sectores_por_ambiente(tramos, m2_total_valor)
 
     return {
-        "sectores": [sector],
+        "sectores": sectores,
         "requires_human_review": bool(otros_materiales),
         "otros_materiales": otros_materiales,
         "material_principal": (
