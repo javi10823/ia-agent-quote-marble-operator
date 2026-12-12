@@ -1717,6 +1717,10 @@ def _extract_quote_info(user_message: str) -> dict:
     # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
     # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
     first, sep, rest = msg.partition("\n\n")
+    if "\n" in first and " · " in first.split("\n", 1)[0]:
+        # El separador de secciones (varios materiales) deja los chips pegados al texto, sin línea en blanco.
+        first, _, resto_linea = first.partition("\n")
+        sep, rest = "\n\n", (resto_linea + ("\n\n" + rest if rest else "")).strip()
     segs = [x.strip() for x in first.split(" · ")]
     if (
         sep
