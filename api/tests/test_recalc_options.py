@@ -83,3 +83,49 @@ def test_sin_pileta_saca_el_producto():
     assert apply_options(d, {"pileta": None}) is None
     new = calculate_quote(d)
     assert new["ok"] and new["sinks"] == []
+
+
+# ── Hueco: varios anafes y piletas de apoyo extra se perdían al recalcular ──
+def _con_servicios_extra():
+    data = copy.deepcopy(SILESTONE)
+    data.update({"anafe": True, "anafe_qty": 2, "pileta": "empotrada_cliente", "pileta_qty": 1,
+                 "pileta_apoyo_extra": 1})
+    data.pop("pileta_sku", None)
+    r = calculate_quote(data)
+    assert r.get("ok"), r
+    return r
+
+
+def _lineas(r, texto):
+    return [(m["description"], m["quantity"]) for m in r["mo_items"] if texto in m["description"].lower()]
+
+
+def test_el_calculo_guarda_cuantos_anafes_y_apoyos_extra_cobro():
+    r = _con_servicios_extra()
+    assert r["anafe_qty"] == 2 and r["pileta_apoyo_extra"] == 1
+    assert _lineas(r, "anafe") == [("Agujero anafe", 2)]
+    assert ("Agujero pileta apoyo", 1) in _lineas(r, "apoyo")
+
+
+def test_recalcular_no_pierde_el_segundo_anafe_ni_el_apoyo_extra():
+    r = _con_servicios_extra()
+    again = calculate_quote(rebuild_input(r, copy.deepcopy(PIEZAS)))
+    assert again["ok"], again
+    assert _lineas(again, "anafe") == [("Agujero anafe", 2)]
+    assert _lineas(again, "apoyo") == _lineas(r, "apoyo")
+    assert again["total_ars"] == r["total_ars"] and again["total_usd"] == r["total_usd"]
+
+
+def test_cambiar_de_material_tambien_los_conserva():
+    from app.modules.quote_engine.recalc_options import carry_service_options
+    r = _con_servicios_extra()
+    nuevo = {"anafe": True, "pileta": "empotrada_cliente"}
+    carry_service_options(r, nuevo)
+    assert nuevo["anafe_qty"] == 2 and nuevo["pileta_apoyo_extra"] == 1
+
+
+def test_sin_anafe_no_queda_cantidad_fantasma():
+    data = copy.deepcopy(SILESTONE)
+    data["anafe"] = False
+    r = calculate_quote(data)
+    assert r["anafe_qty"] == 0 and current_options(r)["anafe_qty"] == 0

@@ -2128,6 +2128,10 @@ def calculate_quote(input_data: dict) -> dict:
         "pileta": pileta,
         "pileta_qty": pileta_qty,
         "anafe": anafe,
+        # Cuántos agujeros de anafe y de apoyo extra se cobraron: se guardan para que un recálculo
+        # (editar una pieza, cambiar el material) no los pierda.
+        "anafe_qty": anafe_qty if anafe else 0,
+        "pileta_apoyo_extra": _apoyo_extra,
         "frentin": frentin,
         "frentin_ml": frentin_ml,
         # PR #401 — regrueso. Persistir en el output para patch mode
