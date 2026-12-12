@@ -36,6 +36,8 @@ interface BreakdownEntry {
   value: string;
   source: string;
   note?: string;
+  /** Materiales del catálogo más parecidos, cuando no se pudo decidir cuál es. */
+  candidatos?: string[];
 }
 
 interface ContextAnalysis {
@@ -245,6 +247,12 @@ export function breakdownToContext(
 
   // ── Material
   const material = resolveString(verified, pending, "Material", raw.material);
+  const materialEntry = findEntry(verified, "Material") ?? findEntry(pending, "Material");
+  if (materialEntry?.candidatos?.length) {
+    // No se pudo decidir cuál es el material: se le pide que elija entre los más parecidos.
+    material.opciones = materialEntry.candidatos;
+    material.origin = "FALTA";
+  }
 
   // ── Tipología · derivada de work_types[] del raw (eg "cocina, baño")
   let tipologia: ContextField<string | null>;

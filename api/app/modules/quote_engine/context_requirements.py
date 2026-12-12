@@ -119,10 +119,20 @@ def faltantes(ctx: dict | None) -> dict:
                     defecto.append({"campo": campo, "etiqueta": etiqueta, "valor": d, "origen": "regla del taller"})
             continue
         validar = spec.get("validar")
-        if validar == "catalogo" and not _material_valido(str(valor)):
-            falta.append({"code": "material_no_en_catalogo", "campo": campo, "etiqueta": etiqueta,
-                          "mensaje": f"El material «{valor}» no está en el catálogo: elegí uno de la lista"})
-        elif validar == "zona_flete" and not _zona_con_flete(str(valor)):
+        if validar == "catalogo":
+            from app.modules.quote_engine.material_resolver import resolver_material
+
+            r = resolver_material(str(valor))
+            if r["confiable"]:
+                continue
+            if r["candidatos"]:
+                falta.append({"code": "material_ambiguo", "campo": campo, "etiqueta": etiqueta,
+                              "mensaje": f"No sé cuál es «{valor}»: elegí uno de los más parecidos",
+                              "opciones": [c["nombre"] for c in r["candidatos"]]})
+            elif not _material_valido(str(valor)):
+                falta.append({"code": "material_no_en_catalogo", "campo": campo, "etiqueta": etiqueta,
+                              "mensaje": f"El material «{valor}» no está en el catálogo: elegí uno de la lista"})
+        if validar == "zona_flete" and not _zona_con_flete(str(valor)):
             falta.append({"code": "localidad_sin_flete", "campo": campo, "etiqueta": etiqueta,
                           "mensaje": f"La localidad «{valor}» no tiene flete cargado: elegí otra o pedí que se cargue"})
     return {"ok": not falta, "faltantes": falta, "por_defecto": defecto}
