@@ -158,6 +158,11 @@ class AmbienteServiciosIn(BaseModel):
     anafe: Optional[bool] = None
 
 
+class ContextAmbientesRequest(BaseModel):
+    """Respuestas por ambiente que el operador va contestando en el Paso 2 (se guardan al tocar, sin confirmar)."""
+    ambientes: list[AmbienteServiciosIn] = Field(..., max_length=12)
+
+
 class ContextConfirmRequest(BaseModel):
     """Datos del Paso 2 (contexto). Lo que no viene se toma de lo ya guardado en el presupuesto."""
     client_name: Optional[str] = Field(None, max_length=500)
