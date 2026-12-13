@@ -146,3 +146,31 @@ def test_colocacion_minima_cambia_el_calculo(monkeypatch):
     _con(monkeypatch, **{"colocacion.min_quantity": 3.0})
     mas = next(m for m in calculate_quote(q)["mo_items"] if "colocaci" in m["description"].lower())
     assert mas["quantity"] == 3.0
+
+
+# ── Listas de materiales y placas: se leen en cada uso ───────────────────────
+
+def test_las_listas_de_materiales_siguen_a_la_config(monkeypatch):
+    from app.modules.quote_engine import calculator as calc
+
+    assert "silestone" in calc.sinteticos() and "granito" not in calc.sinteticos()
+    assert "silestone" in calc.SINTETICOS            # nombre viejo (PEP 562) sigue andando
+    _con(monkeypatch, **{"materials.sinteticos": ["silestone", "granito"]})
+    assert "granito" in calc.sinteticos() and "granito" in calc.SINTETICOS
+    # y el cálculo de merma lo respeta: un granito pasa a llevar merma
+    assert calc.calculate_merma(3.0, "granito")["aplica"] is True
+
+
+def test_el_tamano_de_placa_cambia_la_merma(monkeypatch):
+    from app.modules.quote_engine.calculator import calculate_merma
+
+    base = calculate_merma(8.0, "dekton")
+    _con(monkeypatch, **{"plate_sizes": {"estandar": {"m2": 4.2}, "especial": {"m2": 10.0}}})
+    assert calculate_merma(8.0, "dekton")["desperdicio"] != base["desperdicio"]
+
+
+def test_un_nombre_desconocido_del_modulo_sigue_siendo_error():
+    from app.modules.quote_engine import calculator as calc
+
+    with pytest.raises(AttributeError):
+        calc.NO_EXISTE

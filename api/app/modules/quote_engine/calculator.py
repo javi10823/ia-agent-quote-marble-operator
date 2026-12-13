@@ -108,10 +108,23 @@ def _set(path: str, default: list) -> set:
     val = cfg(path)
     return set(val) if val else set(default)
 
-SINTERIZADOS = _set("materials.sinterizados", ["dekton", "neolith", "puraprima", "laminatto"])
-SINTETICOS = _set("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
-MERMA_MEDIA_PLACA = _set("materials.merma_media_placa", ["silestone"])
-MERMA_PLACA_ENTERA = _set("materials.merma_placa_entera", ["purastone", "puraprima", "dekton", "neolith", "laminatto"])
+# Se leen de la config EN CADA USO (antes eran constantes al importar: editar Configuración no cambiaba
+# nada hasta reiniciar el servidor). Los nombres en mayúscula siguen existiendo para quien los importe
+# (PEP 562, módulo `__getattr__`), pero devuelven el valor vigente.
+def sinterizados() -> set:
+    return _set("materials.sinterizados", ["dekton", "neolith", "puraprima", "laminatto"])
+
+
+def sinteticos() -> set:
+    return _set("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+
+
+def merma_media_placa() -> set:
+    return _set("materials.merma_media_placa", ["silestone"])
+
+
+def merma_placa_entera() -> set:
+    return _set("materials.merma_placa_entera", ["purastone", "puraprima", "dekton", "neolith", "laminatto"])
 
 def _build_plate_sizes() -> dict[str, float]:
     """Build material→m2 map from config plate_sizes + material_map."""
@@ -123,7 +136,21 @@ def _build_plate_sizes() -> dict[str, float]:
         result[material] = plate.get("m2", 4.20)
     return result
 
-PLATE_SIZES = _build_plate_sizes()
+def plate_sizes() -> dict[str, float]:
+    return _build_plate_sizes()
+
+
+_NOMBRES_VIVOS = {
+    "SINTERIZADOS": sinterizados, "SINTETICOS": sinteticos, "MERMA_MEDIA_PLACA": merma_media_placa,
+    "MERMA_PLACA_ENTERA": merma_placa_entera, "PLATE_SIZES": plate_sizes,
+}
+
+
+def __getattr__(nombre: str):
+    f = _NOMBRES_VIVOS.get(nombre)
+    if f is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
+    return f()
 
 # Zone aliases — loaded from config.json
 # Supports both old format (str) and new format ({"sku": str, "pulido_extra": bool})
@@ -149,10 +176,10 @@ def _detect_material_type(catalog_result: dict) -> str:
     mat_type = catalog_result.get("material_type", "").lower()
     name = catalog_result.get("name", "").lower()
 
-    for s in SINTERIZADOS:
+    for s in sinterizados():
         if s in mat_type or s in name:
             return s
-    for s in SINTETICOS:
+    for s in sinteticos():
         if s in mat_type or s in name:
             return s
     return mat_type or "granito"
@@ -1065,13 +1092,15 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Negro Brasil — nunca merma"}
 
     # Natural stone: no merma
-    is_synthetic = any(s in mat_lower for s in SINTETICOS)
+    is_synthetic = any(s in mat_lower for s in sinteticos())
     if not is_synthetic:
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Piedra natural — sin merma"}
 
     # Get reference size
-    if mat_lower in MERMA_MEDIA_PLACA or any(s in mat_lower for s in MERMA_MEDIA_PLACA):
-        plate_m2 = PLATE_SIZES.get("silestone", 4.20)
+    _media = merma_media_placa()
+    _placas = plate_sizes()
+    if mat_lower in _media or any(s in mat_lower for s in _media):
+        plate_m2 = _placas.get("silestone", 4.20)
         m2_ref = plate_m2 / 2  # media placa
         ref_label = f"media placa ({m2_ref} m²)"
         # How many half plates needed
@@ -1080,7 +1109,7 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
     else:
         # Find plate size for this material type
         plate_m2 = 4.20  # default
-        for key, size in PLATE_SIZES.items():
+        for key, size in _placas.items():
             if key in mat_lower:
                 plate_m2 = size
                 break
@@ -1515,7 +1544,7 @@ def calculate_quote(input_data: dict) -> dict:
         )
 
     mat_type = _detect_material_type(mat_result)
-    is_sint = any(s in mat_type for s in SINTERIZADOS)
+    is_sint = any(s in mat_type for s in sinterizados())
     currency = mat_result.get("currency", "USD")
 
     if currency == "USD":

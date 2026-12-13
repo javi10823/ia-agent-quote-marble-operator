@@ -857,7 +857,8 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     _divisor_mo = company_config.divisor_mano_de_obra_edificio()
 
     # Detect sinterizado for any material (affects MO SKUs)
-    from app.modules.quote_engine.calculator import SINTERIZADOS
+    from app.modules.quote_engine.calculator import sinterizados
+    SINTERIZADOS = sinterizados()
     any_sint = any(
         any(s in mat_name.lower() for s in SINTERIZADOS)
         for mat_name in materials.keys()
