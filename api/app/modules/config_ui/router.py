@@ -6,6 +6,8 @@ PATCH → guarda SOLO las rutas que llegan, validadas contra el esquema, sobre l
 """
 from __future__ import annotations
 
+import copy
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -40,13 +42,20 @@ async def listar_campos() -> dict:
 
 
 def _poner(config: dict, ruta: str, valor: object) -> None:
+    """Escribe en una ruta con puntos; un número en la ruta es un lugar de una lista (`tiers.0.days`)."""
     *padres, hoja = ruta.split(".")
-    nodo = config
+    nodo: object = config
     for k in padres:
-        if not isinstance(nodo.get(k), dict):
+        if isinstance(nodo, list):
+            nodo = nodo[int(k)]
+            continue
+        if not isinstance(nodo.get(k), (dict, list)):
             nodo[k] = {}
         nodo = nodo[k]
-    nodo[hoja] = valor
+    if isinstance(nodo, list):
+        nodo[int(hoja)] = valor
+    else:
+        nodo[hoja] = valor
 
 
 @router.patch("/config/campos", summary="Guardar cambios de campos de Configuración (solo esas rutas)")
@@ -73,12 +82,16 @@ async def guardar_campos(body: CambiosRequest) -> dict:
     actual = await cat._load_from_db("config")
     if not isinstance(actual, dict):
         raise HTTPException(status_code=500, detail="No se pudo leer la configuración actual")
-    await cat._backup_before_overwrite("config", actual)
-    nuevo = dict(actual)
+    nuevo = copy.deepcopy(actual)
     for ruta, valor in limpios.items():
         _poner(nuevo, ruta, valor)
         for destino, f in DERIVADOS.get(ruta, []):
             _poner(nuevo, destino, f(valor))
+    tramos = (nuevo.get("delivery_days") or {}).get("tiers") or []
+    if len(tramos) >= 2 and not tramos[0].get("max_m2", 0) < tramos[1].get("max_m2", 0):
+        raise HTTPException(status_code=422, detail={"errores": {
+            "delivery_days.tiers.0.max_m2": "el primer tramo tiene que terminar antes que el segundo"}})
+    await cat._backup_before_overwrite("config", actual)
     await cat._save_to_db("config", nuevo)
     cat.invalidar_caches_de_config()
     return {"ok": True, "guardados": sorted(limpios)}  # los derivados no se listan: se recalculan solos

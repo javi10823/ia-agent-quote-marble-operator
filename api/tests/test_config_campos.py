@@ -1,6 +1,8 @@
 """Esquema declarativo de campos de Configuración: lectura, validación y guardado por ruta."""
 import json
 
+import copy
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -23,9 +25,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_43_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 43
-    assert len(rutas_en_pantalla()) == 43 + 2          # + iva.multiplier y delivery_days.display (derivados)
+def test_hay_48_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 48
+    assert len(rutas_en_pantalla()) == 48 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -47,12 +49,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_43_campos_con_su_valor(client):
+async def test_get_devuelve_los_48_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "pdf"]
-    assert len(data["campos"]) == 43
+    assert len(data["campos"]) == 48
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -144,6 +146,40 @@ async def test_iva_y_plazo_actualizan_sus_derivados(client, db_engine, monkeypat
     assert cfg["iva"] == {"multiplier": 1.105, "percentage": 10.5}
     assert cfg["delivery_days"]["default"] == 45
     assert cfg["delivery_days"]["display"] == "45 dias desde la toma de medidas"
+
+
+_TRAMOS = [{"max_m2": 3, "days": 20, "display": "20 dias desde la toma de medidas"},
+           {"max_m2": 6, "days": 30, "display": "30 dias desde la toma de medidas"},
+           {"max_m2": 999, "days": 40, "display": "40 dias desde la toma de medidas"}]
+
+
+@pytest.mark.asyncio
+async def test_tramos_de_plazo_se_editan_y_actualizan_su_texto(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"delivery_days": {"default": 30, "range_enabled": True, "tiers": copy.deepcopy(_TRAMOS)}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {
+        "delivery_days.tiers.0.max_m2": 2.5, "delivery_days.tiers.0.days": 15, "delivery_days.tiers.2.days": 55}})
+    assert r.status_code == 200, r.text
+    t = (await _leer(factory))["delivery_days"]["tiers"]
+    assert t[0] == {"max_m2": 2.5, "days": 15, "display": "15 dias desde la toma de medidas"}
+    assert t[1] == _TRAMOS[1]                                   # lo que no se tocó queda igual
+    assert t[2] == {"max_m2": 999, "days": 55, "display": "55 dias desde la toma de medidas"}
+
+
+@pytest.mark.asyncio
+async def test_tramos_desordenados_son_422_y_no_guardan(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"delivery_days": {"tiers": copy.deepcopy(_TRAMOS)}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"delivery_days.tiers.0.max_m2": 8}})
+    assert r.status_code == 422
+    assert (await _leer(factory))["delivery_days"]["tiers"] == _TRAMOS
+
+
+def test_company_config_lee_un_lugar_de_una_lista(monkeypatch):
+    from app.core import company_config
+    monkeypatch.setattr(company_config, "get_config", lambda: {"delivery_days": {"tiers": copy.deepcopy(_TRAMOS)}})
+    assert company_config.get("delivery_days.tiers.1.days") == 30
+    assert company_config.get("delivery_days.tiers.7.days", "x") == "x"
 
 
 def test_iva_y_plazo_tienen_limites():
