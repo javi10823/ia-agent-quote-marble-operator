@@ -121,13 +121,17 @@ export async function getContextForQuote(
   const sinZocalo = quoteId.endsWith("-ZOCALO");
   // Sufijo -AMBIENTES (E2E): cocina y baño en el mismo pedido; cada uno lleva su pileta y zócalo.
   const conAmbientes = quoteId.endsWith("-AMBIENTES");
+  // Sufijo -MATAMBIGUO (E2E): como -AMBIENTES, pero el material del brief es ambiguo («un granito blanco»).
+  const matAmbiguo = quoteId.endsWith("-MATAMBIGUO");
   const baseId = faltan
     ? quoteId.slice(0, -"-FALTAN".length)
     : sinZocalo
       ? quoteId.slice(0, -"-ZOCALO".length)
       : conAmbientes
         ? quoteId.slice(0, -"-AMBIENTES".length)
-        : quoteId;
+        : matAmbiguo
+          ? quoteId.slice(0, -"-MATAMBIGUO".length)
+          : quoteId;
   const base = CONTEXT_BY_QUOTE_ID[baseId] ?? CANONICAL_CONTEXT_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as ContextResponse;
   if (faltan) {
@@ -139,7 +143,14 @@ export async function getContextForQuote(
     seeded.zocalo = { value: null, origin: "FALTA" };
     seeded.pileta = { value: null, origin: "FALTA" };
   }
-  if (conAmbientes) {
+  if (matAmbiguo) {
+    seeded.material = {
+      value: "Granito Blanco",
+      origin: "INFERIDO",
+      opciones: ["GRANITO BLANCO DALLAS", "GRANITO BLANCO DELICATUS", "GRANITO BLANCO DALLAS LEATHER"],
+    } as ContextResponse["material"];
+  }
+  if (conAmbientes || matAmbiguo) {
     seeded.pileta = { value: null, origin: "FALTA" };
     seeded.zocalo = { value: null, origin: "FALTA" };
     seeded.ambientes = [
