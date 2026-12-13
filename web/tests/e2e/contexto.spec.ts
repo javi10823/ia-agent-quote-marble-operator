@@ -326,3 +326,19 @@ test("un pedido de un solo presupuesto no ofrece «seguir con el siguiente»", a
   await expect(page.locator('[data-testid="confirm-context"]')).toBeVisible();
   await expect(page.locator('[data-testid="confirm-context-siguiente"]')).toHaveCount(0);
 });
+
+test("celular — los botones de confirmar quedan uno debajo del otro, a lo ancho y de 44 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/quotes/PRES-2026-018-MATAMBIGUO/contexto");
+  const a = page.locator('[data-testid="confirm-context"]');
+  const b = page.locator('[data-testid="confirm-context-siguiente"]');
+  await expect(b).toBeVisible();
+  const ba = (await a.boundingBox())!;
+  const bb = (await b.boundingBox())!;
+  expect(bb.y).toBeGreaterThan(ba.y + ba.height - 1);
+  expect(ba.width).toBeGreaterThan(300);
+  expect(ba.height).toBeGreaterThanOrEqual(44);
+  expect(bb.height).toBeGreaterThanOrEqual(44);
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(sw).toBeLessThanOrEqual(390);
+});
