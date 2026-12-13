@@ -307,3 +307,22 @@ test("lista de presupuestos del pedido — A, B, C, D con el actual marcado y lo
   await expect(lista).toContainText("Presupuestos que vas a generar (5)");
   await expect(lista.locator('[data-testid="presupuesto-E"]')).toContainText("se crea al confirmar");
 });
+
+test("pedido de varios presupuestos — el botón ofrece seguir con el siguiente pendiente", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-MATAMBIGUO/contexto");
+  const material = page.locator('[data-testid="context-material"]');
+  await material.getByRole("button", { name: "GRANITO BLANCO DELICATUS", exact: true }).click();
+  await page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]').click();
+  await page.locator('[data-testid="context-falta-zocalo-cocina-no-lleva"]').click();
+  await page.locator('[data-testid="context-falta-pileta-bano-de-apoyo"]').click();
+  await page.locator('[data-testid="context-falta-zocalo-bano-s-5-cm"]').click();
+  const sig = page.locator('[data-testid="confirm-context-siguiente"]');
+  // El presupuesto A está en edición; el siguiente sin calcular es el B.
+  await expect(sig).toContainText("seguir con el B");
+});
+
+test("un pedido de un solo presupuesto no ofrece «seguir con el siguiente»", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018/contexto");
+  await expect(page.locator('[data-testid="confirm-context"]')).toBeVisible();
+  await expect(page.locator('[data-testid="confirm-context-siguiente"]')).toHaveCount(0);
+});
