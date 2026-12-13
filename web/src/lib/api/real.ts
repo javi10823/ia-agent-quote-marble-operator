@@ -1444,8 +1444,11 @@ export async function patchQuoteProject(
 
 export interface BusinessRule {
   text: string;
-  /** «valor»: dato configurable · «codigo»: regla fija del código. */
-  kind: "valor" | "codigo";
+  /** «pantalla»: se edita en Configuración · «archivo»: está en el archivo de configuración pero la
+   * pantalla todavía no lo muestra · «fijo»: regla escrita en el código. */
+  kind: "pantalla" | "archivo" | "fijo";
+  /** Rutas de config.json de las que sale la regla (vacío si es fija). */
+  claves?: string[];
 }
 export interface BusinessRulesSection {
   id: string;
