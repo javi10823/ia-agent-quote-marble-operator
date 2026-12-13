@@ -151,6 +151,16 @@ async def get_catalog(catalog_name: str):
     return data
 
 
+def invalidar_caches_de_config() -> None:
+    """Después de escribir la config: limpia los cachés de ESTE proceso (los demás vencen solos)."""
+    invalidate_catalog_cache("config")
+    invalidate_company_config_cache()
+    from app.core.company_config import invalidate_config_cache
+    invalidate_config_cache()
+    from app.modules.agent.tools.catalog_tool import invalidate_ai_config_cache
+    invalidate_ai_config_cache()
+
+
 @router.put("/{catalog_name}")
 async def update_catalog(catalog_name: str, body: CatalogUpdateRequest):
     """Update catalog content in DB."""
@@ -171,6 +181,8 @@ async def update_catalog(catalog_name: str, body: CatalogUpdateRequest):
         invalidate_company_config_cache()
         from app.core.company_config import invalidate_config_cache
         invalidate_config_cache()
+        from app.modules.agent.tools.catalog_tool import invalidate_ai_config_cache
+        invalidate_ai_config_cache()
 
     return {"ok": True, "catalog": catalog_name}
 

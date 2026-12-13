@@ -14,27 +14,15 @@ from __future__ import annotations
 from typing import Any
 
 from app.core import company_config
+from app.modules.config_ui.campos import rutas_en_pantalla
 
 PANTALLA = "pantalla"  # se edita desde Configuración (pestaña «Defaults operativos»)
 ARCHIVO = "archivo"    # vive en config.json pero la pantalla todavía no lo muestra: se cambia pidiéndolo
 FIJO = "fijo"          # regla escrita en el código: se cambia con una modificación del sistema
 
-# Rutas de config.json que el formulario de Configuración deja editar en producción.
-# Espejo de CONFIG_EDITABLE_KEYS menos HIDDEN_IN_PROD (web/src/components/config/ConfigForm.tsx).
-# Si se agrega un campo a la pantalla, se agrega acá: así la etiqueta no miente.
-EN_PANTALLA = frozenset({
-    "measurements.default_depth",
-    "measurements.default_zocalo_height",
-    "measurements.default_alzada_height",
-    "measurements.default_faldon_height",
-    "defaults.sin_pileta_cobra_agujero",
-    "discount.imported_percentage",
-    "discount.national_percentage",
-    "discount.building_percentage",
-    "discount.building_min_m2_threshold",
-    "discount.min_m2_threshold",
-    "merma.small_piece_threshold_m2",
-})
+# Rutas de config.json que la pantalla de Configuración deja editar: salen del esquema declarativo
+# (config_ui/campos.py), así que al agregar un campo allá la etiqueta de acá cambia sola.
+EN_PANTALLA = rutas_en_pantalla()
 
 
 def _num(value: Any) -> str:
@@ -51,6 +39,11 @@ def _cm(metros: Any) -> str:
         return _num(round(float(metros) * 100, 1)) + " cm"
     except (TypeError, ValueError):
         return str(metros)
+
+
+def _pct(fraccion: float) -> str:
+    """0.5 → «50»."""
+    return _num(round(float(fraccion) * 100, 1))
 
 
 def _lista(items: Any) -> str:
@@ -115,6 +108,8 @@ def build_overview() -> dict:
                    f"Alto de zócalo por defecto: {_cm(g('measurements.default_zocalo_height', 0.05))}; "
                    f"alto de alzada por defecto: {_cm(g('measurements.default_alzada_height', 0.6))}.",
                    ("measurements.default_depth", "measurements.default_zocalo_height", "measurements.default_alzada_height")),
+                _r(f"Patas de isla: si no se pregunta el alto, se asume {_cm(g('measurements.default_pata_height', 0.9))}.",
+                   ("measurements.default_pata_height",)),
                 _r("Formas no rectangulares se miden por el rectángulo que las envuelve (largo máximo × ancho máximo)."),
                 _r("Los agujeros (pileta, anafe, tomas) no descuentan m² de material."),
                 _r("Un faldón con medidas (largo × alto) suma sus m² al material y además cobra su mano de obra."),
@@ -130,12 +125,12 @@ def build_overview() -> dict:
                 _r(f"Se compara con media placa en: {_lista(g('materials.merma_media_placa'))}; "
                    f"con placa entera en: {_lista(g('materials.merma_placa_entera'))}.",
                    ("materials.merma_media_placa", "materials.merma_placa_entera")),
-                _r(f"Placa estándar {_num(est.get('largo'))} × {_num(est.get('ancho'))} m ({_num(est.get('m2'))} m²); "
-                   f"placa especial {_num(esp.get('largo'))} × {_num(esp.get('ancho'))} m ({_num(esp.get('m2'))} m²).", ("plate_sizes",)),
+                _r(f"Placa estándar de {_num(est.get('m2'))} m²; placa especial de {_num(esp.get('m2'))} m².",
+                   ("plate_sizes.estandar.m2", "plate_sizes.especial.m2")),
                 _r(f"Desperdicio = m² de referencia − m² necesarios. Si es menor que {_num(g('merma.small_piece_threshold_m2', 1.0))} m² "
                    "no hay sobrante: se cobran los m² exactos.", ("merma.small_piece_threshold_m2",)),
-                _r("Si el desperdicio es igual o mayor a ese umbral, se agrega una línea SOBRANTE por la mitad del desperdicio, "
-                   "al mismo precio del material (la «mitad» está fija en el código)."),
+                _r(f"Si el desperdicio es igual o mayor a ese umbral, se agrega una línea SOBRANTE por el {_pct(company_config.fraccion_sobrante())} % "
+                   "del desperdicio, al mismo precio del material.", ("merma.fraccion_sobrante",)),
                 _r("Si el material está en stock (y la pieza alcanza) no se aplica merma."),
             ],
         },
@@ -169,7 +164,8 @@ def build_overview() -> dict:
                                                      else "no se cobra el agujero."), ("defaults.sin_pileta_cobra_agujero",)),
                 _r("Anafe: solo si el pedido o el plano lo mencionan; una cocina no lleva anafe automático. Tomas de corriente: por unidad."),
                 _r("Regrueso (granito, mármol, Silestone, Purastone): mano de obra «regrueso» por metro lineal, y si el despiece "
-                   "no trae piezas de regrueso se suman 5 cm × los metros al material."),
+                   f"no trae piezas de regrueso se suman {_cm(company_config.regrueso_alto_m())} × los metros al material.",
+                   ("measurements.regrueso_alto_m",)),
                 _r("Faldón: «armado de frentín» por metro lineal + «corte a 45» por 2 veces los metros. "
                    "En materiales sinterizados (Dekton, Neolith, Laminatto, Puraprima) usan sus SKU propios."),
             ],
@@ -183,7 +179,13 @@ def build_overview() -> dict:
                    ("zone_aliases", "defaults.localidad_por_defecto")),
                 _r("En todas las localidades salvo " + ", ".join(z.title() for z in zonas_cercanas)
                    + ", si hay colocación se suma un pulido de cantos.", ("zone_aliases",)),
-                _r("Ese pulido de cantos cuesta la mitad del flete (la «mitad» está fija en el código)."),
+                _r(f"Ese pulido de cantos cuesta el {_pct(company_config.fraccion_pulido_extra())} % del flete.", ("flete.fraccion_pulido_extra",)),
+                _r(f"Edificios: la mano de obra (menos el flete) se divide por {_num(company_config.divisor_mano_de_obra_edificio())}.",
+                   ("building.divisor_mano_de_obra",)),
+                _r(f"Las mesadas de {_num(company_config.dos_tramos_desde_m())} m o más (que no sean de edificio) llevan la leyenda "
+                   "«SE REALIZA EN 2 TRAMOS».", ("measurements.dos_tramos_desde_m",)),
+                _r(f"Un descuento escrito en el pedido solo se acepta entre {company_config.rango_descuento_operador()[0]} % y "
+                   f"{company_config.rango_descuento_operador()[1]} %.", ("discount.operador_min_pct", "discount.operador_max_pct")),
                 _r("En una obra con varios materiales el flete se cobra una sola vez, en el presupuesto principal; "
                    "los demás lo aclaran en una nota del PDF."),
                 _r("Sin flete solo si el operador lo pide: «sin flete», «sacar el flete», o que el cliente retira en fábrica "

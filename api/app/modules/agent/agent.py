@@ -29,7 +29,9 @@ BASE_DIR = Path(__file__).parent.parent.parent.parent
 # Materials that MUST have merma
 from app.core.company_config import get as _cfg
 from app.core.company_config import forma_pago_por_defecto as _forma_pago_defecto, plazo_por_defecto as _plazo_defecto
-_SYNTHETIC_MATERIALS = _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+def _synthetic_materials():
+    """Materiales sintéticos vigentes (config viva; antes era una constante al importar)."""
+    return _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
 
 
 # update_quote: qué campos puede tocar el LLM. Los montos y el material NUNCA:
@@ -168,7 +170,7 @@ def _validate_quote_data(qdata: dict) -> tuple[list[str], list[str]]:
         warnings.append("Negro Brasil NUNCA lleva merma — verificar")
 
     # Synthetic materials SHOULD have merma
-    if any(s in mat for s in _SYNTHETIC_MATERIALS) and not merma.get("aplica"):
+    if any(s in mat for s in _synthetic_materials()) and not merma.get("aplica"):
         warnings.append(f"Material sintético ({qdata.get('material_name')}) debería llevar merma")
 
     # MO items with $0 price

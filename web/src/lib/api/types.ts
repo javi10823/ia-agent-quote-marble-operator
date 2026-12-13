@@ -722,7 +722,6 @@ export interface CatalogConfigMeasurements {
   default_zocalo_height: number;
   default_alzada_height: number;
   default_faldon_height?: number;
-  tall_zocalo_threshold?: number;
   [k: string]: unknown;
 }
 
@@ -730,7 +729,6 @@ export interface CatalogConfigDefaults {
   colocacion_particulares: boolean;
   /** Regla "sin pileta": true = el cliente la trae (se cobra el agujero). */
   sin_pileta_cobra_agujero?: boolean;
-  delivery_zone_sku: string;
   forma_pago: string;
   [k: string]: unknown;
 }
@@ -757,110 +755,49 @@ export interface CatalogConfig {
   [k: string]: unknown;
 }
 
-/** Campos editables desde /configuracion.
- *
- * Sub-PR 22.2.a · 6 fields (mesada + operativos).
- * Sub-PR 22.2.a.III · +6 fields (descuentos + costing).
- *
- * El nombre del field es flat (camel-ish) · el path JSON real al que
- * mapea está documentado en `extractEditableFields` / `applyEditableFields`.
- */
-export interface ConfigEditableFields {
-  // 22.2.a · mesada
-  default_depth: number;
-  default_zocalo_height: number;
-  default_alzada_height: number;
-  default_faldon_height: number;
-  // 22.2.a · operativos
-  colocacion_particulares: boolean;
-  sin_pileta_cobra_agujero: boolean;
-  delivery_zone_sku: string;
-  forma_pago: string;
-  // 22.2.a.III · descuentos
-  discount_imported_percentage: number;
-  discount_national_percentage: number;
-  discount_building_percentage: number;
-  discount_building_min_m2_threshold: number;
-  discount_min_m2_threshold: number;
-  // 22.2.a.III · costing
-  merma_small_piece_threshold_m2: number;
+/* ─── Campos editables de Configuración (esquema declarativo del backend) ──
+   GET/PATCH /api/config/campos · api/app/modules/config_ui/campos.py.
+   La pantalla se arma con esto: agregar un campo es una línea en el backend. */
+
+export type ConfigCampoTipo = "metros" | "numero" | "porcentaje" | "texto" | "si_no" | "lista";
+export type ConfigValor = number | string | boolean | string[];
+
+export interface ConfigSeccion {
+  id: string;
+  titulo: string;
+  abierta: boolean;
 }
 
-export const CONFIG_EDITABLE_KEYS: ReadonlyArray<keyof ConfigEditableFields> = [
-  "default_depth",
-  "default_zocalo_height",
-  "default_alzada_height",
-  "default_faldon_height",
-  "colocacion_particulares",
-  "sin_pileta_cobra_agujero",
-  "delivery_zone_sku",
-  "forma_pago",
-  "discount_imported_percentage",
-  "discount_national_percentage",
-  "discount_building_percentage",
-  "discount_building_min_m2_threshold",
-  "discount_min_m2_threshold",
-  "merma_small_piece_threshold_m2",
-];
-
-function _num(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+export interface ConfigCampo {
+  /** Clave plana estable (data-testid de la pantalla). */
+  id: string;
+  /** Ruta con puntos dentro de config.json: es la clave del PATCH. */
+  ruta: string;
+  seccion: string;
+  etiqueta: string;
+  tipo: ConfigCampoTipo;
+  ayuda: string;
+  minimo: number | null;
+  maximo: number | null;
+  paso: number | null;
+  defecto: ConfigValor;
+  oculto: boolean;
+  valor: ConfigValor;
 }
 
-export function extractEditableFields(cfg: CatalogConfig): ConfigEditableFields {
-  return {
-    default_depth: _num(cfg.measurements?.default_depth, 0.6),
-    default_zocalo_height: _num(cfg.measurements?.default_zocalo_height, 0.05),
-    default_alzada_height: _num(cfg.measurements?.default_alzada_height, 0.6),
-    default_faldon_height: _num(cfg.measurements?.default_faldon_height, 0.05),
-    colocacion_particulares: cfg.defaults?.colocacion_particulares ?? true,
-    sin_pileta_cobra_agujero: cfg.defaults?.sin_pileta_cobra_agujero ?? true,
-    delivery_zone_sku: cfg.defaults?.delivery_zone_sku ?? "ENVIOROS",
-    forma_pago: cfg.defaults?.forma_pago ?? "Contado",
-    discount_imported_percentage: _num(cfg.discount?.imported_percentage, 5),
-    discount_national_percentage: _num(cfg.discount?.national_percentage, 8),
-    discount_building_percentage: _num(cfg.discount?.building_percentage, 18),
-    discount_building_min_m2_threshold: _num(cfg.discount?.building_min_m2_threshold, 15),
-    discount_min_m2_threshold: _num(cfg.discount?.min_m2_threshold, 6),
-    merma_small_piece_threshold_m2: _num(cfg.merma?.small_piece_threshold_m2, 1.0),
-  };
+export interface ConfigCampos {
+  secciones: ConfigSeccion[];
+  campos: ConfigCampo[];
 }
 
-/** Devuelve un nuevo blob con los fields del UI aplicados sobre el
- * blob original (preserva todas las keys que NO edita el UI). */
-export function applyEditableFields(
-  base: CatalogConfig,
-  edits: ConfigEditableFields,
-): CatalogConfig {
-  return {
-    ...base,
-    measurements: {
-      ...(base.measurements ?? {}),
-      default_depth: edits.default_depth,
-      default_zocalo_height: edits.default_zocalo_height,
-      default_alzada_height: edits.default_alzada_height,
-      default_faldon_height: edits.default_faldon_height,
-    },
-    defaults: {
-      ...(base.defaults ?? {}),
-      colocacion_particulares: edits.colocacion_particulares,
-      sin_pileta_cobra_agujero: edits.sin_pileta_cobra_agujero,
-      delivery_zone_sku: edits.delivery_zone_sku,
-      forma_pago: edits.forma_pago,
-    },
-    discount: {
-      ...(base.discount ?? {}),
-      imported_percentage: edits.discount_imported_percentage,
-      national_percentage: edits.discount_national_percentage,
-      building_percentage: edits.discount_building_percentage,
-      building_min_m2_threshold: edits.discount_building_min_m2_threshold,
-      min_m2_threshold: edits.discount_min_m2_threshold,
-    },
-    merma: {
-      ...(base.merma ?? {}),
-      small_piece_threshold_m2: edits.merma_small_piece_threshold_m2,
-    },
-  };
+/** El backend rechazó el guardado (422): un mensaje por ruta. */
+export class ConfigCamposError extends Error {
+  errores: Record<string, string>;
+  constructor(errores: Record<string, string>) {
+    super("Hay campos con valores inválidos");
+    this.name = "ConfigCamposError";
+    this.errores = errores;
+  }
 }
 
 /* ─── Catálogo · viewer + Dux importer + backups (sub-PR 22.2.b) ──────

@@ -19,7 +19,6 @@ test.describe("Configuración · render base", () => {
       "default_alzada_height",
       "default_faldon_height",
       "default_depth",
-      "delivery_zone_sku",
       "forma_pago",
       "colocacion_particulares",
       "sin_pileta_cobra_agujero",
@@ -169,6 +168,20 @@ test.describe("Configuración · accordion · secciones nuevas", () => {
       page.locator('[data-testid="config-error-discount_imported_percentage"]'),
     ).toBeHidden();
     await expect(page.locator('[data-testid="config-save"]')).toBeEnabled();
+  });
+
+  test("lista de materiales: se edita con comas, el diff la muestra y no se puede dejar vacía", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-section-toggle-materiales"]').click();
+    const input = page.locator('[data-testid="config-input-materiales_merma_media_placa"]');
+    await expect(input).toHaveValue("silestone");
+    await input.fill("silestone, granito");
+    await expect(page.locator('[data-testid="config-save"]')).toBeEnabled();
+    await page.locator('[data-testid="config-save"]').click();
+    await expect(page.getByText("silestone, granito")).toBeVisible(); // diff modal: valor nuevo
+    await page.keyboard.press("Escape");
+    await input.fill("");
+    await expect(page.locator('[data-testid="config-save"]')).toBeDisabled();
   });
 
   test("sección Costing arranca colapsada", async ({ page }) => {

@@ -8,12 +8,23 @@ import math
 import logging
 from dataclasses import dataclass, field
 
+from app.core import company_config
 from app.core.company_config import get as _cfg
 
-_IVA = _cfg("iva.multiplier", 1.21)
-_SINTETICOS = set(
-    _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
-)
+def _iva() -> float:
+    """IVA vigente (config viva): el validador no puede discutir con un valor viejo."""
+    return float(_cfg("iva.multiplier", 1.21) or 1.21)
+
+
+def _sinteticos() -> set:
+    return set(
+        _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+    )
+
+
+def _umbral_merma() -> float:
+    """Desperdicio mínimo que genera sobrante (`merma.small_piece_threshold_m2`, editable en Configuración)."""
+    return float(_cfg("merma.small_piece_threshold_m2", 1.0) or 1.0)
 
 
 @dataclass
@@ -75,13 +86,13 @@ def _check_iva_material(qdata: dict) -> tuple[list[str], list[str]]:
         return errors, warnings
 
     if currency == "USD":
-        expected = math.floor(base * _IVA)
+        expected = math.floor(base * _iva())
     else:
-        expected = round(base * _IVA)
+        expected = round(base * _iva())
 
     if unit != expected:
         errors.append(
-            f"IVA material inconsistente: price_base={base} × {_IVA} → "
+            f"IVA material inconsistente: price_base={base} × {_iva()} → "
             f"esperado={expected}, actual={unit} ({currency})"
         )
     return errors, warnings
@@ -131,13 +142,13 @@ def _check_iva_mo(qdata: dict) -> tuple[list[str], list[str]]:
             continue
 
         if has_edif_disc:
-            expected = round(bp * _IVA / 1.05)
+            expected = round(bp * _iva() / company_config.divisor_mano_de_obra_edificio())
         else:
-            expected = round(bp * _IVA)
+            expected = round(bp * _iva())
         if abs(up - expected) > 1:
             errors.append(
-                f"IVA MO inconsistente en '{desc}': base={bp} × {_IVA}"
-                f"{' ÷ 1.05' if has_edif_disc else ''} → "
+                f"IVA MO inconsistente en '{desc}': base={bp} × {_iva()}"
+                f"{f' ÷ {company_config.divisor_mano_de_obra_edificio():g}' if has_edif_disc else ''} → "
                 f"esperado={expected}, actual={up}"
             )
     return errors, warnings
@@ -184,15 +195,16 @@ def _check_merma_rules(qdata: dict) -> tuple[list[str], list[str]]:
     if "negro brasil" in mat and merma.get("aplica"):
         errors.append("Negro Brasil NUNCA lleva merma — merma.aplica debe ser False")
 
-    # Synthetic without merma = warning (might be valid if desperdicio < 1.0 m²)
+    # Synthetic without merma = warning (might be valid if desperdicio < umbral de merma)
     mat_type = (qdata.get("material_type") or "").lower()
-    is_synthetic = mat_type in _SINTETICOS or any(s in mat for s in _SINTETICOS)
+    is_synthetic = mat_type in _sinteticos() or any(s in mat for s in _sinteticos())
     if is_synthetic and not merma.get("aplica"):
         desperdicio = merma.get("desperdicio", 0)
-        if desperdicio >= 1.0:
+        umbral = _umbral_merma()
+        if desperdicio >= umbral:
             warnings.append(
                 f"Material sintético ({qdata.get('material_name')}) con desperdicio={desperdicio} m² "
-                f"debería llevar merma (umbral: 1.0 m²)"
+                f"debería llevar merma (umbral: {umbral} m²)"
             )
 
     # Natural stone with merma = warning
@@ -274,7 +286,7 @@ def _check_piece_m2(qdata: dict) -> tuple[list[str], list[str]]:
         from app.modules.quote_engine.regrueso_detect import sum_regrueso_pieces_m2
 
         if sum_regrueso_pieces_m2(pieces) < 0.001:
-            total_m2 += round(qdata["regrueso_ml"] * 0.05, 4)
+            total_m2 += round(qdata["regrueso_ml"] * company_config.regrueso_alto_m(), 4)
 
     declared_m2 = qdata.get("material_m2")
     if declared_m2 is not None:
@@ -342,13 +354,14 @@ def _check_mo_item_totals(qdata: dict) -> tuple[list[str], list[str]]:
 
 
 def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
-    """If colocacion=True, colocacion MO qty should be max(material_m2, 1.0)."""
+    """If colocacion=True, colocacion MO qty should be max(material_m2, mínimo de colocación de la config)."""
     errors, warnings = [], []
     if not qdata.get("colocacion"):
         return errors, warnings
 
     m2 = qdata.get("material_m2", 0)
-    expected_qty = max(m2, 1.0)
+    min_qty = float(_cfg("colocacion.min_quantity", 1.0) or 1.0)
+    expected_qty = max(m2, min_qty)
 
     for mo in qdata.get("mo_items", []):
         desc = (mo.get("description") or "").lower()
@@ -357,7 +370,7 @@ def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
             if abs(actual_qty - expected_qty) > 0.01:
                 warnings.append(
                     f"Colocación qty={actual_qty} pero material_m2={m2} → "
-                    f"esperado max({m2}, 1.0) = {expected_qty}"
+                    f"esperado max({m2}, {min_qty:g}) = {expected_qty}"
                 )
             return errors, warnings
 
@@ -434,7 +447,7 @@ def _check_regrueso_consistency(qdata: dict) -> tuple[list[str], list[str]]:
         # contra qué comparar — confiamos en el declarado.
         return errors, warnings
 
-    expected_m2 = round(regrueso_ml * 0.05, 4)
+    expected_m2 = round(regrueso_ml * company_config.regrueso_alto_m(), 4)
     # Redondeo a 4 decimales del delta antes de comparar — sin esto el
     # boundary `delta == 0.05` es indeterminado por float imprecision
     # (`abs(0.25 - 0.2)` da 0.04999999999999998 en Python). Con round
@@ -448,7 +461,7 @@ def _check_regrueso_consistency(qdata: dict) -> tuple[list[str], list[str]]:
         errors.append(
             f"Inconsistencia regrueso: piezas con 'regrueso' en "
             f"description suman {pieces_regrueso_m2:.4f} m² pero "
-            f"regrueso_ml={regrueso_ml} × 0.05 = {expected_m2:.4f} m². "
+            f"regrueso_ml={regrueso_ml} × {company_config.regrueso_alto_m():g} = {expected_m2:.4f} m². "
             f"Delta {delta:.4f} m² supera tolerancia "
             f"{_REGRUESO_CONSISTENCY_TOLERANCE_M2}. "
             f"O faltan piezas regrueso en el despiece, o regrueso_ml "

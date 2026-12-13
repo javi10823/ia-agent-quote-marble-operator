@@ -1536,13 +1536,11 @@ const _catalogConfigDefaults: CatalogConfig = {
     default_zocalo_height: 0.05,
     default_alzada_height: 0.6,
     default_faldon_height: 0.05,
-    tall_zocalo_threshold: 0.1,
   },
   defaults: {
     _comment: "Mock fixture · shape REAL del config.json",
     colocacion_particulares: true,
     sin_pileta_cobra_agujero: true,
-    delivery_zone_sku: "ENVIOROS",
     forma_pago: "Contado",
   },
   company: {
@@ -1568,8 +1566,77 @@ export async function updateCatalogConfig(
   return { ok: true, catalog: "config" };
 }
 
+/* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
+import type { ConfigCampo, ConfigCampos, ConfigValor } from "./types";
+
+const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
+const _c = (
+  id: string, ruta: string, seccion: string, etiqueta: string, tipo: ConfigCampo["tipo"],
+  defecto: ConfigCampo["defecto"], ayuda: string, minimo: number | null = null, maximo: number | null = null,
+  paso: number | null = null,
+): ConfigCampo => ({ id, ruta, seccion, etiqueta, tipo, ayuda, minimo, maximo, paso, defecto, oculto: false, valor: defecto });
+
+const _camposDefaults: ConfigCampos = {
+  secciones: [
+    { id: "mesada", titulo: "Defaults de mesada", abierta: true },
+    { id: "operativos", titulo: "Defaults operativos", abierta: true },
+    { id: "descuentos", titulo: "Descuentos", abierta: false },
+    { id: "costing", titulo: "Costing", abierta: false },
+    { id: "edificios", titulo: "Edificios", abierta: false },
+    { id: "materiales", titulo: "Materiales y placas", abierta: false },
+  ],
+  campos: [
+    _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
+    _c("default_alzada_height", "measurements.default_alzada_height", "mesada", "Alto de alzada (m)", "metros", 0.6, "Default cuando brief no especifica = 60cm", 0.05, 1.5, 0.01),
+    _c("default_faldon_height", "measurements.default_faldon_height", "mesada", "Alto de faldón (m)", "metros", 0.05, "Cuando el plano no lo escribe. Estándar de cocina = 5cm", 0.01, 0.5, 0.01),
+    _c("default_pata_height", "measurements.default_pata_height", "mesada", "Alto de patas de isla (m)", "metros", 0.9, "Cuando no se pregunta el alto de las patas de la isla se asume este. Estándar = 90cm", 0.3, 1.2, 0.01),
+    _c("default_depth", "measurements.default_depth", "mesada", "Profundidad de mesada (m)", "metros", 0.6, "Default 60cm cuando brief no aclara", 0.2, 1.5, 0.01),
+    _c("forma_pago", "defaults.forma_pago", "operativos", "Forma de pago default", "texto", "Contado", "Texto que aparece en el PDF"),
+    _c("colocacion_particulares", "defaults.colocacion_particulares", "operativos", "Colocación incluida para particulares", "si_no", true, "Edificios siempre van sin colocación (regla aparte)"),
+    _c("sin_pileta_cobra_agujero", "defaults.sin_pileta_cobra_agujero", "operativos", '"Sin pileta" sigue cobrando el agujero', "si_no", true, 'Sí: "sin pileta" significa que el cliente la trae (se cobra el agujero y pegado). No: no hay pileta y no se cobra nada de pileta.'),
+    _c("discount_imported_percentage", "discount.imported_percentage", "descuentos", "Descuento material importado %", "porcentaje", 5, _DESC, 0, 50, 0.5),
+    _c("discount_national_percentage", "discount.national_percentage", "descuentos", "Descuento material nacional %", "porcentaje", 8, _DESC, 0, 50, 0.5),
+    _c("discount_building_percentage", "discount.building_percentage", "descuentos", "Descuento edificio %", "porcentaje", 18, "Aplicado cuando es_edificio=true Y m² ≥ Edificio mínimo m².", 0, 50, 0.5),
+    _c("discount_building_min_m2_threshold", "discount.building_min_m2_threshold", "descuentos", "Edificio mínimo m²", "numero", 15, "Umbral para que el descuento edificio se aplique automáticamente.", 0, 100, 1),
+    _c("discount_min_m2_threshold", "discount.min_m2_threshold", "descuentos", "Cantidad mínimo m² (no-arquitecto/no-edificio)", "numero", 6, "Umbral para que el descuento por cantidad se aplique automáticamente (regla > 6m²).", 0, 100, 1),
+    _c("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", "numero", 1, "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+    _c("colocacion_min_quantity", "colocacion.min_quantity", "costing", "Colocación: mínimo cobrado (m²)", "numero", 1, "Si la obra mide menos que esto, igual se cobra este mínimo de colocación.", 0, 10, 0.1),
+    _c("merma_fraccion_sobrante", "merma.fraccion_sobrante", "costing", "Parte del desperdicio que se cobra como sobrante", "numero", 0.5, "0,5 = la mitad del desperdicio, al mismo precio del material. 0 = no se cobra sobrante.", 0, 1, 0.05),
+    _c("flete_fraccion_pulido_extra", "flete.fraccion_pulido_extra", "costing", "Pulido de cantos extra (parte del flete)", "numero", 0.5, "En localidades lejanas con colocación se suma un pulido que cuesta esta parte del flete (0,5 = la mitad).", 0, 1, 0.05),
+    _c("regrueso_alto_m", "measurements.regrueso_alto_m", "mesada", "Material por metro de regrueso (m)", "metros", 0.05, "Si el regrueso viene sin piezas en el despiece, se suman metros × este valor al material. Estándar = 5cm", 0.01, 0.2, 0.01),
+    _c("dos_tramos_desde_m", "measurements.dos_tramos_desde_m", "mesada", "Largo desde el que dice «2 tramos» (m)", "metros", 3, "Las mesadas de este largo o más llevan la leyenda «SE REALIZA EN 2 TRAMOS» (no en edificios).", 1.5, 6, 0.1),
+    _c("discount_operador_min_pct", "discount.operador_min_pct", "descuentos", "Descuento del operador: mínimo %", "numero", 1, "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
+    _c("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", "numero", 50, "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
+    _c("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", "numero", 6, "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
+    _c("materiales_sinteticos", "materials.sinteticos", "materiales", "Materiales sintéticos (llevan merma)", "lista", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"], "Familias separadas por coma. Solo estas tienen merma; la piedra natural (granito, mármol) nunca."),
+    _c("materiales_sinterizados", "materials.sinterizados", "materiales", "Materiales sinterizados (SKU propios de mano de obra)", "lista", ["dekton", "neolith", "puraprima", "laminatto"], "Familias separadas por coma. Usan sus propios SKU de pegado, anafe, colocación, faldón y tomas."),
+    _c("materiales_merma_media_placa", "materials.merma_media_placa", "materiales", "Merma contra media placa", "lista", ["silestone"], "El desperdicio se calcula contra media placa."),
+    _c("materiales_merma_placa_entera", "materials.merma_placa_entera", "materiales", "Merma contra placa entera", "lista", ["purastone", "puraprima", "dekton", "neolith", "laminatto"], "El desperdicio se calcula contra placa entera."),
+    _c("placa_estandar_m2", "plate_sizes.estandar.m2", "materiales", "Placa estándar (m²)", "numero", 4.2, "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
+    _c("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", "numero", 5.12, "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
+    _c("iva_percentage", "iva.percentage", "costing", "IVA (%)", "porcentaje", 21, "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
+    _c("plazo_default_dias", "delivery_days.default", "operativos", "Plazo de entrega por defecto (días)", "numero", 30, "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
+    _c("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", "si_no", false, "Activada: el plazo por defecto se reemplaza por el de la tabla de tramos (hoy 20 / 30 / 40 días; la tabla se edita en el archivo)."),
+    _c("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", "numero", 1.05, "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
+  ],
+};
+
+let _camposStore: ConfigCampos = structuredClone(_camposDefaults);
+
+export async function getConfigCampos(): Promise<ConfigCampos> {
+  return structuredClone(_camposStore);
+}
+
+export async function saveConfigCampos(
+  cambios: Record<string, ConfigValor>,
+): Promise<{ ok: boolean; guardados: string[] }> {
+  for (const c of _camposStore.campos) if (c.ruta in cambios) c.valor = cambios[c.ruta];
+  return { ok: true, guardados: Object.keys(cambios).sort() };
+}
+
 export function _resetCatalogConfigStore(): void {
   _catalogConfigStore = structuredClone(_catalogConfigDefaults);
+  _camposStore = structuredClone(_camposDefaults);
 }
 
 /* ─── Catálogo · viewer + Dux importer + backups (sub-PR 22.2.b) ──────
