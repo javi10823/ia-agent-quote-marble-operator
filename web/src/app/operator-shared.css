@@ -548,6 +548,13 @@ body { min-width: 1200px; }
 }
 .confirm-bar .summary strong { color: var(--ink); font-weight: 600; }
 
+/* Celular: el aviso arriba con todo su texto y los botones uno debajo del otro, a lo ancho y de 44 px. */
+@media (max-width: 640px) {
+  .confirm-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .confirm-bar .summary { white-space: normal; overflow: visible; text-overflow: clip; }
+  .confirm-bar .btn { width: 100%; min-height: 44px; margin-left: 0 !important; white-space: normal; }
+}
+
 /* Status bar (loading) */
 .status-bar {
   margin-top: 12px;
