@@ -196,7 +196,7 @@ def build_overview() -> dict:
                 _r("Plazo por tramos de m²: " + (", ".join(f"hasta {_num(t.get('max_m2'))} m² → {t.get('days')} días" for t in tiers if t.get("max_m2", 999) < 999)
                                                   + f", más → {tiers[-1].get('days')} días" if tiers else "sin tramos")
                    + (" (activo)." if g("delivery_days.range_enabled", False) else " (hoy desactivado: se usa el plazo por defecto)."),
-                   ("delivery_days.tiers", "delivery_days.range_enabled")),
+                   ("delivery_days.range_enabled", "delivery_days.tiers.0.max_m2", "delivery_days.tiers.0.days", "delivery_days.tiers.1.max_m2", "delivery_days.tiers.1.days", "delivery_days.tiers.2.days")),
             ],
         },
         {

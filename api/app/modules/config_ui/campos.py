@@ -138,7 +138,17 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("plazo_default_dias", "delivery_days.default", "operativos", "Plazo de entrega por defecto (días)", NUMERO, 30,
           "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
     Campo("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", SI_NO, False,
-          "Activada: el plazo por defecto se reemplaza por el de la tabla de tramos (hoy 20 / 30 / 40 días; la tabla se edita en el archivo)."),
+          "Activada: el plazo por defecto se reemplaza por el de los tramos de abajo."),
+    Campo("plazo_tramo1_hasta_m2", "delivery_days.tiers.0.max_m2", "operativos", "Plazo por m²: primer tramo, hasta (m²)", METROS, 3,
+          "Pedidos de hasta estos m² usan los días del primer tramo. Tiene que ser menor que el segundo.", 0.5, 500, 0.5),
+    Campo("plazo_tramo1_dias", "delivery_days.tiers.0.days", "operativos", "Plazo por m²: primer tramo (días)", NUMERO, 20,
+          "Se actualiza solo el texto del plazo.", 1, 365, 1),
+    Campo("plazo_tramo2_hasta_m2", "delivery_days.tiers.1.max_m2", "operativos", "Plazo por m²: segundo tramo, hasta (m²)", METROS, 6,
+          "Pedidos de más que el primer tramo y hasta estos m².", 0.5, 500, 0.5),
+    Campo("plazo_tramo2_dias", "delivery_days.tiers.1.days", "operativos", "Plazo por m²: segundo tramo (días)", NUMERO, 30,
+          "Se actualiza solo el texto del plazo.", 1, 365, 1),
+    Campo("plazo_tramo3_dias", "delivery_days.tiers.2.days", "operativos", "Plazo por m²: pedidos más grandes (días)", NUMERO, 40,
+          "Para lo que pasa del segundo tramo. Se actualiza solo el texto del plazo.", 1, 365, 1),
     # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
     Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
     Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),
@@ -167,6 +177,8 @@ CAMPOS: tuple[Campo, ...] = (
 # {ruta del campo: [(ruta derivada, función del valor ya validado)]}
 DERIVADOS: dict[str, list] = {
     "iva.percentage": [("iva.multiplier", lambda p: round(1 + float(p) / 100, 4))],
+    **{f"delivery_days.tiers.{i}.days": [(f"delivery_days.tiers.{i}.display", lambda d: f"{int(d)} dias desde la toma de medidas")]
+       for i in range(3)},
     "delivery_days.default": [
         ("delivery_days.display", lambda d: f"{int(d)} dias desde la toma de medidas"),
     ],
