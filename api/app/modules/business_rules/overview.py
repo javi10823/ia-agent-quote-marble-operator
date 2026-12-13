@@ -207,7 +207,12 @@ def build_overview() -> dict:
                 _r("Generar crea el PDF para el cliente y el Excel para el taller, con el mismo nombre, y los sube a Drive. "
                    "Si después editás algo que aparece en el PDF (cliente, obra, plazo, piezas, localidad…), el presupuesto vuelve a Borrador y hay que generarlo de nuevo."),
                 _r("Las condiciones y formas de pago que lleva el PDF salen de la configuración de la empresa "
-                   "(textos de «Condiciones» y «Formas de pago»).", ("conditions", "company")),
+                   "(textos de «Condiciones» y «Formas de pago»).",
+                   ("conditions.general", "conditions.payment", "company.name", "company.subtitle", "company.address",
+                    "company.phone", "company.email")),
+                _r("Los edificios llevan además un PDF de condiciones de contratación (título, encabezado, ítems y plazo por defecto).",
+                   ("condiciones_edificio.title", "condiciones_edificio.header_line", "condiciones_edificio.items",
+                    "condiciones_edificio.default_plazo")),
             ],
         },
     ]
