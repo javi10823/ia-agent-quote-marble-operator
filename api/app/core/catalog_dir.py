@@ -112,7 +112,14 @@ async def _sync_catalogs_from_files(async_session):
             )
 
             db_updated = db_times.get(name)
+            # La config se edita desde la pantalla: una vez que existe en la base, el archivo NUNCA la
+            # pisa (un deploy reescribe el archivo y perdería lo que el operador cambió). Las claves
+            # nuevas del archivo entran igual por `_sync_config_keys`, sin tocar los valores existentes.
+            if name == "config" and db_updated is not None:
+                continue
             if db_updated is not None:
+                if isinstance(db_updated, str):  # SQLite (tests) devuelve texto
+                    db_updated = datetime.fromisoformat(db_updated)
                 # Make db_updated offset-aware if naive
                 if db_updated.tzinfo is None:
                     db_updated = db_updated.replace(tzinfo=timezone.utc)
