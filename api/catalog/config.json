@@ -166,6 +166,11 @@
       "m2": 5.12
     }
   },
+  "flete_frases": {
+    "_comment": "Frases del pedido que sacan el flete. Se editan en Configuración.",
+    "sin_flete": ["sin flete", "no necesita flete", "sin el flete", "sacar flete", "quitar flete", "remover flete", "eliminar flete", "sacar el flete", "quitar el flete", "ya no lleva flete"],
+    "retira_cliente": ["lo retiro", "retiro yo", "voy a buscar", "lo busco", "retira en fábrica", "retira en fabrica", "retiro en fábrica", "retiro en fabrica", "retiro en taller", "retiro en el taller", "retiro en la fábrica", "retiro en la fabrica", "retiro en marmolería", "retiro en marmoleria"]
+  },
   "building": {
     "_comment": "Reglas para obras de edificio",
     "flete_mesadas_per_trip": 6,

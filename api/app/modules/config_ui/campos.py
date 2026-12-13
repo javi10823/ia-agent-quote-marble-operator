@@ -16,6 +16,8 @@ from pathlib import Path
 # Los textos largos del PDF se toman del archivo como «el valor de siempre» (una sola copia).
 _ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config.json").read_text(encoding="utf-8"))
 
+from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, _RETIRA_EL_CLIENTE as _FLETE_RETIRA  # noqa: E402
+
 # Tipos de campo
 METROS = "metros"
 NUMERO = "numero"
@@ -149,6 +151,10 @@ CAMPOS: tuple[Campo, ...] = (
           "Se actualiza solo el texto del plazo.", 1, 365, 1),
     Campo("plazo_tramo3_dias", "delivery_days.tiers.2.days", "operativos", "Plazo por m²: pedidos más grandes (días)", NUMERO, 40,
           "Para lo que pasa del segundo tramo. Se actualiza solo el texto del plazo.", 1, 365, 1),
+    Campo("flete_frases_sin_flete", "flete_frases.sin_flete", "operativos", "Frases que sacan el flete", LISTA, list(_FLETE_SIN),
+          "Una frase por coma. Si el pedido la dice, el presupuesto va sin flete. Ej.: «sin flete», «sacar el flete»."),
+    Campo("flete_frases_retira_cliente", "flete_frases.retira_cliente", "operativos", "Frases de «el cliente retira»", LISTA, list(_FLETE_RETIRA),
+          "Sacan el flete solo si el pedido no pide flete en otra parte. Ej.: «lo retiro», «retira en fábrica». Un «retiro» de la mesada vieja no cuenta."),
     # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
     Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
     Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),
