@@ -282,3 +282,28 @@ test("material — va en su bloque arriba de los ambientes y el ambiguo se elige
   await expect(material.locator('[data-testid="material-principal"]')).toContainText("DELICATUS");
   await expect(material.locator('[data-testid="material-candidato"]')).toHaveCount(0);
 });
+
+test("lista de presupuestos del pedido — A, B, C, D con el actual marcado y los extras como nuevos", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-MATAMBIGUO/contexto");
+  const lista = page.locator('[data-testid="presupuestos-pedido"]');
+  await expect(lista).toBeVisible();
+  await expect(lista).toContainText("Presupuestos que vas a generar (4)");
+  for (const l of ["A", "B", "C", "D"]) await expect(lista.locator(`[data-testid="presupuesto-${l}"]`)).toBeVisible();
+  await expect(lista.locator('[data-testid="presupuesto-A"]')).toHaveAttribute("aria-current", "true");
+  await expect(lista.locator('[data-testid="presupuesto-A"]')).toContainText("estás editando este");
+  await expect(lista.locator('[data-testid="presupuesto-C"]')).toContainText("Vanitory opción 1");
+  await expect(lista.locator('[data-testid="presupuesto-C"]')).toContainText("calculado");
+  await expect(lista.locator('[data-testid="presupuesto-abrir-B"]')).toBeVisible();
+  await expect(lista.locator('[data-testid="presupuesto-abrir-A"]')).toHaveCount(0);
+  // Está debajo de los ambientes.
+  const yL = (await lista.boundingBox())!.y;
+  const yA = (await page.locator('[data-testid="context-ambientes"]').boundingBox())!.y;
+  expect(yL).toBeGreaterThan(yA);
+  // Un material extra aparece como presupuesto nuevo (E), que se crea al confirmar.
+  const material = page.locator('[data-testid="context-material"]');
+  await material.getByRole("button", { name: "GRANITO BLANCO DELICATUS", exact: true }).click();
+  await material.locator('[data-testid="material-extra-input"]').fill("paloma");
+  await material.locator('[data-testid="material-sugerido"]').first().click();
+  await expect(lista).toContainText("Presupuestos que vas a generar (5)");
+  await expect(lista.locator('[data-testid="presupuesto-E"]')).toContainText("se crea al confirmar");
+});
