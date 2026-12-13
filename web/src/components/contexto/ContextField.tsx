@@ -32,7 +32,18 @@ interface Props {
   onCommit: (value: string | number | boolean | null) => void;
 }
 
-export function ContextField({ name, label, hint, field, type = "text", maxLength, originLabel, readOnly = false, onAskChat, onCommit }: Props) {
+export function ContextField({
+  name,
+  label,
+  hint,
+  field,
+  type = "text",
+  maxLength,
+  originLabel,
+  readOnly = false,
+  onAskChat,
+  onCommit,
+}: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => formatForInput(field.value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,7 +107,14 @@ export function ContextField({ name, label, hint, field, type = "text", maxLengt
                 className="sub"
                 data-testid={`context-ask-${name}`}
                 onClick={() => onAskChat(label, displayValue)}
-                style={{ cursor: "pointer", background: "none", border: 0, padding: "0 0 0 6px", textDecoration: "underline", color: "inherit" }}
+                style={{
+                  cursor: "pointer",
+                  background: "none",
+                  border: 0,
+                  padding: "0 0 0 6px",
+                  textDecoration: "underline",
+                  color: "inherit",
+                }}
               >
                 · corregir con Valentina
               </button>

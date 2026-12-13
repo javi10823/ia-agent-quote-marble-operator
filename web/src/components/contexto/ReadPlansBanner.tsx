@@ -60,7 +60,9 @@ export function ReadPlansBanner({ quoteId }: { quoteId: string }) {
       if (Date.now() - t0 > MAX_WAIT_MS) {
         stop();
         setPhase("failed");
-        setError("Valentina no pudo armar el cálculo con esos planos. Cargá las piezas a mano o probá de nuevo.");
+        setError(
+          "Valentina no pudo armar el cálculo con esos planos. Cargá las piezas a mano o probá de nuevo.",
+        );
       }
     }, POLL_MS);
   }, [quoteId]);
@@ -71,18 +73,35 @@ export function ReadPlansBanner({ quoteId }: { quoteId: string }) {
     <div
       data-testid="read-plans-banner"
       style={{
-        display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between",
-        padding: "12px 14px", marginBottom: 16, border: "1px solid var(--line)", borderRadius: 10,
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 12,
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "12px 14px",
+        marginBottom: 16,
+        border: "1px solid var(--line)",
+        borderRadius: 10,
         background: "var(--surface)",
       }}
     >
       <div style={{ fontSize: 13, minWidth: 220, flex: 1 }}>
         {phase === "reading" ? (
-          <span role="status">Valentina está leyendo los planos… puede tardar un minuto. No cierres esta pantalla.</span>
+          <span role="status">
+            Valentina está leyendo los planos… puede tardar un minuto. No cierres esta pantalla.
+          </span>
         ) : (
           <>
-            El cliente adjuntó <strong>{files} plano{files === 1 ? "" : "s"}</strong> y todavía no se leyeron: faltan las medidas.
-            {error && <div role="alert" style={{ color: "var(--error)", marginTop: 4 }}>{error}</div>}
+            El cliente adjuntó{" "}
+            <strong>
+              {files} plano{files === 1 ? "" : "s"}
+            </strong>{" "}
+            y todavía no se leyeron: faltan las medidas.
+            {error && (
+              <div role="alert" style={{ color: "var(--error)", marginTop: 4 }}>
+                {error}
+              </div>
+            )}
           </>
         )}
       </div>

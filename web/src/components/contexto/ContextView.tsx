@@ -28,7 +28,8 @@ interface Props {
 }
 
 export function ContextView({ quoteId }: Props) {
-  const { context, state, error, fieldError, updateField, isDirty, editedCount } = useContextForm(quoteId);
+  const { context, state, error, fieldError, updateField, isDirty, editedCount } =
+    useContextForm(quoteId);
   const chat = useChatScoped(quoteId, "contexto");
   const chatOpen = chat.panelState !== "closed";
   // Texto que se carga en el chat al tocar «corregir con Valentina» en una fila: nombra el campo
@@ -123,19 +124,19 @@ export function ContextView({ quoteId }: Props) {
       }}
     >
       <div style={{ minWidth: 0 }}>
-      {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
-      <ContextForm
-        quoteId={quoteId}
-        context={context}
-        briefSummary={briefSummary}
-        isDirty={isDirty}
-        editedCount={editedCount}
-        saving={state === "saving"}
-        fieldError={fieldError}
-        onUpdateField={updateField}
-        onOpenChat={chat.open}
-        chatOpen={chatOpen}
-      />
+        {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
+        <ContextForm
+          quoteId={quoteId}
+          context={context}
+          briefSummary={briefSummary}
+          isDirty={isDirty}
+          editedCount={editedCount}
+          saving={state === "saving"}
+          fieldError={fieldError}
+          onUpdateField={updateField}
+          onOpenChat={chat.open}
+          chatOpen={chatOpen}
+        />
       </div>
       {chatOpen && (
         <ChatPanel

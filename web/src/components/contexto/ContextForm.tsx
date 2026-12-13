@@ -11,6 +11,7 @@
 "use client";
 
 import { MaterialesExtra } from "./MaterialesExtra";
+import { PresupuestosDelPedido } from "./PresupuestosDelPedido";
 import { usableBriefSummary } from "@/lib/contextBanner";
 
 import { useState } from "react";
@@ -710,6 +711,12 @@ export function ContextForm({
           ))}
         </section>
       )}
+
+      <PresupuestosDelPedido
+        quoteId={quoteId}
+        materialActual={String(context.material.value ?? "")}
+        extras={materialesExtra}
+      />
 
       {GROUPS.map((group) => (
         <div key={group.title}>

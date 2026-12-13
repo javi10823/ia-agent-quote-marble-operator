@@ -74,6 +74,8 @@ class QuoteDetailResponse(QuoteListResponse):
 
 class QuoteCompareItem(BaseModel):
     id: str
+    # Nombre del presupuesto («Cocina + Isla opción 1»): la pantalla del Paso 2 lo muestra en la lista del pedido.
+    project: Optional[str] = None
     material: Optional[str]
     total_ars: Optional[float]
     total_usd: Optional[float]
