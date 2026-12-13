@@ -1316,6 +1316,8 @@ export async function deriveMaterialForQuote(
    404 = no hay variantes todavía → lista vacía (no es error). */
 export interface QuoteVariant {
   id: string;
+  /** Nombre del presupuesto dentro del pedido («Cocina + Isla opción 1»). */
+  project?: string;
   material: string;
   total_ars: number;
   total_usd: number;
@@ -1417,6 +1419,7 @@ export async function listQuoteVariants(
   const data = (await response.json()) as { quotes?: Array<Record<string, unknown>> };
   return (data.quotes ?? []).map((q) => ({
     id: String(q.id ?? ""),
+    project: typeof q.project === "string" ? q.project : undefined,
     material: typeof q.material === "string" ? q.material : "",
     total_ars: typeof q.total_ars === "number" ? q.total_ars : 0,
     total_usd: typeof q.total_usd === "number" ? q.total_usd : 0,
@@ -1441,8 +1444,11 @@ export async function patchQuoteProject(
 
 export interface BusinessRule {
   text: string;
-  /** «valor»: dato configurable · «codigo»: regla fija del código. */
-  kind: "valor" | "codigo";
+  /** «pantalla»: se edita en Configuración · «archivo»: está en el archivo de configuración pero la
+   * pantalla todavía no lo muestra · «fijo»: regla escrita en el código. */
+  kind: "pantalla" | "archivo" | "fijo";
+  /** Rutas de config.json de las que sale la regla (vacío si es fija). */
+  claves?: string[];
 }
 export interface BusinessRulesSection {
   id: string;
