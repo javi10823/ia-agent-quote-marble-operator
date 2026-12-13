@@ -233,3 +233,27 @@ test("lista de materiales — se agrega uno del catálogo tocando la sugerencia 
   await box.locator('[data-testid="material-extra-quitar"]').click();
   await expect(box.locator('[data-testid="material-extra-item"]')).toHaveCount(0);
 });
+
+test("varios ambientes — lo contestado sigue a la vista, no hay «Pileta —» y se recuerda al recargar", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-AMBIENTES/contexto");
+  const cocina = page.locator('[data-testid="context-ambiente-cocina"]');
+  const bano = page.locator('[data-testid="context-ambiente-bano"]');
+  await expect(page.locator('[data-testid="context-ambiente-estado-cocina"]')).toContainText("falta");
+  await page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]').click();
+  await page.locator('[data-testid="context-falta-zocalo-cocina-no-lleva"]').click();
+  await page.locator('[data-testid="context-falta-pileta-bano-de-apoyo"]').click();
+  await page.locator('[data-testid="context-falta-zocalo-bano-s-5-cm"]').click();
+  // Todo contestado: las tarjetas siguen ahí, con lo elegido marcado y el estado «completo».
+  await expect(cocina).toBeVisible();
+  await expect(page.locator('[data-testid="context-ambiente-estado-cocina"]')).toContainText("completo");
+  await expect(page.locator('[data-testid="context-ambiente-estado-bano"]')).toContainText("completo");
+  await expect(page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(bano.locator('[aria-pressed="true"]')).toHaveCount(2);
+  // La tabla de abajo ya no tiene filas globales de pileta/zócalo que queden en «—».
+  await expect(page.locator('[data-testid="context-ambientes"]')).toBeVisible();
+  await expect(page.getByText("tipo + origen")).toHaveCount(0);
+  // Recargar no las pierde.
+  await page.reload();
+  await expect(page.locator('[data-testid="context-ambiente-estado-cocina"]')).toContainText("completo");
+  await expect(page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]')).toHaveAttribute("aria-pressed", "true");
+});

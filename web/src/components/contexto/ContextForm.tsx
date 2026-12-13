@@ -77,11 +77,28 @@ export const GROUPS: Group[] = [
 ];
 
 /** Datos que el presupuesto necesita sí o sí (los mismos que valida el backend). */
-const REQUERIDOS: Array<{ name: keyof ContextData; apiName: string; label: string; hint: string; type?: "text" | "boolean" | "opciones"; opciones?: string[] }> = [
+const REQUERIDOS: Array<{
+  name: keyof ContextData;
+  apiName: string;
+  label: string;
+  hint: string;
+  type?: "text" | "boolean" | "opciones";
+  opciones?: string[];
+}> = [
   { name: "cliente", apiName: "client_name", label: "Cliente", hint: "arquitecta / razón social" },
   { name: "project", apiName: "project", label: "Obra", hint: "título del sector en el PDF" },
-  { name: "material", apiName: "material", label: "Material", hint: "piedra o engineered, como figura en el catálogo" },
-  { name: "localidad", apiName: "localidad", label: "Localidad", hint: "obra · ciudad (define el flete)" },
+  {
+    name: "material",
+    apiName: "material",
+    label: "Material",
+    hint: "piedra o engineered, como figura en el catálogo",
+  },
+  {
+    name: "localidad",
+    apiName: "localidad",
+    label: "Localidad",
+    hint: "obra · ciudad (define el flete)",
+  },
   { name: "anafe", apiName: "anafe", label: "Anafe", hint: "¿lleva anafe?", type: "boolean" },
   {
     name: "pileta",
@@ -118,7 +135,11 @@ function FaltaCampo({
         {def.label} <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {def.hint}</span>
       </label>
       {def.type === "opciones" ? (
-        <div role="group" aria-label={def.label} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div
+          role="group"
+          aria-label={def.label}
+          style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+        >
           {(def.opciones ?? []).map((op) => (
             <button
               key={op}
@@ -160,7 +181,16 @@ function FaltaCampo({
             onKeyDown={(e) => {
               if (e.key === "Enter" && draft.trim()) onCommit(draft.trim());
             }}
-            style={{ minHeight: 44, flex: "1 1 260px", background: "var(--bg-muted, #151a20)", color: "inherit", border: `1px solid ${invalid ? "var(--error)" : "var(--line, rgba(255,255,255,.2))"}`, borderRadius: 8, padding: "0 12px", font: "inherit" }}
+            style={{
+              minHeight: 44,
+              flex: "1 1 260px",
+              background: "var(--bg-muted, #151a20)",
+              color: "inherit",
+              border: `1px solid ${invalid ? "var(--error)" : "var(--line, rgba(255,255,255,.2))"}`,
+              borderRadius: 8,
+              padding: "0 12px",
+              font: "inherit",
+            }}
           />
           <button
             type="button"
@@ -174,7 +204,11 @@ function FaltaCampo({
           </button>
         </div>
       )}
-      {invalid && <div style={{ color: "var(--error)", fontSize: 13 }}>Revisá este dato: el sistema no lo aceptó.</div>}
+      {invalid && (
+        <div style={{ color: "var(--error)", fontSize: 13 }}>
+          Revisá este dato: el sistema no lo aceptó.
+        </div>
+      )}
     </div>
   );
 }
@@ -189,27 +223,39 @@ function FilaAmbiente({
   amb,
   resp,
   invalid,
+  completo,
   onChange,
 }: {
   amb: AmbienteContexto;
   resp: RespAmb;
   invalid: Set<string>;
+  completo: boolean;
   onChange: (cambio: RespAmb) => void;
 }) {
   const grupo = (srv: "pileta" | "zocalo", opciones: string[], etiqueta: string) => (
     <div data-testid={`context-falta-${srv}-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
       <div style={{ fontWeight: 600, fontSize: 14 }}>
         {etiqueta}
-        {invalid.has(`${srv}:${amb.clave}`) && <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>}
+        {invalid.has(`${srv}:${amb.clave}`) && (
+          <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>
+        )}
       </div>
-      <div role="group" aria-label={`${etiqueta} · ${amb.etiqueta}`} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div
+        role="group"
+        aria-label={`${etiqueta} · ${amb.etiqueta}`}
+        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+      >
         {opciones.map((op) => (
           <button
             key={op}
             type="button"
             className="btn"
             aria-pressed={resp[srv] === op}
-            style={{ minHeight: 44, minWidth: 88, ...(resp[srv] === op ? { outline: "2px solid var(--accent, #4ade80)" } : {}) }}
+            style={{
+              minHeight: 44,
+              minWidth: 88,
+              ...(resp[srv] === op ? { outline: "2px solid var(--accent, #4ade80)" } : {}),
+            }}
             data-testid={`context-falta-${srv}-${amb.clave}-${op.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
             onClick={() => onChange({ [srv]: op })}
           >
@@ -220,9 +266,29 @@ function FilaAmbiente({
     </div>
   );
   return (
-    <div data-testid={`context-ambiente-${amb.clave}`} style={{ display: "grid", gap: 10, padding: "10px 0", borderTop: "1px solid var(--line, rgba(255,255,255,.12))" }}>
+    <div
+      data-testid={`context-ambiente-${amb.clave}`}
+      style={{
+        display: "grid",
+        gap: 10,
+        padding: "10px 0",
+        borderTop: "1px solid var(--line, rgba(255,255,255,.12))",
+      }}
+    >
       <div style={{ fontWeight: 700 }}>
-        {amb.etiqueta} <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {amb.piezas.join(", ")}</span>
+        {amb.etiqueta}{" "}
+        <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>· {amb.piezas.join(", ")}</span>
+        <span
+          data-testid={`context-ambiente-estado-${amb.clave}`}
+          style={{
+            marginLeft: 8,
+            fontWeight: 400,
+            fontSize: 13,
+            color: completo ? "var(--ok, #4ade80)" : "var(--warn, #f59e0b)",
+          }}
+        >
+          {completo ? "✓ completo" : "⚠ falta contestar"}
+        </span>
       </div>
       {amb.servicios.includes("pileta") && grupo("pileta", PILETAS, "Pileta")}
       {amb.servicios.includes("zocalo") && grupo("zocalo", ZOCALOS, "Zócalo")}
@@ -230,16 +296,26 @@ function FilaAmbiente({
         <div data-testid={`context-falta-anafe-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>
             Anafe
-            {invalid.has(`anafe:${amb.clave}`) && <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>}
+            {invalid.has(`anafe:${amb.clave}`) && (
+              <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>
+            )}
           </div>
-          <div role="group" aria-label={`Anafe · ${amb.etiqueta}`} style={{ display: "flex", gap: 8 }}>
+          <div
+            role="group"
+            aria-label={`Anafe · ${amb.etiqueta}`}
+            style={{ display: "flex", gap: 8 }}
+          >
             {[true, false].map((v) => (
               <button
                 key={String(v)}
                 type="button"
                 className="btn"
                 aria-pressed={resp.anafe === v}
-                style={{ minHeight: 44, minWidth: 88, ...(resp.anafe === v ? { outline: "2px solid var(--accent, #4ade80)" } : {}) }}
+                style={{
+                  minHeight: 44,
+                  minWidth: 88,
+                  ...(resp.anafe === v ? { outline: "2px solid var(--accent, #4ade80)" } : {}),
+                }}
                 data-testid={`context-falta-anafe-${amb.clave}-${v ? "si" : "no"}`}
                 onClick={() => onChange({ anafe: v })}
               >
@@ -289,10 +365,33 @@ export function ContextForm({
   const ambientes = context.ambientes ?? [];
   const porAmbiente = ambientes.length >= 2;
   const anafeEnAmbientes = porAmbiente && ambientes.some((a) => a.servicios.includes("anafe"));
-  const [respAmb, setRespAmb] = useState<Record<string, RespAmb>>({});
+  // Lo contestado por ambiente se recuerda al recargar o cambiar de presupuesto (hasta confirmar).
+  const claveAmb = `ctx-amb:${quoteId}`;
+  const [respAmb, setRespAmbEstado] = useState<Record<string, RespAmb>>(() => {
+    try {
+      return typeof window === "undefined"
+        ? {}
+        : JSON.parse(window.sessionStorage.getItem(claveAmb) ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const setRespAmb = (fn: (prev: Record<string, RespAmb>) => Record<string, RespAmb>) =>
+    setRespAmbEstado((prev) => {
+      const next = fn(prev);
+      try {
+        window.sessionStorage.setItem(claveAmb, JSON.stringify(next));
+      } catch {
+        /* sin almacenamiento: queda en memoria */
+      }
+      return next;
+    });
   // Otros materiales para las mismas piezas: cada uno genera su propio presupuesto al confirmar.
   const [materialesExtra, setMaterialesExtra] = useState<string[]>([]);
-  const respDe = (a: AmbienteContexto): RespAmb => ({ ...a.respuestas, ...(respAmb[a.clave] ?? {}) });
+  const respDe = (a: AmbienteContexto): RespAmb => ({
+    ...a.respuestas,
+    ...(respAmb[a.clave] ?? {}),
+  });
   const faltanAmb = new Set<string>();
   if (porAmbiente) {
     for (const a of ambientes) {
@@ -303,7 +402,11 @@ export function ContextForm({
     }
   }
   const faltan = REQUERIDOS.filter((r) => {
-    if (porAmbiente && (r.name === "pileta" || r.name === "zocalo" || (r.name === "anafe" && anafeEnAmbientes))) return false;
+    if (
+      porAmbiente &&
+      (r.name === "pileta" || r.name === "zocalo" || (r.name === "anafe" && anafeEnAmbientes))
+    )
+      return false;
     const f = context[r.name];
     if (r.type === "boolean") return f.origin === "FALTA" && f.edited !== true;
     // Material que no se pudo identificar con seguridad: se pregunta entre los más parecidos.
@@ -312,13 +415,26 @@ export function ContextForm({
   }).map((r) => {
     const f = context[r.name];
     return r.name === "material" && f.opciones?.length
-      ? { ...r, type: "opciones" as const, opciones: f.opciones, hint: `no sé cuál es «${f.value ?? ""}» · elegí uno` }
+      ? {
+          ...r,
+          type: "opciones" as const,
+          opciones: f.opciones,
+          hint: `no sé cuál es «${f.value ?? ""}» · elegí uno`,
+        }
       : r;
   });
   const pendientesMaterial = faltan.some((r) => r.name === "material");
   const marcados = new Set(serverFaltantes.map((f) => f.campo));
-  const marcadosAmb = new Set(serverFaltantes.filter((f) => f.ambiente).map((f) => `${f.campo}:${f.ambiente}`));
+  const marcadosAmb = new Set(
+    serverFaltantes.filter((f) => f.ambiente).map((f) => `${f.campo}:${f.ambiente}`),
+  );
   const pendientes = faltan.length + faltanAmb.size;
+  const nombreSrv: Record<string, string> = { pileta: "pileta", zocalo: "zócalo", anafe: "anafe" };
+  const faltanAmbTexto = Array.from(faltanAmb).map((k) => {
+    const [srv, clave] = k.split(":");
+    const a = ambientes.find((x) => x.clave === clave);
+    return `${nombreSrv[srv] ?? srv} de ${(a?.etiqueta ?? clave).toLowerCase()}`;
+  });
 
   // Sub-PR sprint-4/despiece-real-wire · cierra el gap del botón confirmar.
   // Antes: solo `router.push(/despiece)` · no triggereaba el segundo agent
@@ -349,7 +465,9 @@ export function ContextForm({
               ...(respDe(a).anafe !== undefined ? { anafe: respDe(a).anafe } : {}),
             })),
             // Con un solo ambiente que lleva anafe, sigue siendo una respuesta común.
-            ...(!anafeEnAmbientes && !(anafe.origin === "FALTA" && anafe.edited !== true) ? { anafe: anafe.value } : {}),
+            ...(!anafeEnAmbientes && !(anafe.origin === "FALTA" && anafe.edited !== true)
+              ? { anafe: anafe.value }
+              : {}),
           }
         : {
             pileta: t(context.pileta.value),
@@ -368,13 +486,16 @@ export function ContextForm({
     try {
       await confirmContext(quoteId, datosParaConfirmar());
       const payload = JSON.stringify({ answers: [] });
-      const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${payload}`, "contexto", { flow: true });
+      const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${payload}`, "contexto", {
+        flow: true,
+      });
       const reader = stream.getReader();
       let rechazo: string | null = null;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto")) rechazo = value.content;
+        if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto"))
+          rechazo = value.content;
       }
       if (rechazo) throw new Error(rechazo);
       router.push(`/quotes/${quoteId}/despiece`);
@@ -427,16 +548,20 @@ export function ContextForm({
           ) : pendientes > 0 ? (
             <>
               <em>Valentina</em> extrajo del brief y del plano
-              {usableBriefSummary(briefSummary) ? `: ${usableBriefSummary(briefSummary)}` : " todo lo que pudo"}. Solo te
-              pido {pendientes === 1 ? "el dato" : "los datos"} que no aparecían.
-              <div className="sub">El resto ya está cargado abajo: revisalo y editá lo que haga falta.</div>
+              {usableBriefSummary(briefSummary)
+                ? `: ${usableBriefSummary(briefSummary)}`
+                : " todo lo que pudo"}
+              . Solo te pido {pendientes === 1 ? "el dato" : "los datos"} que no aparecían.
+              <div className="sub">
+                El resto ya está cargado abajo: revisalo y editá lo que haga falta.
+              </div>
             </>
           ) : (
             <>
               {usableBriefSummary(briefSummary) ? (
                 <>
-                  <em>Valentina</em> extrajo del brief: {usableBriefSummary(briefSummary)}. Revisalo y editá lo que
-                  haga falta.
+                  <em>Valentina</em> extrajo del brief: {usableBriefSummary(briefSummary)}. Revisalo
+                  y editá lo que haga falta.
                 </>
               ) : (
                 <>
@@ -477,7 +602,8 @@ export function ContextForm({
             ⚠ Para seguir necesito {pendientes === 1 ? "este dato" : "estos datos"}
           </div>
           <div className="mr-text">
-            No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si querés.
+            No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si
+            querés.
           </div>
           {faltan.map((r) => (
             <FaltaCampo
@@ -487,27 +613,54 @@ export function ContextForm({
               onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
             />
           ))}
-          {porAmbiente &&
-            ambientes.map((a) => (
-              <FilaAmbiente
-                key={a.clave}
-                amb={a}
-                resp={respDe(a)}
-                invalid={new Set(Array.from(faltanAmb).filter((k) => marcadosAmb.has(k)))}
-                onChange={(cambio) => setRespAmb((prev) => ({ ...prev, [a.clave]: { ...(prev[a.clave] ?? {}), ...cambio } }))}
-              />
-            ))}
+          {faltanAmb.size > 0 && (
+            <div className="mr-text" data-testid="context-missing-ambientes">
+              Faltan datos de los ambientes (abajo): {faltanAmbTexto.join(", ")}.
+            </div>
+          )}
           {serverFaltantes
             .filter((f) => !f.ambiente && !faltan.some((r) => r.apiName === f.campo))
             .map((f) => (
-              <div key={f.code} data-testid={`context-server-error-${f.campo}`} style={{ color: "var(--error)", fontSize: 14 }}>
+              <div
+                key={f.code}
+                data-testid={`context-server-error-${f.campo}`}
+                style={{ color: "var(--error)", fontSize: 14 }}
+              >
                 {f.mensaje}
               </div>
             ))}
         </section>
       )}
 
-      {String(context.material.value ?? "").trim() !== "" || (context.material.opciones?.length ?? 0) > 0 ? (
+      {porAmbiente && (
+        <section data-testid="context-ambientes" style={{ display: "grid", gap: 4 }}>
+          <div className="ctx-group-head">
+            <span>Ambientes · pileta, zócalo y anafe de cada uno</span>
+            <span className="ctx-count">
+              {ambientes.length - new Set(Array.from(faltanAmb).map((k) => k.split(":")[1])).size}{" "}
+              de {ambientes.length} completos
+            </span>
+          </div>
+          {ambientes.map((a) => (
+            <FilaAmbiente
+              key={a.clave}
+              amb={a}
+              resp={respDe(a)}
+              invalid={new Set(Array.from(faltanAmb).filter((k) => marcadosAmb.has(k)))}
+              completo={!Array.from(faltanAmb).some((k) => k.endsWith(`:${a.clave}`))}
+              onChange={(cambio) =>
+                setRespAmb((prev) => ({
+                  ...prev,
+                  [a.clave]: { ...(prev[a.clave] ?? {}), ...cambio },
+                }))
+              }
+            />
+          ))}
+        </section>
+      )}
+
+      {String(context.material.value ?? "").trim() !== "" ||
+      (context.material.opciones?.length ?? 0) > 0 ? (
         <MaterialesExtra
           principal={pendientesMaterial ? "" : String(context.material.value ?? "")}
           candidatos={context.material.opciones ?? []}
@@ -520,7 +673,20 @@ export function ContextForm({
         <div key={group.title}>
           <div className="ctx-group-head">
             <span>{group.title}</span>
-            <span className="ctx-count">{group.fields.length} campos</span>
+            <span className="ctx-count">
+              {
+                group.fields.filter(
+                  (f) =>
+                    !(
+                      porAmbiente &&
+                      (f.name === "pileta" ||
+                        f.name === "zocalo" ||
+                        (f.name === "anafe" && anafeEnAmbientes))
+                    ),
+                ).length
+              }{" "}
+              campos
+            </span>
           </div>
           <div className="etable cols-220-1fr-140-60 mb-16">
             <div className="colh">
@@ -529,23 +695,33 @@ export function ContextForm({
               <div>Origen</div>
               <div />
             </div>
-            {group.fields.map((f) => (
-              <ContextField
-                key={f.name}
-                name={f.name}
-                label={f.label}
-                hint={f.hint}
-                type={f.type}
-                maxLength={f.name === "project" ? 500 : undefined}
-                field={context[f.name]}
-                originLabel={
-                  f.name === "project" && context.project.origin === "INFERIDO"
-                    ? "SUGERIDO"
-                    : undefined
-                }
-                onCommit={(value) => onUpdateField(f.name, value as ContextData[typeof f.name])}
-              />
-            ))}
+            {group.fields
+              .filter(
+                (f) =>
+                  !(
+                    porAmbiente &&
+                    (f.name === "pileta" ||
+                      f.name === "zocalo" ||
+                      (f.name === "anafe" && anafeEnAmbientes))
+                  ),
+              )
+              .map((f) => (
+                <ContextField
+                  key={f.name}
+                  name={f.name}
+                  label={f.label}
+                  hint={f.hint}
+                  type={f.type}
+                  maxLength={f.name === "project" ? 500 : undefined}
+                  field={context[f.name]}
+                  originLabel={
+                    f.name === "project" && context.project.origin === "INFERIDO"
+                      ? "SUGERIDO"
+                      : undefined
+                  }
+                  onCommit={(value) => onUpdateField(f.name, value as ContextData[typeof f.name])}
+                />
+              ))}
           </div>
         </div>
       ))}
@@ -571,13 +747,21 @@ export function ContextForm({
           data-testid="confirm-context"
           onClick={handleConfirm}
           disabled={confirming || saving || pendientes > 0}
-          title={pendientes > 0 ? `Falta: ${[...faltan.map((f) => f.label), ...Array.from(faltanAmb)].join(", ")}` : undefined}
+          title={
+            pendientes > 0
+              ? `Falta: ${[...faltan.map((f) => f.label), ...faltanAmbTexto].join(", ")}`
+              : undefined
+          }
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
         {pendientes > 0 && (
-          <div data-testid="context-confirm-reason" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}>
-            Para continuar completá: {[...faltan.map((f) => f.label), ...ambientes.filter((a) => Array.from(faltanAmb).some((k) => k.endsWith(`:${a.clave}`))).map((a) => `pileta/zócalo de ${a.etiqueta.toLowerCase()}`)].join(", ")}.
+          <div
+            data-testid="context-confirm-reason"
+            style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}
+          >
+            Para continuar completá:{" "}
+            {[...faltan.map((f) => f.label), ...faltanAmbTexto].join(", ")}.
           </div>
         )}
         {confirmError && (
