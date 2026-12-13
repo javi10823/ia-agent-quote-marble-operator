@@ -29,6 +29,7 @@ CLAVES_RETIRADAS = (
     "delivery_days.range_min",
     "delivery_days.range_max",
     "pricing",
+    "defaults.delivery_zone_sku",
 )
 
 # Keep CATALOG_DIR for backward compat (templates, etc.)

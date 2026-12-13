@@ -1471,7 +1471,9 @@ def _con_cache_en_historial(messages: list[dict]) -> list[dict]:
     return [*messages[:-1], {**ultimo, "content": bloques}]
 
 
-def _get_stable_text() -> str:
+def _get_stable_text_base() -> str:
+    """Parte fija del prompt (CONTEXT.md + reglas + ejemplos), leída una vez. Lo que se edita en
+    Configuración entra en `_get_stable_text()`, que se arma en cada pedido."""
     global _stable_text_cache
     if _stable_text_cache is not None:
         return _stable_text_cache
@@ -1507,19 +1509,27 @@ def _get_stable_text() -> str:
         if matches:
             core_rules.append(f"## Ejemplo: {matches[0].stem}\n\n{matches[0].read_text(encoding='utf-8')}")
 
-    # Inject config.json values so Valentina has the real defaults (not hardcoded)
-    try:
-        import json as _json
-        _config = _json.loads((BASE_DIR / "catalog" / "config.json").read_text(encoding="utf-8"))
-        _delivery = _config.get("delivery_days", {}).get("display", "30 dias desde la toma de medidas")
-        config_block = f"## Valores actuales de config.json\n\n- **Plazo de entrega default:** {_delivery}\n- SIEMPRE usar este valor cuando el operador no especifica plazo. NUNCA inventar otro."
-        core_rules.append(config_block)
-    except Exception:
-        pass
-
     _stable_text_cache = "\n\n---\n\n".join([context] + core_rules)
     logging.info(f"System prompt stable text cached ({len(_stable_text_cache)} chars, includes 5 core examples)")
     return _stable_text_cache
+
+
+def _con_divisor_vivo(texto: str) -> str:
+    """El «÷1.05» de edificios que escriben las reglas se cambia por el divisor vigente
+    (`building.divisor_mano_de_obra`). Con el valor de siempre el texto queda idéntico."""
+    from app.core.company_config import divisor_mano_de_obra_edificio
+    d = divisor_mano_de_obra_edificio()
+    if d == 1.05:
+        return texto
+    return re.sub(r"(?<![\d.])1\.05(?!\d)", f"{d:g}", texto)
+
+
+def _get_stable_text() -> str:
+    """Prompt estable: la parte fija + lo vigente de Configuración (plazo y divisor de edificios)."""
+    plazo = _cfg("delivery_days.display", None) or "30 dias desde la toma de medidas"
+    bloque = (f"## Valores actuales de Configuración\n\n- **Plazo de entrega default:** {plazo}\n"
+              "- SIEMPRE usar este valor cuando el operador no especifica plazo. NUNCA inventar otro.")
+    return _con_divisor_vivo(_get_stable_text_base()) + "\n\n---\n\n" + bloque
 
 
 def _read_cached_file(path) -> str:
@@ -1544,7 +1554,7 @@ def build_system_prompt(has_plan: bool = False, is_building: bool = False, user_
     if is_building:
         bldg_path = rules_dir / "quote-process-buildings.md"
         if bldg_path.exists():
-            conditional_parts.append(f"## {bldg_path.stem}\n\n{_read_cached_file(bldg_path)}")
+            conditional_parts.append(f"## {bldg_path.stem}\n\n{_con_divisor_vivo(_read_cached_file(bldg_path))}")
 
     if has_plan:
         # PR #25 — plan-reader-v1.md es el prompt canónico de lectura de
