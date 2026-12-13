@@ -23,9 +23,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_32_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 32
-    assert len(rutas_en_pantalla()) == 32 + 2          # + iva.multiplier y delivery_days.display (derivados)
+def test_hay_43_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 43
+    assert len(rutas_en_pantalla()) == 43 + 2          # + iva.multiplier y delivery_days.display (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -47,12 +47,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_32_campos_con_su_valor(client):
+async def test_get_devuelve_los_43_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
-    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales"]
-    assert len(data["campos"]) == 32
+    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "pdf"]
+    assert len(data["campos"]) == 43
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -150,3 +150,43 @@ def test_iva_y_plazo_tienen_limites():
     for ruta, malo in (("iva.percentage", 80), ("iva.percentage", -1), ("delivery_days.default", 0), ("delivery_days.default", 2.5)):
         with pytest.raises(ValueError):
             validar(POR_RUTA[ruta], malo)
+
+
+def test_textos_largos_y_lineas_se_limpian_y_validan():
+    cond = POR_RUTA["conditions.general"]
+    assert validar(cond, "  *UNO  \n*DOS   \n") == "*UNO\n*DOS"
+    items = POR_RUTA["condiciones_edificio.items"]
+    assert validar(items, [" A {plazo} ", "", "B"]) == ["A {plazo}", "B"]
+    for campo, malo in ((cond, ""), (cond, "x" * 3001), (items, []), (items, [""]), (items, "texto"), (items, ["x" * 601])):
+        with pytest.raises(ValueError):
+            validar(campo, malo)
+
+
+def test_las_variables_de_las_condiciones_de_edificio_se_controlan():
+    items = POR_RUTA["condiciones_edificio.items"]
+    assert validar(items, ["{cliente} {obra} {fecha} {plazo}"])
+    for malo in ("{clientee}", "{0}", "{cliente", "{}", "{cliente.__class__}"):
+        with pytest.raises(ValueError):
+            validar(items, [malo])
+    # el texto sin variables (empresa) no se controla
+    validar(POR_RUTA["company.name"], "D'ANGELO {x}")
+
+
+@pytest.mark.asyncio
+async def test_el_pdf_de_condiciones_usa_lo_editado(client, db_engine, monkeypatch):
+    from app.modules.agent.tools import condiciones_tool
+
+    factory = await _sembrar(db_engine, {"condiciones_edificio": {"title": "VIEJO", "header_line": "x", "items": ["a"], "default_plazo": "p"}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {
+        "condiciones_edificio.title": "TÍTULO NUEVO", "condiciones_edificio.items": ["Entrega {plazo} para {cliente}"]}})
+    assert r.status_code == 200, r.text
+    cfg = await _leer(factory)
+    monkeypatch.setattr(company_config, "_cache", cfg)
+    monkeypatch.setattr(company_config, "_cache_ts", None)
+
+    class _Q:
+        client_name, project = "ACME", "Torre"
+
+    d = condiciones_tool._build_data(_Q(), plazo_override="45 dias")
+    assert d["title"] == "TÍTULO NUEVO" and d["items"] == ["Entrega 45 dias para ACME"]

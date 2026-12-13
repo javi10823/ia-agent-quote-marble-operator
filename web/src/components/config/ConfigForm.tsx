@@ -26,7 +26,7 @@ const igual = (a: Valor, b: Valor) => JSON.stringify(a) === JSON.stringify(b);
 const aLista = (texto: string): string[] => texto.split(",").map((x) => x.trim()).filter(Boolean);
 
 function formatValue(c: ConfigCampo, value: Valor): string {
-  if (Array.isArray(value)) return value.join(", ");
+  if (Array.isArray(value)) return c.tipo === "lineas" ? value.join(" / ") : value.join(", ");
   if (typeof value === "boolean") return value ? "sí" : "no";
   if (c.tipo === "metros") return `${Number(value).toFixed(2)} m`;
   if (c.tipo === "porcentaje") return `${value}%`;
@@ -106,7 +106,7 @@ export function ConfigForm() {
   const rowsToDiff = diffRows(visibles, original, draft);
   const hasChanges = rowsToDiff.length > 0;
   const hasInvalid = visibles.some(
-    (c) => (esNumerico(c) && fueraDeRango(c, draft[c.ruta])) || (c.tipo === "lista" && (draft[c.ruta] as string[]).length === 0),
+    (c) => (esNumerico(c) && fueraDeRango(c, draft[c.ruta])) || ((c.tipo === "lista" || c.tipo === "lineas") && (draft[c.ruta] as string[]).length === 0),
   );
 
   const handleField = (c: ConfigCampo, value: Valor) => {
@@ -220,6 +220,19 @@ export function ConfigForm() {
                             handleField(c, aLista(e.target.value));
                           }}
                           aria-invalid={serverError || (val as string[]).length === 0 ? "true" : "false"}
+                        />
+                      ) : c.tipo === "texto_largo" || c.tipo === "lineas" ? (
+                        <textarea
+                          id={id}
+                          data-testid={`config-input-${c.id}`}
+                          className="input"
+                          rows={c.tipo === "lineas" ? 8 : 6}
+                          value={listaTexto[c.ruta] ?? (Array.isArray(val) ? val.join("\n") : (val as string))}
+                          onChange={(e) => {
+                            setListaTexto((t) => ({ ...t, [c.ruta]: e.target.value }));
+                            handleField(c, c.tipo === "lineas" ? e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) : e.target.value);
+                          }}
+                          aria-invalid={serverError ? "true" : "false"}
                         />
                       ) : c.tipo === "texto" ? (
                         <input

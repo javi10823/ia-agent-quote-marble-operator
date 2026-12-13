@@ -8,7 +8,13 @@ la etiqueta «editable en pantalla» de Reglas de negocio salen de esta lista.
 """
 from __future__ import annotations
 
+import json
+import string
 from dataclasses import dataclass
+from pathlib import Path
+
+# Los textos largos del PDF se toman del archivo como «el valor de siempre» (una sola copia).
+_ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config.json").read_text(encoding="utf-8"))
 
 # Tipos de campo
 METROS = "metros"
@@ -16,6 +22,8 @@ NUMERO = "numero"
 PORCENTAJE = "porcentaje"
 TEXTO = "texto"
 SI_NO = "si_no"
+TEXTO_LARGO = "texto_largo"   # texto de varias líneas (condiciones del PDF)
+LINEAS = "lineas"             # lista de textos, uno por línea (ítems de las condiciones de edificio)
 LISTA = "lista"   # lista de palabras (materiales): se guarda como lista de textos en minúscula
 
 
@@ -40,6 +48,8 @@ class Campo:
     paso: float | None = None
     # Oculto: la pantalla de producción no lo muestra todavía (la clave está, pero se decide aparte).
     oculto: bool = False
+    # Textos con {variables}: solo se aceptan estas (otra rompería la generación del PDF).
+    variables: tuple[str, ...] | None = None
 
 
 SECCIONES: tuple[Seccion, ...] = (
@@ -49,6 +59,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("costing", "Costing", False),
     Seccion("edificios", "Edificios", False),
     Seccion("materiales", "Materiales y placas", False),
+    Seccion("pdf", "Textos del PDF", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -128,6 +139,26 @@ CAMPOS: tuple[Campo, ...] = (
           "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
     Campo("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", SI_NO, False,
           "Activada: el plazo por defecto se reemplaza por el de la tabla de tramos (hoy 20 / 30 / 40 días; la tabla se edita en el archivo)."),
+    # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
+    Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
+    Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),
+    Campo("empresa_direccion", "company.address", "pdf", "Empresa: dirección", TEXTO, _ARCHIVO["company"]["address"]),
+    Campo("empresa_telefono", "company.phone", "pdf", "Empresa: teléfono", TEXTO, _ARCHIVO["company"]["phone"]),
+    Campo("empresa_email", "company.email", "pdf", "Empresa: email", TEXTO, _ARCHIVO["company"]["email"]),
+    Campo("condiciones_generales", "conditions.general", "pdf", "Condiciones generales", TEXTO_LARGO, _ARCHIVO["conditions"]["general"],
+          "Sale al pie del presupuesto. Una condición por línea (empezá cada una con *)."),
+    Campo("condiciones_pago", "conditions.payment", "pdf", "Formas de pago", TEXTO_LARGO, _ARCHIVO["conditions"]["payment"],
+          "Sale al pie del presupuesto. Una condición por línea."),
+    Campo("edificio_cond_titulo", "condiciones_edificio.title", "pdf", "Condiciones de edificio: título", TEXTO,
+          _ARCHIVO["condiciones_edificio"]["title"]),
+    Campo("edificio_cond_encabezado", "condiciones_edificio.header_line", "pdf", "Condiciones de edificio: encabezado", TEXTO,
+          _ARCHIVO["condiciones_edificio"]["header_line"], "Podés usar {cliente}, {obra} y {fecha}.",
+          variables=("cliente", "obra", "fecha", "plazo")),
+    Campo("edificio_cond_items", "condiciones_edificio.items", "pdf", "Condiciones de edificio: ítems", LINEAS,
+          _ARCHIVO["condiciones_edificio"]["items"], "Un ítem por línea. Podés usar {cliente}, {obra}, {fecha} y {plazo}.",
+          variables=("cliente", "obra", "fecha", "plazo")),
+    Campo("edificio_cond_plazo", "condiciones_edificio.default_plazo", "pdf", "Condiciones de edificio: plazo por defecto", TEXTO,
+          _ARCHIVO["condiciones_edificio"]["default_plazo"], "Es lo que reemplaza a {plazo} cuando el pedido no escribe uno."),
     Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
           "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
 )
@@ -153,6 +184,18 @@ def rutas_en_pantalla() -> frozenset[str]:
     return frozenset(rutas)
 
 
+def _chequear_variables(campo: Campo, texto: str) -> None:
+    """Un texto con {variables} solo puede usar las permitidas y con llaves bien cerradas."""
+    if campo.variables is None:
+        return
+    try:
+        usadas = {n for _, n, _, _ in string.Formatter().parse(texto) if n is not None}
+    except ValueError:
+        raise ValueError("las llaves { } no están bien cerradas") from None
+    if any(not n.isidentifier() for n in usadas) or usadas - set(campo.variables):
+        raise ValueError("solo se pueden usar " + ", ".join("{" + v + "}" for v in campo.variables))
+
+
 def validar(campo: Campo, valor: object) -> object:
     """Devuelve el valor limpio o levanta ValueError con un mensaje para el operador."""
     if campo.tipo == SI_NO:
@@ -164,7 +207,25 @@ def validar(campo: Campo, valor: object) -> object:
             raise ValueError("no puede estar vacío")
         if len(valor) > 200:
             raise ValueError("es demasiado largo (máx. 200 caracteres)")
+        _chequear_variables(campo, valor)
         return valor.strip()
+    if campo.tipo == TEXTO_LARGO:
+        if not isinstance(valor, str) or not valor.strip():
+            raise ValueError("no puede estar vacío")
+        if len(valor) > 3000:
+            raise ValueError("es demasiado largo (máx. 3000 caracteres)")
+        return "\n".join(l.rstrip() for l in valor.strip().splitlines())
+    if campo.tipo == LINEAS:
+        if not isinstance(valor, list) or not all(isinstance(x, str) for x in valor):
+            raise ValueError("tiene que ser una lista de textos")
+        limpias = [x.strip() for x in valor if x.strip()]
+        if not limpias:
+            raise ValueError("tiene que tener al menos un ítem")
+        if len(limpias) > 30 or any(len(x) > 600 for x in limpias):
+            raise ValueError("demasiados ítems o alguno es demasiado largo (máx. 600 caracteres)")
+        for x in limpias:
+            _chequear_variables(campo, x)
+        return limpias
     if campo.tipo == LISTA:
         if not isinstance(valor, list) or not all(isinstance(x, str) for x in valor):
             raise ValueError("tiene que ser una lista de palabras")
