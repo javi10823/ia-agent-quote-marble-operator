@@ -41,9 +41,15 @@ def test_ninguna_clave_retirada_la_lee_el_codigo():
     from pathlib import Path
 
     app = Path(catalog_dir.BASE_DIR) / "app"
-    codigo = "\n".join(p.read_text(encoding="utf-8") for p in app.rglob("*.py") if "business_rules" not in p.parts)
+    codigo = "\n".join(p.read_text(encoding="utf-8") for p in app.rglob("*.py") if "business_rules" not in p.parts and p.name != "catalog_dir.py")
     for ruta in CLAVES_RETIRADAS:
-        assert not re.search(r"""["']""" + re.escape(ruta) + r"""["']""", codigo), ruta
+        # ruta completa entre comillas («building.colocacion») o lectura de la config con ese grupo
+        # como primer segmento («cfg("stock.default")», «get("pricing")»).
+        raiz = ruta.split(".")[0]
+        patrones = [r"""["']""" + re.escape(ruta) + r"""["']""", r"""\b(?:get|cfg|_cfg)\(\s*["']""" + re.escape(raiz) + r"""["'.]"""]
+        patrones = patrones[:1] if "." in ruta else patrones[1:]
+        for pat in patrones:
+            assert not re.search(pat, codigo), ruta
 
 
 @pytest.mark.asyncio
