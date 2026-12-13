@@ -354,13 +354,14 @@ def _check_mo_item_totals(qdata: dict) -> tuple[list[str], list[str]]:
 
 
 def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
-    """If colocacion=True, colocacion MO qty should be max(material_m2, 1.0)."""
+    """If colocacion=True, colocacion MO qty should be max(material_m2, mínimo de colocación de la config)."""
     errors, warnings = [], []
     if not qdata.get("colocacion"):
         return errors, warnings
 
     m2 = qdata.get("material_m2", 0)
-    expected_qty = max(m2, 1.0)
+    min_qty = float(_cfg("colocacion.min_quantity", 1.0) or 1.0)
+    expected_qty = max(m2, min_qty)
 
     for mo in qdata.get("mo_items", []):
         desc = (mo.get("description") or "").lower()
@@ -369,7 +370,7 @@ def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
             if abs(actual_qty - expected_qty) > 0.01:
                 warnings.append(
                     f"Colocación qty={actual_qty} pero material_m2={m2} → "
-                    f"esperado max({m2}, 1.0) = {expected_qty}"
+                    f"esperado max({m2}, {min_qty:g}) = {expected_qty}"
                 )
             return errors, warnings
 

@@ -23,9 +23,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_20_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 20
-    assert len(rutas_en_pantalla()) == 20
+def test_hay_23_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 23
+    assert len(rutas_en_pantalla()) == 23
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -47,12 +47,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_20_campos_con_su_valor(client):
+async def test_get_devuelve_los_23_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios"]
-    assert len(data["campos"]) == 20
+    assert len(data["campos"]) == 23
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True

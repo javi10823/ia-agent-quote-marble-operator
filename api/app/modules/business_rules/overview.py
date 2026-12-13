@@ -108,6 +108,8 @@ def build_overview() -> dict:
                    f"Alto de zócalo por defecto: {_cm(g('measurements.default_zocalo_height', 0.05))}; "
                    f"alto de alzada por defecto: {_cm(g('measurements.default_alzada_height', 0.6))}.",
                    ("measurements.default_depth", "measurements.default_zocalo_height", "measurements.default_alzada_height")),
+                _r(f"Patas de isla: si no se pregunta el alto, se asume {_cm(g('measurements.default_pata_height', 0.9))}.",
+                   ("measurements.default_pata_height",)),
                 _r("Formas no rectangulares se miden por el rectángulo que las envuelve (largo máximo × ancho máximo)."),
                 _r("Los agujeros (pileta, anafe, tomas) no descuentan m² de material."),
                 _r("Un faldón con medidas (largo × alto) suma sus m² al material y además cobra su mano de obra."),

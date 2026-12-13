@@ -59,6 +59,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Default cuando brief no especifica = 60cm", 0.05, 1.5, 0.01),
     Campo("default_faldon_height", "measurements.default_faldon_height", "mesada", "Alto de faldón (m)", METROS, 0.05,
           "Cuando el plano no lo escribe. Estándar de cocina = 5cm", 0.01, 0.50, 0.01),
+    Campo("default_pata_height", "measurements.default_pata_height", "mesada", "Alto de patas de isla (m)", METROS, 0.9,
+          "Cuando no se pregunta el alto de las patas de la isla se asume este. Estándar = 90cm", 0.30, 1.2, 0.01),
     Campo("default_depth", "measurements.default_depth", "mesada", "Profundidad de mesada (m)", METROS, 0.6,
           "Default 60cm cuando brief no aclara", 0.20, 1.5, 0.01),
     # ─── Defaults operativos ──────────────────────────────────────────
@@ -86,6 +88,8 @@ CAMPOS: tuple[Campo, ...] = (
     # ─── Costing ──────────────────────────────────────────────────────
     Campo("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", NUMERO, 1.0,
           "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+    Campo("colocacion_min_quantity", "colocacion.min_quantity", "costing", "Colocación: mínimo cobrado (m²)", NUMERO, 1.0,
+          "Si la obra mide menos que esto, igual se cobra este mínimo de colocación.", 0, 10, 0.1),
     Campo("merma_fraccion_sobrante", "merma.fraccion_sobrante", "costing", "Parte del desperdicio que se cobra como sobrante",
           NUMERO, 0.5, "0,5 = la mitad del desperdicio, al mismo precio del material. 0 = no se cobra sobrante.", 0, 1, 0.05),
     Campo("flete_fraccion_pulido_extra", "flete.fraccion_pulido_extra", "costing", "Pulido de cantos extra (parte del flete)",
@@ -98,6 +102,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
     Campo("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", NUMERO, 50,
           "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
+    Campo("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", NUMERO, 6,
+          "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
     Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
           "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
 )

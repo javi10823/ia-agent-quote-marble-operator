@@ -125,3 +125,24 @@ def test_rango_de_descuento_del_operador(monkeypatch):
     assert 60 in [r[1] for r in decidir().rejected]          # fuera de 1–50
     _con(monkeypatch, **{"discount.operador_max_pct": 70})
     assert decidir().discount_pct == 60
+
+
+# ── Mínimo de colocación y flete de edificio: el validador no discute con la config ──
+
+def test_el_validador_de_colocacion_sigue_al_minimo_de_la_config(monkeypatch):
+    from app.modules.agent.tools.validation_tool import _check_colocacion_qty
+
+    qdata = {"colocacion": True, "material_m2": 0.5, "mo_items": [{"description": "Colocación", "quantity": 2.0}]}
+    _con(monkeypatch, **{"colocacion.min_quantity": 2.0})
+    assert _check_colocacion_qty(qdata)[1] == []          # esperado max(0.5, 2) = 2 → coincide
+    _con(monkeypatch, **{"colocacion.min_quantity": 1.0})
+    assert _check_colocacion_qty(qdata)[1] != []          # esperado 1 → avisa
+
+
+def test_colocacion_minima_cambia_el_calculo(monkeypatch):
+    q = _quote([_piece(1.0, 0.5)])                        # 0,5 m²
+    base = next(m for m in calculate_quote(q)["mo_items"] if "colocaci" in m["description"].lower())
+    assert base["quantity"] == 1.0
+    _con(monkeypatch, **{"colocacion.min_quantity": 3.0})
+    mas = next(m for m in calculate_quote(q)["mo_items"] if "colocaci" in m["description"].lower())
+    assert mas["quantity"] == 3.0
