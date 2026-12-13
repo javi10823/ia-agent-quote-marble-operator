@@ -151,7 +151,7 @@ function FaltaCampo({
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input
             id={id}
-            className="input"
+            className="ctx-input"
             data-testid={`context-falta-input-${def.name}`}
             value={draft}
             maxLength={def.name === "project" ? 500 : 200}

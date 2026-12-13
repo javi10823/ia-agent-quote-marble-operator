@@ -46,7 +46,7 @@ def might_have_several_materials(text: str) -> bool:
 
 
 _FAMILIAS = {"silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto", "granito", "marmol", "mármol", "cuarzo"}
-_CONECTOR = re.compile(r"^\s*(?:,|/|\+|\by\b|\be\b|\bo\b)?\s*(?:(?:en|con)\s+)?$", re.IGNORECASE)
+_CONECTOR = re.compile(r"^\s*(?:,|/|\+|\by\b|\be\b|\bo\b)?\s*(?:(?:en|con)\s+)?(?:(?:un|una|el|la|otro|otra)\s+)?$", re.IGNORECASE)
 
 
 _PALABRA = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]+")
@@ -245,6 +245,66 @@ def alternativas_split(text: str) -> "Split | None":
     return Split(lineas=lines, chips=chips, comun=[], secciones=secciones, textos=textos)
 
 
+_AMB_PALABRA = re.compile(r"(?i)^\s*(cocina|isla|ba[ñn]os?|vanitory|lavadero|quincho|barra)\b")
+
+
+def _etiqueta_linea(linea: str) -> str:
+    m = _AMB_PALABRA.match(linea)
+    return (m.group(1).replace("baño", "Baño").title() if m else "")
+
+
+def alternativas_por_linea(text: str) -> "Split | None":
+    """Un renglón por ambiente, y alguno con «A y B» (o «A o B»): cada ambiente es lo suyo, sin pasar por la IA.
+
+    «cocina de 2 x 0,60 en A y un granito blanco, isla en el mismo material que la cocina y vanitory en C y D»
+    → cocina + isla en A, cocina + isla en B, vanitory en C, vanitory en D. La línea que dice «mismo material que
+    la cocina» viaja con la cocina; las líneas sin material (colocación, plazo…) valen para todos.
+    Devuelve None si no hay al menos un ambiente con opciones y otro renglón con material (lo demás lo resuelve
+    la IA o `alternativas_split`)."""
+    lines = number_lines(text)
+    chips = chip_line_indexes(lines)
+    body_idx = [i for i, l in enumerate(lines) if i not in chips and l.strip()]
+    cadenas = {i: _cadena_en_linea(lines[i]) for i in body_idx}
+    con_material = [i for i in body_idx if cadenas[i] or len(_menciones(lines[i])) == 1]
+    if not any(cadenas.values()) or len(con_material) < 2:
+        return None
+    # cada línea con material encabeza su grupo; la que dice «mismo material que X» se une al grupo de X
+    grupos: dict[int, list[int]] = {i: [i] for i in con_material}
+    comunes: list[int] = []
+    for i in body_idx:
+        if i in grupos:
+            continue
+        m = _REFERENCIA.search(lines[i])
+        if m:
+            ref = m.group(1).lower().replace("baño", "bano")
+            dest = next((h for h in con_material if re.match(
+                rf"(?i)\s*{'ba[ñn]o' if ref == 'bano' else ref}\b", lines[h])), None)
+            if dest is not None:
+                grupos[dest].append(i)
+                continue
+        if re.search(r"\d\s*(?:x|por)\s*\d|\d[\d,.]*\s*(?:m|mts|metros)\b", lines[i], re.I) and _AMB_PALABRA.match(lines[i]):
+            return None  # una pieza con medidas sin material ni referencia: no se adivina, que lo lea la IA
+        comunes.append(i)
+    pre = "\n".join(lines[i] for i in chips)
+    textos: list[str] = []
+    secciones: list[Section] = []
+    for cab, idxs in grupos.items():
+        idxs = sorted(idxs)
+        cad = cadenas[cab]
+        opciones = cad[2] if cad else [_menciones(lines[cab])[0][2]]
+        ini = cad[0] if cad else _menciones(lines[cab])[0][0]
+        fin = cad[1] if cad else _menciones(lines[cab])[0][1]
+        base = " + ".join(x for x in (_etiqueta_linea(lines[i]) for i in idxs) if x) or "Material"
+        for k, nombre in enumerate(opciones, 1):
+            mat = _material_de_alternativa(lines[cab], ini, nombre) if cad else nombre
+            cuerpo = [(_reemplazar_cadena(lines[cab], ini, fin, mat) if i == cab else lines[i])
+                      for i in sorted(set(idxs) | set(comunes))]
+            textos.append((pre + "\n\n" if pre else "") + "\n".join(cuerpo).strip())
+            secciones.append(Section(nombre=f"{base} opción {k}" if len(opciones) > 1 else base, material=mat,
+                                     lineas=idxs, alternativa=len(opciones) > 1))
+    return Split(lineas=lines, chips=chips, comun=comunes, secciones=secciones, textos=textos)
+
+
 @dataclass
 class Section:
     nombre: str
@@ -287,7 +347,33 @@ def number_lines(text: str) -> list[str]:
             out.extend(partes or [l])
         else:
             out.append(l)
-    return out
+    # Un renglón con medidas que pide varios ambientes («cocina de 2 x 0,60 en A, isla de 2 x 1 en el mismo y vanitory de
+    # 1,20 x 0,55 en B») se parte por ambiente: sin esto no hay nada que repartir y todo queda en un solo presupuesto.
+    final: list[str] = []
+    for l in out:
+        final.extend(_partir_por_ambiente(l))
+    return final
+
+
+_AMBIENTE_INICIO = re.compile(
+    r"(?:,\s*|\s+y\s+|\s+e\s+)(?=(?:isla|vanitory|ba[ñn]o|lavadero|quincho|cocina)\b)", re.IGNORECASE
+)
+
+
+def _partir_por_ambiente(linea: str) -> list[str]:
+    if _CHIP.match(linea) or not re.search(r"\d", linea) or len(material_mentions(linea)) < 2:
+        return [linea]
+    cortes = [m for m in _AMBIENTE_INICIO.finditer(linea)]
+    if not cortes:
+        return [linea]
+    partes, ini = [], 0
+    for m in cortes:
+        partes.append(linea[ini:m.start()])
+        ini = m.end()
+    partes.append(linea[ini:])
+    partes = [p.strip(" ,") for p in partes if p.strip(" ,")]
+    # solo vale si cada parte trae medidas: «y vanitory» sin medidas no es otro ambiente
+    return partes if len(partes) >= 2 and all(re.search(r"\d", p) for p in partes) else [linea]
 
 
 def chip_line_indexes(lines: list[str]) -> list[int]:
@@ -338,10 +424,41 @@ def build_split(lines: list[str], data: object) -> Split | None:
     if sin_grupo:
         logger.warning("[brief-splitter] líneas sin grupo %s: no se separa", sin_grupo)
         return None
+    _seguir_referencias(lines, secciones)
+    secciones = [sec for sec in secciones if sec.lineas]
+    if len(secciones) < 2:
+        return None
     sp = Split(lineas=lines, chips=chips, comun=sorted(set(comun)), secciones=secciones)
     _repartir_encabezados(sp)
     _expandir_alternativas(sp)
     return sp
+
+
+_REFERENCIA = re.compile(
+    r"(?i)\b(?:mismo\s+(?:material|color)|igual|id[eé]ntic[oa]|lo\s+mismo)\b.{0,25}?\b(?:que|a|de)\s+(?:el\s+|la\s+|los\s+|las\s+)?(?:de\s+(?:la\s+)?)?"
+    r"(cocina|isla|ba[ñn]o|vanitory|lavadero|quincho)"
+)
+
+
+def _seguir_referencias(lines: list[str], secciones: list["Section"]) -> None:
+    """«isla … en el mismo material que la cocina»: la línea va en la sección de la cocina, no en una aparte.
+
+    La IA a veces la deja sola; si la línea referida está en otra sección, se mueve (sin tocar el texto)."""
+    for sec in list(secciones):
+        for i in list(sec.lineas):
+            m = _REFERENCIA.search(lines[i])
+            if not m:
+                continue
+            ref = m.group(1).lower().replace("baño", "bano")
+            destino = next(
+                (o for o in secciones if o is not sec and any(
+                    re.match(rf"(?i)\s*{ref if ref != 'bano' else 'ba[ñn]o'}\b", lines[j]) for j in o.lineas)),
+                None,
+            )
+            if destino is not None:
+                sec.lineas.remove(i)
+                destino.lineas.append(i)
+                destino.lineas.sort()
 
 
 def _expandir_alternativas(sp: "Split") -> None:
@@ -424,6 +541,7 @@ Reglas:
 - UNA sección por material distinto. Si dos sectores usan el mismo material, van en la misma sección.
 - Cada línea con texto va en exactamente UN grupo (comun o una sección). No repitas ni omitas líneas.
 - Los servicios (pileta, anafe, tomas, regrueso, bacha) van en la sección del sector donde se piden.
+- Un sector que dice «en el mismo material que la cocina» (o «igual que…») va en la MISMA sección que ese sector.
 - Si el pedido tiene un solo material, devolvé una sola sección.
 - Respondé únicamente el JSON, sin explicaciones."""
 
@@ -448,7 +566,7 @@ async def split_brief(text: str, llm=_call_llm) -> Split | None:
     """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad."""
     if not might_have_several_materials(text):
         return None
-    alt = alternativas_split(text)
+    alt = alternativas_split(text) or alternativas_por_linea(text)
     if alt is not None:
         return alt
     lines = number_lines(text)

@@ -23,10 +23,10 @@ def _bd(piezas=PIEZAS_COCINA_BANO):
 
 
 # ── Lectura: un sector por ambiente ────────────────────────────────────────
-def test_cocina_isla_y_bano_quedan_en_dos_ambientes():
+def test_cocina_isla_y_bano_quedan_en_tres_ambientes():
     card = parsed_pieces_to_card({"pieces": PIEZAS_COCINA_BANO})
-    assert [(s["tipo"], len(s["tramos"])) for s in card["sectores"]] == [("cocina", 2), ("bano", 1)]
-    assert card["sectores"][1]["etiqueta"] == "Baño"
+    assert [(s["tipo"], len(s["tramos"])) for s in card["sectores"]] == [("cocina", 1), ("isla", 1), ("bano", 1)]
+    assert card["sectores"][2]["etiqueta"] == "Baño"
 
 
 def test_sin_ambientes_en_el_brief_queda_el_sector_unico_de_siempre():
@@ -34,7 +34,7 @@ def test_sin_ambientes_en_el_brief_queda_el_sector_unico_de_siempre():
     assert [(s["id"], s["tipo"]) for s in card["sectores"]] == [("sector_1", "cocina")]
 
 
-@pytest.mark.parametrize("texto,clave", [("cocina", "cocina"), ("isla", "cocina"), ("Vanitory", "bano"), ("baño de servicio", "bano"),
+@pytest.mark.parametrize("texto,clave", [("cocina", "cocina"), ("isla", "isla"), ("Vanitory", "bano"), ("baño de servicio", "bano"),
                                           ("lavadero", "lavadero"), ("parrilla", "quincho"), ("terraza", "_otro"), ("", "cocina")])
 def test_el_ambiente_se_normaliza_con_los_sinonimos_de_la_config(texto, clave):
     assert cr.normalizar_ambiente(texto) == clave
@@ -42,8 +42,9 @@ def test_el_ambiente_se_normaliza_con_los_sinonimos_de_la_config(texto, clave):
 
 def test_ambientes_del_presupuesto():
     amb = cr.ambientes_del_quote(_bd())
-    assert [a["clave"] for a in amb] == ["cocina", "bano"]
-    assert "anafe" in amb[0]["servicios"] and "anafe" not in amb[1]["servicios"]
+    assert [a["clave"] for a in amb] == ["cocina", "isla", "bano"]
+    assert "anafe" in amb[0]["servicios"] and "anafe" in amb[1]["servicios"] and "anafe" not in amb[2]["servicios"]
+    assert "zocalo" not in amb[1]["servicios"]  # la isla no lleva zócalo
     assert cr.modo_por_ambiente(amb) and not cr.modo_por_ambiente(amb[:1])
 
 
@@ -70,21 +71,28 @@ def test_con_cocina_y_bano_pregunta_pileta_y_zocalo_de_cada_uno():
     ctx = cr.contexto_desde_quote(_Q(_bd()))
     ctx["anafe"] = True
     f = _codes(ctx)
-    assert ("falta_pileta", "cocina") in f and ("falta_pileta", "bano") in f
+    assert ("falta_pileta", "cocina") in f and ("falta_pileta", "isla") in f and ("falta_pileta", "bano") in f
     assert ("falta_zocalo", "cocina") in f and ("falta_zocalo", "bano") in f
     assert not any(c == ("falta_pileta", None) or c == ("falta_zocalo", None) for c in f)  # no pide la global
 
 
 def test_el_bano_no_pregunta_anafe_y_con_un_solo_ambiente_con_anafe_queda_global():
-    ctx = cr.contexto_desde_quote(_Q(_bd()))
+    ctx = cr.contexto_desde_quote(_Q(_bd([_pieza("Mesada cocina", 2.5, 0.6, "cocina"), _pieza("Vanitory baño", 1.0, 0.55, "baño")])))
     f = _codes(ctx)
     assert ("falta_anafe", None) in f and not any(c[0] == "falta_anafe" and c[1] for c in f)
+
+
+def test_cocina_e_isla_preguntan_el_anafe_cada_una_y_el_bano_no():
+    f = _codes(cr.contexto_desde_quote(_Q(_bd())))
+    assert ("falta_anafe", "cocina") in f and ("falta_anafe", "isla") in f and ("falta_anafe", "bano") not in f
+    assert ("falta_zocalo", "isla") not in f
 
 
 def test_contestado_cada_ambiente_no_falta_nada():
     ctx = cr.contexto_desde_quote(_Q(_bd()))
     ctx["anafe"] = True
-    ctx["servicios_por_ambiente"] = {"cocina": {"pileta": "Empotrada", "zocalo": "No lleva"},
+    ctx["servicios_por_ambiente"] = {"cocina": {"pileta": "Empotrada", "zocalo": "No lleva", "anafe": True},
+                                     "isla": {"pileta": "No lleva", "anafe": False},
                                      "bano": {"pileta": "De apoyo", "zocalo": "Sí, 5 cm"}}
     assert cr.faltantes(ctx)["ok"]
 
@@ -92,7 +100,8 @@ def test_contestado_cada_ambiente_no_falta_nada():
 def test_contestar_solo_la_cocina_deja_pendiente_el_bano():
     ctx = cr.contexto_desde_quote(_Q(_bd()))
     ctx["anafe"] = True
-    ctx["servicios_por_ambiente"] = {"cocina": {"pileta": "Empotrada", "zocalo": "No lleva"}}
+    ctx["servicios_por_ambiente"] = {"cocina": {"pileta": "Empotrada", "zocalo": "No lleva", "anafe": True},
+                                     "isla": {"pileta": "No lleva", "anafe": False}}
     assert _codes(ctx) == [("falta_pileta", "bano"), ("falta_zocalo", "bano")]
 
 
@@ -162,10 +171,12 @@ async def test_confirmar_pedido_de_cocina_y_bano_pide_cada_ambiente(client, db_s
     r = await client.post(f"/api/quotes/{qid}/context/confirm", json=base)
     assert r.status_code == 422
     falta = r.json()["detail"]["faltantes"]
-    assert {(f["code"], f.get("ambiente")) for f in falta} == {("falta_pileta", "cocina"), ("falta_pileta", "bano"),
-                                                               ("falta_zocalo", "cocina"), ("falta_zocalo", "bano")}
+    assert {(f["code"], f.get("ambiente")) for f in falta} == {
+        ("falta_pileta", "cocina"), ("falta_pileta", "isla"), ("falta_pileta", "bano"),
+        ("falta_zocalo", "cocina"), ("falta_zocalo", "bano"), ("falta_anafe", "cocina"), ("falta_anafe", "isla")}
     r = await client.post(f"/api/quotes/{qid}/context/confirm", json={**base, "ambientes": [
-        {"clave": "cocina", "pileta": "Empotrada", "zocalo": "No lleva"},
+        {"clave": "cocina", "pileta": "Empotrada", "zocalo": "No lleva", "anafe": True},
+        {"clave": "isla", "pileta": "No lleva", "anafe": False},
         {"clave": "bano", "pileta": "De apoyo", "zocalo": "Sí, 5 cm"}]})
     assert r.status_code == 200, r.text
     q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()

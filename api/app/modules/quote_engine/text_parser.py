@@ -350,11 +350,23 @@ def _sectores_por_ambiente(tramos: list[dict], m2_total_valor: float) -> list[di
     def _m2(ts: list[dict]) -> float:
         return round(sum(t["m2"]["valor"] for t in ts) + sum(z.get("m2", 0) for t in ts for z in t["zocalos"]), 2)
 
+    def _por_nombre(t: dict) -> str | None:
+        """Ambiente que dice el nombre de la pieza («Vanitory» → baño, «Mesada isla» → isla); None si no dice."""
+        clave = normalizar_ambiente(t.get("descripcion") or t.get("description") or "")
+        return clave if clave != "_otro" and (t.get("descripcion") or t.get("description")) else None
+
     if not any(t.get("_ambiente") for t in tramos):
-        return [{"id": "sector_1", "tipo": "cocina", "tramos": tramos, "m2_total": _field(m2_total_valor),
-                 "ambiguedades": [], "_manual": True}]
+        # Sin ambientes dichos por el modelo, manda el nombre de cada pieza: un vanitory no es una cocina.
+        # Lo que no dice ambiente sigue al anterior; sin ningún nombre claro queda el sector único de siempre.
+        nombres = [_por_nombre(t) for t in tramos]
+        if not any(nombres):
+            return [{"id": "sector_1", "tipo": "cocina", "tramos": tramos, "m2_total": _field(m2_total_valor),
+                     "ambiguedades": [], "_manual": True}]
+        for t, n in zip(tramos, nombres):
+            t["_ambiente"] = n or ""
     grupos: dict[str, list[dict]] = {}
-    ultimo = "cocina"
+    ultimo = next((t["_ambiente"] for t in tramos if t.get("_ambiente")), "cocina")
+    ultimo = normalizar_ambiente(ultimo)
     for t in tramos:
         clave = normalizar_ambiente(t.pop("_ambiente", None) or "") if t.get("_ambiente") else ultimo
         ultimo = clave

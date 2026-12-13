@@ -516,7 +516,6 @@
         "onix white",
         "alphinus white",
         "luxe",
-        "silver",
         "norte",
         "arabescato"
       ],
@@ -561,7 +560,8 @@
         "pietra di piombo",
         "zen",
         "ash",
-        "antracite"
+        "antracite",
+        "silver"
       ],
       "beige": [
         "beige",
@@ -815,6 +815,18 @@
         "mas",
         "distinto",
         "distintos"
+      ]
+    }
+  },
+  "ambientes_extra": {
+    "isla": {
+      "etiqueta": "Isla",
+      "sinonimos": [
+        "isla"
+      ],
+      "servicios": [
+        "pileta",
+        "anafe"
       ]
     }
   }
