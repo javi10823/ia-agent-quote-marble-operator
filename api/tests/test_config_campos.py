@@ -1,0 +1,109 @@
+"""Esquema declarativo de campos de Configuración: lectura, validación y guardado por ruta."""
+import json
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core import company_config
+from app.modules.config_ui.campos import CAMPOS, POR_RUTA, rutas_en_pantalla, validar
+
+
+def test_cada_campo_tiene_por_defecto_el_valor_que_ya_usa_el_sistema():
+    for c in CAMPOS:
+        actual = company_config.get(c.ruta)
+        assert actual is not None, f"{c.ruta} no está en config.json"
+        assert actual == c.defecto, f"{c.id}: defecto {c.defecto!r} != config {actual!r}"
+
+
+def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
+    assert len({c.id for c in CAMPOS}) == len(CAMPOS) == len({c.ruta for c in CAMPOS})
+    for c in CAMPOS:
+        if c.tipo in ("metros", "numero", "porcentaje"):
+            assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
+
+
+def test_hay_14_campos_y_11_a_la_vista():
+    assert len(CAMPOS) == 14
+    assert len(rutas_en_pantalla()) == 11
+
+
+@pytest.mark.parametrize("campo,valor", [
+    ("discount.imported_percentage", 51), ("discount.imported_percentage", -1),
+    ("discount.imported_percentage", "7"), ("discount.imported_percentage", True),
+    ("discount.imported_percentage", float("nan")), ("measurements.default_depth", 0),
+    ("defaults.sin_pileta_cobra_agujero", "si"), ("defaults.forma_pago", "  "),
+])
+def test_valores_invalidos_se_rechazan(campo, valor):
+    with pytest.raises(ValueError):
+        validar(POR_RUTA[campo], valor)
+
+
+def test_valores_validos_pasan():
+    assert validar(POR_RUTA["discount.imported_percentage"], 7.5) == 7.5
+    assert validar(POR_RUTA["defaults.forma_pago"], " Contado ") == "Contado"
+    assert validar(POR_RUTA["defaults.sin_pileta_cobra_agujero"], False) is False
+
+
+@pytest.mark.asyncio
+async def test_get_devuelve_los_14_campos_con_su_valor(client):
+    r = await client.get("/api/config/campos")
+    assert r.status_code == 200
+    data = r.json()
+    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing"]
+    assert len(data["campos"]) == 14
+    d = {c["id"]: c for c in data["campos"]}
+    assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
+    assert d["forma_pago"]["oculto"] is True and d["default_depth"]["oculto"] is False
+
+
+async def _sembrar(db_engine, cfg):
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as s:
+        await s.execute(text("INSERT INTO catalogs (name, content) VALUES ('config', :c)"), {"c": json.dumps(cfg)})
+        await s.commit()
+    return factory
+
+
+async def _leer(factory):
+    async with factory() as s:
+        row = (await s.execute(text("SELECT content FROM catalogs WHERE name='config'"))).first()
+    return json.loads(row[0]) if isinstance(row[0], str) else row[0]
+
+
+@pytest.mark.asyncio
+async def test_patch_guarda_solo_lo_que_se_manda_y_no_toca_el_resto(client, db_engine, monkeypatch):
+    from app.modules.catalog import router as cat
+    from app.core.database import AsyncSessionLocal  # noqa: F401  (el router lo usa para guardar)
+
+    base = {"discount": {"imported_percentage": 5, "national_percentage": 8}, "ai_engine": {"taller_rules_mode": "shadow"},
+            "contexto": {"bloqueo_activo": True}}
+    factory = await _sembrar(db_engine, base)
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+
+    r = await client.patch("/api/config/campos", json={"cambios": {"discount.imported_percentage": 7, "merma.small_piece_threshold_m2": 2}})
+    assert r.status_code == 200, r.text
+    cfg = await _leer(factory)
+    assert cfg["discount"] == {"imported_percentage": 7, "national_percentage": 8}   # lo demás intacto
+    assert cfg["merma"] == {"small_piece_threshold_m2": 2}                            # ruta nueva creada
+    assert cfg["ai_engine"] == {"taller_rules_mode": "shadow"} and cfg["contexto"] == {"bloqueo_activo": True}
+    async with factory() as s:
+        assert len((await s.execute(text("SELECT 1 FROM catalog_backups WHERE catalog_name='config'"))).all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_patch_rechaza_con_422_por_campo_y_no_guarda_nada(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"discount": {"imported_percentage": 5}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {
+        "discount.imported_percentage": 99, "iva.multiplier": 2, "defaults.forma_pago": "Contado"}})
+    assert r.status_code == 422
+    errores = r.json()["detail"]["errores"]
+    assert set(errores) == {"discount.imported_percentage", "iva.multiplier"}   # el válido no frena el reporte, pero nada se guarda
+    assert (await _leer(factory))["discount"]["imported_percentage"] == 5
+
+
+@pytest.mark.asyncio
+async def test_patch_vacio_es_422(client):
+    r = await client.patch("/api/config/campos", json={"cambios": {}})
+    assert r.status_code == 422

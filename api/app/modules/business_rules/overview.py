@@ -14,27 +14,15 @@ from __future__ import annotations
 from typing import Any
 
 from app.core import company_config
+from app.modules.config_ui.campos import rutas_en_pantalla
 
 PANTALLA = "pantalla"  # se edita desde Configuración (pestaña «Defaults operativos»)
 ARCHIVO = "archivo"    # vive en config.json pero la pantalla todavía no lo muestra: se cambia pidiéndolo
 FIJO = "fijo"          # regla escrita en el código: se cambia con una modificación del sistema
 
-# Rutas de config.json que el formulario de Configuración deja editar en producción.
-# Espejo de CONFIG_EDITABLE_KEYS menos HIDDEN_IN_PROD (web/src/components/config/ConfigForm.tsx).
-# Si se agrega un campo a la pantalla, se agrega acá: así la etiqueta no miente.
-EN_PANTALLA = frozenset({
-    "measurements.default_depth",
-    "measurements.default_zocalo_height",
-    "measurements.default_alzada_height",
-    "measurements.default_faldon_height",
-    "defaults.sin_pileta_cobra_agujero",
-    "discount.imported_percentage",
-    "discount.national_percentage",
-    "discount.building_percentage",
-    "discount.building_min_m2_threshold",
-    "discount.min_m2_threshold",
-    "merma.small_piece_threshold_m2",
-})
+# Rutas de config.json que la pantalla de Configuración deja editar: salen del esquema declarativo
+# (config_ui/campos.py), así que al agregar un campo allá la etiqueta de acá cambia sola.
+EN_PANTALLA = rutas_en_pantalla()
 
 
 def _num(value: Any) -> str:
