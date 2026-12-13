@@ -189,7 +189,8 @@ def build_overview() -> dict:
                 _r("En una obra con varios materiales el flete se cobra una sola vez, en el presupuesto principal; "
                    "los demás lo aclaran en una nota del PDF."),
                 _r("Sin flete solo si el operador lo pide: «sin flete», «sacar el flete», o que el cliente retira en fábrica "
-                   "(«lo retiro yo», «retira en fábrica»). Un «retiro» de la mesada vieja en obra no saca el flete."),
+                   "(«lo retiro yo», «retira en fábrica»). Un «retiro» de la mesada vieja en obra no saca el flete. "
+                   "Las frases se editan en pantalla.", ("flete_frases.sin_flete", "flete_frases.retira_cliente")),
                 _r(f"Edificio: un viaje de flete cada {_num(g('building.flete_mesadas_per_trip', 6))} mesadas.", ("building.flete_mesadas_per_trip",)),
                 _r(f"Plazo por defecto: {g('delivery_days.display', '30 días desde la toma de medidas')}. "
                    "Si el pedido escribe un plazo, ese manda.", ("delivery_days.display", "delivery_days.default")),
