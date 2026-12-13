@@ -41,6 +41,11 @@ def _cm(metros: Any) -> str:
         return str(metros)
 
 
+def _pct(fraccion: float) -> str:
+    """0.5 → «50»."""
+    return _num(round(float(fraccion) * 100, 1))
+
+
 def _lista(items: Any) -> str:
     return ", ".join(str(i).capitalize() for i in (items or [])) or "—"
 
@@ -122,8 +127,8 @@ def build_overview() -> dict:
                    f"placa especial {_num(esp.get('largo'))} × {_num(esp.get('ancho'))} m ({_num(esp.get('m2'))} m²).", ("plate_sizes",)),
                 _r(f"Desperdicio = m² de referencia − m² necesarios. Si es menor que {_num(g('merma.small_piece_threshold_m2', 1.0))} m² "
                    "no hay sobrante: se cobran los m² exactos.", ("merma.small_piece_threshold_m2",)),
-                _r("Si el desperdicio es igual o mayor a ese umbral, se agrega una línea SOBRANTE por la mitad del desperdicio, "
-                   "al mismo precio del material (la «mitad» está fija en el código)."),
+                _r(f"Si el desperdicio es igual o mayor a ese umbral, se agrega una línea SOBRANTE por el {_pct(company_config.fraccion_sobrante())} % "
+                   "del desperdicio, al mismo precio del material.", ("merma.fraccion_sobrante",)),
                 _r("Si el material está en stock (y la pieza alcanza) no se aplica merma."),
             ],
         },
@@ -157,7 +162,8 @@ def build_overview() -> dict:
                                                      else "no se cobra el agujero."), ("defaults.sin_pileta_cobra_agujero",)),
                 _r("Anafe: solo si el pedido o el plano lo mencionan; una cocina no lleva anafe automático. Tomas de corriente: por unidad."),
                 _r("Regrueso (granito, mármol, Silestone, Purastone): mano de obra «regrueso» por metro lineal, y si el despiece "
-                   "no trae piezas de regrueso se suman 5 cm × los metros al material."),
+                   f"no trae piezas de regrueso se suman {_cm(company_config.regrueso_alto_m())} × los metros al material.",
+                   ("measurements.regrueso_alto_m",)),
                 _r("Faldón: «armado de frentín» por metro lineal + «corte a 45» por 2 veces los metros. "
                    "En materiales sinterizados (Dekton, Neolith, Laminatto, Puraprima) usan sus SKU propios."),
             ],
@@ -171,7 +177,13 @@ def build_overview() -> dict:
                    ("zone_aliases", "defaults.localidad_por_defecto")),
                 _r("En todas las localidades salvo " + ", ".join(z.title() for z in zonas_cercanas)
                    + ", si hay colocación se suma un pulido de cantos.", ("zone_aliases",)),
-                _r("Ese pulido de cantos cuesta la mitad del flete (la «mitad» está fija en el código)."),
+                _r(f"Ese pulido de cantos cuesta el {_pct(company_config.fraccion_pulido_extra())} % del flete.", ("flete.fraccion_pulido_extra",)),
+                _r(f"Edificios: la mano de obra (menos el flete) se divide por {_num(company_config.divisor_mano_de_obra_edificio())}.",
+                   ("building.divisor_mano_de_obra",)),
+                _r(f"Las mesadas de {_num(company_config.dos_tramos_desde_m())} m o más (que no sean de edificio) llevan la leyenda "
+                   "«SE REALIZA EN 2 TRAMOS».", ("measurements.dos_tramos_desde_m",)),
+                _r(f"Un descuento escrito en el pedido solo se acepta entre {company_config.rango_descuento_operador()[0]} % y "
+                   f"{company_config.rango_descuento_operador()[1]} %.", ("discount.operador_min_pct", "discount.operador_max_pct")),
                 _r("En una obra con varios materiales el flete se cobra una sola vez, en el presupuesto principal; "
                    "los demás lo aclaran en una nota del PDF."),
                 _r("Sin flete solo si el operador lo pide: «sin flete», «sacar el flete», o que el cliente retira en fábrica "

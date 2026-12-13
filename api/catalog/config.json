@@ -35,7 +35,9 @@
     "applies_to": "material_only",
     "building_percentage": 18,
     "building_min_m2_threshold": 15,
-    "building_applies_to": "material_only"
+    "building_applies_to": "material_only",
+    "operador_min_pct": 1,
+    "operador_max_pct": 50
   },
   "materials": {
     "_comment": "Clasificacion de materiales por familia",
@@ -139,7 +141,9 @@
     "default_alzada_height": 0.6,
     "default_faldon_height": 0.05,
     "tall_zocalo_threshold": 0.1,
-    "default_pata_height": 0.9
+    "default_pata_height": 0.9,
+    "regrueso_alto_m": 0.05,
+    "dos_tramos_desde_m": 3.0
   },
   "defaults": {
     "_comment": "Defaults operativos editables desde /configuracion (sub-PR 22.2.a). Consumidos por context_analyzer + agent cuando el brief no especifica.",
@@ -156,7 +160,8 @@
     "ars_rounding": "round"
   },
   "merma": {
-    "small_piece_threshold_m2": 1.0
+    "small_piece_threshold_m2": 1.0,
+    "fraccion_sobrante": 0.5
   },
   "plate_sizes": {
     "estandar": {
@@ -179,7 +184,8 @@
     "colocacion": false,
     "flete_mesadas_per_trip": 6,
     "discount_percentage": 18,
-    "discount_min_m2": 15
+    "discount_min_m2": 15,
+    "divisor_mano_de_obra": 1.05
   },
   "company": {
     "name": "D'ANGELO",
@@ -828,5 +834,9 @@
         "anafe"
       ]
     }
+  },
+  "flete": {
+    "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",
+    "fraccion_pulido_extra": 0.5
   }
 }

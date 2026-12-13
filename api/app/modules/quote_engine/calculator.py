@@ -9,6 +9,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
 from app.core.company_config import localidad_por_defecto as _localidad_defecto
+from app.core import company_config
 
 
 def _is_faldon_desc(desc) -> bool:
@@ -953,7 +954,7 @@ def list_pieces(pieces: list, is_edificio: bool = False) -> dict:
             label = f"{pd['largo']:.2f}ML FALDON"
         else:
             label = f"{desc} — {pd['largo']:.2f} x {pd['dim2']:.2f}"
-            if pd["largo"] >= 3.0 and not is_edificio:
+            if pd["largo"] >= company_config.dos_tramos_desde_m() and not is_edificio:
                 label += " (SE REALIZA EN 2 TRAMOS)"
 
         m2_display = _round_half_up(pd["m2"] * qty, 2)
@@ -1099,7 +1100,7 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
             "motivo": f"Desperdicio {desperdicio} m² < {merma_threshold} → sin sobrante (ref: {ref_label})",
         }
     else:
-        sobrante = round(desperdicio / 2, 2)
+        sobrante = round(desperdicio * company_config.fraccion_sobrante(), 2)
         return {
             "aplica": True,
             "desperdicio": desperdicio,
@@ -1565,7 +1566,7 @@ def calculate_quote(input_data: dict) -> dict:
             # Caso #417 original: regrueso declarado SIN piezas en el
             # despiece → sumar el extra para que afecte material total,
             # merma y discount edificio.
-            regrueso_m2 = round(regrueso_ml * 0.05, 4)
+            regrueso_m2 = round(regrueso_ml * company_config.regrueso_alto_m(), 4)
             total_m2 = round(total_m2 + regrueso_m2, 4)
         # else: piezas regrueso ya en piece_details → total_m2 las
         # incluye. La validación de consistencia es responsabilidad
@@ -1855,10 +1856,11 @@ def calculate_quote(input_data: dict) -> dict:
 
             # Pulido de cantos extra: if zone has pulido_extra=true AND colocación is on
             if colocacion and flete_result.get("pulido_extra", False):
-                pulido_extra_price = round(flete_price / 2)
-                pulido_extra_base = round(flete_base / 2)
+                _frac_pulido = company_config.fraccion_pulido_extra()
+                pulido_extra_price = round(flete_price * _frac_pulido)
+                pulido_extra_base = round(flete_base * _frac_pulido)
                 mo_items.append({"description": "Pulido de cantos", "quantity": 1, "unit_price": pulido_extra_price, "base_price": pulido_extra_base, "total": pulido_extra_price})
-                logging.info(f"Pulido cantos extra for {localidad}: ${pulido_extra_price} (flete/2)")
+                logging.info(f"Pulido cantos extra for {localidad}: ${pulido_extra_price} (flete × {_frac_pulido:g})")
         else:
             warnings.append(f"⚠️ FLETE NO INCLUIDO: zona '{localidad}' no encontrada ni con fallback Rosario. El presupuesto NO tiene flete.")
             logging.warning(f"Flete not found for '{localidad}' (even after fallback)")
@@ -1969,6 +1971,7 @@ def calculate_quote(input_data: dict) -> dict:
 
     # Edificio: MO ÷1.05 (except flete — flete NEVER discounted)
     if is_edificio:
+        divisor_mo = company_config.divisor_mano_de_obra_edificio()
         for item in mo_items:
             if "flete" not in item["description"].lower():
                 # Redondear unit_price primero, luego recomputar total =
@@ -1978,10 +1981,10 @@ def calculate_quote(input_data: dict) -> dict:
                 # 1-3 pesos entre el "unit × qty" que muestra el PDF y el
                 # total_ars que suma el grand total. Esta versión garantiza
                 # que unit × qty == total siempre.
-                item["unit_price"] = round(item["unit_price"] / 1.05)
+                item["unit_price"] = round(item["unit_price"] / divisor_mo)
                 item["total"] = round(item["unit_price"] * item["quantity"])
                 item["edificio_discount"] = True
-        logging.info(f"Edificio MO ÷1.05 applied (except flete)")
+        logging.info(f"Edificio MO ÷{divisor_mo:g} applied (except flete)")
 
     # Optional commercial MO discount + totals: misma fórmula que usa
     # patch_quote_mo (compute_mo_totals) para que ambos caminos den lo mismo.
@@ -2035,7 +2038,7 @@ def calculate_quote(input_data: dict) -> dict:
                 label = f'{dim2_label} {_clean_desc}'
                 # "SE REALIZA EN 2 TRAMOS" only for residential — edificios
                 # already list many pieces by tipología, legend adds noise.
-                if pd["largo"] >= 3.0 and not is_edificio:
+                if pd["largo"] >= company_config.dos_tramos_desde_m() and not is_edificio:
                     label += " (SE REALIZA EN 2 TRAMOS)"
             # Mark rows whose m² came from operator-declared Planilla de
             # Cómputo. Renderer looks for the trailing '*' to apply footnote.
@@ -2416,7 +2419,7 @@ def build_deterministic_paso2(calc: dict) -> str:
 
     lines.append("**MANO DE OBRA**")
     if is_edificio:
-        lines.append("| Item | Cant | Base s/IVA | ÷1.05 | Total c/IVA |")
+        lines.append(f"| Item | Cant | Base s/IVA | ÷{company_config.divisor_mano_de_obra_edificio():g} | Total c/IVA |")
         lines.append("|---|---|---|---|---|")
         for mo in mo_items:
             base = mo.get("base_price", 0)

@@ -1474,6 +1474,7 @@ const _camposDefaults: ConfigCampos = {
     { id: "operativos", titulo: "Defaults operativos", abierta: true },
     { id: "descuentos", titulo: "Descuentos", abierta: false },
     { id: "costing", titulo: "Costing", abierta: false },
+    { id: "edificios", titulo: "Edificios", abierta: false },
   ],
   campos: [
     _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
@@ -1489,6 +1490,13 @@ const _camposDefaults: ConfigCampos = {
     _c("discount_building_min_m2_threshold", "discount.building_min_m2_threshold", "descuentos", "Edificio mínimo m²", "numero", 15, "Umbral para que el descuento edificio se aplique automáticamente.", 0, 100, 1),
     _c("discount_min_m2_threshold", "discount.min_m2_threshold", "descuentos", "Cantidad mínimo m² (no-arquitecto/no-edificio)", "numero", 6, "Umbral para que el descuento por cantidad se aplique automáticamente (regla > 6m²).", 0, 100, 1),
     _c("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", "numero", 1, "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+    _c("merma_fraccion_sobrante", "merma.fraccion_sobrante", "costing", "Parte del desperdicio que se cobra como sobrante", "numero", 0.5, "0,5 = la mitad del desperdicio, al mismo precio del material. 0 = no se cobra sobrante.", 0, 1, 0.05),
+    _c("flete_fraccion_pulido_extra", "flete.fraccion_pulido_extra", "costing", "Pulido de cantos extra (parte del flete)", "numero", 0.5, "En localidades lejanas con colocación se suma un pulido que cuesta esta parte del flete (0,5 = la mitad).", 0, 1, 0.05),
+    _c("regrueso_alto_m", "measurements.regrueso_alto_m", "mesada", "Material por metro de regrueso (m)", "metros", 0.05, "Si el regrueso viene sin piezas en el despiece, se suman metros × este valor al material. Estándar = 5cm", 0.01, 0.2, 0.01),
+    _c("dos_tramos_desde_m", "measurements.dos_tramos_desde_m", "mesada", "Largo desde el que dice «2 tramos» (m)", "metros", 3, "Las mesadas de este largo o más llevan la leyenda «SE REALIZA EN 2 TRAMOS» (no en edificios).", 1.5, 6, 0.1),
+    _c("discount_operador_min_pct", "discount.operador_min_pct", "descuentos", "Descuento del operador: mínimo %", "numero", 1, "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
+    _c("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", "numero", 50, "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
+    _c("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", "numero", 1.05, "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
   ],
 };
 

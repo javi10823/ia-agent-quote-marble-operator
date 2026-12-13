@@ -14,7 +14,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-MIN_PCT = 1
+from app.core.company_config import rango_descuento_operador
+
+MIN_PCT = 1   # respaldo; el rango vigente sale de la config (discount.operador_min_pct / operador_max_pct)
 MAX_PCT = 50
 
 _NUM = r"(\d{1,2}(?:[.,]\d+)?)"
@@ -97,13 +99,14 @@ def authorize_discounts(
         decision.removed = True
         return decision
 
+    min_pct, max_pct = rango_descuento_operador()
     evidence = stated_percentages(operator_text) | set(persisted or ())
     for name, raw in (("discount_pct", llm_discount_pct), ("mo_discount_pct", llm_mo_discount_pct)):
         value = _clean(raw)
         if not value:
             continue
-        if not (MIN_PCT <= value <= MAX_PCT):
-            decision.rejected.append((name, value, f"fuera del rango {MIN_PCT}-{MAX_PCT}%"))
+        if not (min_pct <= value <= max_pct):
+            decision.rejected.append((name, value, f"fuera del rango {min_pct}-{max_pct}%"))
         elif value not in evidence:
             decision.rejected.append((name, value, "no figura en lo que pidió el operador"))
         else:

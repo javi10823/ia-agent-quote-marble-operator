@@ -46,6 +46,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("operativos", "Defaults operativos", True),
     Seccion("descuentos", "Descuentos", False),
     Seccion("costing", "Costing", False),
+    Seccion("edificios", "Edificios", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -85,6 +86,20 @@ CAMPOS: tuple[Campo, ...] = (
     # ─── Costing ──────────────────────────────────────────────────────
     Campo("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", NUMERO, 1.0,
           "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+    Campo("merma_fraccion_sobrante", "merma.fraccion_sobrante", "costing", "Parte del desperdicio que se cobra como sobrante",
+          NUMERO, 0.5, "0,5 = la mitad del desperdicio, al mismo precio del material. 0 = no se cobra sobrante.", 0, 1, 0.05),
+    Campo("flete_fraccion_pulido_extra", "flete.fraccion_pulido_extra", "costing", "Pulido de cantos extra (parte del flete)",
+          NUMERO, 0.5, "En localidades lejanas con colocación se suma un pulido que cuesta esta parte del flete (0,5 = la mitad).", 0, 1, 0.05),
+    Campo("regrueso_alto_m", "measurements.regrueso_alto_m", "mesada", "Material por metro de regrueso (m)", METROS, 0.05,
+          "Si el regrueso viene sin piezas en el despiece, se suman metros × este valor al material. Estándar = 5cm", 0.01, 0.20, 0.01),
+    Campo("dos_tramos_desde_m", "measurements.dos_tramos_desde_m", "mesada", "Largo desde el que dice «2 tramos» (m)", METROS, 3.0,
+          "Las mesadas de este largo o más llevan la leyenda «SE REALIZA EN 2 TRAMOS» (no en edificios).", 1.5, 6.0, 0.1),
+    Campo("discount_operador_min_pct", "discount.operador_min_pct", "descuentos", "Descuento del operador: mínimo %", NUMERO, 1,
+          "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
+    Campo("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", NUMERO, 50,
+          "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
+    Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
+          "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
 )
 
 POR_RUTA = {c.ruta: c for c in CAMPOS}

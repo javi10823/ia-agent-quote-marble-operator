@@ -7,6 +7,7 @@ import math
 import re
 import logging
 from typing import Optional
+from app.core import company_config
 
 logger = logging.getLogger(__name__)
 
@@ -853,6 +854,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # ── 2. Calculate global MO ──
     mo_items = []
     mo_total = 0
+    _divisor_mo = company_config.divisor_mano_de_obra_edificio()
 
     # Detect sinterizado for any material (affects MO SKUs)
     from app.modules.quote_engine.calculator import SINTERIZADOS
@@ -866,8 +868,8 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     if peg_count > 0:
         sku = "PILETADEKTON/NEOLITH" if any_sint else "PEGADOPILETA"
         price, base = _get_mo_price(sku)
-        # Edificio: ÷1.05
-        price_edif = round(price / 1.05)
+        # Edificio: ÷ divisor de mano de obra (config, 1.05)
+        price_edif = round(price / _divisor_mo)
         total = price_edif * peg_count
         mo_items.append({"desc": "Agujero y pegado pileta", "qty": peg_count, "price": price_edif, "total": total})
         mo_total += total
@@ -877,7 +879,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     if apo_count > 0:
         sku = "PILETAAPOYODEKTON/NEO" if any_sint else "AGUJEROAPOYO"
         price, base = _get_mo_price(sku)
-        price_edif = round(price / 1.05)
+        price_edif = round(price / _divisor_mo)
         total = price_edif * apo_count
         mo_items.append({"desc": "Agujero pileta apoyo", "qty": apo_count, "price": price_edif, "total": total})
         mo_total += total
@@ -887,7 +889,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     if fald_ml > 0:
         sku = "FALDONDEKTON/NEOLITH" if any_sint else "FALDON"
         price, base = _get_mo_price(sku)
-        price_edif = round(price / 1.05)
+        price_edif = round(price / _divisor_mo)
         total = round(price_edif * fald_ml)
         mo_items.append({"desc": "Armado faldón", "qty": fald_ml, "price": price_edif, "total": total})
         mo_total += total
@@ -948,7 +950,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
         lines.append(f"| {mo['desc']} | {qty_str} | ${_fmt_num(mo['price'], 0)} | ${_fmt_num(mo['total'], 0)} |")
     lines.append(f"| **Total MO** | | | **${_fmt_num(mo_total, 0)}** |")
     lines.append("")
-    lines.append("*Sin colocación (edificio). MO ÷1.05 excepto flete.*")
+    lines.append(f"*Sin colocación (edificio). MO ÷{_divisor_mo:g} excepto flete.*")
     lines.append("")
 
     # Descuento note

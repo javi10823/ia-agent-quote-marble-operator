@@ -96,3 +96,52 @@ def localidad_por_defecto() -> str:
     """Zona de flete cuando no hay localidad (`defaults.localidad_por_defecto`), en minúscula."""
     v = get("defaults.localidad_por_defecto", None)
     return str(v).lower().strip() if v else "rosario"
+
+
+# ── Reglas numéricas del taller (editables en /configuracion; el respaldo es el valor de siempre) ──
+# Cada número se lee desde UN solo lugar. Si el valor guardado es inválido (no numérico o fuera de rango)
+# se usa el de siempre y se avisa en el log: un dedazo en la pantalla no puede romper un presupuesto.
+
+def _numero(ruta: str, defecto: float, minimo: float, maximo: float) -> float:
+    v = get(ruta, None)
+    try:
+        f = float(v)
+        if isinstance(v, bool) or f != f or not (minimo <= f <= maximo):
+            raise ValueError
+        return f
+    except (TypeError, ValueError):
+        if v is not None:
+            logging.warning(f"Config inválida {ruta}={v!r}: se usa {defecto}")
+        return defecto
+
+
+def divisor_mano_de_obra_edificio() -> float:
+    """Edificios: la mano de obra (menos el flete) se divide por este número (`building.divisor_mano_de_obra`, 1.05)."""
+    return _numero("building.divisor_mano_de_obra", 1.05, 1.0, 1.5)
+
+
+def fraccion_sobrante() -> float:
+    """Qué parte del desperdicio se cobra como SOBRANTE (`merma.fraccion_sobrante`, 0.5 = la mitad)."""
+    return _numero("merma.fraccion_sobrante", 0.5, 0.0, 1.0)
+
+
+def fraccion_pulido_extra() -> float:
+    """Pulido de cantos extra en fletes lejanos, como fracción del flete (`flete.fraccion_pulido_extra`, 0.5)."""
+    return _numero("flete.fraccion_pulido_extra", 0.5, 0.0, 1.0)
+
+
+def regrueso_alto_m() -> float:
+    """Metros de material que suma cada metro lineal de regrueso (`measurements.regrueso_alto_m`, 0.05 = 5 cm)."""
+    return _numero("measurements.regrueso_alto_m", 0.05, 0.01, 0.20)
+
+
+def dos_tramos_desde_m() -> float:
+    """Desde qué largo (m) una mesada se aclara «SE REALIZA EN 2 TRAMOS» (`measurements.dos_tramos_desde_m`, 3.0)."""
+    return _numero("measurements.dos_tramos_desde_m", 3.0, 1.5, 6.0)
+
+
+def rango_descuento_operador() -> tuple[int, int]:
+    """Mínimo y máximo (%) de un descuento escrito por el operador (`discount.operador_min_pct` / `operador_max_pct`)."""
+    mn = int(_numero("discount.operador_min_pct", 1, 0, 99))
+    mx = int(_numero("discount.operador_max_pct", 50, 1, 99))
+    return (mn, mx) if mn <= mx else (1, 50)
