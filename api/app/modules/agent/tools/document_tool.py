@@ -14,26 +14,15 @@ from app.core.static import OUTPUT_DIR
 DELIVERY_SUFFIX = "días desde la toma de medidas"
 from app.core.catalog_dir import CATALOG_DIR
 
-_company_config_cache: dict | None = None
-
-
 def _load_company_config() -> dict:
-    """Load company + conditions from config.json. Cached in memory."""
-    global _company_config_cache
-    if _company_config_cache is not None:
-        return _company_config_cache
+    """Datos de la empresa y condiciones del PDF, de la config viva (DB primero; archivo de respaldo).
 
-    import json
-    try:
-        with open(CATALOG_DIR / "config.json") as f:
-            cfg = json.load(f)
-    except Exception:
-        cfg = {}
+    Antes se leían siempre del archivo: editar «Condiciones» o «Empresa» en la base no cambiaba el PDF."""
+    from app.core import company_config
 
-    company = cfg.get("company", {})
-    conditions = cfg.get("conditions", {})
-
-    _company_config_cache = {
+    company = company_config.get("company", {}) or {}
+    conditions = company_config.get("conditions", {}) or {}
+    return {
         "name": company.get("name", "D'ANGELO"),
         "subtitle": company.get("subtitle", "MARMOLERIA"),
         "address": company.get("address", "SAN NICOLAS 1160"),
@@ -42,13 +31,11 @@ def _load_company_config() -> dict:
         "conditions_general": conditions.get("general", ""),
         "conditions_payment": conditions.get("payment", ""),
     }
-    return _company_config_cache
 
 
 def invalidate_company_config_cache():
-    """Clear cached company config so next call reloads from disk."""
-    global _company_config_cache
-    _company_config_cache = None
+    """Compatibilidad: ya no hay caché propio (lee de company_config, que se invalida aparte)."""
+    return None
 
 
 # ── Unicode → latin-1 sanitizer for FPDF helvetica ──────────────────────────

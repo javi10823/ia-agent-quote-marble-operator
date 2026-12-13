@@ -2,21 +2,26 @@ import json
 import logging
 import math
 import re
+import time
 import unicodedata
 from pathlib import Path
 
 from app.core.catalog_dir import CATALOG_DIR
 
 _catalog_cache: dict[str, tuple[float, list]] = {}  # name -> (mtime, items)
-_config_cache: dict | None = None
 _ai_config_cache: dict | None = None
+_ai_config_ts: float | None = None
 
 
 def get_ai_config() -> dict:
     """Read AI engine toggles from config.json (DB first, file fallback)."""
-    global _ai_config_cache
+    global _ai_config_cache, _ai_config_ts
     if _ai_config_cache is not None:
-        return _ai_config_cache
+        from app.core.company_config import CACHE_TTL_SEGUNDOS
+        if _ai_config_ts is None or time.monotonic() - _ai_config_ts < CACHE_TTL_SEGUNDOS:
+            return _ai_config_cache
+        _ai_config_cache = None
+    _ai_config_ts = time.monotonic()
     defaults = {"use_opus_for_plans": True, "use_opus_after_despiece": True, "rotate_plan_images": False, "max_examples": 1, "monthly_budget_usd": 300, "enable_hard_limit": True, "dual_read_enabled": True, "plan_rasterization_dpi": 300}
     try:
         from sqlalchemy import create_engine, text
@@ -45,33 +50,18 @@ def get_ai_config() -> dict:
 
 
 def invalidate_ai_config_cache():
-    global _ai_config_cache
+    global _ai_config_cache, _ai_config_ts
     _ai_config_cache = None
+    _ai_config_ts = None
 
 
 def _get_iva_multiplier() -> float:
-    """Read IVA multiplier from config (DB first, file fallback)."""
-    global _config_cache
-    if _config_cache is None:
-        try:
-            from sqlalchemy import create_engine, text
-            from app.core.config import settings
-            sync_url = settings.DATABASE_URL.replace("+asyncpg", "").replace("postgresql+asyncpg", "postgresql")
-            eng = create_engine(sync_url)
-            with eng.connect() as conn:
-                result = conn.execute(text("SELECT content FROM catalogs WHERE name = 'config'"))
-                row = result.first()
-                if row:
-                    _config_cache = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-            eng.dispose()
-        except Exception:
-            pass
-        if _config_cache is None:
-            try:
-                _config_cache = json.loads((CATALOG_DIR / "config.json").read_text(encoding="utf-8"))
-            except Exception:
-                _config_cache = {}
-    return _config_cache.get("iva", {}).get("multiplier", 1.21)
+    """IVA desde la config viva (DB primero, archivo de respaldo); se actualiza sola al editar Configuración."""
+    from app.core import company_config
+    try:
+        return float(company_config.get("iva.multiplier", 1.21) or 1.21)
+    except (TypeError, ValueError):
+        return 1.21
 
 
 def _load_catalog(name: str) -> list:

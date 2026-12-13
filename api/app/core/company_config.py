@@ -2,18 +2,26 @@
 
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
 _cache: dict | None = None
+# Con varios procesos (uvicorn --workers), el PUT de Configuración solo limpia el caché del proceso que
+# lo atendió. Para que los demás se pongan al día sin reiniciar, el caché vence a los pocos segundos.
+# Un caché puesto a mano (tests) no tiene hora y no vence.
+CACHE_TTL_SEGUNDOS = 15
+_cache_ts: float | None = None
 _CONFIG_PATH = Path(__file__).parent.parent.parent / "catalog" / "config.json"
 
 
 def get_config() -> dict:
     """Load config from DB first, file fallback. Returns full config dict."""
-    global _cache
+    global _cache, _cache_ts
     if _cache is not None:
-        return _cache
+        if _cache_ts is None or time.monotonic() - _cache_ts < CACHE_TTL_SEGUNDOS:
+            return _cache
+        _cache = None
     # Try DB first (matches catalog_tool pattern)
     try:
         from sqlalchemy import create_engine, text
@@ -26,6 +34,7 @@ def get_config() -> dict:
             if row:
                 data = json.loads(row[0]) if isinstance(row[0], str) else row[0]
                 _cache = data
+                _cache_ts = time.monotonic()
                 eng.dispose()
                 return _cache
         eng.dispose()
@@ -37,13 +46,15 @@ def get_config() -> dict:
     except Exception as e:
         logging.error(f"Failed to load config.json: {e}")
         _cache = {}
+    _cache_ts = time.monotonic()
     return _cache
 
 
 def invalidate_config_cache():
     """Clear cached config — call after config.json is updated."""
-    global _cache
+    global _cache, _cache_ts
     _cache = None
+    _cache_ts = None
 
 
 def get(path: str, default: Any = None) -> Any:
