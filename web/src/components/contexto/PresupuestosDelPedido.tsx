@@ -19,14 +19,14 @@ interface Props {
   materialActual: string;
   /** Materiales extra agregados en esta pantalla (todavía no existen como presupuesto). */
   extras: string[];
+  variants: QuoteVariant[];
 }
 
 export const letra = (i: number) => String.fromCharCode(65 + (i % 26));
 
-export function PresupuestosDelPedido({ quoteId, materialActual, extras }: Props) {
-  const router = useRouter();
+/** Los presupuestos del mismo pedido (incluido este). Vacío si el pedido tiene uno solo. */
+export function useVariantes(quoteId: string): QuoteVariant[] {
   const [variants, setVariants] = useState<QuoteVariant[]>([]);
-
   useEffect(() => {
     const ctrl = new AbortController();
     listQuoteVariants(quoteId, { signal: ctrl.signal })
@@ -34,6 +34,25 @@ export function PresupuestosDelPedido({ quoteId, materialActual, extras }: Props
       .catch(() => setVariants([]));
     return () => ctrl.abort();
   }, [quoteId]);
+  return variants;
+}
+
+/** El próximo presupuesto del pedido que todavía no está calculado (después de este, dando la vuelta). */
+export function siguientePendiente(
+  variants: QuoteVariant[],
+  quoteId: string,
+): { v: QuoteVariant; letra: string } | null {
+  const i = variants.findIndex((x) => x.id === quoteId);
+  if (i < 0 || variants.length < 2) return null;
+  for (let k = 1; k < variants.length; k++) {
+    const j = (i + k) % variants.length;
+    if (!(variants[j].total_ars > 0)) return { v: variants[j], letra: letra(j) };
+  }
+  return null;
+}
+
+export function PresupuestosDelPedido({ quoteId, materialActual, extras, variants }: Props) {
+  const router = useRouter();
 
   const total = variants.length + extras.length;
   if (variants.length < 2 && extras.length === 0) return null;

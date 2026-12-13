@@ -91,9 +91,9 @@ interface RealQuoteListItem {
 /** Los estados reales del backend se muestran tal cual (antes "pending" y "validated" salían
  * como "Borrador"). Lo desconocido cae en borrador. */
 function adaptStatus(s: string): DashboardStatus {
-  return (["draft", "pending", "validated", "sent", "expired", "lost"].includes(s)
-    ? s
-    : "draft") as DashboardStatus;
+  return (
+    ["draft", "pending", "validated", "sent", "expired", "lost"].includes(s) ? s : "draft"
+  ) as DashboardStatus;
 }
 
 /** Días desde la última actividad (updated_at, o created_at si falta). */
@@ -291,7 +291,10 @@ export function streamChat(
         // Chat enfocado en una pieza: el servidor necesita saber cuál (si no, responde como
         // si fuera el flujo entero).
         const focused = _scope === "despiece" && options?.targetPieceId;
-        form.append("message", focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message);
+        form.append(
+          "message",
+          focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message,
+        );
         for (const f of options?.planFiles ?? []) form.append("plan_files", f);
         if (!options?.flow) form.append("scope", _scope);
 
@@ -625,7 +628,10 @@ function fillMissingFromQuote(
     // Material solo completa lo que falta: el análisis lo trae más completo.
     if (key === "material" && ctx[key].origin !== "FALTA") continue;
     if (ctx[key].value !== saved) {
-      filled[key] = { value: saved, origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin };
+      filled[key] = {
+        value: saved,
+        origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin,
+      };
     }
   }
   if ((bd.anafe === true || detail.anafe === true) && !ctx.anafe.value) {
@@ -1038,7 +1044,6 @@ export async function getPdfGeneratedInfo(
   return _adaptToPdfInfo(quote);
 }
 
-
 /* ─── listPiecesForQuote · Sprint 4 despiece-real-wire ───────────────────
    GET /api/quotes/{id}/pieces · backend serializa desde
    `quote_breakdown.dual_read_result.sectores[].tramos[]`. */
@@ -1049,10 +1054,10 @@ export async function listPiecesForQuote(
   quoteId: string,
   options?: { signal?: AbortSignal; bearerToken?: string | null },
 ): Promise<PieceList> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/pieces`,
-    { signal: options?.signal, bearerToken: options?.bearerToken ?? null },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/pieces`, {
+    signal: options?.signal,
+    bearerToken: options?.bearerToken ?? null,
+  });
   if (!response.ok) {
     throw new ApiError(
       "LIST_PIECES_FAILED",
@@ -1062,7 +1067,6 @@ export async function listPiecesForQuote(
   }
   return (await response.json()) as PieceList;
 }
-
 
 /* ─── despiece mutations ─────────────────────────────────────────────────
    Editar, agregar y eliminar piezas va por endpoints REST que aplican el cambio por código
@@ -1144,7 +1148,11 @@ export async function answerPendingQuestions(
       respuesta_invalida: "Esa respuesta no es una de las opciones.",
       despiece_pendiente: "El despiece todavía no está listo.",
     };
-    throw new ApiError("PENDING_ANSWER_FAILED", friendly[detail] ?? "No se pudo guardar la respuesta.", response.status);
+    throw new ApiError(
+      "PENDING_ANSWER_FAILED",
+      friendly[detail] ?? "No se pudo guardar la respuesta.",
+      response.status,
+    );
   }
   const data = await response.json();
   return {
@@ -1167,9 +1175,16 @@ export async function updatePieceForQuote(
   for (const k of ["label", "width_mm", "depth_mm", "quantity", "type"] as const) {
     if (k in partial && partial[k] !== undefined) body[k] = partial[k];
   }
-  const after = await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "PATCH", body, options?.signal);
+  const after = await _piecesRequest(
+    quoteId,
+    `/${encodeURIComponent(pieceId)}`,
+    "PATCH",
+    body,
+    options?.signal,
+  );
   const found = after.pieces.find((p) => p.id === pieceId);
-  if (!found) throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
+  if (!found)
+    throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
   return found;
 }
 
@@ -1208,7 +1223,6 @@ export async function deletePieceForQuote(
   await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "DELETE", null, options?.signal);
 }
 
-
 /* ─── derive material · Sprint 4 derive-material-ui-wire ────────────────
    Carga los 9 catálogos materiales en paralelo + POST al endpoint backend
    `/api/quotes/{id}/derive-material` (router.py:1363 · ya cableado).
@@ -1243,9 +1257,9 @@ const _MATERIAL_CATALOGS = [
   "materials-marmol",
 ];
 
-export async function getMaterialsList(
-  options?: { signal?: AbortSignal },
-): Promise<MaterialOption[]> {
+export async function getMaterialsList(options?: {
+  signal?: AbortSignal;
+}): Promise<MaterialOption[]> {
   const results = await Promise.all(
     _MATERIAL_CATALOGS.map(async (name) => {
       try {
@@ -1354,14 +1368,11 @@ export async function sendDespieceFeedback(
   quoteId: string,
   payload: DespieceFeedbackPayload,
 ): Promise<void> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/despiece-feedback`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/despiece-feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
   if (!response.ok) {
     throw new ApiError("DESPIECE_FEEDBACK_FAILED", `HTTP ${response.status}`, response.status);
   }
@@ -1385,21 +1396,38 @@ export async function editCalculationLine(
     },
   );
   if (!response.ok) {
-    const detail = await response.json().then((j) => (typeof j?.detail === "string" ? j.detail : null), () => null);
-    throw new ApiError(detail ?? "EDIT_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response.json().then(
+      (j) => (typeof j?.detail === "string" ? j.detail : null),
+      () => null,
+    );
+    throw new ApiError(
+      detail ?? "EDIT_CALC_LINE_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as CalculationResult;
 }
 
 /** Deshace la corrección de una línea (o `all`) y vuelve al valor calculado. */
-export async function restoreCalculationLine(quoteId: string, key: string): Promise<CalculationResult> {
+export async function restoreCalculationLine(
+  quoteId: string,
+  key: string,
+): Promise<CalculationResult> {
   const response = await apiFetch(
     `/api/quotes/${encodeURIComponent(quoteId)}/calculation/lines/${encodeURIComponent(key)}`,
     { method: "DELETE" },
   );
   if (!response.ok) {
-    const detail = await response.json().then((j) => (typeof j?.detail === "string" ? j.detail : null), () => null);
-    throw new ApiError(detail ?? "RESTORE_CALC_LINE_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response.json().then(
+      (j) => (typeof j?.detail === "string" ? j.detail : null),
+      () => null,
+    );
+    throw new ApiError(
+      detail ?? "RESTORE_CALC_LINE_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as CalculationResult;
 }
@@ -1408,10 +1436,9 @@ export async function listQuoteVariants(
   quoteId: string,
   options?: { signal?: AbortSignal },
 ): Promise<QuoteVariant[]> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/compare`,
-    { signal: options?.signal },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/compare`, {
+    signal: options?.signal,
+  });
   if (response.status === 404) return [];
   if (!response.ok) {
     throw new ApiError("VARIANTS_FAILED", `HTTP ${response.status}`, response.status);
@@ -1460,7 +1487,11 @@ export interface BusinessRulesSection {
 export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]> {
   const response = await apiFetch("/api/reglas-de-negocio");
   if (!response.ok) {
-    throw new ApiError("BUSINESS_RULES_FAILED", `GET /api/reglas-de-negocio ${response.status}`, response.status);
+    throw new ApiError(
+      "BUSINESS_RULES_FAILED",
+      `GET /api/reglas-de-negocio ${response.status}`,
+      response.status,
+    );
   }
   const data = (await response.json()) as { sections: BusinessRulesSection[] };
   return data.sections;
@@ -1480,31 +1511,47 @@ export async function saveContextNote(id: string, label: string, value: string):
 /** El presupuesto tal como lo devuelve el backend (para el reporte de copiar todo). */
 export async function getQuoteRaw(id: string): Promise<Record<string, unknown>> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new ApiError("QUOTE_RAW_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("QUOTE_RAW_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as Record<string, unknown>;
 }
 
 /** Planos que el cliente adjuntó y si el pedido ya tiene cálculo (para el botón «Leer planos»). */
 export async function getPlansStatus(id: string): Promise<{ files: number; hasCalc: boolean }> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new ApiError("PLANS_STATUS_FAILED", `HTTP ${response.status}`, response.status);
-  const q = (await response.json()) as { source_files?: unknown[] | null; quote_breakdown?: unknown };
-  return { files: Array.isArray(q.source_files) ? q.source_files.length : 0, hasCalc: !!q.quote_breakdown };
+  if (!response.ok)
+    throw new ApiError("PLANS_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  const q = (await response.json()) as {
+    source_files?: unknown[] | null;
+    quote_breakdown?: unknown;
+  };
+  return {
+    files: Array.isArray(q.source_files) ? q.source_files.length : 0,
+    hasCalc: !!q.quote_breakdown,
+  };
 }
 
 /** Le pide a Valentina que lea los planos adjuntos (corre en segundo plano). Lanza con el motivo si no se puede. */
 export async function readPlans(id: string): Promise<void> {
-  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read-plans`, { method: "POST" });
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read-plans`, {
+    method: "POST",
+  });
   if (!response.ok) {
-    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
+    const detail = await response
+      .json()
+      .then((j) => j?.detail as string)
+      .catch(() => "");
     throw new ApiError("READ_PLANS_FAILED", detail || `HTTP ${response.status}`, response.status);
   }
 }
 
 /** Marca un presupuesto/pedido como visto por el equipo (PATCH /api/quotes/{id}/read). */
 export async function markQuoteRead(id: string): Promise<void> {
-  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, { method: "PATCH" });
-  if (!response.ok) throw new ApiError("MARK_READ_FAILED", `HTTP ${response.status}`, response.status);
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, {
+    method: "PATCH",
+  });
+  if (!response.ok)
+    throw new ApiError("MARK_READ_FAILED", `HTTP ${response.status}`, response.status);
 }
 
 /**
@@ -1607,6 +1654,19 @@ export async function reopenContext(quoteId: string): Promise<void> {
 /* ─── confirmContext · Paso 2 ─────────────────────────────────────────
    POST /api/quotes/{id}/context/confirm. 422 contexto_incompleto → ContextIncompleteError
    con la lista de faltantes (el backend no guarda nada a medias). */
+/** PATCH /quotes/{id}/context/ambientes · guarda al tocar lo contestado por ambiente y lo pasa a los otros
+ * presupuestos del pedido. No confirma nada; un error acá no frena al operador (queda en el navegador). */
+export async function saveContextAmbientes(
+  quoteId: string,
+  ambientes: Array<{ clave: string; pileta?: string; zocalo?: string; anafe?: boolean }>,
+): Promise<void> {
+  await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/context/ambientes`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ambientes }),
+  });
+}
+
 export async function confirmContext(
   quoteId: string,
   data: ContextConfirmInput,
@@ -1626,12 +1686,18 @@ export async function confirmContext(
     );
   } catch (err) {
     if (err instanceof TypeError) {
-      throw new ApiError("CONTEXT_CONFIRM_FAILED", "No se pudo confirmar el contexto. Revisá tu conexión.", 0);
+      throw new ApiError(
+        "CONTEXT_CONFIRM_FAILED",
+        "No se pudo confirmar el contexto. Revisá tu conexión.",
+        0,
+      );
     }
     throw err;
   }
   if (response.ok) return;
-  let body: { detail?: { code?: string; faltantes?: ContextIncompleteError["faltantes"] } | string } | null = null;
+  let body: {
+    detail?: { code?: string; faltantes?: ContextIncompleteError["faltantes"] } | string;
+  } | null = null;
   try {
     body = await response.json();
   } catch {
@@ -1641,11 +1707,18 @@ export async function confirmContext(
   if (response.status === 422 && d && typeof d === "object" && d.code === "contexto_incompleto") {
     throw new ContextIncompleteError(d.faltantes ?? []);
   }
-  throw new ApiError("CONTEXT_CONFIRM_FAILED", typeof d === "string" && d ? d : `HTTP ${response.status}`, response.status);
+  throw new ApiError(
+    "CONTEXT_CONFIRM_FAILED",
+    typeof d === "string" && d ? d : `HTTP ${response.status}`,
+    response.status,
+  );
 }
 
 /** Materiales del catálogo parecidos a lo que escribe el operador (nunca inventa). */
-export async function suggestMaterials(q: string, options?: { signal?: AbortSignal }): Promise<string[]> {
+export async function suggestMaterials(
+  q: string,
+  options?: { signal?: AbortSignal },
+): Promise<string[]> {
   const texto = q.trim();
   if (texto.length < 2) return [];
   try {
@@ -1674,10 +1747,10 @@ export async function getCalculationForQuote(
   quoteId: string,
   options?: { signal?: AbortSignal; bearerToken?: string | null },
 ): Promise<CalculationResult> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/calculation`,
-    { signal: options?.signal, bearerToken: options?.bearerToken ?? null },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/calculation`, {
+    signal: options?.signal,
+    bearerToken: options?.bearerToken ?? null,
+  });
   if (!response.ok) {
     throw new ApiError(
       "GET_CALCULATION_FAILED",
@@ -1687,7 +1760,6 @@ export async function getCalculationForQuote(
   }
   return (await response.json()) as CalculationResult;
 }
-
 
 /* ─── Gmail (conectar la casilla de pedidos) ─────────────────────────── */
 
@@ -1699,22 +1771,24 @@ export interface GmailStatus {
 
 export async function getGmailStatus(): Promise<GmailStatus> {
   const response = await apiFetch("/api/gmail/status");
-  if (!response.ok) throw new ApiError("GMAIL_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_STATUS_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as GmailStatus;
 }
 
 /** URL de Google a la que hay que mandar al navegador. */
 export async function getGmailConnectUrl(): Promise<string> {
   const response = await apiFetch("/api/gmail/connect");
-  if (!response.ok) throw new ApiError("GMAIL_CONNECT_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_CONNECT_FAILED", `HTTP ${response.status}`, response.status);
   return ((await response.json()) as { url: string }).url;
 }
 
 export async function disconnectGmail(): Promise<void> {
   const response = await apiFetch("/api/gmail/disconnect", { method: "POST" });
-  if (!response.ok) throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
 }
-
 
 export interface GmailRequest {
   id: string;
@@ -1738,7 +1812,8 @@ export interface GmailSyncResult {
 
 export async function listGmailRequests(): Promise<GmailRequest[]> {
   const response = await apiFetch("/api/gmail/requests");
-  if (!response.ok) throw new ApiError("GMAIL_REQUESTS_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_REQUESTS_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as GmailRequest[];
 }
 
@@ -1746,17 +1821,26 @@ export async function listGmailRequests(): Promise<GmailRequest[]> {
 export async function syncGmail(): Promise<GmailSyncResult> {
   const response = await apiFetch("/api/gmail/sync", { method: "POST" }, 120_000);
   if (!response.ok) {
-    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
-    throw new ApiError(detail === "reconectar" ? "GMAIL_RECONNECT" : "GMAIL_SYNC_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response
+      .json()
+      .then((j) => j?.detail as string)
+      .catch(() => "");
+    throw new ApiError(
+      detail === "reconectar" ? "GMAIL_RECONNECT" : "GMAIL_SYNC_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as GmailSyncResult;
 }
 
 export async function dismissGmailRequest(id: string): Promise<void> {
-  const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
-  if (!response.ok) throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
+  const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, {
+    method: "POST",
+  });
+  if (!response.ok)
+    throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
 }
-
 
 /* ─── Gmail → presupuesto ─────────────────────────────────────────────
    Baja el texto y los adjuntos del mail y los pasa por el mismo camino que
@@ -1767,7 +1851,11 @@ export async function createQuoteFromGmail(id: string): Promise<string> {
   const base = `/api/gmail/requests/${encodeURIComponent(id)}`;
   const briefRes = await apiFetch(`${base}/brief`, {}, 60_000);
   if (!briefRes.ok) {
-    throw new ApiError(briefRes.status === 409 ? "GMAIL_RECONNECT" : "GMAIL_BRIEF_FAILED", `HTTP ${briefRes.status}`, briefRes.status);
+    throw new ApiError(
+      briefRes.status === 409 ? "GMAIL_RECONNECT" : "GMAIL_BRIEF_FAILED",
+      `HTTP ${briefRes.status}`,
+      briefRes.status,
+    );
   }
   const brief = (await briefRes.json()) as {
     brief_text: string;
@@ -1826,7 +1914,11 @@ export async function getQuoteOptions(
     20_000,
   );
   if (!response.ok) {
-    throw new ApiError("OPTIONS_LOAD_FAILED", "No se pudieron cargar las opciones.", response.status);
+    throw new ApiError(
+      "OPTIONS_LOAD_FAILED",
+      "No se pudieron cargar las opciones.",
+      response.status,
+    );
   }
   return (await response.json()) as QuoteOptionsResponse;
 }

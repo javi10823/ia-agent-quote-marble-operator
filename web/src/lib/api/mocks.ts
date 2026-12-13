@@ -190,6 +190,11 @@ export async function getContextForQuote(
   return seeded;
 }
 
+export async function saveContextAmbientes(
+  _quoteId: string,
+  _ambientes: Array<{ clave: string; pileta?: string; zocalo?: string; anafe?: boolean }>,
+): Promise<void> {}
+
 export async function reopenContext(_quoteId: string): Promise<void> {
   await delay(100);
 }

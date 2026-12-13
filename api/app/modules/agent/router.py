@@ -31,6 +31,7 @@ from app.modules.quote_engine.piece_review import (
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    ContextAmbientesRequest,
     ContextConfirmRequest,
     DespieceFeedbackRequest,
     CreateQuoteRequest,
@@ -2399,6 +2400,29 @@ async def suggest_materials(q: str = ""):
         nombres.append(res["nombre"])
     nombres += [c["nombre"] for c in res["candidatos"] if c["nombre"] not in nombres]
     return {"opciones": nombres[:6]}
+
+
+@router.patch("/quotes/{quote_id}/context/ambientes")
+async def save_context_ambientes(
+    quote_id: str, body: ContextAmbientesRequest, db: AsyncSession = Depends(get_db)
+):
+    """Guarda al tocar lo que el operador contestó por ambiente (pileta, zócalo, anafe) y lo pasa a los otros
+    presupuestos del pedido que tienen ese ambiente (solo donde todavía no hay respuesta). No confirma el Paso 2
+    ni calcula nada: es para que lo contestado no se pierda y ya esté cargado en los demás presupuestos."""
+    from app.modules.agent.material_siblings import propagar_a_hermanos
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Quote not found")
+    bd = dict(quote.quote_breakdown or {})
+    spa = {k: dict(v) for k, v in (bd.get("servicios_por_ambiente") or {}).items()}
+    for a in body.ambientes:
+        spa.setdefault(a.clave, {}).update({k: v for k, v in a.model_dump().items() if k != "clave" and v is not None})
+    bd["servicios_por_ambiente"] = spa
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+    tocados = await propagar_a_hermanos(db, quote, {}, {"servicios_por_ambiente": spa})
+    await db.commit()
+    return {"ok": True, "presupuestos_actualizados": tocados}
 
 
 @router.post("/quotes/{quote_id}/context/confirm")
