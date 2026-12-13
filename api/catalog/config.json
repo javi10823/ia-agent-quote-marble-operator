@@ -7,8 +7,6 @@
     "_comment": "Plazo de entrega desde toma de medidas. Se elige por tier según m² total.",
     "default": 30,
     "range_enabled": false,
-    "range_min": 20,
-    "range_max": 30,
     "display": "30 dias desde la toma de medidas",
     "tiers": [
       {
@@ -32,10 +30,8 @@
     "imported_percentage": 5,
     "national_percentage": 8,
     "min_m2_threshold": 6,
-    "applies_to": "material_only",
     "building_percentage": 18,
-    "building_min_m2_threshold": 15,
-    "building_applies_to": "material_only"
+    "building_min_m2_threshold": 15
   },
   "materials": {
     "_comment": "Clasificacion de materiales por familia",
@@ -138,7 +134,6 @@
     "default_zocalo_height": 0.05,
     "default_alzada_height": 0.6,
     "default_faldon_height": 0.05,
-    "tall_zocalo_threshold": 0.1,
     "default_pata_height": 0.9
   },
   "defaults": {
@@ -151,10 +146,6 @@
   },
   "colocacion": {
     "min_quantity": 1.0
-  },
-  "pricing": {
-    "usd_rounding": "floor",
-    "ars_rounding": "round"
   },
   "merma": {
     "small_piece_threshold_m2": 1.0
@@ -171,16 +162,9 @@
       "m2": 5.12
     }
   },
-  "stock": {
-    "_comment": "Si el material está en stock, NO aplica merma. true = en stock, false = no en stock.",
-    "default": false
-  },
   "building": {
     "_comment": "Reglas para obras de edificio",
-    "colocacion": false,
-    "flete_mesadas_per_trip": 6,
-    "discount_percentage": 18,
-    "discount_min_m2": 15
+    "flete_mesadas_per_trip": 6
   },
   "company": {
     "name": "D'ANGELO",

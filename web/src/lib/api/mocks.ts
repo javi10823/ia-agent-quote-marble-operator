@@ -1427,7 +1427,6 @@ const _catalogConfigDefaults: CatalogConfig = {
     default_zocalo_height: 0.05,
     default_alzada_height: 0.6,
     default_faldon_height: 0.05,
-    tall_zocalo_threshold: 0.1,
   },
   defaults: {
     _comment: "Mock fixture · shape REAL del config.json",

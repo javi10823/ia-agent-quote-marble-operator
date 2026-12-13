@@ -722,7 +722,6 @@ export interface CatalogConfigMeasurements {
   default_zocalo_height: number;
   default_alzada_height: number;
   default_faldon_height?: number;
-  tall_zocalo_threshold?: number;
   [k: string]: unknown;
 }
 

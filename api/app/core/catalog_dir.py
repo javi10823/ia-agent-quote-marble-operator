@@ -16,6 +16,21 @@ logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).parent.parent.parent  # api/
 SOURCE_CATALOG_DIR = BASE_DIR / "catalog"
 
+# Claves de config.json que ningún código lee (editarlas no hacía nada). Se borran de la base al arrancar,
+# con backup previo en catalog_backups. Para retirar otra clave: agregarla acá y sacarla de config.json.
+CLAVES_RETIRADAS = (
+    "measurements.tall_zocalo_threshold",
+    "building.colocacion",
+    "building.discount_percentage",
+    "building.discount_min_m2",
+    "stock",
+    "discount.applies_to",
+    "discount.building_applies_to",
+    "delivery_days.range_min",
+    "delivery_days.range_max",
+    "pricing",
+)
+
 # Keep CATALOG_DIR for backward compat (templates, etc.)
 CATALOG_DIR = SOURCE_CATALOG_DIR
 
@@ -46,6 +61,7 @@ async def seed_catalogs_to_db(engine):
             logger.info(f"Catalogs table already has {count} entries, syncing from files...")
             await _sync_catalogs_from_files(async_session)
             await _sync_config_keys(async_session)
+            await _retire_config_keys(async_session)
             return
 
         # Seed from source files
@@ -129,6 +145,48 @@ async def _sync_catalogs_from_files(async_session):
             logger.info(f"Synced {len(updated)} catalogs from files → DB: {updated}")
         else:
             logger.info("All catalogs in DB are up-to-date with source files")
+
+
+def quitar_claves_retiradas(config: dict, claves=CLAVES_RETIRADAS) -> list[str]:
+    """Borra de `config` (en el lugar) las rutas retiradas. Devuelve las que existían."""
+    quitadas: list[str] = []
+    for ruta in claves:
+        *padres, hoja = ruta.split(".")
+        nodo = config
+        for k in padres:
+            nodo = nodo.get(k) if isinstance(nodo, dict) else None
+        if isinstance(nodo, dict) and hoja in nodo:
+            del nodo[hoja]
+            quitadas.append(ruta)
+    return quitadas
+
+
+async def _retire_config_keys(async_session):
+    """Saca de la config guardada en la base las claves muertas (CLAVES_RETIRADAS), con backup previo."""
+    from sqlalchemy import text
+
+    async with async_session() as session:
+        row = (await session.execute(text("SELECT content FROM catalogs WHERE name = 'config'"))).first()
+        if not row:
+            return
+        db_config = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+        if not isinstance(db_config, dict):
+            return
+        antes = json.dumps(db_config, ensure_ascii=False)
+        quitadas = quitar_claves_retiradas(db_config)
+        if not quitadas:
+            return
+        await session.execute(
+            text("""INSERT INTO catalog_backups (catalog_name, content, source_file, stats)
+                    VALUES ('config', :content, 'pre-retiro-claves', :stats)"""),
+            {"content": antes, "stats": json.dumps({"reason": "Backup antes de retirar claves muertas", "claves": quitadas})},
+        )
+        await session.execute(
+            text("UPDATE catalogs SET content = :content, updated_at = CURRENT_TIMESTAMP WHERE name = 'config'"),
+            {"content": json.dumps(db_config, ensure_ascii=False)},
+        )
+        await session.commit()
+        logger.info(f"Config: retiradas {len(quitadas)} claves muertas de la base: {quitadas}")
 
 
 async def _sync_config_keys(async_session):
