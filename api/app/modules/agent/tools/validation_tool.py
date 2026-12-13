@@ -10,10 +10,20 @@ from dataclasses import dataclass, field
 
 from app.core.company_config import get as _cfg
 
-_IVA = _cfg("iva.multiplier", 1.21)
-_SINTETICOS = set(
-    _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
-)
+def _iva() -> float:
+    """IVA vigente (config viva): el validador no puede discutir con un valor viejo."""
+    return float(_cfg("iva.multiplier", 1.21) or 1.21)
+
+
+def _sinteticos() -> set:
+    return set(
+        _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+    )
+
+
+def _umbral_merma() -> float:
+    """Desperdicio mínimo que genera sobrante (`merma.small_piece_threshold_m2`, editable en Configuración)."""
+    return float(_cfg("merma.small_piece_threshold_m2", 1.0) or 1.0)
 
 
 @dataclass
@@ -75,13 +85,13 @@ def _check_iva_material(qdata: dict) -> tuple[list[str], list[str]]:
         return errors, warnings
 
     if currency == "USD":
-        expected = math.floor(base * _IVA)
+        expected = math.floor(base * _iva())
     else:
-        expected = round(base * _IVA)
+        expected = round(base * _iva())
 
     if unit != expected:
         errors.append(
-            f"IVA material inconsistente: price_base={base} × {_IVA} → "
+            f"IVA material inconsistente: price_base={base} × {_iva()} → "
             f"esperado={expected}, actual={unit} ({currency})"
         )
     return errors, warnings
@@ -131,12 +141,12 @@ def _check_iva_mo(qdata: dict) -> tuple[list[str], list[str]]:
             continue
 
         if has_edif_disc:
-            expected = round(bp * _IVA / 1.05)
+            expected = round(bp * _iva() / 1.05)
         else:
-            expected = round(bp * _IVA)
+            expected = round(bp * _iva())
         if abs(up - expected) > 1:
             errors.append(
-                f"IVA MO inconsistente en '{desc}': base={bp} × {_IVA}"
+                f"IVA MO inconsistente en '{desc}': base={bp} × {_iva()}"
                 f"{' ÷ 1.05' if has_edif_disc else ''} → "
                 f"esperado={expected}, actual={up}"
             )
@@ -184,15 +194,16 @@ def _check_merma_rules(qdata: dict) -> tuple[list[str], list[str]]:
     if "negro brasil" in mat and merma.get("aplica"):
         errors.append("Negro Brasil NUNCA lleva merma — merma.aplica debe ser False")
 
-    # Synthetic without merma = warning (might be valid if desperdicio < 1.0 m²)
+    # Synthetic without merma = warning (might be valid if desperdicio < umbral de merma)
     mat_type = (qdata.get("material_type") or "").lower()
-    is_synthetic = mat_type in _SINTETICOS or any(s in mat for s in _SINTETICOS)
+    is_synthetic = mat_type in _sinteticos() or any(s in mat for s in _sinteticos())
     if is_synthetic and not merma.get("aplica"):
         desperdicio = merma.get("desperdicio", 0)
-        if desperdicio >= 1.0:
+        umbral = _umbral_merma()
+        if desperdicio >= umbral:
             warnings.append(
                 f"Material sintético ({qdata.get('material_name')}) con desperdicio={desperdicio} m² "
-                f"debería llevar merma (umbral: 1.0 m²)"
+                f"debería llevar merma (umbral: {umbral} m²)"
             )
 
     # Natural stone with merma = warning
