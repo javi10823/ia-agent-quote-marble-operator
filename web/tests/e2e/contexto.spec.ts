@@ -261,3 +261,24 @@ test("varios ambientes — lo contestado sigue a la vista, no hay «Pileta —»
   await expect(page.locator('[data-testid="context-ambiente-estado-cocina"]')).toContainText("completo");
   await expect(page.locator('[data-testid="context-falta-pileta-cocina-empotrada"]')).toHaveAttribute("aria-pressed", "true");
 });
+
+
+test("material — va en su bloque arriba de los ambientes y el ambiguo se elige ahí", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-MATAMBIGUO/contexto");
+  const material = page.locator('[data-testid="context-material"]');
+  const ambientes = page.locator('[data-testid="context-ambientes"]');
+  await expect(material).toBeVisible();
+  // El bloque del material está arriba de los ambientes.
+  const yM = (await material.boundingBox())!.y;
+  const yA = (await ambientes.boundingBox())!.y;
+  expect(yM).toBeLessThan(yA);
+  await expect(material).toContainText("vale para todos los ambientes");
+  // Pregunta el material ambiguo con sus candidatos, ahí mismo y no en el cuadro amarillo.
+  await expect(material.locator('[data-testid="context-falta-material"]')).toBeVisible();
+  await expect(page.locator('[data-testid="context-missing"] [data-testid="context-falta-material"]')).toHaveCount(0);
+  await expect(material.getByRole("button", { name: "GRANITO BLANCO DALLAS", exact: true })).toBeVisible();
+  // Elegido el material, el bloque pasa a mostrarlo (con «Agregar otro material»), sin «+ candidatos» duplicados.
+  await material.getByRole("button", { name: "GRANITO BLANCO DELICATUS", exact: true }).click();
+  await expect(material.locator('[data-testid="material-principal"]')).toContainText("DELICATUS");
+  await expect(material.locator('[data-testid="material-candidato"]')).toHaveCount(0);
+});
