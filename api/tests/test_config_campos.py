@@ -23,9 +23,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_23_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 23
-    assert len(rutas_en_pantalla()) == 23
+def test_hay_29_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 29
+    assert len(rutas_en_pantalla()) == 29
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -47,12 +47,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_23_campos_con_su_valor(client):
+async def test_get_devuelve_los_29_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
-    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios"]
-    assert len(data["campos"]) == 23
+    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales"]
+    assert len(data["campos"]) == 29
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -108,3 +108,26 @@ async def test_patch_rechaza_con_422_por_campo_y_no_guarda_nada(client, db_engin
 async def test_patch_vacio_es_422(client):
     r = await client.patch("/api/config/campos", json={"cambios": {}})
     assert r.status_code == 422
+
+
+def test_listas_se_limpian_y_se_validan():
+    c = POR_RUTA["materials.sinteticos"]
+    assert validar(c, [" Silestone ", "DEKTON", "dekton", ""]) == ["silestone", "dekton"]
+    for malo in ([], [""], "silestone", [1], [f"m{i}" for i in range(31)], ["a" * 41]):
+        with pytest.raises(ValueError):
+            validar(c, malo)
+
+
+@pytest.mark.asyncio
+async def test_patch_de_lista_y_placa_cambia_lo_que_ve_el_calculador(client, db_engine, monkeypatch):
+    from app.modules.quote_engine import calculator as calc
+
+    factory = await _sembrar(db_engine, {"materials": {"sinteticos": ["silestone"]}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"materials.sinteticos": ["Silestone", "Granito"], "plate_sizes.estandar.m2": 4.5}})
+    assert r.status_code == 200, r.text
+    cfg = await _leer(factory)
+    assert cfg["materials"]["sinteticos"] == ["silestone", "granito"] and cfg["plate_sizes"]["estandar"]["m2"] == 4.5
+    monkeypatch.setattr(company_config, "_cache", cfg)
+    monkeypatch.setattr(company_config, "_cache_ts", None)
+    assert "granito" in calc.sinteticos()

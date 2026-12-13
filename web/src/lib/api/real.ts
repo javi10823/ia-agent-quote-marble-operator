@@ -654,7 +654,7 @@ function fillMissingFromQuote(
    3 invalidaciones de cache module-level en el worker actual · caveat
    multi-worker: otros workers tardan unos segundos. */
 
-import { ConfigCamposError, type CatalogConfig, type ConfigCampos } from "./types";
+import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor } from "./types";
 
 export async function getCatalogConfig(options?: {
   signal?: AbortSignal;
@@ -1459,7 +1459,7 @@ export async function getConfigCampos(options?: { signal?: AbortSignal }): Promi
 
 /** Guarda solo las rutas que cambiaron. Si el backend rechaza (422) lanza ConfigCamposError con un mensaje por ruta. */
 export async function saveConfigCampos(
-  cambios: Record<string, number | string | boolean>,
+  cambios: Record<string, ConfigValor>,
 ): Promise<{ ok: boolean; guardados: string[] }> {
   const response = await apiFetch(
     `/api/config/campos`,

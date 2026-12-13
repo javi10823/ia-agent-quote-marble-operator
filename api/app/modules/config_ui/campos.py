@@ -16,6 +16,7 @@ NUMERO = "numero"
 PORCENTAJE = "porcentaje"
 TEXTO = "texto"
 SI_NO = "si_no"
+LISTA = "lista"   # lista de palabras (materiales): se guarda como lista de textos en minúscula
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("descuentos", "Descuentos", False),
     Seccion("costing", "Costing", False),
     Seccion("edificios", "Edificios", False),
+    Seccion("materiales", "Materiales y placas", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -104,6 +106,21 @@ CAMPOS: tuple[Campo, ...] = (
           "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
     Campo("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", NUMERO, 6,
           "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
+    # ─── Materiales y placas (el calculador los lee en cada uso desde el PR «4b») ─────────────
+    Campo("materiales_sinteticos", "materials.sinteticos", "materiales", "Materiales sintéticos (llevan merma)", LISTA,
+          ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"],
+          "Familias separadas por coma. Solo estas tienen merma; la piedra natural (granito, mármol) nunca."),
+    Campo("materiales_sinterizados", "materials.sinterizados", "materiales", "Materiales sinterizados (SKU propios de mano de obra)", LISTA,
+          ["dekton", "neolith", "puraprima", "laminatto"],
+          "Familias separadas por coma. Usan sus propios SKU de pegado, anafe, colocación, faldón y tomas."),
+    Campo("materiales_merma_media_placa", "materials.merma_media_placa", "materiales", "Merma contra media placa", LISTA, ["silestone"],
+          "El desperdicio se calcula contra media placa."),
+    Campo("materiales_merma_placa_entera", "materials.merma_placa_entera", "materiales", "Merma contra placa entera", LISTA,
+          ["purastone", "puraprima", "dekton", "neolith", "laminatto"], "El desperdicio se calcula contra placa entera."),
+    Campo("placa_estandar_m2", "plate_sizes.estandar.m2", "materiales", "Placa estándar (m²)", NUMERO, 4.2,
+          "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
+    Campo("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", NUMERO, 5.12,
+          "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
     Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
           "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
 )
@@ -129,6 +146,19 @@ def validar(campo: Campo, valor: object) -> object:
         if len(valor) > 200:
             raise ValueError("es demasiado largo (máx. 200 caracteres)")
         return valor.strip()
+    if campo.tipo == LISTA:
+        if not isinstance(valor, list) or not all(isinstance(x, str) for x in valor):
+            raise ValueError("tiene que ser una lista de palabras")
+        limpia: list[str] = []
+        for x in valor:
+            p = x.strip().lower()
+            if p and p not in limpia:
+                limpia.append(p)
+        if not limpia:
+            raise ValueError("tiene que tener al menos una palabra")
+        if len(limpia) > 30 or any(len(p) > 40 for p in limpia):
+            raise ValueError("demasiadas palabras o alguna es demasiado larga")
+        return limpia
     # numéricos
     if isinstance(valor, bool) or not isinstance(valor, (int, float)) or valor != valor or valor in (float("inf"), float("-inf")):
         raise ValueError("tiene que ser un número")

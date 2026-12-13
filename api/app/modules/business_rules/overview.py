@@ -125,8 +125,8 @@ def build_overview() -> dict:
                 _r(f"Se compara con media placa en: {_lista(g('materials.merma_media_placa'))}; "
                    f"con placa entera en: {_lista(g('materials.merma_placa_entera'))}.",
                    ("materials.merma_media_placa", "materials.merma_placa_entera")),
-                _r(f"Placa estándar {_num(est.get('largo'))} × {_num(est.get('ancho'))} m ({_num(est.get('m2'))} m²); "
-                   f"placa especial {_num(esp.get('largo'))} × {_num(esp.get('ancho'))} m ({_num(esp.get('m2'))} m²).", ("plate_sizes",)),
+                _r(f"Placa estándar de {_num(est.get('m2'))} m²; placa especial de {_num(esp.get('m2'))} m².",
+                   ("plate_sizes.estandar.m2", "plate_sizes.especial.m2")),
                 _r(f"Desperdicio = m² de referencia − m² necesarios. Si es menor que {_num(g('merma.small_piece_threshold_m2', 1.0))} m² "
                    "no hay sobrante: se cobran los m² exactos.", ("merma.small_piece_threshold_m2",)),
                 _r(f"Si el desperdicio es igual o mayor a ese umbral, se agrega una línea SOBRANTE por el {_pct(company_config.fraccion_sobrante())} % "

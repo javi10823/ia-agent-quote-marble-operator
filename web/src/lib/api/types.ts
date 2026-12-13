@@ -760,7 +760,8 @@ export interface CatalogConfig {
    GET/PATCH /api/config/campos · api/app/modules/config_ui/campos.py.
    La pantalla se arma con esto: agregar un campo es una línea en el backend. */
 
-export type ConfigCampoTipo = "metros" | "numero" | "porcentaje" | "texto" | "si_no";
+export type ConfigCampoTipo = "metros" | "numero" | "porcentaje" | "texto" | "si_no" | "lista";
+export type ConfigValor = number | string | boolean | string[];
 
 export interface ConfigSeccion {
   id: string;
@@ -780,9 +781,9 @@ export interface ConfigCampo {
   minimo: number | null;
   maximo: number | null;
   paso: number | null;
-  defecto: number | string | boolean;
+  defecto: ConfigValor;
   oculto: boolean;
-  valor: number | string | boolean;
+  valor: ConfigValor;
 }
 
 export interface ConfigCampos {

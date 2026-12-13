@@ -1459,7 +1459,7 @@ export async function updateCatalogConfig(
 }
 
 /* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
-import type { ConfigCampo, ConfigCampos } from "./types";
+import type { ConfigCampo, ConfigCampos, ConfigValor } from "./types";
 
 const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
 const _c = (
@@ -1475,6 +1475,7 @@ const _camposDefaults: ConfigCampos = {
     { id: "descuentos", titulo: "Descuentos", abierta: false },
     { id: "costing", titulo: "Costing", abierta: false },
     { id: "edificios", titulo: "Edificios", abierta: false },
+    { id: "materiales", titulo: "Materiales y placas", abierta: false },
   ],
   campos: [
     _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
@@ -1499,6 +1500,12 @@ const _camposDefaults: ConfigCampos = {
     _c("discount_operador_min_pct", "discount.operador_min_pct", "descuentos", "Descuento del operador: mínimo %", "numero", 1, "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
     _c("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", "numero", 50, "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
     _c("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", "numero", 6, "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
+    _c("materiales_sinteticos", "materials.sinteticos", "materiales", "Materiales sintéticos (llevan merma)", "lista", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"], "Familias separadas por coma. Solo estas tienen merma; la piedra natural (granito, mármol) nunca."),
+    _c("materiales_sinterizados", "materials.sinterizados", "materiales", "Materiales sinterizados (SKU propios de mano de obra)", "lista", ["dekton", "neolith", "puraprima", "laminatto"], "Familias separadas por coma. Usan sus propios SKU de pegado, anafe, colocación, faldón y tomas."),
+    _c("materiales_merma_media_placa", "materials.merma_media_placa", "materiales", "Merma contra media placa", "lista", ["silestone"], "El desperdicio se calcula contra media placa."),
+    _c("materiales_merma_placa_entera", "materials.merma_placa_entera", "materiales", "Merma contra placa entera", "lista", ["purastone", "puraprima", "dekton", "neolith", "laminatto"], "El desperdicio se calcula contra placa entera."),
+    _c("placa_estandar_m2", "plate_sizes.estandar.m2", "materiales", "Placa estándar (m²)", "numero", 4.2, "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
+    _c("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", "numero", 5.12, "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
     _c("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", "numero", 1.05, "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
   ],
 };
@@ -1510,7 +1517,7 @@ export async function getConfigCampos(): Promise<ConfigCampos> {
 }
 
 export async function saveConfigCampos(
-  cambios: Record<string, number | string | boolean>,
+  cambios: Record<string, ConfigValor>,
 ): Promise<{ ok: boolean; guardados: string[] }> {
   for (const c of _camposStore.campos) if (c.ruta in cambios) c.valor = cambios[c.ruta];
   return { ok: true, guardados: Object.keys(cambios).sort() };

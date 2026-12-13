@@ -19,10 +19,14 @@ import { getConfigCampos, saveConfigCampos } from "@/lib/api";
 import { ConfigCamposError, type ConfigCampo, type ConfigCampos } from "@/lib/api/types";
 import { ConfigDiffModal, type DiffRow } from "./ConfigDiffModal";
 
-type Valor = number | string | boolean;
+type Valor = number | string | boolean | string[];
 type Valores = Record<string, Valor>; // clave = ruta del campo
 
+const igual = (a: Valor, b: Valor) => JSON.stringify(a) === JSON.stringify(b);
+const aLista = (texto: string): string[] => texto.split(",").map((x) => x.trim()).filter(Boolean);
+
 function formatValue(c: ConfigCampo, value: Valor): string {
+  if (Array.isArray(value)) return value.join(", ");
   if (typeof value === "boolean") return value ? "sí" : "no";
   if (c.tipo === "metros") return `${Number(value).toFixed(2)} m`;
   if (c.tipo === "porcentaje") return `${value}%`;
@@ -31,7 +35,7 @@ function formatValue(c: ConfigCampo, value: Valor): string {
 
 function diffRows(campos: ConfigCampo[], prev: Valores, next: Valores): DiffRow[] {
   return campos
-    .filter((c) => prev[c.ruta] !== next[c.ruta])
+    .filter((c) => !igual(prev[c.ruta], next[c.ruta]))
     .map((c) => ({ label: c.etiqueta, before: formatValue(c, prev[c.ruta]), after: formatValue(c, next[c.ruta]) }));
 }
 
@@ -52,6 +56,7 @@ export function ConfigForm() {
   const [showModal, setShowModal] = useState(false);
   const [savedBadge, setSavedBadge] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [listaTexto, setListaTexto] = useState<Record<string, string>>({}); // lo que se está tipeando en las listas
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -100,7 +105,9 @@ export function ConfigForm() {
   const visibles = esquema.campos.filter((c) => !c.oculto);
   const rowsToDiff = diffRows(visibles, original, draft);
   const hasChanges = rowsToDiff.length > 0;
-  const hasInvalid = visibles.some((c) => esNumerico(c) && fueraDeRango(c, draft[c.ruta]));
+  const hasInvalid = visibles.some(
+    (c) => (esNumerico(c) && fueraDeRango(c, draft[c.ruta])) || (c.tipo === "lista" && (draft[c.ruta] as string[]).length === 0),
+  );
 
   const handleField = (c: ConfigCampo, value: Valor) => {
     setDraft((d) => (d ? { ...d, [c.ruta]: value } : d));
@@ -112,13 +119,14 @@ export function ConfigForm() {
   };
 
   const handleReset = () => {
+    setListaTexto({});
     setDraft(original);
     setServerErrors({});
   };
 
   const handleSubmit = async () => {
     const cambios: Record<string, Valor> = {};
-    for (const c of visibles) if (original[c.ruta] !== draft[c.ruta]) cambios[c.ruta] = draft[c.ruta];
+    for (const c of visibles) if (!igual(original[c.ruta], draft[c.ruta])) cambios[c.ruta] = draft[c.ruta];
     try {
       await saveConfigCampos(cambios);
     } catch (err) {
@@ -199,6 +207,20 @@ export function ConfigForm() {
                             {(val as boolean) ? "Activada" : "Desactivada"}
                           </span>
                         </div>
+                      ) : c.tipo === "lista" ? (
+                        <input
+                          id={id}
+                          data-testid={`config-input-${c.id}`}
+                          className="input"
+                          type="text"
+                          placeholder="palabras separadas por coma"
+                          value={listaTexto[c.ruta] ?? (val as string[]).join(", ")}
+                          onChange={(e) => {
+                            setListaTexto((t) => ({ ...t, [c.ruta]: e.target.value }));
+                            handleField(c, aLista(e.target.value));
+                          }}
+                          aria-invalid={serverError || (val as string[]).length === 0 ? "true" : "false"}
+                        />
                       ) : c.tipo === "texto" ? (
                         <input
                           id={id}
