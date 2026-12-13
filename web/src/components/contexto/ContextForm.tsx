@@ -626,14 +626,16 @@ export function ContextForm({
             No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si
             querés.
           </div>
-          {faltan.map((r) => (
-            <FaltaCampo
-              key={r.name}
-              def={r}
-              invalid={marcados.has(r.apiName)}
-              onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
-            />
-          ))}
+          {faltan
+            .filter((r) => r.name !== "material")
+            .map((r) => (
+              <FaltaCampo
+                key={r.name}
+                def={r}
+                invalid={marcados.has(r.apiName)}
+                onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
+              />
+            ))}
           {faltanAmb.size > 0 && (
             <div className="mr-text" data-testid="context-missing-ambientes">
               Faltan datos de los ambientes (abajo): {faltanAmbTexto.join(", ")}.
@@ -652,6 +654,34 @@ export function ContextForm({
             ))}
         </section>
       )}
+
+      <section data-testid="context-material" style={{ display: "grid", gap: 8 }}>
+        <div className="ctx-group-head">
+          <span>Material de este presupuesto</span>
+          <span className="ctx-count">
+            vale para {porAmbiente ? "todos los ambientes de abajo" : "las piezas"}
+          </span>
+        </div>
+        {faltan.some((r) => r.name === "material") ? (
+          faltan
+            .filter((r) => r.name === "material")
+            .map((r) => (
+              <FaltaCampo
+                key={r.name}
+                def={r}
+                invalid={marcados.has(r.apiName)}
+                onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
+              />
+            ))
+        ) : (
+          <MaterialesExtra
+            principal={String(context.material.value ?? "")}
+            candidatos={[]}
+            extras={materialesExtra}
+            onChange={setMaterialesExtra}
+          />
+        )}
+      </section>
 
       {porAmbiente && (
         <section data-testid="context-ambientes" style={{ display: "grid", gap: 4 }}>
@@ -680,16 +710,6 @@ export function ContextForm({
           ))}
         </section>
       )}
-
-      {String(context.material.value ?? "").trim() !== "" ||
-      (context.material.opciones?.length ?? 0) > 0 ? (
-        <MaterialesExtra
-          principal={pendientesMaterial ? "" : String(context.material.value ?? "")}
-          candidatos={context.material.opciones ?? []}
-          extras={materialesExtra}
-          onChange={setMaterialesExtra}
-        />
-      ) : null}
 
       {GROUPS.map((group) => (
         <div key={group.title}>
