@@ -654,7 +654,7 @@ function fillMissingFromQuote(
    3 invalidaciones de cache module-level en el worker actual · caveat
    multi-worker: otros workers tardan unos segundos. */
 
-import type { CatalogConfig } from "./types";
+import { ConfigCamposError, type CatalogConfig, type ConfigCampos } from "./types";
 
 export async function getCatalogConfig(options?: {
   signal?: AbortSignal;
@@ -1447,6 +1447,35 @@ export interface BusinessRule {
   /** Rutas de config.json de las que sale la regla (vacío si es fija). */
   claves?: string[];
 }
+/* ─── Campos editables · GET/PATCH /api/config/campos ─────────────────── */
+
+export async function getConfigCampos(options?: { signal?: AbortSignal }): Promise<ConfigCampos> {
+  const response = await apiFetch(`/api/config/campos`, { signal: options?.signal }, 15_000);
+  if (!response.ok) {
+    throw new ApiError("CONFIG_LOAD_FAILED", `GET /api/config/campos falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as ConfigCampos;
+}
+
+/** Guarda solo las rutas que cambiaron. Si el backend rechaza (422) lanza ConfigCamposError con un mensaje por ruta. */
+export async function saveConfigCampos(
+  cambios: Record<string, number | string | boolean>,
+): Promise<{ ok: boolean; guardados: string[] }> {
+  const response = await apiFetch(
+    `/api/config/campos`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cambios }) },
+    20_000,
+  );
+  if (response.status === 422) {
+    const body = (await response.json().catch(() => ({}))) as { detail?: { errores?: Record<string, string> } };
+    throw new ConfigCamposError(body.detail?.errores ?? {});
+  }
+  if (!response.ok) {
+    throw new ApiError("CONFIG_SAVE_FAILED", `PATCH /api/config/campos falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as { ok: boolean; guardados: string[] };
+}
+
 export interface BusinessRulesSection {
   id: string;
   title: string;

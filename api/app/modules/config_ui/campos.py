@@ -61,14 +61,11 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("default_depth", "measurements.default_depth", "mesada", "Profundidad de mesada (m)", METROS, 0.6,
           "Default 60cm cuando brief no aclara", 0.20, 1.5, 0.01),
     # ─── Defaults operativos ──────────────────────────────────────────
-    # delivery_zone_sku: clave muerta (la que se usa es defaults.localidad_por_defecto). Sale en el PR de la pantalla.
-    Campo("delivery_zone_sku", "defaults.delivery_zone_sku", "operativos", "Zona de flete por defecto (SKU)", TEXTO,
-          "ENVIOROS", "SKU de delivery-zones.json · default ENVIOROS (Rosario)", oculto=True),
     Campo("forma_pago", "defaults.forma_pago", "operativos", "Forma de pago default", TEXTO, "Contado",
-          "Texto que aparece en el PDF", oculto=True),
+          "Texto que aparece en el PDF"),
     Campo("colocacion_particulares", "defaults.colocacion_particulares", "operativos",
           "Colocación incluida para particulares", SI_NO, True,
-          "Edificios siempre van sin colocación (regla aparte)", oculto=True),
+          "Edificios siempre van sin colocación (regla aparte)"),
     Campo("sin_pileta_cobra_agujero", "defaults.sin_pileta_cobra_agujero", "operativos",
           "\"Sin pileta\" sigue cobrando el agujero", SI_NO, True,
           "Sí: \"sin pileta\" significa que el cliente la trae (se cobra el agujero y pegado). "

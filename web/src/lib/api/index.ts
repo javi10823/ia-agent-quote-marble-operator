@@ -146,6 +146,8 @@ export const getCatalogConfig = USE_REAL_API ? real.getCatalogConfig : mocks.get
 export const updateCatalogConfig = USE_REAL_API
   ? real.updateCatalogConfig
   : mocks.updateCatalogConfig;
+export const getConfigCampos = USE_REAL_API ? real.getConfigCampos : mocks.getConfigCampos;
+export const saveConfigCampos = USE_REAL_API ? real.saveConfigCampos : mocks.saveConfigCampos;
 export const _resetCatalogConfigStore = mocks._resetCatalogConfigStore;
 
 /* ─── Helpers de test (reset de stores in-memory del mock) ───────── */

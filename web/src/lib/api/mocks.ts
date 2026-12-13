@@ -1433,7 +1433,6 @@ const _catalogConfigDefaults: CatalogConfig = {
     _comment: "Mock fixture · shape REAL del config.json",
     colocacion_particulares: true,
     sin_pileta_cobra_agujero: true,
-    delivery_zone_sku: "ENVIOROS",
     forma_pago: "Contado",
   },
   company: {
@@ -1459,8 +1458,56 @@ export async function updateCatalogConfig(
   return { ok: true, catalog: "config" };
 }
 
+/* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
+import type { ConfigCampo, ConfigCampos } from "./types";
+
+const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
+const _c = (
+  id: string, ruta: string, seccion: string, etiqueta: string, tipo: ConfigCampo["tipo"],
+  defecto: ConfigCampo["defecto"], ayuda: string, minimo: number | null = null, maximo: number | null = null,
+  paso: number | null = null,
+): ConfigCampo => ({ id, ruta, seccion, etiqueta, tipo, ayuda, minimo, maximo, paso, defecto, oculto: false, valor: defecto });
+
+const _camposDefaults: ConfigCampos = {
+  secciones: [
+    { id: "mesada", titulo: "Defaults de mesada", abierta: true },
+    { id: "operativos", titulo: "Defaults operativos", abierta: true },
+    { id: "descuentos", titulo: "Descuentos", abierta: false },
+    { id: "costing", titulo: "Costing", abierta: false },
+  ],
+  campos: [
+    _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
+    _c("default_alzada_height", "measurements.default_alzada_height", "mesada", "Alto de alzada (m)", "metros", 0.6, "Default cuando brief no especifica = 60cm", 0.05, 1.5, 0.01),
+    _c("default_faldon_height", "measurements.default_faldon_height", "mesada", "Alto de faldón (m)", "metros", 0.05, "Cuando el plano no lo escribe. Estándar de cocina = 5cm", 0.01, 0.5, 0.01),
+    _c("default_depth", "measurements.default_depth", "mesada", "Profundidad de mesada (m)", "metros", 0.6, "Default 60cm cuando brief no aclara", 0.2, 1.5, 0.01),
+    _c("forma_pago", "defaults.forma_pago", "operativos", "Forma de pago default", "texto", "Contado", "Texto que aparece en el PDF"),
+    _c("colocacion_particulares", "defaults.colocacion_particulares", "operativos", "Colocación incluida para particulares", "si_no", true, "Edificios siempre van sin colocación (regla aparte)"),
+    _c("sin_pileta_cobra_agujero", "defaults.sin_pileta_cobra_agujero", "operativos", '"Sin pileta" sigue cobrando el agujero', "si_no", true, 'Sí: "sin pileta" significa que el cliente la trae (se cobra el agujero y pegado). No: no hay pileta y no se cobra nada de pileta.'),
+    _c("discount_imported_percentage", "discount.imported_percentage", "descuentos", "Descuento material importado %", "porcentaje", 5, _DESC, 0, 50, 0.5),
+    _c("discount_national_percentage", "discount.national_percentage", "descuentos", "Descuento material nacional %", "porcentaje", 8, _DESC, 0, 50, 0.5),
+    _c("discount_building_percentage", "discount.building_percentage", "descuentos", "Descuento edificio %", "porcentaje", 18, "Aplicado cuando es_edificio=true Y m² ≥ Edificio mínimo m².", 0, 50, 0.5),
+    _c("discount_building_min_m2_threshold", "discount.building_min_m2_threshold", "descuentos", "Edificio mínimo m²", "numero", 15, "Umbral para que el descuento edificio se aplique automáticamente.", 0, 100, 1),
+    _c("discount_min_m2_threshold", "discount.min_m2_threshold", "descuentos", "Cantidad mínimo m² (no-arquitecto/no-edificio)", "numero", 6, "Umbral para que el descuento por cantidad se aplique automáticamente (regla > 6m²).", 0, 100, 1),
+    _c("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", "numero", 1, "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+  ],
+};
+
+let _camposStore: ConfigCampos = structuredClone(_camposDefaults);
+
+export async function getConfigCampos(): Promise<ConfigCampos> {
+  return structuredClone(_camposStore);
+}
+
+export async function saveConfigCampos(
+  cambios: Record<string, number | string | boolean>,
+): Promise<{ ok: boolean; guardados: string[] }> {
+  for (const c of _camposStore.campos) if (c.ruta in cambios) c.valor = cambios[c.ruta];
+  return { ok: true, guardados: Object.keys(cambios).sort() };
+}
+
 export function _resetCatalogConfigStore(): void {
   _catalogConfigStore = structuredClone(_catalogConfigDefaults);
+  _camposStore = structuredClone(_camposDefaults);
 }
 
 /* ─── Catálogo · viewer + Dux importer + backups (sub-PR 22.2.b) ──────

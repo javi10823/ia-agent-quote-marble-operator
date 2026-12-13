@@ -19,7 +19,6 @@ test.describe("Configuración · render base", () => {
       "default_alzada_height",
       "default_faldon_height",
       "default_depth",
-      "delivery_zone_sku",
       "forma_pago",
       "colocacion_particulares",
       "sin_pileta_cobra_agujero",

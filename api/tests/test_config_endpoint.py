@@ -29,7 +29,6 @@ class TestConfigEndpointGet:
         # NUEVO bloque defaults operativos
         assert "defaults" in data
         assert data["defaults"]["colocacion_particulares"] is True
-        assert data["defaults"]["delivery_zone_sku"] == "ENVIOROS"
         assert data["defaults"]["forma_pago"] == "Contado"
 
     @pytest.mark.asyncio

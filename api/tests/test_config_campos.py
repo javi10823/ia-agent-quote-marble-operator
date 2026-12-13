@@ -23,9 +23,10 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_14_campos_y_11_a_la_vista():
-    assert len(CAMPOS) == 14
-    assert len(rutas_en_pantalla()) == 11
+def test_hay_13_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 13
+    assert len(rutas_en_pantalla()) == 13
+    assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
 @pytest.mark.parametrize("campo,valor", [
@@ -46,15 +47,15 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_14_campos_con_su_valor(client):
+async def test_get_devuelve_los_13_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing"]
-    assert len(data["campos"]) == 14
+    assert len(data["campos"]) == 13
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
-    assert d["forma_pago"]["oculto"] is True and d["default_depth"]["oculto"] is False
+    assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
 
 
 async def _sembrar(db_engine, cfg):
