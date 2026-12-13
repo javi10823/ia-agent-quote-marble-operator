@@ -252,6 +252,10 @@ test("varios ambientes — lo contestado sigue a la vista, no hay «Pileta —»
   // La tabla de abajo ya no tiene filas globales de pileta/zócalo que queden en «—».
   await expect(page.locator('[data-testid="context-ambientes"]')).toBeVisible();
   await expect(page.getByText("tipo + origen")).toHaveCount(0);
+  // Cada respuesta dice de dónde salió y la tabla de abajo ya no repite la tipología.
+  await expect(page.locator('[data-testid="context-origen-pileta-cocina"]')).toHaveText("elegido por vos");
+  await expect(page.getByText("cocina, baño, mesa, etc.")).toHaveCount(0);
+  await expect(page.getByText("Para todo el presupuesto")).toBeVisible();
   // Recargar no las pierde.
   await page.reload();
   await expect(page.locator('[data-testid="context-ambiente-estado-cocina"]')).toContainText("completo");

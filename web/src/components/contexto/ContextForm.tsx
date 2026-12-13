@@ -224,18 +224,31 @@ function FilaAmbiente({
   resp,
   invalid,
   completo,
+  propias,
   onChange,
 }: {
   amb: AmbienteContexto;
   resp: RespAmb;
   invalid: Set<string>;
   completo: boolean;
+  propias?: RespAmb;
   onChange: (cambio: RespAmb) => void;
 }) {
+  // De dónde salió cada respuesta: lo que contestó el operador o lo que ya venía del pedido.
+  const origen = (srv: "pileta" | "zocalo" | "anafe") =>
+    resp[srv] === undefined ? null : (
+      <span
+        data-testid={`context-origen-${srv}-${amb.clave}`}
+        style={{ marginLeft: 8, fontWeight: 400, fontSize: 12, color: "var(--ink-mute)" }}
+      >
+        {propias?.[srv] !== undefined ? "elegido por vos" : "del pedido"}
+      </span>
+    );
   const grupo = (srv: "pileta" | "zocalo", opciones: string[], etiqueta: string) => (
     <div data-testid={`context-falta-${srv}-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
       <div style={{ fontWeight: 600, fontSize: 14 }}>
         {etiqueta}
+        {origen(srv)}
         {invalid.has(`${srv}:${amb.clave}`) && (
           <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>
         )}
@@ -296,6 +309,7 @@ function FilaAmbiente({
         <div data-testid={`context-falta-anafe-${amb.clave}`} style={{ display: "grid", gap: 4 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>
             Anafe
+            {origen("anafe")}
             {invalid.has(`anafe:${amb.clave}`) && (
               <span style={{ color: "var(--error)", fontWeight: 400 }}> · falta</span>
             )}
@@ -401,6 +415,13 @@ export function ContextForm({
       if (a.servicios.includes("anafe") && r.anafe === undefined) faltanAmb.add(`anafe:${a.clave}`);
     }
   }
+  // Con 2 o más ambientes esas filas viven en las tarjetas de cada ambiente (la tipología la dicen las tarjetas).
+  const ocultoPorAmbiente = (name: string) =>
+    porAmbiente &&
+    (name === "pileta" ||
+      name === "zocalo" ||
+      name === "tipologia" ||
+      (name === "anafe" && anafeEnAmbientes));
   const faltan = REQUERIDOS.filter((r) => {
     if (
       porAmbiente &&
@@ -648,6 +669,7 @@ export function ContextForm({
               resp={respDe(a)}
               invalid={new Set(Array.from(faltanAmb).filter((k) => marcadosAmb.has(k)))}
               completo={!Array.from(faltanAmb).some((k) => k.endsWith(`:${a.clave}`))}
+              propias={respAmb[a.clave]}
               onChange={(cambio) =>
                 setRespAmb((prev) => ({
                   ...prev,
@@ -672,20 +694,11 @@ export function ContextForm({
       {GROUPS.map((group) => (
         <div key={group.title}>
           <div className="ctx-group-head">
-            <span>{group.title}</span>
+            <span>
+              {porAmbiente && group.title === "Detalles" ? "Para todo el presupuesto" : group.title}
+            </span>
             <span className="ctx-count">
-              {
-                group.fields.filter(
-                  (f) =>
-                    !(
-                      porAmbiente &&
-                      (f.name === "pileta" ||
-                        f.name === "zocalo" ||
-                        (f.name === "anafe" && anafeEnAmbientes))
-                    ),
-                ).length
-              }{" "}
-              campos
+              {group.fields.filter((f) => !ocultoPorAmbiente(f.name)).length} campos
             </span>
           </div>
           <div className="etable cols-220-1fr-140-60 mb-16">
@@ -696,15 +709,7 @@ export function ContextForm({
               <div />
             </div>
             {group.fields
-              .filter(
-                (f) =>
-                  !(
-                    porAmbiente &&
-                    (f.name === "pileta" ||
-                      f.name === "zocalo" ||
-                      (f.name === "anafe" && anafeEnAmbientes))
-                  ),
-              )
+              .filter((f) => !ocultoPorAmbiente(f.name))
               .map((f) => (
                 <ContextField
                   key={f.name}
@@ -760,8 +765,8 @@ export function ContextForm({
             data-testid="context-confirm-reason"
             style={{ marginTop: 8, fontSize: 13, color: "var(--ink-mute)" }}
           >
-            Para continuar completá:{" "}
-            {[...faltan.map((f) => f.label), ...faltanAmbTexto].join(", ")}.
+            Para continuar completá: {[...faltan.map((f) => f.label), ...faltanAmbTexto].join(", ")}
+            .
           </div>
         )}
         {confirmError && (
