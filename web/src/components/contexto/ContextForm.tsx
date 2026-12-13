@@ -11,12 +11,14 @@
 "use client";
 
 import { MaterialesExtra } from "./MaterialesExtra";
+import { PresupuestosDelPedido, siguientePendiente, useVariantes } from "./PresupuestosDelPedido";
 import { usableBriefSummary } from "@/lib/contextBanner";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   confirmContext,
+  saveContextAmbientes,
   streamChat,
   IS_REAL_API,
   ContextIncompleteError,
@@ -390,6 +392,13 @@ export function ContextForm({
       return {};
     }
   });
+  const variantes = useVariantes(quoteId);
+  const siguiente = siguientePendiente(variantes, quoteId);
+  // Guarda en el servidor, al tocar, lo contestado de un ambiente (y se lo pasa a los otros presupuestos del pedido).
+  const guardarAmbiente = (clave: string, cambio: RespAmb) => {
+    if (!IS_REAL_API) return;
+    saveContextAmbientes(quoteId, [{ clave, ...cambio }]).catch(() => undefined);
+  };
   const setRespAmb = (fn: (prev: Record<string, RespAmb>) => Record<string, RespAmb>) =>
     setRespAmbEstado((prev) => {
       const next = fn(prev);
@@ -500,7 +509,7 @@ export function ContextForm({
 
   // Confirmar el Paso 2: primero el backend valida que estén TODOS los datos obligatorios (si falta
   // alguno responde cuáles y no guarda nada); recién después se promueve el contexto y se pasa al despiece.
-  async function handleConfirm() {
+  async function handleConfirm(destino: "despiece" | "siguiente" = "despiece") {
     setConfirming(true);
     setConfirmError(null);
     setServerFaltantes([]);
@@ -519,7 +528,11 @@ export function ContextForm({
           rechazo = value.content;
       }
       if (rechazo) throw new Error(rechazo);
-      router.push(`/quotes/${quoteId}/despiece`);
+      router.push(
+        destino === "siguiente" && siguiente
+          ? `/quotes/${siguiente.v.id}/contexto`
+          : `/quotes/${quoteId}/despiece`,
+      );
     } catch (err) {
       if (err instanceof ContextIncompleteError) {
         setServerFaltantes(err.faltantes);
@@ -626,14 +639,16 @@ export function ContextForm({
             No aparecen en el brief ni en el plano. El resto ya está cargado abajo: revisalo si
             querés.
           </div>
-          {faltan.map((r) => (
-            <FaltaCampo
-              key={r.name}
-              def={r}
-              invalid={marcados.has(r.apiName)}
-              onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
-            />
-          ))}
+          {faltan
+            .filter((r) => r.name !== "material")
+            .map((r) => (
+              <FaltaCampo
+                key={r.name}
+                def={r}
+                invalid={marcados.has(r.apiName)}
+                onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
+              />
+            ))}
           {faltanAmb.size > 0 && (
             <div className="mr-text" data-testid="context-missing-ambientes">
               Faltan datos de los ambientes (abajo): {faltanAmbTexto.join(", ")}.
@@ -653,6 +668,34 @@ export function ContextForm({
         </section>
       )}
 
+      <section data-testid="context-material" style={{ display: "grid", gap: 8 }}>
+        <div className="ctx-group-head">
+          <span>Material de este presupuesto</span>
+          <span className="ctx-count">
+            vale para {porAmbiente ? "todos los ambientes de abajo" : "las piezas"}
+          </span>
+        </div>
+        {faltan.some((r) => r.name === "material") ? (
+          faltan
+            .filter((r) => r.name === "material")
+            .map((r) => (
+              <FaltaCampo
+                key={r.name}
+                def={r}
+                invalid={marcados.has(r.apiName)}
+                onCommit={(v) => onUpdateField(r.name, v as ContextData[typeof r.name])}
+              />
+            ))
+        ) : (
+          <MaterialesExtra
+            principal={String(context.material.value ?? "")}
+            candidatos={[]}
+            extras={materialesExtra}
+            onChange={setMaterialesExtra}
+          />
+        )}
+      </section>
+
       {porAmbiente && (
         <section data-testid="context-ambientes" style={{ display: "grid", gap: 4 }}>
           <div className="ctx-group-head">
@@ -670,26 +713,24 @@ export function ContextForm({
               invalid={new Set(Array.from(faltanAmb).filter((k) => marcadosAmb.has(k)))}
               completo={!Array.from(faltanAmb).some((k) => k.endsWith(`:${a.clave}`))}
               propias={respAmb[a.clave]}
-              onChange={(cambio) =>
+              onChange={(cambio) => {
                 setRespAmb((prev) => ({
                   ...prev,
                   [a.clave]: { ...(prev[a.clave] ?? {}), ...cambio },
-                }))
-              }
+                }));
+                guardarAmbiente(a.clave, cambio);
+              }}
             />
           ))}
         </section>
       )}
 
-      {String(context.material.value ?? "").trim() !== "" ||
-      (context.material.opciones?.length ?? 0) > 0 ? (
-        <MaterialesExtra
-          principal={pendientesMaterial ? "" : String(context.material.value ?? "")}
-          candidatos={context.material.opciones ?? []}
-          extras={materialesExtra}
-          onChange={setMaterialesExtra}
-        />
-      ) : null}
+      <PresupuestosDelPedido
+        quoteId={quoteId}
+        materialActual={String(context.material.value ?? "")}
+        extras={materialesExtra}
+        variants={variantes}
+      />
 
       {GROUPS.map((group) => (
         <div key={group.title}>
@@ -750,7 +791,7 @@ export function ContextForm({
           type="button"
           className="btn primary"
           data-testid="confirm-context"
-          onClick={handleConfirm}
+          onClick={() => handleConfirm("despiece")}
           disabled={confirming || saving || pendientes > 0}
           title={
             pendientes > 0
@@ -760,6 +801,19 @@ export function ContextForm({
         >
           {confirming ? "Confirmando…" : "Confirmar y continuar a despiece →"}
         </button>
+        {siguiente && (
+          <button
+            type="button"
+            className="btn"
+            style={{ marginLeft: 8 }}
+            data-testid="confirm-context-siguiente"
+            onClick={() => handleConfirm("siguiente")}
+            disabled={confirming || saving || pendientes > 0}
+            title="Confirma este presupuesto y abre el siguiente del pedido, que ya tiene cargado lo que contestaste"
+          >
+            Confirmar y seguir con el {siguiente.letra} →
+          </button>
+        )}
         {pendientes > 0 && (
           <div
             data-testid="context-confirm-reason"

@@ -74,6 +74,8 @@ class QuoteDetailResponse(QuoteListResponse):
 
 class QuoteCompareItem(BaseModel):
     id: str
+    # Nombre del presupuesto («Cocina + Isla opción 1»): la pantalla del Paso 2 lo muestra en la lista del pedido.
+    project: Optional[str] = None
     material: Optional[str]
     total_ars: Optional[float]
     total_usd: Optional[float]
@@ -154,6 +156,11 @@ class AmbienteServiciosIn(BaseModel):
     pileta_qty: Optional[int] = Field(None, ge=1, le=20)
     zocalo: Optional[str] = Field(None, max_length=100)
     anafe: Optional[bool] = None
+
+
+class ContextAmbientesRequest(BaseModel):
+    """Respuestas por ambiente que el operador va contestando en el Paso 2 (se guardan al tocar, sin confirmar)."""
+    ambientes: list[AmbienteServiciosIn] = Field(..., max_length=12)
 
 
 class ContextConfirmRequest(BaseModel):

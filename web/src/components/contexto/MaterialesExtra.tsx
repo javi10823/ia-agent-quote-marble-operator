@@ -43,7 +43,8 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
     };
   }, [texto]);
 
-  const yaEsta = (m: string) => norm(m) === norm(principal) || extras.some((e) => norm(e) === norm(m));
+  const yaEsta = (m: string) =>
+    norm(m) === norm(principal) || extras.some((e) => norm(e) === norm(m));
   const agregar = (m: string) => {
     if (yaEsta(m) || extras.length >= MAX_EXTRAS) return;
     onChange([...extras, m]);
@@ -56,11 +57,8 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
 
   return (
     <section data-testid="materiales-extra" style={{ display: "grid", gap: 8 }}>
-      <div style={{ fontWeight: 600, fontSize: 14 }}>
-        Materiales{" "}
-        <span style={{ fontWeight: 400, color: "var(--ink-mute)" }}>
-          · cada material extra genera su propio presupuesto con las mismas piezas
-        </span>
+      <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>
+        Cada material extra genera su propio presupuesto con las mismas piezas.
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {principal && (
@@ -84,7 +82,11 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
         ))}
       </div>
       {rapidos.length > 0 && !lleno && (
-        <div role="group" aria-label="Materiales parecidos" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div
+          role="group"
+          aria-label="Materiales parecidos"
+          style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+        >
           {rapidos.map((c) => (
             <button
               key={c}
@@ -114,7 +116,11 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
             onChange={(e) => setTexto(e.target.value)}
           />
           {sugeridos.filter((s) => !yaEsta(s)).length > 0 && (
-            <div role="listbox" aria-label="Sugerencias del catálogo" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div
+              role="listbox"
+              aria-label="Sugerencias del catálogo"
+              style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+            >
               {sugeridos
                 .filter((s) => !yaEsta(s))
                 .map((s) => (
@@ -135,7 +141,9 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
           )}
         </div>
       ) : (
-        <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>Máximo {MAX_EXTRAS} materiales extra.</div>
+        <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>
+          Máximo {MAX_EXTRAS} materiales extra.
+        </div>
       )}
     </section>
   );
