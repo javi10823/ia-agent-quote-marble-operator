@@ -1506,6 +1506,9 @@ const _camposDefaults: ConfigCampos = {
     _c("materiales_merma_placa_entera", "materials.merma_placa_entera", "materiales", "Merma contra placa entera", "lista", ["purastone", "puraprima", "dekton", "neolith", "laminatto"], "El desperdicio se calcula contra placa entera."),
     _c("placa_estandar_m2", "plate_sizes.estandar.m2", "materiales", "Placa estándar (m²)", "numero", 4.2, "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
     _c("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", "numero", 5.12, "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
+    _c("iva_percentage", "iva.percentage", "costing", "IVA (%)", "porcentaje", 21, "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
+    _c("plazo_default_dias", "delivery_days.default", "operativos", "Plazo de entrega por defecto (días)", "numero", 30, "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
+    _c("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", "si_no", false, "Activada: el plazo por defecto se reemplaza por el de la tabla de tramos (hoy 20 / 30 / 40 días; la tabla se edita en el archivo)."),
     _c("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", "numero", 1.05, "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
   ],
 };

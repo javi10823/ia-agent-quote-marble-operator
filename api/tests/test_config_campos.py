@@ -23,9 +23,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_29_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 29
-    assert len(rutas_en_pantalla()) == 29
+def test_hay_32_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 32
+    assert len(rutas_en_pantalla()) == 32 + 2          # + iva.multiplier y delivery_days.display (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -47,12 +47,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_29_campos_con_su_valor(client):
+async def test_get_devuelve_los_32_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales"]
-    assert len(data["campos"]) == 29
+    assert len(data["campos"]) == 32
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -131,3 +131,22 @@ async def test_patch_de_lista_y_placa_cambia_lo_que_ve_el_calculador(client, db_
     monkeypatch.setattr(company_config, "_cache", cfg)
     monkeypatch.setattr(company_config, "_cache_ts", None)
     assert "granito" in calc.sinteticos()
+
+
+@pytest.mark.asyncio
+async def test_iva_y_plazo_actualizan_sus_derivados(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"iva": {"multiplier": 1.21, "percentage": 21},
+                                         "delivery_days": {"default": 30, "display": "30 dias desde la toma de medidas"}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"iva.percentage": 10.5, "delivery_days.default": 45}})
+    assert r.status_code == 200, r.text
+    cfg = await _leer(factory)
+    assert cfg["iva"] == {"multiplier": 1.105, "percentage": 10.5}
+    assert cfg["delivery_days"]["default"] == 45
+    assert cfg["delivery_days"]["display"] == "45 dias desde la toma de medidas"
+
+
+def test_iva_y_plazo_tienen_limites():
+    for ruta, malo in (("iva.percentage", 80), ("iva.percentage", -1), ("delivery_days.default", 0), ("delivery_days.default", 2.5)):
+        with pytest.raises(ValueError):
+            validar(POR_RUTA[ruta], malo)

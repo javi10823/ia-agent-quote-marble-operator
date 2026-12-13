@@ -121,9 +121,25 @@ CAMPOS: tuple[Campo, ...] = (
           "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
     Campo("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", NUMERO, 5.12,
           "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
+    # ─── IVA y plazo: el campo guarda su ruta y además los DERIVADOS (ver más abajo) ─────────
+    Campo("iva_percentage", "iva.percentage", "costing", "IVA (%)", PORCENTAJE, 21,
+          "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
+    Campo("plazo_default_dias", "delivery_days.default", "operativos", "Plazo de entrega por defecto (días)", NUMERO, 30,
+          "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
+    Campo("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", SI_NO, False,
+          "Activada: el plazo por defecto se reemplaza por el de la tabla de tramos (hoy 20 / 30 / 40 días; la tabla se edita en el archivo)."),
     Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
           "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
 )
+
+# Claves que se calculan solas a partir de un campo, para que nunca queden desparejas:
+# {ruta del campo: [(ruta derivada, función del valor ya validado)]}
+DERIVADOS: dict[str, list] = {
+    "iva.percentage": [("iva.multiplier", lambda p: round(1 + float(p) / 100, 4))],
+    "delivery_days.default": [
+        ("delivery_days.display", lambda d: f"{int(d)} dias desde la toma de medidas"),
+    ],
+}
 
 POR_RUTA = {c.ruta: c for c in CAMPOS}
 POR_ID = {c.id: c for c in CAMPOS}
@@ -131,7 +147,10 @@ POR_ID = {c.id: c for c in CAMPOS}
 
 def rutas_en_pantalla() -> frozenset[str]:
     """Rutas de config.json que la pantalla de producción deja editar (los campos no ocultos)."""
-    return frozenset(c.ruta for c in CAMPOS if not c.oculto)
+    rutas = {c.ruta for c in CAMPOS if not c.oculto}
+    for ruta in list(rutas):
+        rutas.update(d for d, _ in DERIVADOS.get(ruta, []))
+    return frozenset(rutas)
 
 
 def validar(campo: Campo, valor: object) -> object:
@@ -166,4 +185,6 @@ def validar(campo: Campo, valor: object) -> object:
         raise ValueError(f"no puede ser menor que {campo.minimo:g}")
     if campo.maximo is not None and valor > campo.maximo:
         raise ValueError(f"no puede ser mayor que {campo.maximo:g}")
-    return valor
+    if campo.paso == 1 and isinstance(campo.defecto, int) and valor != int(valor):
+        raise ValueError("tiene que ser un número entero")   # días, mesadas por viaje: no tienen decimales
+    return int(valor) if campo.paso == 1 and isinstance(campo.defecto, int) else valor

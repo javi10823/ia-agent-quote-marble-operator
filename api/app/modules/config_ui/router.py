@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core import company_config
-from app.modules.config_ui.campos import CAMPOS, POR_RUTA, SECCIONES, validar
+from app.modules.config_ui.campos import CAMPOS, DERIVADOS, POR_RUTA, SECCIONES, validar
 
 router = APIRouter(tags=["config-ui"])
 
@@ -77,6 +77,8 @@ async def guardar_campos(body: CambiosRequest) -> dict:
     nuevo = dict(actual)
     for ruta, valor in limpios.items():
         _poner(nuevo, ruta, valor)
+        for destino, f in DERIVADOS.get(ruta, []):
+            _poner(nuevo, destino, f(valor))
     await cat._save_to_db("config", nuevo)
     cat.invalidar_caches_de_config()
-    return {"ok": True, "guardados": sorted(limpios)}
+    return {"ok": True, "guardados": sorted(limpios)}  # los derivados no se listan: se recalculan solos
