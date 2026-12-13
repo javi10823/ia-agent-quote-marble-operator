@@ -68,6 +68,8 @@ def get(path: str, default: Any = None) -> Any:
     for k in keys:
         if isinstance(val, dict):
             val = val.get(k)
+        elif isinstance(val, list) and k.isdigit() and int(k) < len(val):
+            val = val[int(k)]   # «delivery_days.tiers.0.days»: un lugar de una lista
         else:
             return default
         if val is None:
