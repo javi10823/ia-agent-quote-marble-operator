@@ -2588,6 +2588,16 @@ body[data-empty-prev] .stepper .step.pending.done .n::before,
   font-weight: 500;
 }
 
+/* Campo de texto suelto del Paso 2 (localidad, material a agregar): mismo look oscuro que el resto de la pantalla */
+.ctx-input {
+  font: inherit; color: var(--ink);
+  background: var(--surface-2, #1d232c);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 12px; min-height: 44px; width: 100%; max-width: 420px; box-sizing: border-box;
+}
+.ctx-input::placeholder { color: var(--ink-mute); }
+.ctx-input:focus-visible { outline: 2px solid var(--accent, #4ade80); outline-offset: 1px; border-color: transparent; }
+
 /* ctx-grouped · header tipográfico de cada grupo de etable en paso 2 */
 .ctx-group-head {
   font-family: var(--mono); font-size: 10.5px;

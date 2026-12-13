@@ -101,17 +101,17 @@ export function MaterialesExtra({ principal, candidatos, extras, onChange }: Pro
       )}
       {!lleno ? (
         <div style={{ display: "grid", gap: 6 }}>
-          <label htmlFor="material-extra-input" style={{ fontSize: 13 }}>
+          <label htmlFor="material-extra-input" style={{ fontSize: 13, color: "var(--ink-mute)" }}>
             Agregar otro material
           </label>
           <input
             id="material-extra-input"
+            className="ctx-input"
             type="text"
             data-testid="material-extra-input"
             placeholder="Escribí y elegí del catálogo…"
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            style={{ minHeight: 44 }}
           />
           {sugeridos.filter((s) => !yaEsta(s)).length > 0 && (
             <div role="listbox" aria-label="Sugerencias del catálogo" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

@@ -36,12 +36,12 @@ def test_un_nombre_de_fantasia_no_se_inventa():
 
 
 @pytest.mark.parametrize("texto,esperado", [
-    ("liso blanco", {"color": "blanco", "textura": "liso"}),
-    ("dos materiales liso blancos", {"color": "blanco", "textura": "liso"}),
-    ("negro veteado", {"color": "negro", "textura": "veteado"}),
-    ("gris granulado", {"color": "gris", "textura": "granulado"}),
-    ("blanco", {"color": "blanco", "textura": None}),
-    ("liso", {"color": None, "textura": "liso"}),
+    ("liso blanco", {"color": "blanco", "textura": "liso", "familia": None}),
+    ("dos materiales liso blancos", {"color": "blanco", "textura": "liso", "familia": None}),
+    ("negro veteado", {"color": "negro", "textura": "veteado", "familia": None}),
+    ("gris granulado", {"color": "gris", "textura": "granulado", "familia": None}),
+    ("blanco", {"color": "blanco", "textura": None, "familia": None}),
+    ("liso", {"color": None, "textura": "liso", "familia": None}),
 ])
 def test_descripciones(texto, esperado):
     assert ma.pide_atributos(texto) == esperado

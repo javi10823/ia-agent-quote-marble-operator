@@ -129,6 +129,7 @@ def pide_atributos(texto: str) -> dict | None:
 
     d = vocabulario().get("descripcion") or _VOCAB_RESPALDO["descripcion"]
     t = _norm(texto)
+    familia = next((FAMILIAS[w] for w in t.split() if w in FAMILIAS), None)
     palabras = [w for w in t.split() if w not in _RUIDO and w not in FAMILIAS and not w.isdigit()]
     ignorar = {_norm(x) for x in d.get("ignorar", [])}
     colores = {k: {_norm(x) for x in v} for k, v in d["colores"].items() if not k.startswith("_")}
@@ -147,7 +148,7 @@ def pide_atributos(texto: str) -> dict | None:
             return None  # una palabra que no describe: es el nombre de un material
     if not color and not tex:
         return None
-    return {"color": color, "textura": tex}
+    return {"color": color, "textura": tex, "familia": familia}
 
 
 def candidatos_por_atributos(texto: str, limite: int = 6) -> list[dict]:
@@ -162,6 +163,12 @@ def candidatos_por_atributos(texto: str, limite: int = 6) -> list[dict]:
     if not tbl:
         return []
     filas = list(tbl.values())
+    if pedido.get("familia"):
+        # «granito blanco»: solo granitos (la familia que dijo el operador manda)
+        from app.modules.quote_engine.material_resolver import _catalogo
+
+        fam_de = {_norm(n): f for n, f in _catalogo()}
+        filas = [f for f in filas if fam_de.get(_norm(f["nombre"])) == pedido["familia"]]
     exactos = [f for f in filas if (not pedido["color"] or f["color"] == pedido["color"])
                and (not pedido["textura"] or f["textura"] == pedido["textura"])]
     elegidos = exactos

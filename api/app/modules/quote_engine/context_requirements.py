@@ -53,12 +53,26 @@ _AMBIENTES_RESPALDO: dict[str, dict] = {
 }
 
 
+_AMBIENTES_EXTRA_RESPALDO: dict[str, dict] = {
+    "isla": {"etiqueta": "Isla", "sinonimos": ["isla"], "servicios": ["pileta", "anafe"]},
+}
+
+
 def ambientes_config() -> dict[str, dict]:
     """Ambientes de la config editable (`contexto.ambientes`); si no está cargada, el respaldo."""
     cfg = company_config.get("contexto.ambientes", None)
-    if isinstance(cfg, dict) and cfg:
-        return {k: v for k, v in cfg.items() if isinstance(v, dict)}
-    return _AMBIENTES_RESPALDO
+    base = {k: v for k, v in cfg.items() if isinstance(v, dict)} if isinstance(cfg, dict) and cfg else dict(_AMBIENTES_RESPALDO)
+    # Ambientes que van aparte de su ambiente de siempre (la isla tiene su propia pileta y anafe, no son los de la
+    # cocina). Es una clave de la raíz de la config para que llegue sola a la base ya cargada; van primero.
+    extra = company_config.get("ambientes_extra", None)
+    if not isinstance(extra, dict):
+        extra = _AMBIENTES_EXTRA_RESPALDO
+    extras = {k: v for k, v in extra.items() if isinstance(v, dict)}
+    quitar = {_sin_acentos(str(s)) for v in extras.values() for s in v.get("sinonimos") or []}
+    for k, v in base.items():  # «isla» ya no cuenta como sinónimo de la cocina
+        if k not in extras and v.get("sinonimos"):
+            base[k] = {**v, "sinonimos": [s for s in v["sinonimos"] if _sin_acentos(str(s)) not in quitar]}
+    return {**extras, **{k: v for k, v in base.items() if k not in extras}}
 
 
 def por_ambiente_desde() -> int:

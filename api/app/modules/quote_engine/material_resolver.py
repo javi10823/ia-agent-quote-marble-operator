@@ -143,9 +143,13 @@ def resolver_material(texto: str, catalogo: list[tuple[str, str]] | None = None)
 
             extra = candidatos_por_atributos(texto)
             if extra:
-                vistos = {c["nombre"] for c in extra}
-                r["candidatos"] = extra + [c for c in r["candidatos"] if c["nombre"] not in vistos]
-                r["candidatos"] = r["candidatos"][:6]
+                base = r["candidatos"]
+                vistos = {c["nombre"] for c in base} if any(t in FAMILIAS for t in _tokens(texto)) else set()
+                if vistos:  # «granito blanco»: los que ya calzan por nombre van primero, el color completa
+                    r["candidatos"] = (base + [c for c in extra if c["nombre"] not in vistos])[:6]
+                else:
+                    nombres = {c["nombre"] for c in extra}
+                    r["candidatos"] = (extra + [c for c in base if c["nombre"] not in nombres])[:6]
         except Exception:  # noqa: BLE001
             pass
     return r

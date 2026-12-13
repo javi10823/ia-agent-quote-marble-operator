@@ -603,7 +603,7 @@
   "sku": "GRASILVER",
   "name": "GRANITO SILVER GREY LETHER - 2 ESP",
   "familia": "granito",
-  "color": "blanco",
+  "color": "gris",
   "textura": "granulado",
   "origen": "inferido del nombre"
  },
@@ -2003,7 +2003,7 @@
   "sku": "SILVICTORIAN",
   "name": "SILESTONE VICTORIAN SILVER",
   "familia": "silestone",
-  "color": "blanco",
+  "color": "gris",
   "textura": "liso",
   "origen": "inferido del nombre"
  },
