@@ -132,11 +132,13 @@ async def _sync_catalogs_from_files(async_session):
 
 
 async def _sync_config_keys(async_session):
-    """Merge new top-level keys from config.json file into DB config.
+    """Merge new keys (at any depth) from config.json file into DB config.
 
     Only adds keys that exist in the file but are missing in DB.
     Existing DB values are never overwritten (user edits win).
+    Las colecciones de datos (localidades, alias, ambientes) no se mezclan: ver config_merge.NO_RECURSIVAS.
     """
+    from app.core.config_merge import agregar_claves_nuevas
     from sqlalchemy import text
 
     config_path = SOURCE_CATALOG_DIR / "config.json"
@@ -161,15 +163,12 @@ async def _sync_config_keys(async_session):
         if not isinstance(db_config, dict):
             return
 
-        new_keys = [k for k in file_config if k not in db_config]
+        new_keys = agregar_claves_nuevas(db_config, file_config)
         if not new_keys:
             return
 
-        for k in new_keys:
-            db_config[k] = file_config[k]
-
         await session.execute(
-            text("UPDATE catalogs SET content = :content, updated_at = NOW() WHERE name = 'config'"),
+            text("UPDATE catalogs SET content = :content, updated_at = CURRENT_TIMESTAMP WHERE name = 'config'"),
             {"content": json.dumps(db_config, ensure_ascii=False)},
         )
         await session.commit()
