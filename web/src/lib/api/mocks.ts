@@ -36,8 +36,14 @@ function validateInput(input: CreateDraftQuoteInput): void {
   // Sprint 4 paso-1-chips-brief-libre: planFile opcional (ruta carga manual
   // y text-only). Si presente, validar MIME + tamaño 10MB.
   if (input.planFile) {
-    if (!VALIDATION.PLAN_MIME.includes(input.planFile.type as (typeof VALIDATION.PLAN_MIME)[number])) {
-      throw new ApiError("INVALID_MIME", "El plano tiene que ser PDF o imagen (JPG, PNG, WEBP)", 422);
+    if (
+      !VALIDATION.PLAN_MIME.includes(input.planFile.type as (typeof VALIDATION.PLAN_MIME)[number])
+    ) {
+      throw new ApiError(
+        "INVALID_MIME",
+        "El plano tiene que ser PDF o imagen (JPG, PNG, WEBP)",
+        422,
+      );
     }
     if (input.planFile.size > VALIDATION.PLAN_MAX_BYTES) {
       throw new ApiError("FILE_TOO_LARGE", "El plan supera 10MB", 413);
@@ -73,8 +79,14 @@ export async function createDraftQuote(
       return;
     }
     const timeout = setTimeout(resolve, latency);
-    const avisos = ["📐 Leyendo medidas del plano...", "Verificando lectura del plano...", "Calculando precios por material..."];
-    const avisoTimers = avisos.map((a, i) => setTimeout(() => options?.onProgress?.(a), (latency / avisos.length) * i));
+    const avisos = [
+      "📐 Leyendo medidas del plano...",
+      "Verificando lectura del plano...",
+      "Calculando precios por material...",
+    ];
+    const avisoTimers = avisos.map((a, i) =>
+      setTimeout(() => options?.onProgress?.(a), (latency / avisos.length) * i),
+    );
     options?.signal?.addEventListener("abort", () => {
       clearTimeout(timeout);
       avisoTimers.forEach(clearTimeout);
@@ -147,15 +159,31 @@ export async function getContextForQuote(
     seeded.material = {
       value: "Granito Blanco",
       origin: "INFERIDO",
-      opciones: ["GRANITO BLANCO DALLAS", "GRANITO BLANCO DELICATUS", "GRANITO BLANCO DALLAS LEATHER"],
+      opciones: [
+        "GRANITO BLANCO DALLAS",
+        "GRANITO BLANCO DELICATUS",
+        "GRANITO BLANCO DALLAS LEATHER",
+      ],
     } as ContextResponse["material"];
   }
   if (conAmbientes || matAmbiguo) {
     seeded.pileta = { value: null, origin: "FALTA" };
     seeded.zocalo = { value: null, origin: "FALTA" };
     seeded.ambientes = [
-      { clave: "cocina", etiqueta: "Cocina", servicios: ["pileta", "zocalo"], piezas: ["Mesada cocina", "Isla"], respuestas: {} },
-      { clave: "bano", etiqueta: "Baño", servicios: ["pileta", "zocalo"], piezas: ["Vanitory baño"], respuestas: {} },
+      {
+        clave: "cocina",
+        etiqueta: "Cocina",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Mesada cocina", "Isla"],
+        respuestas: {},
+      },
+      {
+        clave: "bano",
+        etiqueta: "Baño",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Vanitory baño"],
+        respuestas: {},
+      },
     ];
   }
   _contextStore.set(quoteId, seeded);
@@ -173,11 +201,36 @@ export async function confirmContext(
 ): Promise<void> {
   await delay(120, _options?.signal);
   const faltantes = [
-    !data.client_name && { code: "falta_client_name", campo: "client_name", etiqueta: "Cliente", mensaje: "Falta indicar: cliente" },
-    !data.project && { code: "falta_project", campo: "project", etiqueta: "Obra", mensaje: "Falta indicar: obra" },
-    !data.material && { code: "falta_material", campo: "material", etiqueta: "Material", mensaje: "Falta indicar: material" },
-    !data.localidad && { code: "falta_localidad", campo: "localidad", etiqueta: "Localidad", mensaje: "Falta indicar: localidad" },
-    data.anafe === undefined && { code: "falta_anafe", campo: "anafe", etiqueta: "Anafe", mensaje: "Falta indicar: anafe" },
+    !data.client_name && {
+      code: "falta_client_name",
+      campo: "client_name",
+      etiqueta: "Cliente",
+      mensaje: "Falta indicar: cliente",
+    },
+    !data.project && {
+      code: "falta_project",
+      campo: "project",
+      etiqueta: "Obra",
+      mensaje: "Falta indicar: obra",
+    },
+    !data.material && {
+      code: "falta_material",
+      campo: "material",
+      etiqueta: "Material",
+      mensaje: "Falta indicar: material",
+    },
+    !data.localidad && {
+      code: "falta_localidad",
+      campo: "localidad",
+      etiqueta: "Localidad",
+      mensaje: "Falta indicar: localidad",
+    },
+    data.anafe === undefined && {
+      code: "falta_anafe",
+      campo: "anafe",
+      etiqueta: "Anafe",
+      mensaje: "Falta indicar: anafe",
+    },
   ].filter(Boolean) as ContextIncompleteError["faltantes"];
   if (faltantes.length > 0) throw new ContextIncompleteError(faltantes);
 }
@@ -533,7 +586,9 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
       summary: {
         detected: {
           sectores: 1,
-          mesadas: pieces.filter((p) => p.type !== "zocalo" && p.type !== "alzada" && p.type !== "faldon").length,
+          mesadas: pieces.filter(
+            (p) => p.type !== "zocalo" && p.type !== "alzada" && p.type !== "faldon",
+          ).length,
           m2: Math.round(total * 100) / 100,
           zocalo_ml: 0,
           alzada_ml: 0,
@@ -549,12 +604,27 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
             severity: "revisar",
           },
         ],
-        assumed: ["sin frentín", "sin alzada", "zócalo solo donde el plano lo marca", "patas de 90 cm"],
+        assumed: [
+          "sin frentín",
+          "sin alzada",
+          "zócalo solo donde el plano lo marca",
+          "patas de 90 cm",
+        ],
         // Sufijo -SINCONTEXTO (E2E): presupuesto viejo que llegó al Paso 3 sin material ni localidad.
         contexto_incompleto: isSinContexto
           ? [
-              { code: "falta_material", campo: "material", etiqueta: "Material", mensaje: "Falta indicar: material" },
-              { code: "falta_localidad", campo: "localidad", etiqueta: "Localidad", mensaje: "Falta indicar: localidad" },
+              {
+                code: "falta_material",
+                campo: "material",
+                etiqueta: "Material",
+                mensaje: "Falta indicar: material",
+              },
+              {
+                code: "falta_localidad",
+                campo: "localidad",
+                etiqueta: "Localidad",
+                mensaje: "Falta indicar: localidad",
+              },
             ]
           : [],
         questions: _ANSWERED_QUOTES.has(quoteId)
@@ -578,7 +648,9 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
           a_revisar: 1,
           preguntas: _ANSWERED_QUOTES.has(quoteId) ? 0 : 1,
           pendientes: _ANSWERED_QUOTES.has(quoteId) ? 1 : 2,
-          next_action: _ANSWERED_QUOTES.has(quoteId) ? "1 cosa antes de confirmar" : "2 cosas antes de confirmar",
+          next_action: _ANSWERED_QUOTES.has(quoteId)
+            ? "1 cosa antes de confirmar"
+            : "2 cosas antes de confirmar",
         },
       },
     };
@@ -722,9 +794,9 @@ export function _resetCalcStore() {
 
 /* ─── derive material · stubs Sprint 4 derive-material-ui-wire ──────── */
 
-export async function getMaterialsList(
-  options?: { signal?: AbortSignal },
-): Promise<import("./real").MaterialOption[]> {
+export async function getMaterialsList(options?: {
+  signal?: AbortSignal;
+}): Promise<import("./real").MaterialOption[]> {
   await delay(300, options?.signal);
   return [
     { brand: "silestone", name: "SILESTONE BLANCO NORTE", sku: "SILESTONENORTE", thickness_mm: 20 },
@@ -770,17 +842,38 @@ export async function editCalculationLine(
   return getCalculationForQuote(quoteId);
 }
 
-export async function restoreCalculationLine(quoteId: string, _key: string): Promise<import("./types").CalculationResult> {
+export async function restoreCalculationLine(
+  quoteId: string,
+  _key: string,
+): Promise<import("./types").CalculationResult> {
   return getCalculationForQuote(quoteId);
 }
 
 export async function listQuoteVariants(
-  _quoteId: string,
+  quoteId: string,
   _options?: { signal?: AbortSignal },
 ): Promise<import("./real").QuoteVariant[]> {
+  // Sufijo -MATAMBIGUO (E2E): el pedido de 4 presupuestos (cocina+isla y vanitory, cada uno en dos materiales).
+  if (quoteId.endsWith("-MATAMBIGUO")) {
+    const base = quoteId.slice(0, -"-MATAMBIGUO".length);
+    const v = (n: number, project: string, material: string, total_ars = 0) => ({
+      id: n === 1 ? quoteId : `${base}-V${n}`,
+      project,
+      material,
+      total_ars,
+      total_usd: 0,
+      status: "draft",
+      quote_kind: "obra_material",
+    });
+    return [
+      v(1, "Cocina + Isla opción 1", "SILESTONE BLANCO NORTE"),
+      v(2, "Cocina + Isla opción 2", "Granito Blanco"),
+      v(3, "Vanitory opción 1", "MARMOL CARRARA EXTRA", 177282),
+      v(4, "Vanitory opción 2", "GRANITO VERDE UBATUBA"),
+    ];
+  }
   return [];
 }
-
 
 /**
  * GET calculation para un quote. Fallback gracioso desde el inicio
@@ -1515,9 +1608,30 @@ export async function getCatalog(name: string): Promise<CatalogContent> {
   const currency = name === "labor" || name.includes("nacional") ? "ARS" : "USD";
   const field = currency === "ARS" ? "price_ars" : "price_usd";
   return [
-    { sku: "SKU001", name: `${name} · item 1`, [field]: 12500, currency, price_includes_vat: false, last_updated: "04/11/2025" },
-    { sku: "SKU002", name: `${name} · item 2`, [field]: 18900, currency, price_includes_vat: false, last_updated: "04/11/2025" },
-    { sku: "SKU003", name: `${name} · item 3`, [field]: 9300, currency, price_includes_vat: false, last_updated: "04/11/2025" },
+    {
+      sku: "SKU001",
+      name: `${name} · item 1`,
+      [field]: 12500,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
+    {
+      sku: "SKU002",
+      name: `${name} · item 2`,
+      [field]: 18900,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
+    {
+      sku: "SKU003",
+      name: `${name} · item 3`,
+      [field]: 9300,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
   ];
 }
 
@@ -1571,10 +1685,24 @@ export async function importPreview(file: File): Promise<ImportPreview> {
         file_currency: "USD",
         price_field: "price_usd",
         updated: [
-          { sku: "SIL-001", name: "Silestone Blanco", old_price: 120, new_price: 135, change_pct: 12.5 },
-          { sku: "SIL-999", name: "Silestone Negro", old_price: 100, new_price: 142, change_pct: 42.0 },
+          {
+            sku: "SIL-001",
+            name: "Silestone Blanco",
+            old_price: 120,
+            new_price: 135,
+            change_pct: 12.5,
+          },
+          {
+            sku: "SIL-999",
+            name: "Silestone Negro",
+            old_price: 100,
+            new_price: 142,
+            change_pct: 42.0,
+          },
         ],
-        normalized: [{ sku: "SIL-010", name: "Silestone Gris", old_price: 99.999, new_price: 100.0 }],
+        normalized: [
+          { sku: "SIL-010", name: "Silestone Gris", old_price: 99.999, new_price: 100.0 },
+        ],
         new: [{ sku: "SIL-200", name: "Silestone Arena", price: 155 }],
         missing: [{ sku: "SIL-050", name: "Silestone Marfil", price: 110 }],
         zero_price: [{ sku: "SIL-300", name: "Silestone Demo" }],
@@ -1588,7 +1716,9 @@ export async function importPreview(file: File): Promise<ImportPreview> {
         currency: "USD",
         file_currency: "USD",
         price_field: "price_usd",
-        updated: [{ sku: "DEK-001", name: "Dekton Aura", old_price: 200, new_price: 210, change_pct: 5.0 }],
+        updated: [
+          { sku: "DEK-001", name: "Dekton Aura", old_price: 200, new_price: 210, change_pct: 5.0 },
+        ],
         normalized: [],
         new: [],
         missing: [],
@@ -1630,7 +1760,6 @@ export async function importApply(input: {
   };
 }
 
-
 export async function getGmailStatus(): Promise<import("./real").GmailStatus> {
   return { configured: false, connected: false, email: null };
 }
@@ -1650,7 +1779,6 @@ export async function dismissGmailRequest(_id: string): Promise<void> {}
 export async function createQuoteFromGmail(_id: string): Promise<string> {
   return "mock-quote";
 }
-
 
 const MOCK_MATERIALES = [
   "SILESTONE BLANCO NORTE",

@@ -1316,6 +1316,8 @@ export async function deriveMaterialForQuote(
    404 = no hay variantes todavía → lista vacía (no es error). */
 export interface QuoteVariant {
   id: string;
+  /** Nombre del presupuesto dentro del pedido («Cocina + Isla opción 1»). */
+  project?: string;
   material: string;
   total_ars: number;
   total_usd: number;
@@ -1417,6 +1419,7 @@ export async function listQuoteVariants(
   const data = (await response.json()) as { quotes?: Array<Record<string, unknown>> };
   return (data.quotes ?? []).map((q) => ({
     id: String(q.id ?? ""),
+    project: typeof q.project === "string" ? q.project : undefined,
     material: typeof q.material === "string" ? q.material : "",
     total_ars: typeof q.total_ars === "number" ? q.total_ars : 0,
     total_usd: typeof q.total_usd === "number" ? q.total_usd : 0,
