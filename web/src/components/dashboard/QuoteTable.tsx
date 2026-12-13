@@ -12,7 +12,13 @@ import { useRouter } from "next/navigation";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
 import { SourceTag } from "./SourceTag";
-import { formatActivity, formatAmount, formatM2, resolveQuoteSource } from "./format";
+import {
+  agruparPorClienteYFecha,
+  formatActivity,
+  formatAmount,
+  formatM2,
+  resolveQuoteSource,
+} from "./format";
 
 /** Modo «Seleccionar» (para borrar): casillas por fila y una general. */
 export interface RowSelection {
@@ -73,57 +79,70 @@ export function QuoteTable({ quotes, loading, selection }: Props) {
         </tr>
       </thead>
       <tbody>
-        {quotes.map((q) => (
-          <tr
-            key={q.id}
-            data-testid={`quote-row-${q.id}`}
-            data-status={q.status}
-            style={{ cursor: "pointer" }}
-            // Toda la fila abre el presupuesto (antes solo el nombre del cliente). Los enlaces y
-            // botones de adentro siguen con su propio comportamiento.
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest("a, button, input, select")) return;
-              if (selection) {
-                selection.onToggle(q.id);
-                return;
-              }
-              router.push(entryPath(q));
-            }}
-          >
-            {selection && (
-              <td>
-                <input
-                  type="checkbox"
-                  aria-label={`Seleccionar ${q.client}`}
-                  data-testid={`select-${q.id}`}
-                  checked={selection.selected.has(q.id)}
-                  onChange={() => selection.onToggle(q.id)}
-                />
-              </td>
-            )}
-            <td>
-              <Link
-                href={entryPath(q)}
-                style={{ display: "block", color: "inherit" }}
-                data-testid={`quote-link-${q.id}`}
+        {agruparPorClienteYFecha(quotes).flatMap((g) => [
+          g.items.length > 1 ? (
+            <tr key={`g-${g.key}`} data-testid="quote-group-head" className="group-head">
+              <td
+                colSpan={selection ? 7 : 6}
+                style={{ fontSize: 12, color: "var(--ink-soft)", paddingTop: 14 }}
               >
-                <div>{q.client}</div>
-                <div style={{ marginTop: 4 }}>
-                  <SourceTag source={resolveQuoteSource(q)} />
-                </div>
-              </Link>
-            </td>
-            <td>{q.material}</td>
-            <td className="right font-mono">{formatM2(q.m2)}</td>
-            <td className="right font-mono">{formatAmount(q.amount, q.currency)}</td>
-            <td>
-              <StatusChip status={q.status} />
-            </td>
-            <td className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
-              {formatActivity(q.lastActivityDays)}
-            </td>
-          </tr>
-        ))}
+                <strong style={{ color: "var(--ink)" }}>{g.client}</strong> · {g.items.length}{" "}
+                presupuestos · {formatActivity(g.days)}
+              </td>
+            </tr>
+          ) : null,
+          ...g.items.map((q) => (
+            <tr
+              key={q.id}
+              data-testid={`quote-row-${q.id}`}
+              data-status={q.status}
+              style={{ cursor: "pointer" }}
+              // Toda la fila abre el presupuesto (antes solo el nombre del cliente). Los enlaces y
+              // botones de adentro siguen con su propio comportamiento.
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("a, button, input, select")) return;
+                if (selection) {
+                  selection.onToggle(q.id);
+                  return;
+                }
+                router.push(entryPath(q));
+              }}
+            >
+              {selection && (
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`Seleccionar ${q.client}`}
+                    data-testid={`select-${q.id}`}
+                    checked={selection.selected.has(q.id)}
+                    onChange={() => selection.onToggle(q.id)}
+                  />
+                </td>
+              )}
+              <td>
+                <Link
+                  href={entryPath(q)}
+                  style={{ display: "block", color: "inherit" }}
+                  data-testid={`quote-link-${q.id}`}
+                >
+                  <div>{q.client}</div>
+                  <div style={{ marginTop: 4 }}>
+                    <SourceTag source={resolveQuoteSource(q)} />
+                  </div>
+                </Link>
+              </td>
+              <td>{q.material}</td>
+              <td className="right font-mono">{formatM2(q.m2)}</td>
+              <td className="right font-mono">{formatAmount(q.amount, q.currency)}</td>
+              <td>
+                <StatusChip status={q.status} />
+              </td>
+              <td className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
+                {formatActivity(q.lastActivityDays)}
+              </td>
+            </tr>
+          )),
+        ])}
       </tbody>
     </table>
   );

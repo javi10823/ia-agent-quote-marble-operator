@@ -42,7 +42,9 @@ interface Props {
 export function FilterChips({ counts, active, onToggle }: Props) {
   return (
     <div className="mfilter-chips" data-testid="filter-chips">
-      {FILTERS.filter((f) => !OPCIONALES.has(f.id) || (counts[f.id] ?? 0) > 0 || active.has(f.id)).map((f) => {
+      {FILTERS.filter(
+        (f) => !OPCIONALES.has(f.id) || (counts[f.id] ?? 0) > 0 || active.has(f.id),
+      ).map((f) => {
         const isActive = active.has(f.id);
         return (
           <button

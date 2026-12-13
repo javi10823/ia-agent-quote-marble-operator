@@ -23,8 +23,12 @@ export function QuoteListItem({ quote, selecting }: Props) {
         className="mlist-item"
         data-testid={`mobile-item-${quote.id}`}
         style={{
-          display: "flex", alignItems: "center", gap: 12, padding: "14px 16px",
-          borderBottom: "1px solid var(--line)", cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          padding: "14px 16px",
+          borderBottom: "1px solid var(--line)",
+          cursor: "pointer",
         }}
       >
         <input
