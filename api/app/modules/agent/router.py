@@ -3340,6 +3340,22 @@ async def barrer_casos_endpoint(limite: int = Query(default=200, ge=1, le=2000))
     return await barrer_casos(limite)
 
 
+@router.get("/admin/casos/export")
+async def exportar_casos_endpoint(desde: Optional[str] = None, hasta: Optional[str] = None,
+                                  planos: str = Query(default="no", pattern="^(si|no)$")):
+    """ZIP anonimizado de los casos de la IA (casos.jsonl [+ planos/] + LEEME.txt). `desde`/`hasta`: YYYY-MM-DD
+    (inclusivos, sobre la fecha del caso). Autenticado por el middleware JWT global, como los demás /admin."""
+    from datetime import date as _date
+    from app.modules.quote_engine.casos_export import generar_zip, rango_de_fechas
+    try:
+        rango_de_fechas(desde, hasta)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="desde/hasta deben ser YYYY-MM-DD")
+    nombre = f"casos-ia-{_date.today().isoformat()}.zip"
+    return StreamingResponse(generar_zip(desde, hasta, planos == "si"), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
 # ── ADMIN: Backfill Drive URLs for existing quotes ───────────────────────────
 
 @router.post("/admin/backfill-drive")
