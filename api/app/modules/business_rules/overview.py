@@ -59,6 +59,14 @@ def _r(text: str, claves: tuple[str, ...] = ()) -> dict:
     return {"text": text, "kind": kind, "claves": list(claves)}
 
 
+_RUTAS_SKU = tuple(f"labor_skus.{k}.{v}" for k, v in (
+    ("pegadopileta", "normal"), ("pegadopileta", "sinterizado"), ("pileta_apoyo", "normal"), ("pileta_apoyo", "sinterizado"),
+    ("anafe", "normal"), ("anafe", "sinterizado"), ("colocacion", "normal"), ("colocacion", "sinterizado"),
+    ("faldon", "normal"), ("faldon", "sinterizado"), ("corte45", "normal"), ("corte45", "sinterizado"),
+    ("tomas", "normal"), ("tomas", "sinterizado"), ("pulido", "normal"), ("pulido", "sinterizado"),
+    ("regrueso", "normal"), ("buna", "normal")))
+
+
 def build_overview() -> dict:
     g = company_config.get
     iva = g("iva.multiplier", 1.21)
@@ -164,6 +172,10 @@ def build_overview() -> dict:
                 _r(f"Colocación: se cobra sobre el total de m² (con zócalos), con un mínimo de {_num(g('colocacion.min_quantity', 1.0))} m².",
                    ("colocacion.min_quantity",)),
                 _r("En obras de edificio no se cobra colocación."),
+                _r("Cada servicio de mano de obra (pegado de pileta, apoyo, anafe, colocación, faldón, corte a 45°, tomas, pulido, "
+                   "regrueso, buña) cobra el código de labor.json que figura en Configuración; con Dekton, Neolith, Puraprima o "
+                   "Laminatto se usa el código «sinterizado».",
+                   tuple(r for r in _RUTAS_SKU)),
                 _r("Pileta empotrada o bajo mesada: producto Johnson (si se compra en D'Angelo) + «agujero y pegado». "
                    "Pileta de apoyo: solo «agujero de apoyo» (no se cobra pegado ni producto)."),
                 _r("Pileta que trae el cliente: " + ("se cobra el agujero." if g("defaults.sin_pileta_cobra_agujero", True)

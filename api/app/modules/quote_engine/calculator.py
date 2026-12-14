@@ -841,6 +841,12 @@ def _has_alzada_piece(pieces: list) -> bool:
     return False
 
 
+def _sku_mo(servicio: str, sinterizado: bool = False) -> str:
+    """Código de mano de obra de un servicio, de la config viva (`labor_skus`)."""
+    from app.core.company_config import sku_mano_de_obra
+    return sku_mano_de_obra(servicio, sinterizado)
+
+
 def _get_mo_price(sku: str) -> tuple:
     """Get MO price with IVA and base price from labor.json.
     Returns (price_with_iva, price_base).
@@ -1682,24 +1688,24 @@ def calculate_quote(input_data: dict) -> dict:
     if pileta and pileta_qty > 0:
         qty = max(1, pileta_qty)
         if pileta in ("empotrada_cliente", "empotrada_johnson"):
-            sku = "PILETADEKTON/NEOLITH" if is_sint else "PEGADOPILETA"
+            sku = _sku_mo("pegadopileta", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({"description": "Agujero y pegado pileta", "quantity": qty, "unit_price": price, "base_price": base, "total": round(price * qty)})
         elif pileta == "apoyo":
-            sku = "PILETAAPOYODEKTON/NEO" if is_sint else "AGUJEROAPOYO"
+            sku = _sku_mo("pileta_apoyo", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({"description": "Agujero pileta apoyo", "quantity": qty, "unit_price": price, "base_price": base, "total": round(price * qty)})
 
     # Agujeros de pileta de apoyo EXTRA (una bacha de apoyo por baño, además de la pileta principal).
     _apoyo_extra = int(input_data.get("pileta_apoyo_extra") or 0)
     if _apoyo_extra > 0:
-        sku = "PILETAAPOYODEKTON/NEO" if is_sint else "AGUJEROAPOYO"
+        sku = _sku_mo("pileta_apoyo", is_sint)
         price, base = _get_mo_price(sku)
         mo_items.append({"description": "Agujero pileta apoyo", "quantity": _apoyo_extra, "unit_price": price, "base_price": base, "total": round(price * _apoyo_extra)})
 
     # Anafe (respects anafe_qty for edificio multi-tipología)
     if anafe:
-        sku = "ANAFEDEKTON/NEOLITH" if is_sint else "ANAFE"
+        sku = _sku_mo("anafe", is_sint)
         price, base = _get_mo_price(sku)
         mo_items.append({
             "description": "Agujero anafe",
@@ -1712,7 +1718,7 @@ def calculate_quote(input_data: dict) -> dict:
     # Colocación — UNA línea con el total de m² (como la cobra el taller, Javi 04/12), con el
     # mínimo de 1 m². Antes se partía por ambiente y descartaba piezas sin ambiente (toilette).
     if colocacion:
-        sku = "COLOCACIONDEKTON/NEOLITH" if is_sint else "COLOCACION"
+        sku = _sku_mo("colocacion", is_sint)
         price, base = _get_mo_price(sku)
         min_qty = cfg("colocacion.min_quantity", 1.0)
         qty = max(total_m2, min_qty)
@@ -1755,7 +1761,7 @@ def calculate_quote(input_data: dict) -> dict:
             )
     if frentin and frentin_ml > 0:
         # Pegado/armado faldón: ml × precio por ml
-        sku = "FALDONDEKTON/NEOLITH" if is_sint else "FALDON"
+        sku = _sku_mo("faldon", is_sint)
         price, base = _get_mo_price(sku)
         ml = round(frentin_ml, 2)
         mo_items.append({"description": "Armado frentín", "quantity": ml, "unit_price": price, "base_price": base, "total": round(price * ml)})
@@ -1768,13 +1774,13 @@ def calculate_quote(input_data: dict) -> dict:
             )
         if input_data.get("buna"):
             # Faldón recto con buña (terminación pedida en el plano): MOLBUÑA por ml del faldón.
-            price_b, base_b = _get_mo_price("MOLBUÑA")
+            price_b, base_b = _get_mo_price(_sku_mo("buna"))
             mo_items.append({"description": "Buña", "quantity": ml, "unit_price": price_b, "base_price": base_b, "total": round(price_b * ml)})
         if inglete or (_corte45_siempre_con_faldon() and not input_data.get("faldon_recto")):
             # Corte 45: ml × 2 × precio por ml (cut on both sides). Dux lo cobra siempre
             # junto con el faldón (7219-7254); `frentin.corte45_siempre=false` lo deja
             # solo cuando el pedido marca `inglete`.
-            sku_45 = "CORTE45DEKTON/NEOLITH" if is_sint else "CORTE45"
+            sku_45 = _sku_mo("corte45", is_sint)
             price_45, base_45 = _get_mo_price(sku_45)
             ml_45 = round(frentin_ml * 2, 2)
             mo_items.append({"description": "Corte 45", "quantity": ml_45, "unit_price": price_45, "base_price": base_45, "total": round(price_45 * ml_45)})
@@ -1788,7 +1794,7 @@ def calculate_quote(input_data: dict) -> dict:
     except (TypeError, ValueError):
         pulido_ml = 0
     if pulido and pulido_ml > 0:
-        price, base = _get_mo_price("PUL2" if is_sint else "PUL")
+        price, base = _get_mo_price(_sku_mo("pulido", is_sint))
         ml = round(pulido_ml, 2)
         mo_items.append({
             "description": "Pulido de cantos x ml",
@@ -1806,7 +1812,7 @@ def calculate_quote(input_data: dict) -> dict:
     # PR #401 — Regrueso MO. La resolución de `regrueso_ml` se hace arriba
     # (antes del cálculo de total_m2) porque también consume material.
     if regrueso and regrueso_ml > 0:
-        price, base = _get_mo_price("REGRUESO")
+        price, base = _get_mo_price(_sku_mo("regrueso"))
         ml = round(regrueso_ml, 2)
         # PR #403 — label canónico del repo. El ejemplo validado
         # `examples/quote-030-juan-carlos-negro-brasil.md:49` usa
@@ -1913,7 +1919,7 @@ def calculate_quote(input_data: dict) -> dict:
     tomas_qty = input_data.get("tomas_qty")
     if tomas_qty and int(tomas_qty) > 0:
         if has_alzada:
-            sku = "TOMASDEKTON/NEO" if is_sint else "TOMAS"
+            sku = _sku_mo("tomas", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({
                 "description": "Agujero toma corriente",
