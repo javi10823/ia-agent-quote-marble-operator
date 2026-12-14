@@ -843,5 +843,21 @@
   "flete": {
     "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",
     "fraccion_pulido_extra": 0.5
+  },
+  "vigia": {
+    "activo": true,
+    "ambientes": {
+      "cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5},
+      "bano": {"m2_min": 0.2, "m2_max": 2.5, "largo_max": 2.2},
+      "lavadero": {"m2_min": 0.3, "m2_max": 2.5, "largo_max": 2.5},
+      "quincho": {"m2_min": 0.5, "m2_max": 6.0, "largo_max": 4.5},
+      "isla": {"m2_min": 0.8, "m2_max": 4.0, "largo_max": 3.5}
+    },
+    "profundidad_min": 0.2,
+    "profundidad_max": 1.4,
+    "sin_control_profundidad": ["alzada", "frentin", "frentín", "faldon", "faldón", "pata", "zocalo", "zócalo", "regrueso"],
+    "placa_natural_largo": 2.9,
+    "placa_natural_ancho": 1.7,
+    "tolerancia_precio_pct": 15
   }
 }

@@ -75,3 +75,21 @@ async def test_el_arranque_agrega_claves_anidadas_en_la_tabla(db_engine, tmp_pat
     cfg = json.loads(row[0]) if isinstance(row[0], str) else row[0]
     assert cfg["building"] == {"flete_mesadas_per_trip": 8, "divisor": 1.05}
     assert cfg["nueva"] == {"k": 1}
+
+
+@pytest.mark.asyncio
+async def test_el_arranque_agrega_la_clave_vigia_a_una_config_ya_cargada(db_engine, monkeypatch):
+    archivo = json.loads((catalog_dir.SOURCE_CATALOG_DIR / "config.json").read_text(encoding="utf-8"))
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as s:
+        await s.execute(text("INSERT INTO catalogs (name, content) VALUES ('config', :c)"),
+                        {"c": json.dumps({"iva": {"multiplier": 1.21}})})
+        await s.commit()
+
+    await catalog_dir._sync_config_keys(factory)
+
+    async with factory() as s:
+        row = (await s.execute(text("SELECT content FROM catalogs WHERE name='config'"))).first()
+    cfg = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+    assert cfg["vigia"] == archivo["vigia"] and cfg["vigia"]["ambientes"]["cocina"]["m2_max"] == 8.0
+    assert cfg["iva"]["multiplier"] == 1.21   # lo de la base no se pisa

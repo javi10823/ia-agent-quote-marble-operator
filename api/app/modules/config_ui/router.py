@@ -64,6 +64,24 @@ def _poner(config: dict, ruta: str, valor: object) -> None:
         nodo[hoja] = valor
 
 
+def _errores_vigia(vigia: object, tocados: set[str]) -> dict[str, str]:
+    """Cada «mínimo» tiene que ser menor que su «máximo» (m² por ambiente y profundidad), mirando lo que quedaría guardado."""
+    if not isinstance(vigia, dict):
+        return {}
+    errores: dict[str, str] = {}
+    pares = [(f"vigia.ambientes.{k}.m2_min", f"vigia.ambientes.{k}.m2_max", (v or {}).get("m2_min"), (v or {}).get("m2_max"),
+              "los m² mínimos tienen que ser menores que los máximos")
+             for k, v in (vigia.get("ambientes") or {}).items() if isinstance(v, dict) or v is None]
+    pares.append(("vigia.profundidad_min", "vigia.profundidad_max", vigia.get("profundidad_min"), vigia.get("profundidad_max"),
+                  "la profundidad mínima tiene que ser menor que la máxima"))
+    for rmin, rmax, vmin, vmax, msg in pares:
+        if not ({rmin, rmax} & tocados):
+            continue   # no se tocó este par: una base vieja con un par raro no frena otros cambios
+        if isinstance(vmin, (int, float)) and isinstance(vmax, (int, float)) and not vmin < vmax:
+            errores[rmin if rmin in tocados else rmax] = msg
+    return errores
+
+
 @router.patch("/config/campos", summary="Guardar cambios de campos de Configuración (solo esas rutas)")
 async def guardar_campos(body: CambiosRequest) -> dict:
     if not body.cambios:
@@ -100,6 +118,9 @@ async def guardar_campos(body: CambiosRequest) -> dict:
     if len(tramos) >= 2 and not tramos[0].get("max_m2", 0) < tramos[1].get("max_m2", 0):
         raise HTTPException(status_code=422, detail={"errores": {
             "delivery_days.tiers.0.max_m2": "el primer tramo tiene que terminar antes que el segundo"}})
+    errores_vigia = _errores_vigia(nuevo.get("vigia"), set(limpios))
+    if errores_vigia:
+        raise HTTPException(status_code=422, detail={"errores": errores_vigia})
     zonas = {str(z).strip().lower() for z in (actual.get("zone_aliases") or {})}
     for ruta, valor in limpios.items():
         if POR_RUTA[ruta].catalogo == "zonas" and str(valor).strip().lower() not in zonas:

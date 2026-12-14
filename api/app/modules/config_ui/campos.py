@@ -20,6 +20,7 @@ from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, 
 
 _MODOS_FLAG = ("off", "shadow", "enforce")
 _SERVICIOS_AMBIENTE = ("pileta", "zocalo", "anafe")
+_VIG = _ARCHIVO["vigia"]
 
 # Tipos de campo
 METROS = "metros"
@@ -72,6 +73,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("mano_de_obra", "Códigos de mano de obra", False),
     Seccion("avanzado", "Avanzado: IA y modo taller", False),
     Seccion("pdf", "Textos del PDF", False),
+    Seccion("vigia", "Avisos de medidas raras", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -283,6 +285,51 @@ CAMPOS: tuple[Campo, ...] = (
           _ARCHIVO["condiciones_edificio"]["default_plazo"], "Es lo que reemplaza a {plazo} cuando el pedido no escribe uno."),
     Campo("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", NUMERO, 1.05,
           "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
+    # ─── Avisos de medidas raras (vigía): solo avisan en pantalla, no bloquean nada ───
+    Campo("vigia_activo", "vigia.activo", "vigia", "Avisar medidas raras", SI_NO, True,
+          "Activado: el sistema avisa en pantalla cuando una medida o un precio parece raro. Nunca bloquea nada."),
+    Campo("vigia_cocina_m2_min", "vigia.ambientes.cocina.m2_min", "vigia", "Cocina: m² mínimos", NUMERO, _VIG["ambientes"]["cocina"]["m2_min"],
+          "Avisa si la cocina suma menos m² que esto.", 0, 100, 0.1),
+    Campo("vigia_cocina_m2_max", "vigia.ambientes.cocina.m2_max", "vigia", "Cocina: m² máximos", NUMERO, _VIG["ambientes"]["cocina"]["m2_max"],
+          "Avisa si la cocina suma más m² que esto.", 0, 100, 0.1),
+    Campo("vigia_cocina_largo_max", "vigia.ambientes.cocina.largo_max", "vigia", "Cocina: largo máximo de una pieza (m)", METROS, _VIG["ambientes"]["cocina"]["largo_max"],
+          "Avisa si una pieza de la cocina es más larga que esto.", 0.1, 20, 0.05),
+    Campo("vigia_bano_m2_min", "vigia.ambientes.bano.m2_min", "vigia", "Baño: m² mínimos", NUMERO, _VIG["ambientes"]["bano"]["m2_min"],
+          "Avisa si el baño suma menos m² que esto.", 0, 100, 0.1),
+    Campo("vigia_bano_m2_max", "vigia.ambientes.bano.m2_max", "vigia", "Baño: m² máximos", NUMERO, _VIG["ambientes"]["bano"]["m2_max"],
+          "Avisa si el baño suma más m² que esto.", 0, 100, 0.1),
+    Campo("vigia_bano_largo_max", "vigia.ambientes.bano.largo_max", "vigia", "Baño: largo máximo de una pieza (m)", METROS, _VIG["ambientes"]["bano"]["largo_max"],
+          "Avisa si una pieza de el baño es más larga que esto.", 0.1, 20, 0.05),
+    Campo("vigia_lavadero_m2_min", "vigia.ambientes.lavadero.m2_min", "vigia", "Lavadero: m² mínimos", NUMERO, _VIG["ambientes"]["lavadero"]["m2_min"],
+          "Avisa si el lavadero suma menos m² que esto.", 0, 100, 0.1),
+    Campo("vigia_lavadero_m2_max", "vigia.ambientes.lavadero.m2_max", "vigia", "Lavadero: m² máximos", NUMERO, _VIG["ambientes"]["lavadero"]["m2_max"],
+          "Avisa si el lavadero suma más m² que esto.", 0, 100, 0.1),
+    Campo("vigia_lavadero_largo_max", "vigia.ambientes.lavadero.largo_max", "vigia", "Lavadero: largo máximo de una pieza (m)", METROS, _VIG["ambientes"]["lavadero"]["largo_max"],
+          "Avisa si una pieza de el lavadero es más larga que esto.", 0.1, 20, 0.05),
+    Campo("vigia_quincho_m2_min", "vigia.ambientes.quincho.m2_min", "vigia", "Quincho: m² mínimos", NUMERO, _VIG["ambientes"]["quincho"]["m2_min"],
+          "Avisa si el quincho suma menos m² que esto.", 0, 100, 0.1),
+    Campo("vigia_quincho_m2_max", "vigia.ambientes.quincho.m2_max", "vigia", "Quincho: m² máximos", NUMERO, _VIG["ambientes"]["quincho"]["m2_max"],
+          "Avisa si el quincho suma más m² que esto.", 0, 100, 0.1),
+    Campo("vigia_quincho_largo_max", "vigia.ambientes.quincho.largo_max", "vigia", "Quincho: largo máximo de una pieza (m)", METROS, _VIG["ambientes"]["quincho"]["largo_max"],
+          "Avisa si una pieza de el quincho es más larga que esto.", 0.1, 20, 0.05),
+    Campo("vigia_isla_m2_min", "vigia.ambientes.isla.m2_min", "vigia", "Isla: m² mínimos", NUMERO, _VIG["ambientes"]["isla"]["m2_min"],
+          "Avisa si la isla suma menos m² que esto.", 0, 100, 0.1),
+    Campo("vigia_isla_m2_max", "vigia.ambientes.isla.m2_max", "vigia", "Isla: m² máximos", NUMERO, _VIG["ambientes"]["isla"]["m2_max"],
+          "Avisa si la isla suma más m² que esto.", 0, 100, 0.1),
+    Campo("vigia_isla_largo_max", "vigia.ambientes.isla.largo_max", "vigia", "Isla: largo máximo de una pieza (m)", METROS, _VIG["ambientes"]["isla"]["largo_max"],
+          "Avisa si una pieza de la isla es más larga que esto.", 0.1, 20, 0.05),
+    Campo("vigia_prof_min", "vigia.profundidad_min", "vigia", "Profundidad mínima (m)", METROS, _VIG["profundidad_min"],
+          "Avisa si una pieza tiene menos profundidad que esto.", 0, 5, 0.05),
+    Campo("vigia_prof_max", "vigia.profundidad_max", "vigia", "Profundidad máxima (m)", METROS, _VIG["profundidad_max"],
+          "Avisa si una pieza tiene más profundidad que esto.", 0, 5, 0.05),
+    Campo("vigia_sin_control_prof", "vigia.sin_control_profundidad", "vigia", "Piezas sin control de profundidad", LISTA,
+          _VIG["sin_control_profundidad"], "Palabras separadas por coma. A estas piezas (alzadas, zócalos, patas…) no se les controla la profundidad."),
+    Campo("vigia_placa_largo", "vigia.placa_natural_largo", "vigia", "Placa de piedra natural: largo (m)", METROS, _VIG["placa_natural_largo"],
+          "Avisa si una pieza no entra en la placa. Medida provisoria: confirmala con el proveedor.", 0.5, 10, 0.05),
+    Campo("vigia_placa_ancho", "vigia.placa_natural_ancho", "vigia", "Placa de piedra natural: ancho (m)", METROS, _VIG["placa_natural_ancho"],
+          "Avisa si una pieza no entra en la placa. Medida provisoria: confirmala con el proveedor.", 0.5, 10, 0.05),
+    Campo("vigia_tolerancia_precio", "vigia.tolerancia_precio_pct", "vigia", "Precio contra el catálogo: diferencia permitida (%)", PORCENTAJE, _VIG["tolerancia_precio_pct"],
+          "Avisa si un precio se aleja del catálogo más que este porcentaje.", 0, 100, 1),
 )
 
 # Claves que se calculan solas a partir de un campo, para que nunca queden desparejas:

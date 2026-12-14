@@ -168,3 +168,67 @@ def sku_mano_de_obra(servicio: str, sinterizado: bool = False) -> str:
 
 def _archivo() -> dict:
     return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+
+
+# ── Vigía: avisos de medidas raras (clave `vigia`; editables en /configuracion; solo avisan, no bloquean) ──
+
+_VIGIA_AMBIENTES = {   # (m2_min, m2_max, largo_max): el respaldo de siempre
+    "cocina": (1.5, 8.0, 5.5), "bano": (0.2, 2.5, 2.2), "lavadero": (0.3, 2.5, 2.5),
+    "quincho": (0.5, 6.0, 4.5), "isla": (0.8, 4.0, 3.5),
+}
+_VIGIA_SIN_CONTROL = ("alzada", "frentin", "frentín", "faldon", "faldón", "pata", "zocalo", "zócalo", "regrueso")
+
+
+def vigia_activo() -> bool:
+    """¿Los avisos de medidas raras están prendidos? (`vigia.activo`; si el valor no es sí/no, prendidos)."""
+    v = get("vigia.activo", None)
+    return v if isinstance(v, bool) else True
+
+
+def rango_ambiente(clave: str) -> tuple[float, float, float] | None:
+    """(m² mínimo, m² máximo, largo máximo por pieza) del ambiente, o None si ese ambiente no tiene rango.
+
+    Si lo guardado es inválido (no numérico, fuera de rango o mínimo ≥ máximo) vale el de siempre.
+    """
+    respaldo = _VIGIA_AMBIENTES.get(clave)
+    ruta = f"vigia.ambientes.{clave}"
+    if respaldo is None and not isinstance(get(ruta, None), dict):
+        return None
+    d = respaldo or (1.0, 10.0, 5.0)
+    mn = _numero(f"{ruta}.m2_min", d[0], 0.0, 100.0)
+    mx = _numero(f"{ruta}.m2_max", d[1], 0.0, 100.0)
+    lg = _numero(f"{ruta}.largo_max", d[2], 0.1, 20.0)
+    if mn >= mx:
+        if respaldo is None:
+            return None
+        logging.warning(f"Config inválida {ruta}: m2_min ≥ m2_max, se usan los de siempre")
+        return respaldo
+    return (mn, mx, lg)
+
+
+def prof_rango() -> tuple[float, float]:
+    """(profundidad mínima, máxima) en metros que no se considera rara."""
+    mn = _numero("vigia.profundidad_min", 0.20, 0.0, 5.0)
+    mx = _numero("vigia.profundidad_max", 1.40, 0.0, 5.0)
+    if mn >= mx:
+        logging.warning("Config inválida vigia.profundidad: mínima ≥ máxima, se usan las de siempre")
+        return (0.20, 1.40)
+    return (mn, mx)
+
+
+def palabras_sin_control_profundidad() -> list[str]:
+    """Piezas cuya profundidad no se controla (alzadas, frentines, faldones…), en minúscula."""
+    v = get("vigia.sin_control_profundidad", None)
+    if isinstance(v, list) and v and all(isinstance(x, str) for x in v):
+        return [x.strip().lower() for x in v if x.strip()]
+    return list(_VIGIA_SIN_CONTROL)
+
+
+def placa_natural() -> tuple[float, float]:
+    """(largo, ancho) en metros de la placa de piedra natural, para saber si una pieza entra. Provisorio."""
+    return (_numero("vigia.placa_natural_largo", 2.90, 0.5, 10.0), _numero("vigia.placa_natural_ancho", 1.70, 0.5, 10.0))
+
+
+def tolerancia_precio_pct() -> float:
+    """Cuánto puede alejarse un precio del catálogo antes de avisar (% de diferencia)."""
+    return _numero("vigia.tolerancia_precio_pct", 15.0, 0.0, 100.0)
