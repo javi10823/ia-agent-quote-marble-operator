@@ -1,4 +1,5 @@
 import logging
+import os
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -18,9 +19,11 @@ def _resolve_output_dir() -> Path:
     # If default is not writable (e.g. Railway volume permissions), fall back to /tmp
     try:
         d.mkdir(parents=True, exist_ok=True)
-        test_file = d / ".write_test"
+        # Nombre unico por proceso: con varios workers arrancando a la vez, un archivo
+        # compartido hacia que uno borrara el del otro (FileNotFoundError al importar).
+        test_file = d / f".write_test_{os.getpid()}"
         test_file.write_text("ok")
-        test_file.unlink()
+        test_file.unlink(missing_ok=True)
     except PermissionError:
         d = Path("/tmp/output")
         d.mkdir(parents=True, exist_ok=True)
