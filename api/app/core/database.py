@@ -27,7 +27,7 @@ class Base(DeclarativeBase):
 async def init_db():
     async with engine.begin() as conn:
         # noqa - ensures models are registered in Base.metadata before create_all
-        from app.models import quote, user, plan_topology_cache, gmail_connection, gmail_message  # noqa: F401
+        from app.models import quote, user, plan_topology_cache, gmail_connection, gmail_message, caso_ia  # noqa: F401
         from app.modules.observability import models as _audit_models  # noqa: F401
         from app.modules.observability import system_config as _sysconfig_models  # noqa: F401
         await conn.run_sync(Base.metadata.create_all)
@@ -119,6 +119,20 @@ async def init_db():
             __import__("sqlalchemy").text(
                 "ALTER TABLE token_usage ADD COLUMN IF NOT EXISTS origen VARCHAR(40) DEFAULT 'agente'"
             )
+        )
+
+        # Casos de la IA: un presupuesto verificado por fila (datos en JSON; los planos van en el volumen)
+        await conn.execute(
+            __import__("sqlalchemy").text("""
+                CREATE TABLE IF NOT EXISTS casos_ia (
+                    quote_id VARCHAR(200) PRIMARY KEY,
+                    creado TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                    actualizado TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                    version_esquema INTEGER DEFAULT 1,
+                    estado VARCHAR(20) DEFAULT 'parcial',
+                    datos JSON
+                )
+            """)
         )
 
         # Create catalogs table for persistent catalog storage

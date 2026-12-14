@@ -6974,6 +6974,13 @@ class AgentService:
                     "drive_excel_url": _drive_excel_url,
                     "error": result.get("error"),
                 })
+                # Caso de la IA: se guarda al generar el PDF. Nunca frena la generación.
+                if result.get("ok"):
+                    try:
+                        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+                        await registrar_caso_en_sesion_propia(target_qid)
+                    except Exception as e:  # noqa: BLE001
+                        logging.warning(f"[casos_ia] no se pudo registrar el caso de {target_qid} (agente): {type(e).__name__}: {e}")
 
             # PR #24 — Generar PDF de Condiciones para cada quote edificio.
             # Anexo legal/comercial separado del presupuesto (template fijo

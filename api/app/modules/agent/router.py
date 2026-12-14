@@ -2023,6 +2023,13 @@ async def validate_quote(
     )
     await db.commit()
 
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (validate): {type(e).__name__}: {e}")
+
     return {
         "ok": True,
         "pdf_url": pdf_url,
@@ -2261,6 +2268,13 @@ async def regenerate_quote_docs(
         error_message=_re_error,
     )
     await db.commit()
+
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (regenerate): {type(e).__name__}: {e}")
     return {
         "ok": True,
         "pdf_url": pdf_url,
@@ -2958,6 +2972,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
 
     logging.info(f"Generated documents for quote {quote_id}: pdf={pdf_url}, drive={drive_url}")
 
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (generate): {type(e).__name__}: {e}")
+
     return {
         "ok": True,
         "pdf_url": pdf_url,
@@ -3018,6 +3039,10 @@ async def delete_quote(
                 shutil.rmtree(output_dir)
             except Exception as e:
                 logging.warning(f"Failed to delete local files for {q.id}: {e}")
+
+        # El caso de la IA y sus planos se van con el presupuesto.
+        from app.modules.quote_engine.casos_ia import borrar_caso
+        await borrar_caso(db, q.id)
 
         await db.delete(q)
 
@@ -3303,6 +3328,16 @@ async def analyze_plans_vectorality(
 
     summary = analyze_source_files(items, _fetch_from_disk)
     return summary
+
+
+# ── ADMIN: Barrido de casos de la IA ─────────────────────────────────────────
+
+@router.post("/admin/casos/barrer")
+async def barrer_casos_endpoint(limite: int = Query(default=200, ge=1, le=2000)):
+    """Registra como «caso» los presupuestos validated/sent que todavía no tienen uno (o lo tienen más viejo
+    que su última edición). Idempotente. Autenticado por el middleware JWT global, como los demás /admin."""
+    from app.modules.quote_engine.casos_ia import barrer_casos
+    return await barrer_casos(limite)
 
 
 # ── ADMIN: Backfill Drive URLs for existing quotes ───────────────────────────

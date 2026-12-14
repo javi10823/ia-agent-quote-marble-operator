@@ -74,6 +74,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("avanzado", "Avanzado: IA y modo taller", False),
     Seccion("pdf", "Textos del PDF", False),
     Seccion("vigia", "Avisos de medidas raras", False),
+    Seccion("datos_ia", "Datos de la IA", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -330,6 +331,10 @@ CAMPOS: tuple[Campo, ...] = (
           "Avisa si una pieza no entra en la placa. Medida provisoria: confirmala con el proveedor.", 0.5, 10, 0.05),
     Campo("vigia_tolerancia_precio", "vigia.tolerancia_precio_pct", "vigia", "Precio contra el catálogo: diferencia permitida (%)", PORCENTAJE, _VIG["tolerancia_precio_pct"],
           "Avisa si un precio se aleja del catálogo más que este porcentaje.", 0, 100, 1),
+    # ─── Datos de la IA: cada presupuesto verificado se guarda como «caso» (datos + planos) ───
+    Campo("datos_ia_min_libre_mb", "datos_ia.min_libre_mb", "datos_ia", "Espacio libre mínimo para guardar planos (MB)", NUMERO,
+          _ARCHIVO["datos_ia"]["min_libre_mb"],
+          "Si el disco tiene menos espacio libre que esto, el caso se guarda sin copiar el plano (los datos sí se guardan).", 0, 100000, 50),
 )
 
 # Claves que se calculan solas a partir de un campo, para que nunca queden desparejas:
