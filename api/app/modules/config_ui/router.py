@@ -80,7 +80,7 @@ async def guardar_campos(body: CambiosRequest) -> dict:
         except ValueError as e:
             errores[ruta] = str(e)
             continue
-        if campo.catalogo and not _existe_en_catalogo(campo.catalogo, limpios[ruta]):
+        if campo.catalogo == "labor" and not _existe_en_catalogo(campo.catalogo, limpios[ruta]):
             errores[ruta] = f"ese código no existe en el catálogo «{campo.catalogo}»"
     if errores:
         raise HTTPException(status_code=422, detail={"errores": errores})
@@ -100,6 +100,10 @@ async def guardar_campos(body: CambiosRequest) -> dict:
     if len(tramos) >= 2 and not tramos[0].get("max_m2", 0) < tramos[1].get("max_m2", 0):
         raise HTTPException(status_code=422, detail={"errores": {
             "delivery_days.tiers.0.max_m2": "el primer tramo tiene que terminar antes que el segundo"}})
+    zonas = {str(z).strip().lower() for z in (actual.get("zone_aliases") or {})}
+    for ruta, valor in limpios.items():
+        if POR_RUTA[ruta].catalogo == "zonas" and str(valor).strip().lower() not in zonas:
+            raise HTTPException(status_code=422, detail={"errores": {ruta: "esa localidad no está entre las cargadas"}})
     await cat._backup_before_overwrite("config", actual)
     await cat._save_to_db("config", nuevo)
     cat.invalidar_caches_de_config()

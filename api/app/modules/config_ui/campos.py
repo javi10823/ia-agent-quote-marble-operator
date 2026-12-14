@@ -165,6 +165,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «isla»."),
     Campo("amb_isla_servicios", "ambientes_extra.isla.servicios", "paso2", "Isla: qué se pregunta", LISTA, _ARCHIVO["ambientes_extra"]["isla"]["servicios"],
           "Se pregunta por cada isla: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
+    Campo("localidad_por_defecto", "defaults.localidad_por_defecto", "operativos", "Localidad por defecto (flete)", TEXTO, "rosario",
+          "Zona de flete cuando el pedido no dice la localidad. Tiene que ser una de las localidades cargadas.", catalogo="zonas"),
     # ─── IVA y plazo: el campo guarda su ruta y además los DERIVADOS (ver más abajo) ─────────
     Campo("iva_percentage", "iva.percentage", "costing", "IVA (%)", PORCENTAJE, 21,
           "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
