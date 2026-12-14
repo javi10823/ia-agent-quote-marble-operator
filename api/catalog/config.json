@@ -859,5 +859,8 @@
     "placa_natural_largo": 2.9,
     "placa_natural_ancho": 1.7,
     "tolerancia_precio_pct": 15
+  },
+  "datos_ia": {
+    "min_libre_mb": 500
   }
 }
