@@ -206,7 +206,10 @@
     "max_examples": 1,
     "dual_read_enabled": true,
     "multi_crop_enabled": true,
-    "plan_rasterization_dpi": 300
+    "plan_rasterization_dpi": 300,
+    "use_opus_after_despiece": true,
+    "taller_rules_mode": "off",
+    "operator_negation_mode": "off"
   },
   "zone_aliases": {
     "_comment": "sku: SKU en delivery-zones.json. pulido_extra: true si hay colocación cobra pulido de cantos (= flete/2). Zonas cercanas a Rosario: false.",

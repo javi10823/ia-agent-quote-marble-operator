@@ -18,6 +18,7 @@ _ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config
 
 from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, _RETIRA_EL_CLIENTE as _FLETE_RETIRA  # noqa: E402
 
+_MODOS_FLAG = ("off", "shadow", "enforce")
 _SERVICIOS_AMBIENTE = ("pileta", "zocalo", "anafe")
 
 # Tipos de campo
@@ -69,6 +70,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("materiales", "Materiales y placas", False),
     Seccion("paso2", "Paso 2: datos del pedido", False),
     Seccion("mano_de_obra", "Códigos de mano de obra", False),
+    Seccion("avanzado", "Avanzado: IA y modo taller", False),
     Seccion("pdf", "Textos del PDF", False),
 )
 
@@ -236,6 +238,27 @@ CAMPOS: tuple[Campo, ...] = (
           "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
     Campo("sku_buna", "labor_skus.buna.normal", "mano_de_obra", "Buña", TEXTO, _ARCHIVO["labor_skus"]["buna"]["normal"],
           "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    # ─── Avanzado: cómo trabaja la IA y las reglas nuevas del taller (se prenden primero en «sombra») ───
+    Campo("ia_opus_planos", "ai_engine.use_opus_for_plans", "avanzado", "Leer los planos con el modelo más potente", SI_NO, True,
+          "Activado: la lectura de planos de dibujo usa Opus (más preciso, más caro). Desactivado: usa el modelo de siempre."),
+    Campo("ia_opus_despues_despiece", "ai_engine.use_opus_after_despiece", "avanzado", "Opus también con el despiece ya confirmado", SI_NO, True,
+          "Activado: sigue usando Opus aunque el despiece ya esté confirmado. Desactivado: ahorra, las medidas ya llegan como texto."),
+    Campo("ia_lectura_doble", "ai_engine.dual_read_enabled", "avanzado", "Lectura doble del plano", SI_NO, True,
+          "Activado: el plano se lee dos veces y se comparan los resultados."),
+    Campo("ia_multi_crop", "ai_engine.multi_crop_enabled", "avanzado", "Lectura por recortes", SI_NO, True,
+          "Activado: además se lee cada mesada recortada del plano."),
+    Campo("ia_rotar_planos", "ai_engine.rotate_plan_images", "avanzado", "Girar las imágenes de los planos", SI_NO, False,
+          "Activado: prueba rotaciones de la imagen del plano antes de leerla."),
+    Campo("ia_dpi_planos", "ai_engine.plan_rasterization_dpi", "avanzado", "Calidad de la imagen del plano (DPI)", NUMERO, 300,
+          "Más alto lee mejor los números chicos pero tarda más y cuesta más.", 100, 400, 1),
+    Campo("ia_max_ejemplos", "ai_engine.max_examples", "avanzado", "Ejemplos validados que se le muestran a la IA", NUMERO, 1,
+          "Cuántos presupuestos de ejemplo se agregan al pedido (más ejemplos = más caro).", 0, 5, 1),
+    Campo("ia_reglas_taller", "ai_engine.taller_rules_mode", "avanzado", "Reglas del taller para zócalos y alzadas", TEXTO, "off",
+          "off = apagado (como siempre) · shadow = solo calcula y registra qué cambiaría · enforce = lo aplica. Se prende primero en shadow.",
+          permitidos=_MODOS_FLAG),
+    Campo("ia_negacion_operador", "ai_engine.operator_negation_mode", "avanzado", "Respetar «sin pileta» que escribe el operador", TEXTO, "off",
+          "off = apagado (como siempre) · shadow = solo registra · enforce = una pileta negada por el operador no se agrega sola.",
+          permitidos=_MODOS_FLAG),
     # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
     Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
     Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),
@@ -307,6 +330,8 @@ def validar(campo: Campo, valor: object) -> object:
         if len(valor) > 200:
             raise ValueError("es demasiado largo (máx. 200 caracteres)")
         _chequear_variables(campo, valor)
+        if campo.permitidos is not None and valor.strip() not in campo.permitidos:
+            raise ValueError("solo se puede usar: " + ", ".join(campo.permitidos))
         return valor.strip()
     if campo.tipo == TEXTO_LARGO:
         if not isinstance(valor, str) or not valor.strip():

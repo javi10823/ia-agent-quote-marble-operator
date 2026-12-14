@@ -85,6 +85,11 @@ def build_overview() -> dict:
             "rules": [
                 _r("Valentina (la IA) interpreta el pedido: separa los materiales, extrae cliente, localidad, plazo, "
                    "obra y servicios, y propone el despiece. No decide ningún precio ni total."),
+                _r("Cómo trabaja la IA con los planos (modelo, lectura doble, calidad de imagen, ejemplos) y las reglas nuevas del "
+                   "taller («apagado», «sombra» o «aplicar») se eligen en la sección Avanzado de Configuración.",
+                   ("ai_engine.use_opus_for_plans", "ai_engine.use_opus_after_despiece", "ai_engine.dual_read_enabled",
+                    "ai_engine.multi_crop_enabled", "ai_engine.rotate_plan_images", "ai_engine.plan_rasterization_dpi",
+                    "ai_engine.max_examples", "ai_engine.taller_rules_mode", "ai_engine.operator_negation_mode")),
                 _r("El cálculo (material, mano de obra, piletas, flete, descuentos, totales) lo hace código determinístico: "
                    "con los mismos datos da siempre el mismo resultado."),
                 _r("Nada se calcula sin que confirmes el contexto y el despiece. Si editás una pieza o un dato que "
