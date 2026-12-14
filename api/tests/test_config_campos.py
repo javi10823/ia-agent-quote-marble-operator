@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import company_config
-from app.modules.config_ui.campos import CAMPOS, POR_RUTA, rutas_en_pantalla, validar
+from app.modules.config_ui.campos import CAMPOS, POR_RUTA, SECCIONES, rutas_en_pantalla, validar
 
 
 def test_cada_campo_tiene_por_defecto_el_valor_que_ya_usa_el_sistema():
@@ -25,9 +25,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_95_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 95
-    assert len(rutas_en_pantalla()) == 95 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
+def test_hay_117_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 117
+    assert len(rutas_en_pantalla()) == 117 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -49,12 +49,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_95_campos_con_su_valor(client):
+async def test_get_devuelve_los_117_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
-    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "mano_de_obra", "avanzado", "pdf"]
-    assert len(data["campos"]) == 95
+    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "mano_de_obra", "avanzado", "pdf", "vigia"]
+    assert len(data["campos"]) == 117
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -226,3 +226,40 @@ async def test_el_pdf_de_condiciones_usa_lo_editado(client, db_engine, monkeypat
 
     d = condiciones_tool._build_data(_Q(), plazo_override="45 dias")
     assert d["title"] == "TÍTULO NUEVO" and d["items"] == ["Entrega 45 dias para ACME"]
+
+
+# ─── Vigía (avisos de medidas raras) ───
+
+def test_el_vigia_tiene_su_seccion_y_su_clave_de_primer_nivel():
+    assert "vigia" in {s.id for s in SECCIONES}
+    assert all(c.ruta.startswith("vigia.") for c in CAMPOS if c.seccion == "vigia")
+    assert len([c for c in CAMPOS if c.seccion == "vigia"]) == 22
+
+
+@pytest.mark.asyncio
+async def test_patch_con_m2_min_mayor_que_m2_max_es_422_y_no_guarda(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"vigia": {"ambientes": {"cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5}}}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"vigia.ambientes.cocina.m2_min": 9, "discount.imported_percentage": 7}})
+    assert r.status_code == 422
+    assert "vigia.ambientes.cocina.m2_min" in r.json()["detail"]["errores"]
+    cfg = await _leer(factory)
+    assert cfg["vigia"]["ambientes"]["cocina"]["m2_min"] == 1.5 and "discount" not in cfg   # no guardó nada, ni lo válido
+
+
+@pytest.mark.asyncio
+async def test_patch_con_profundidad_min_mayor_que_max_es_422(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"vigia": {"profundidad_min": 0.2, "profundidad_max": 1.4}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"vigia.profundidad_max": 0.1}})
+    assert r.status_code == 422 and "vigia.profundidad_max" in r.json()["detail"]["errores"]
+    assert (await _leer(factory))["vigia"]["profundidad_max"] == 1.4
+
+
+@pytest.mark.asyncio
+async def test_patch_del_vigia_valido_guarda(client, db_engine, monkeypatch):
+    factory = await _sembrar(db_engine, {"vigia": {"ambientes": {"cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5}}}})
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+    r = await client.patch("/api/config/campos", json={"cambios": {"vigia.ambientes.cocina.m2_max": 10}})
+    assert r.status_code == 200, r.text
+    assert (await _leer(factory))["vigia"]["ambientes"]["cocina"]["m2_max"] == 10

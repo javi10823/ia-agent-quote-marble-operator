@@ -133,6 +133,20 @@ def build_overview() -> dict:
                 _r("Los agujeros (pileta, anafe, tomas) no descuentan m² de material."),
                 _r("Un faldón con medidas (largo × alto) suma sus m² al material y además cobra su mano de obra."),
                 _r("Un pedido con varios materiales genera un presupuesto por material, de la misma obra y el mismo cliente."),
+                _r("Avisos de medidas raras (todavía sin usar en pantalla): " + ("prendidos" if company_config.vigia_activo() else "apagados")
+                   + ". Solo avisan, nunca bloquean.", ("vigia.activo",)),
+                _r("Aviso por m² de cada ambiente: " + "; ".join(
+                       f"{k} entre {_num(r[0])} y {_num(r[1])} m² (pieza hasta {_num(r[2])} m)"
+                       for k in ("cocina", "bano", "lavadero", "quincho", "isla") if (r := company_config.rango_ambiente(k)))
+                   + ".", tuple(f"vigia.ambientes.{k}.{c}" for k in ("cocina", "bano", "lavadero", "quincho", "isla")
+                                for c in ("m2_min", "m2_max", "largo_max"))),
+                _r(f"Aviso de profundidad: fuera de {_cm(company_config.prof_rango()[0])} a {_cm(company_config.prof_rango()[1])}. "
+                   "No se controla en " + ", ".join(company_config.palabras_sin_control_profundidad()) + ".",
+                   ("vigia.profundidad_min", "vigia.profundidad_max", "vigia.sin_control_profundidad")),
+                _r(f"Aviso de placa de piedra natural: {_num(company_config.placa_natural()[0])} × {_num(company_config.placa_natural()[1])} m "
+                   "(provisorio); y de precio: más de "
+                   f"{_num(company_config.tolerancia_precio_pct())} % de diferencia con el catálogo.",
+                   ("vigia.placa_natural_largo", "vigia.placa_natural_ancho", "vigia.tolerancia_precio_pct")),
             ],
         },
         {
