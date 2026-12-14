@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { getConfigCampos, saveConfigCampos } from "@/lib/api";
 import { ConfigCamposError, type ConfigCampo, type ConfigCampos } from "@/lib/api/types";
 import { ConfigDiffModal, type DiffRow } from "./ConfigDiffModal";
+import { VigiaCalibracion } from "./VigiaCalibracion";
 
 type Valor = number | string | boolean | string[];
 type Valores = Record<string, Valor>; // clave = ruta del campo
@@ -277,6 +278,7 @@ export function ConfigForm() {
                 })}
               </div>
             )}
+            {isOpen && section.id === "vigia" && <VigiaCalibracion />}
           </section>
         );
       })}

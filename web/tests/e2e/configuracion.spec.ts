@@ -248,3 +248,36 @@ test.describe("Configuración · accordion · secciones nuevas", () => {
     ).toContainText(/arquitecto/i);
   });
 });
+
+test.describe("Configuración · vigía: lo que dicen tus presupuestos", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("el bloque de solo lectura se ve dentro de la sección del vigía", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-section-toggle-vigia"]').click();
+    const bloque = page.locator('[data-testid="vigia-calibracion"]');
+    await expect(bloque).toBeVisible();
+    await expect(bloque).toContainText("Lo que dicen tus presupuestos");
+    await expect(page.locator('[data-testid="vigia-calibracion-tabla"]')).toBeVisible();
+    // cocina con datos: rango sugerido y % con aviso
+    const cocina = page.locator('[data-testid="vigia-calibracion-fila-cocina"]');
+    await expect(cocina).toContainText("41");
+    await expect(cocina).toContainText("1,50 a 8,00 m²");
+    await expect(cocina).toContainText("2,10 a 6,90 m²");
+    await expect(cocina).toContainText("2,4 %");
+    // con pocos datos no se sugiere nada
+    await expect(page.locator('[data-testid="vigia-calibracion-sugerido-bano"]')).toHaveText("Pocos datos todavía");
+    await expect(page.locator('[data-testid="vigia-calibracion-sugerido-lavadero"]')).toHaveText("Pocos datos todavía");
+    // solo lectura: sin botones de aplicar, y el selector de meses mide al menos 44 px
+    await expect(bloque.getByRole("button")).toHaveCount(0);
+    const caja = await page.locator('[data-testid="vigia-calibracion-meses"]').boundingBox();
+    expect(caja!.height).toBeGreaterThanOrEqual(44);
+    if (process.env.VIGIA_CAPTURA) await bloque.screenshot({ path: process.env.VIGIA_CAPTURA });
+  });
+
+  test("cerrada la sección no se pide nada ni se muestra el bloque", async ({ page }) => {
+    await page.goto("/configuracion");
+    await expect(page.locator('[data-testid="config-form"]')).toBeVisible();
+    await expect(page.locator('[data-testid="vigia-calibracion"]')).toHaveCount(0);
+  });
+});

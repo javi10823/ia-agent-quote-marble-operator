@@ -223,6 +223,8 @@ from app.modules.config_ui.router import router as config_ui_router
 app.include_router(business_rules_router, prefix="/api")
 app.include_router(business_rules_overview_router, prefix="/api")
 app.include_router(config_ui_router, prefix="/api")
+from app.modules.analytics.vigia_calibracion import router as vigia_calibracion_router
+app.include_router(vigia_calibracion_router, prefix="/api")
 from app.modules.gmail.router import router as gmail_router
 app.include_router(gmail_router, prefix="/api")
 # Authenticated file serving (replaces unauthenticated StaticFiles mount)

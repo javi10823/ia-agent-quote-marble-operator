@@ -1619,7 +1619,7 @@ export async function updateCatalogConfig(
 }
 
 /* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
-import type { ConfigCampo, ConfigCampos, ConfigValor } from "./types";
+import type { ConfigCampo, ConfigCampos, ConfigValor, VigiaCalibracion } from "./types";
 
 const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
 const _c = (
@@ -1640,8 +1640,12 @@ const _camposDefaults: ConfigCampos = {
     { id: "mano_de_obra", titulo: "Códigos de mano de obra", abierta: false },
     { id: "avanzado", titulo: "Avanzado: IA y modo taller", abierta: false },
     { id: "pdf", titulo: "Textos del PDF", abierta: false },
+    { id: "vigia", titulo: "Avisos de medidas raras", abierta: false },
   ],
   campos: [
+    _c("vigia_activo", "vigia.activo", "vigia", "Avisar medidas raras", "si_no", true, "Activado: el sistema avisa en pantalla cuando una medida o un precio parece raro. Nunca bloquea nada."),
+    _c("vigia_cocina_m2_min", "vigia.ambientes.cocina.m2_min", "vigia", "Cocina: m² mínimos", "numero", 1.5, "Avisa si la cocina suma menos m² que esto.", 0, 100, 0.1),
+    _c("vigia_cocina_m2_max", "vigia.ambientes.cocina.m2_max", "vigia", "Cocina: m² máximos", "numero", 8, "Avisa si la cocina suma más m² que esto.", 0, 100, 0.1),
     _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
     _c("default_alzada_height", "measurements.default_alzada_height", "mesada", "Alto de alzada (m)", "metros", 0.6, "Default cuando brief no especifica = 60cm", 0.05, 1.5, 0.01),
     _c("default_faldon_height", "measurements.default_faldon_height", "mesada", "Alto de faldón (m)", "metros", 0.05, "Cuando el plano no lo escribe. Estándar de cocina = 5cm", 0.01, 0.5, 0.01),
@@ -1751,6 +1755,25 @@ export async function saveConfigCampos(
 ): Promise<{ ok: boolean; guardados: string[] }> {
   for (const c of _camposStore.campos) if (c.ruta in cambios) c.valor = cambios[c.ruta];
   return { ok: true, guardados: Object.keys(cambios).sort() };
+}
+
+const _amb = (ambiente: string, etiqueta: string, n: number, mn: number, mx: number, extra: Partial<VigiaCalibracion["ambientes"][number]>) => ({
+  ambiente, etiqueta, n, p2: null, p50: null, p98: null, maximo: null,
+  rango_actual: { m2_min: mn, m2_max: mx }, rango_sugerido: null, pct_con_aviso_hoy: null, pocos_datos: n < 30, ...extra,
+});
+
+/** Mock de GET /api/admin/vigia/calibracion: una cocina con datos, un baño con pocos y el resto vacío. */
+export async function getVigiaCalibracion(meses = 12): Promise<VigiaCalibracion> {
+  return {
+    meses, presupuestos: 47, minimo: 30, meta_pct_con_aviso: 5,
+    ambientes: [
+      _amb("cocina", "Cocina", 41, 1.5, 8, { p2: 2.08, p50: 3.9, p98: 6.92, maximo: 7.4, rango_sugerido: { m2_min: 2.1, m2_max: 6.9 }, pct_con_aviso_hoy: 2.4, pocos_datos: false }),
+      _amb("bano", "Baño", 12, 0.2, 2.5, { p2: 0.4, p50: 0.9, p98: 1.9, maximo: 2.1, pct_con_aviso_hoy: 0 }),
+      _amb("lavadero", "Lavadero", 0, 0.3, 2.5, {}),
+      _amb("quincho", "Quincho", 0, 0.5, 6, {}),
+      _amb("isla", "Isla", 3, 0.8, 4, { p2: 1.2, p50: 1.6, p98: 2.2, maximo: 2.2, pct_con_aviso_hoy: 0 }),
+    ],
+  };
 }
 
 export function _resetCatalogConfigStore(): void {
