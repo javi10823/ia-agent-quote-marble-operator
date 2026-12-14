@@ -18,6 +18,8 @@ _ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config
 
 from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, _RETIRA_EL_CLIENTE as _FLETE_RETIRA  # noqa: E402
 
+_SERVICIOS_AMBIENTE = ("pileta", "zocalo", "anafe")
+
 # Tipos de campo
 METROS = "metros"
 NUMERO = "numero"
@@ -52,6 +54,8 @@ class Campo:
     oculto: bool = False
     # Textos con {variables}: solo se aceptan estas (otra rompería la generación del PDF).
     variables: tuple[str, ...] | None = None
+    # Listas con un conjunto cerrado de valores (ej. los servicios que se preguntan por ambiente).
+    permitidos: tuple[str, ...] | None = None
 
 
 SECCIONES: tuple[Seccion, ...] = (
@@ -134,6 +138,27 @@ CAMPOS: tuple[Campo, ...] = (
           "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
     Campo("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", NUMERO, 5.12,
           "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
+    # ─── Ambientes del Paso 2: cómo se reconoce cada uno y qué se pregunta (la copia de «lo de siempre» es config.json) ───
+    Campo("amb_cocina_sinonimos", "contexto.ambientes.cocina.sinonimos", "paso2", "Cocina: palabras con las que se reconoce", LISTA, _ARCHIVO["contexto"]["ambientes"]["cocina"]["sinonimos"],
+          "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «cocina»."),
+    Campo("amb_cocina_servicios", "contexto.ambientes.cocina.servicios", "paso2", "Cocina: qué se pregunta", LISTA, _ARCHIVO["contexto"]["ambientes"]["cocina"]["servicios"],
+          "Se pregunta por cada cocina: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
+    Campo("amb_bano_sinonimos", "contexto.ambientes.bano.sinonimos", "paso2", "Baño: palabras con las que se reconoce", LISTA, _ARCHIVO["contexto"]["ambientes"]["bano"]["sinonimos"],
+          "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «baño»."),
+    Campo("amb_bano_servicios", "contexto.ambientes.bano.servicios", "paso2", "Baño: qué se pregunta", LISTA, _ARCHIVO["contexto"]["ambientes"]["bano"]["servicios"],
+          "Se pregunta por cada baño: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
+    Campo("amb_lavadero_sinonimos", "contexto.ambientes.lavadero.sinonimos", "paso2", "Lavadero: palabras con las que se reconoce", LISTA, _ARCHIVO["contexto"]["ambientes"]["lavadero"]["sinonimos"],
+          "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «lavadero»."),
+    Campo("amb_lavadero_servicios", "contexto.ambientes.lavadero.servicios", "paso2", "Lavadero: qué se pregunta", LISTA, _ARCHIVO["contexto"]["ambientes"]["lavadero"]["servicios"],
+          "Se pregunta por cada lavadero: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
+    Campo("amb_quincho_sinonimos", "contexto.ambientes.quincho.sinonimos", "paso2", "Quincho: palabras con las que se reconoce", LISTA, _ARCHIVO["contexto"]["ambientes"]["quincho"]["sinonimos"],
+          "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «quincho»."),
+    Campo("amb_quincho_servicios", "contexto.ambientes.quincho.servicios", "paso2", "Quincho: qué se pregunta", LISTA, _ARCHIVO["contexto"]["ambientes"]["quincho"]["servicios"],
+          "Se pregunta por cada quincho: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
+    Campo("amb_isla_sinonimos", "ambientes_extra.isla.sinonimos", "paso2", "Isla: palabras con las que se reconoce", LISTA, _ARCHIVO["ambientes_extra"]["isla"]["sinonimos"],
+          "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «isla»."),
+    Campo("amb_isla_servicios", "ambientes_extra.isla.servicios", "paso2", "Isla: qué se pregunta", LISTA, _ARCHIVO["ambientes_extra"]["isla"]["servicios"],
+          "Se pregunta por cada isla: pileta, zocalo y/o anafe.", permitidos=_SERVICIOS_AMBIENTE),
     # ─── IVA y plazo: el campo guarda su ruta y además los DERIVADOS (ver más abajo) ─────────
     Campo("iva_percentage", "iva.percentage", "costing", "IVA (%)", PORCENTAJE, 21,
           "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
@@ -256,6 +281,8 @@ def validar(campo: Campo, valor: object) -> object:
             raise ValueError("tiene que tener al menos una palabra")
         if len(limpia) > 30 or any(len(p) > 40 for p in limpia):
             raise ValueError("demasiadas palabras o alguna es demasiado larga")
+        if campo.permitidos is not None and any(p not in campo.permitidos for p in limpia):
+            raise ValueError("solo se puede usar: " + ", ".join(campo.permitidos))
         return limpia
     # numéricos
     if isinstance(valor, bool) or not isinstance(valor, (int, float)) or valor != valor or valor in (float("inf"), float("-inf")):
