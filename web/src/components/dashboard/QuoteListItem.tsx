@@ -7,6 +7,7 @@ import Link from "next/link";
 import { entryPath } from "@/lib/quoteProgress";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
+import { VigiaMarca } from "./VigiaMarca";
 import { SourceTag } from "./SourceTag";
 import { formatAmount, formatM2, resolveQuoteSource } from "./format";
 
@@ -66,7 +67,10 @@ export function QuoteListItem({ quote, selecting }: Props) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <SourceTag source={resolveQuoteSource(quote)} />
-        <StatusChip status={quote.status} />
+        <span>
+          <StatusChip status={quote.status} />
+          <VigiaMarca quote={quote} />
+        </span>
       </div>
       <div style={{ fontSize: 14, color: "var(--ink)" }}>{quote.client}</div>
       <div className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>

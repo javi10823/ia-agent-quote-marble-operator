@@ -1083,14 +1083,24 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
             ],
         )
 
-    return PieceListResponse(
+    alertas = _alertas_vigia(dual_read, quote, breakdown)
+    resp = PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces],
         status="done",
         timeline=[],
         warnings=plan_warnings(dual_read),
         summary=_resumen_despiece(dual_read, quote, breakdown),
-        alertas=_alertas_vigia(dual_read, quote, breakdown),
+        alertas=alertas,
     )
+    await _marca_vigia(db, quote_id, alertas)   # al final: si la base falla, la respuesta ya está armada
+    return resp
+
+
+async def _marca_vigia(db, quote_id, alertas) -> None:
+    """Actualiza la marca «Revisar» de la lista. Nunca rompe la respuesta."""
+    from app.modules.quote_engine.vigia import refrescar_marca
+
+    await refrescar_marca(db, str(quote_id), alertas)
 
 
 def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
@@ -1161,10 +1171,13 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
         )
     await db.commit()
     pieces = _serialize_dual_read_to_pieces(dr)
-    return PieceListResponse(
+    alertas = _alertas_vigia(dr, quote, new_bd)
+    resp = PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
-        summary=_resumen_despiece(dr, quote, bd), alertas=_alertas_vigia(dr, quote, new_bd),
-    ), (out[0] if isinstance(out, tuple) else None)
+        summary=_resumen_despiece(dr, quote, bd), alertas=alertas,
+    )
+    await _marca_vigia(db, quote_id, alertas)
+    return resp, (out[0] if isinstance(out, tuple) else None)
 
 
 @router.patch("/quotes/{quote_id}/pieces/{piece_id}", response_model=PieceListResponse)
@@ -1349,6 +1362,7 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
     # Residential con cálculo completo
     resp = _serialize_residential_calc(breakdown, quote)
     resp.alertas = _alertas_vigia_calculo(quote, breakdown)
+    await _marca_vigia(db, quote_id, resp.alertas)
     return resp
 
 
@@ -1420,6 +1434,7 @@ async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request,
     await db.refresh(quote)
     resp = _serialize_residential_calc(new_bd, quote)
     resp.alertas = _alertas_vigia_calculo(quote, new_bd)
+    await _marca_vigia(db, quote_id, resp.alertas)
     return resp
 
 

@@ -8499,6 +8499,14 @@ class AgentService:
                         },
                     )
                     await db.commit()
+                    # Vigía: marca «Revisar» de la lista para presupuestos que armó la IA sola.
+                    try:
+                        from app.modules.agent.router import _alertas_vigia_calculo
+                        from app.modules.quote_engine.vigia import refrescar_marca
+                        if old_quote is not None:
+                            await refrescar_marca(db, save_to_qid, _alertas_vigia_calculo(old_quote, _merged_bd))
+                    except Exception:  # noqa: BLE001
+                        logging.warning("[vigia] no se pudo marcar el presupuesto", exc_info=True)
                     logging.info(f"Saved breakdown for {save_to_qid} after calculate_quote | ARS: {change_entry['total_ars_before']} → {change_entry['total_ars_after']}")
                     # Plano/brief con «opción 1/2/3» de material: un presupuesto por opción (una sola vez).
                     try:

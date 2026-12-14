@@ -313,3 +313,23 @@ test.describe("Mobile · responsive single layout", () => {
     );
   });
 });
+
+test.describe("Marca «Revisar» del vigía", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("la pastilla se ve en la fila con avisos y no en las demás", async ({ page }) => {
+    await page.goto("/");
+    const marca = page.locator(
+      '[data-testid="quote-row-PRES-2026-019"] [data-testid="vigia-marca-PRES-2026-019"]',
+    );
+    await expect(marca).toBeVisible();
+    await expect(marca).toHaveText("Revisar");
+    await expect(marca).toHaveAttribute("title", /Revisá: la cocina/);
+    await expect(
+      page.locator('tr[data-testid^="quote-row-"] [data-testid^="vigia-marca-"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('[data-testid="quote-row-PRES-2026-015"] [data-testid^="vigia-marca-"]'),
+    ).toHaveCount(0);
+  });
+});

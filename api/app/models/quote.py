@@ -104,6 +104,10 @@ class Quote(Base):
     # Generado automáticamente cuando se llaman los docs en is_edificio=True.
     condiciones_pdf: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    # Marca liviana del vigía para la lista del dashboard (sin cargar quote_breakdown):
+    # { n: cantidad de avisos, textos: [hasta 3], at: iso }. NULL = todavía no se calculó.
+    vigia: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
     # Full chat history as JSON array
     messages: Mapped[list] = mapped_column(JSON, default=list)
 
