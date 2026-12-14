@@ -660,7 +660,7 @@ function fillMissingFromQuote(
    3 invalidaciones de cache module-level en el worker actual · caveat
    multi-worker: otros workers tardan unos segundos. */
 
-import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor } from "./types";
+import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor, type VigiaCalibracion } from "./types";
 
 export async function getCatalogConfig(options?: {
   signal?: AbortSignal;
@@ -1488,6 +1488,15 @@ export async function getConfigCampos(options?: { signal?: AbortSignal }): Promi
     throw new ApiError("CONFIG_LOAD_FAILED", `GET /api/config/campos falló (${response.status})`, response.status);
   }
   return (await response.json()) as ConfigCampos;
+}
+
+/** Lo que dicen los presupuestos buenos de los últimos N meses sobre los rangos del vigía (solo lectura). */
+export async function getVigiaCalibracion(meses = 12, options?: { signal?: AbortSignal }): Promise<VigiaCalibracion> {
+  const response = await apiFetch(`/api/admin/vigia/calibracion?meses=${encodeURIComponent(String(meses))}`, { signal: options?.signal }, 30_000);
+  if (!response.ok) {
+    throw new ApiError("VIGIA_CALIBRACION_FAILED", `GET /api/admin/vigia/calibracion falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as VigiaCalibracion;
 }
 
 /** Guarda solo las rutas que cambiaron. Si el backend rechaza (422) lanza ConfigCamposError con un mensaje por ruta. */

@@ -806,6 +806,36 @@ export interface ConfigCampos {
   campos: ConfigCampo[];
 }
 
+/* ─── Calibración del vigía · GET /api/admin/vigia/calibracion ─────────────
+   Solo lectura: lo que sugieren los presupuestos buenos. Nada se aplica solo. */
+export interface VigiaRangoM2 {
+  m2_min: number;
+  m2_max: number;
+}
+
+export interface VigiaCalibracionAmbiente {
+  ambiente: string;
+  etiqueta: string;
+  n: number;
+  p2: number | null;
+  p50: number | null;
+  p98: number | null;
+  maximo: number | null;
+  rango_actual: VigiaRangoM2 | null;
+  rango_sugerido: VigiaRangoM2 | null;
+  /** % de presupuestos buenos que hoy tendrían aviso; null si no hay datos o rango. */
+  pct_con_aviso_hoy: number | null;
+  pocos_datos: boolean;
+}
+
+export interface VigiaCalibracion {
+  meses: number;
+  presupuestos: number;
+  minimo: number;
+  meta_pct_con_aviso: number;
+  ambientes: VigiaCalibracionAmbiente[];
+}
+
 /** El backend rechazó el guardado (422): un mensaje por ruta. */
 export class ConfigCamposError extends Error {
   errores: Record<string, string>;
