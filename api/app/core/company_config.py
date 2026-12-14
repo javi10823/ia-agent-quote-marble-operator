@@ -232,3 +232,10 @@ def placa_natural() -> tuple[float, float]:
 def tolerancia_precio_pct() -> float:
     """Cuánto puede alejarse un precio del catálogo antes de avisar (% de diferencia)."""
     return _numero("vigia.tolerancia_precio_pct", 15.0, 0.0, 100.0)
+
+
+# ── Datos de la IA (clave `datos_ia`): casos verificados para medir y comparar modelos ──
+
+def datos_ia_min_libre_mb() -> float:
+    """Espacio libre mínimo (MB) del volumen para copiar los planos de un caso; por debajo, solo se guardan los datos."""
+    return _numero("datos_ia.min_libre_mb", 500.0, 0.0, 1_000_000.0)

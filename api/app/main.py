@@ -85,6 +85,19 @@ async def _cache_keepalive_loop():
         await asyncio.sleep(interval)
 
 
+async def _barrido_casos_inicial():
+    """Registra hasta N presupuestos validated/sent sin caso. Varios workers pueden correrlo a la vez: es idempotente."""
+    try:
+        await asyncio.sleep(20)   # que el arranque termine primero
+        from app.modules.quote_engine.casos_ia import barrer_casos, BARRIDO_LIMITE_ARRANQUE
+        r = await barrer_casos(BARRIDO_LIMITE_ARRANQUE)
+        logger.info(f"[casos_ia] barrido de arranque: {r}")
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # noqa: BLE001 — el barrido nunca debe tirar el servicio
+        logger.warning(f"[casos_ia] barrido de arranque falló: {type(e).__name__}: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
@@ -96,8 +109,11 @@ async def lifespan(app: FastAPI):
     logger.info(f"CORS_ORIGINS: {settings.CORS_ORIGINS}")
     # Start cache keep-alive background task
     keepalive_task = asyncio.create_task(_cache_keepalive_loop())
+    # Casos de la IA: pone al día un lote de presupuestos viejos sin bloquear el arranque.
+    barrido_task = asyncio.create_task(_barrido_casos_inicial())
     yield
     keepalive_task.cancel()
+    barrido_task.cancel()
 
 
 app = FastAPI(
