@@ -1409,7 +1409,7 @@ export async function editCalculationLine(
       response.status,
     );
   }
-  return (await response.json()) as CalculationResult;
+  return withAlertas(await response.json());
 }
 
 /** Deshace la corrección de una línea (o `all`) y vuelve al valor calculado. */
@@ -1432,7 +1432,7 @@ export async function restoreCalculationLine(
       response.status,
     );
   }
-  return (await response.json()) as CalculationResult;
+  return withAlertas(await response.json());
 }
 
 export async function listQuoteVariants(
@@ -1775,6 +1775,11 @@ export async function suggestMaterials(
 
 import type { CalculationResult } from "./types";
 
+/** Garantiza `alertas` (el backend viejo no lo manda). */
+function withAlertas(data: CalculationResult): CalculationResult {
+  return { ...data, alertas: data.alertas ?? [] };
+}
+
 export async function getCalculationForQuote(
   quoteId: string,
   options?: { signal?: AbortSignal; bearerToken?: string | null },
@@ -1790,7 +1795,7 @@ export async function getCalculationForQuote(
       response.status,
     );
   }
-  return (await response.json()) as CalculationResult;
+  return withAlertas(await response.json());
 }
 
 /* ─── Gmail (conectar la casilla de pedidos) ─────────────────────────── */

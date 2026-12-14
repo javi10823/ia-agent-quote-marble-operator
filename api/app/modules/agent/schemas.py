@@ -464,6 +464,8 @@ class CalculationResponse(BaseModel):
     lines: list[dict] = Field(default_factory=list)
     hasEdits: bool = False
     editsLost: bool = False  # había ediciones y un recálculo posterior las descartó
+    # Avisos del vigía (medidas raras, precio lejos del catálogo). Solo informan: nunca bloquean.
+    alertas: list[dict] = Field(default_factory=list)
 
 
 class CalcLineEditRequest(BaseModel):
