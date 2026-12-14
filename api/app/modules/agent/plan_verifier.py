@@ -14,6 +14,8 @@ import anthropic
 
 from app.core.config import settings
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 # Opus model for verification — more accurate at reading handwritten plans
@@ -113,6 +115,7 @@ async def verify_plan_reading(
             }],
         )
 
+        await registrar_uso(None, VERIFIER_MODEL, getattr(read_response, "usage", None), "verificacion")
         opus_reading = ""
         for block in read_response.content:
             if hasattr(block, "text"):
@@ -137,6 +140,7 @@ async def verify_plan_reading(
             }],
         )
 
+        await registrar_uso(None, VERIFIER_MODEL, getattr(compare_response, "usage", None), "verificacion")
         compare_text = ""
         for block in compare_response.content:
             if hasattr(block, "text"):

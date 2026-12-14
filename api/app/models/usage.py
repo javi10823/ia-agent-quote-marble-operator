@@ -18,3 +18,5 @@ class TokenUsage(Base):
     model: Mapped[str] = mapped_column(String(50), default="sonnet")
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     iterations: Mapped[int] = mapped_column(Integer, default=1)
+    # De dónde viene la llamada: "agente" (ciclo del chat, lo único que cuenta para el tope mensual) u otro
+    origen: Mapped[str | None] = mapped_column(String(40), nullable=True, default="agente", server_default="agente")

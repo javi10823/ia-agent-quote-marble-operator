@@ -27,6 +27,8 @@ from .edificio_parser import (
     NormalizedEdificioData,
 )
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 # ── Constants ───────────────────────────────────────────────────────────────
@@ -214,6 +216,7 @@ async def _extract_single_page(
                     **request_kwargs,
                 )
 
+                await registrar_uso(None, request_kwargs.get("model"), getattr(response, "usage", None), "edificio")
                 raw_text = response.content[0].text.strip()
                 # Strip markdown fences if present
                 if raw_text.startswith("```"):

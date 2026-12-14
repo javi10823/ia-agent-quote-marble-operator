@@ -15,6 +15,8 @@ import logging
 import re
 from dataclasses import dataclass, field
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 _CHIP = re.compile(r"(?i)^\s*(cliente|ambiente|plazo):(\s*\S.*)?$")
@@ -555,6 +557,7 @@ async def _call_llm(numbered: str) -> object:  # pragma: no cover - red
         model=settings.ANTHROPIC_MODEL, max_tokens=2000, temperature=0,
         system=SPLIT_SYSTEM, messages=[{"role": "user", "content": numbered}],
     )
+    await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(resp, "usage", None), "brief")
     text = resp.content[0].text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else text[3:]

@@ -39,6 +39,8 @@ from PIL import Image
 from app.core.config import settings
 from app.modules.quote_engine.cotas_extractor import Cota, format_cotas_for_prompt
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 GLOBAL_TIMEOUT_SECONDS = 60
@@ -257,6 +259,7 @@ async def _call_global_topology(
     except Exception as e:
         logger.error(f"[multi-crop] global topology API error: {e}")
         return {"error": f"global_topology_error: {e}"}
+    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     text = ""
     for block in response.content:
@@ -1786,6 +1789,7 @@ async def _measure_region(
         return {"error": "region_timeout", "region_id": region.get("id")}
     except Exception as e:
         return {"error": f"region_api_error: {e}", "region_id": region.get("id")}
+    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     text = ""
     for block in response.content:

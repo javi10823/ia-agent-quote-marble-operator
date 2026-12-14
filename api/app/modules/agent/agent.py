@@ -1423,19 +1423,7 @@ _stable_text_cache: str | None = None
 _conditional_file_cache: dict[str, str] = {}
 
 
-# USD por millón de tokens: (entrada, salida, lectura de caché, escritura de caché)
-_PRECIOS_USD = {
-    "opus": (5.0, 25.0, 0.50, 6.25),
-    "sonnet": (3.0, 15.0, 0.30, 3.75),
-    "haiku": (1.0, 5.0, 0.10, 1.25),
-}
-
-
-def _costo_usd_vuelta(modelo: str, entrada: int, salida: int, cache_lectura: int, cache_escritura: int) -> float:
-    """Costo real de una vuelta del loop con los precios del modelo que la corrió."""
-    familia = "opus" if "opus" in (modelo or "") else "haiku" if "haiku" in (modelo or "") else "sonnet"
-    pe, ps, pl, pw = _PRECIOS_USD[familia]
-    return (entrada * pe + salida * ps + cache_lectura * pl + cache_escritura * pw) / 1_000_000
+from app.modules.usage.registro import _PRECIOS_USD, _costo_usd_vuelta, registrar_uso, quote_id_actual  # noqa: E402,F401
 
 
 def _usar_opus(needs_vision: bool, vuelta: int, vuelta_previa_visual: bool, despiece_confirmado: bool,
@@ -2326,6 +2314,7 @@ class AgentService:
             _bd_enter = (_q_enter.scalar_one_or_none() or Quote()).quote_breakdown or {}
         except Exception:
             _bd_enter = {}
+        quote_id_actual.set(quote_id)  # las lecturas de plano y demás registran su costo contra este presupuesto
         log_stream_enter(
             quote_id=quote_id,
             user_message=user_message,
@@ -2375,6 +2364,7 @@ class AgentService:
                     system=_PQ_SYSTEM,
                     messages=[{"role": "user", "content": f"{_pq_ctx}\n\nPREGUNTA DEL OPERADOR: {_pq_question}"}],
                 )
+                await registrar_uso(quote_id, settings.ANTHROPIC_MODEL, getattr(_pq_resp, "usage", None), "agente_aux")
                 _pq_text = "".join(b.text for b in _pq_resp.content if getattr(b, "type", "") == "text").strip()
                 yield {"type": "text", "content": _pq_text or "No pude armar la respuesta. Probá de nuevo."}
             except Exception as _e_pq:  # noqa: BLE001
@@ -2404,6 +2394,7 @@ class AgentService:
                         system=_hc.SYSTEM,
                         messages=[{"role": "user", "content": f"{_hc_ctx}\n\nPREGUNTA DEL OPERADOR: {user_message}"}],
                     )
+                    await registrar_uso(quote_id, settings.ANTHROPIC_MODEL, getattr(_hc_resp, "usage", None), "agente_aux")
                     _hc_text = "".join(b.text for b in _hc_resp.content if getattr(b, "type", "") == "text").strip()
                     yield {"type": "text", "content": _hc_text or "No pude armar la respuesta. Probá de nuevo."}
                 except Exception as _e_hc:  # noqa: BLE001
@@ -5607,6 +5598,7 @@ class AgentService:
                                 system="Extraer información textual de una lámina de plano CAD. Solo JSON.",
                                 messages=[{"role": "user", "content": _text_content}],
                             )
+                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(_text_resp, "usage", None), "agente_aux")
                             _text_raw = _text_resp.content[0].text if _text_resp.content else ""
                             logging.info(f"[visual-pages] Page text extraction: {_text_raw[:300]}")
 
@@ -5679,6 +5671,7 @@ class AgentService:
                                 ),
                                 messages=[{"role": "user", "content": zone_content}],
                             )
+                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(zone_resp, "usage", None), "agente_aux")
                             resp_text = zone_resp.content[0].text if zone_resp.content else ""
                             logging.info(f"[visual-pages] Zone detection response: {resp_text[:200]}")
                             zones = parse_zone_detection(resp_text)
@@ -5850,6 +5843,7 @@ class AgentService:
                                     system=_extraction_system,
                                     messages=[{"role": "user", "content": extraction_content}],
                                 )
+                                await registrar_uso(quote_id, "claude-opus-4-6", getattr(extraction_resp, "usage", None), "agente_aux")
                                 resp_text = extraction_resp.content[0].text if extraction_resp.content else ""
                                 logging.info(f"[visual-pages] Extraction response raw: {resp_text[:1000]}")
                                 page_parsed = parse_visual_extraction(resp_text)
@@ -5882,6 +5876,7 @@ class AgentService:
                                             ),
                                             messages=[{"role": "user", "content": extraction_content}],
                                         )
+                                        await registrar_uso(quote_id, "claude-opus-4-6", getattr(focused_resp, "usage", None), "agente_aux")
                                         sp_text = focused_resp.content[0].text if focused_resp.content else ""
                                         sp_data = parse_focused_response(sp_text)
                                         if sp_data:
@@ -6366,6 +6361,7 @@ class AgentService:
                 model="+".join(sorted(_modelos_usados)) or "sonnet",
                 cost_usd=round(total_cost, 6),
                 iterations=_loop_iterations,
+                origen="agente",
             )
             db.add(usage_record)
             await db.commit()

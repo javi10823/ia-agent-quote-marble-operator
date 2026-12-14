@@ -67,13 +67,15 @@ async def _cache_keepalive_loop():
                 # y mantiene viva una entrada de caché que el agente nunca lee.
                 from app.modules.agent.agent import TOOLS, _get_stable_text
                 system = [{"type": "text", "text": _get_stable_text(), "cache_control": {"type": "ephemeral"}}]
-                await client.messages.create(
+                _ping = await client.messages.create(
                     model=settings.ANTHROPIC_MODEL,
                     max_tokens=1,
                     system=system,
                     tools=TOOLS,
                     messages=[{"role": "user", "content": "ping"}],
                 )
+                from app.modules.usage.registro import registrar_uso
+                await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(_ping, "usage", None), "keepalive")
                 logger.info("Cache keep-alive ping sent")
             else:
                 logger.debug("Cache keep-alive skipped — no recent activity")

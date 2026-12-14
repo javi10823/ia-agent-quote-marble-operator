@@ -14,6 +14,8 @@ import json
 import logging
 import re
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 60.0  # los modelos 5.x piensan antes de responder
@@ -682,6 +684,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             ),
             timeout=TIMEOUT_SECONDS,
         )
+        await registrar_uso(None, model or settings.PLANOS_MODEL, getattr(response, "usage", None), "lectura_plano")
         text = "".join(b.text or "" for b in response.content if b.type == "text").strip()
         data = parse_json_object(text)
         if debug is not None:

@@ -33,6 +33,8 @@ def _default_zocalo_alto() -> float:
     master D'Angelo (5cm · cerrado #501)."""
     return _cfg("measurements.default_zocalo_height", 0.05)
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 # ═══════════════════════════════════════════════════════
@@ -179,6 +181,8 @@ async def _call_vision(
     except Exception as e:
         logger.error(f"[dual-read] {model} API error: {e}")
         return {"error": str(e), "model": model}
+
+    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     # Extract text from response
     text = ""

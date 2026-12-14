@@ -16,6 +16,8 @@ import json
 import logging
 import re
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 ORIENT_TIMEOUT_SECONDS = 25.0
@@ -96,6 +98,7 @@ async def upright(image_bytes: bytes, model: str | None = None) -> tuple[bytes, 
             ),
             timeout=ORIENT_TIMEOUT_SECONDS,
         )
+        await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "lectura_plano")
         text = "".join(getattr(b, "text", "") for b in response.content)
         m = re.search(r"\{.*\}", text, re.S)
         degrees = rotation_from_answer(json.loads(m.group(0)) if m else None)
