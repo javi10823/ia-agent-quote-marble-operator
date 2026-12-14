@@ -1,0 +1,66 @@
+"""Registro del costo de las llamadas a la IA (tabla token_usage).
+
+Antes solo se anotaba el ciclo del agente; las lecturas de plano, el brief, el mail, etc. no dejaban
+rastro. `registrar_uso` anota una fila por llamada, con su propia sesión de base, y nunca rompe al
+que la llama: si la base falla, se loguea y se sigue.
+
+El tope mensual solo suma `origen = 'agente'` (o NULL, filas viejas): así sigue contando lo mismo que
+antes. Las demás filas son para ver cuánto cuesta cada parte del sistema.
+"""
+import logging
+from contextvars import ContextVar
+
+logger = logging.getLogger(__name__)
+
+# USD por millón de tokens: (entrada, salida, lectura de caché, escritura de caché)
+_PRECIOS_USD = {
+    "opus": (5.0, 25.0, 0.50, 6.25),
+    "sonnet": (3.0, 15.0, 0.30, 3.75),
+    "haiku": (1.0, 5.0, 0.10, 1.25),
+}
+
+ORIGEN_AGENTE = "agente"
+
+# Presupuesto en curso: lo fija el agente al arrancar el chat, así las lecturas de plano y demás
+# (que no reciben el id) quedan atadas al presupuesto correcto. Los ContextVar viajan con las
+# tareas de asyncio y con asyncio.to_thread.
+quote_id_actual: ContextVar[str | None] = ContextVar("quote_id_actual", default=None)
+
+
+def _costo_usd_vuelta(modelo: str, entrada: int, salida: int, cache_lectura: int, cache_escritura: int) -> float:
+    """Costo real de una vuelta del loop con los precios del modelo que la corrió."""
+    familia = "opus" if "opus" in (modelo or "") else "haiku" if "haiku" in (modelo or "") else "sonnet"
+    pe, ps, pl, pw = _PRECIOS_USD[familia]
+    return (entrada * pe + salida * ps + cache_lectura * pl + cache_escritura * pw) / 1_000_000
+
+
+def _n(valor) -> int:
+    return valor if isinstance(valor, int) and not isinstance(valor, bool) else 0
+
+
+async def registrar_uso(quote_id: str | None, modelo: str, usage, origen: str) -> None:
+    """Anota una llamada a la IA en token_usage. Nunca lanza: ante cualquier error, loguea."""
+    try:
+        from app.core import database
+        from app.models.usage import TokenUsage
+
+        entrada = _n(getattr(usage, "input_tokens", 0))
+        salida = _n(getattr(usage, "output_tokens", 0))
+        lectura = _n(getattr(usage, "cache_read_input_tokens", 0))
+        escritura = _n(getattr(usage, "cache_creation_input_tokens", 0))
+        fila = TokenUsage(
+            quote_id=quote_id if quote_id is not None else quote_id_actual.get(),
+            input_tokens=entrada,
+            output_tokens=salida,
+            cache_read_tokens=lectura,
+            cache_write_tokens=escritura,
+            model=str(modelo or "sonnet")[:50],
+            cost_usd=round(_costo_usd_vuelta(str(modelo or ""), entrada, salida, lectura, escritura), 6),
+            iterations=1,
+            origen=origen,
+        )
+        async with database.AsyncSessionLocal() as sesion:
+            sesion.add(fila)
+            await sesion.commit()
+    except Exception as e:  # noqa: BLE001 — registrar el costo nunca debe romper la llamada a la IA
+        logger.warning(f"[usage] no se pudo registrar el costo ({origen}): {type(e).__name__}: {e}")

@@ -18,6 +18,8 @@ from app.core.config import settings
 # Garantiza que backend / frontend / Paso 2 coinciden al peso.
 from app.modules.quote_engine.calculator import _round_half_up
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 from app.core.company_config import get as _cfg
@@ -156,6 +158,7 @@ async def _parse_measurements_una_vez(notes: str, material: str, project: str = 
             messages=[{"role": "user", "content": user_msg}],
         )
 
+        await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "texto")
         text = response.content[0].text.strip()
         # PR #406 — capturar el motivo de stop para diagnosticar
         # truncamientos. `stop_reason="max_tokens"` significa que

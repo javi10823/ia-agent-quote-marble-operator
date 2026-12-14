@@ -3568,7 +3568,8 @@ async def chat(
         if hard_limit and monthly_limit > 0:
             month_start = __import__("datetime").datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             spent_result = await db.execute(
-                sql_text("SELECT COALESCE(SUM(cost_usd), 0) FROM token_usage WHERE created_at >= :start"),
+                sql_text("SELECT COALESCE(SUM(cost_usd), 0) FROM token_usage WHERE created_at >= :start "
+                         "AND (origen = 'agente' OR origen IS NULL)"),
                 {"start": month_start},
             )
             spent = spent_result.scalar() or 0

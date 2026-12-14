@@ -22,6 +22,8 @@ import anthropic
 from app.core.config import settings
 from app.core.company_config import get as _cfg
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 
@@ -162,6 +164,7 @@ async def extract_card_patch(msg: str, current_dr: dict) -> list[dict]:
     except Exception as e:
         logger.warning(f"[card-editor] LLM extract failed: {e}")
         return []
+    await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "edicion")
 
     text = ""
     for block in response.content:

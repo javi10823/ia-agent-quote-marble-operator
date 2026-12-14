@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.tools.resumen_obra_tool import _normalize_client
+from app.modules.usage.registro import registrar_uso
 
 
 # Rounding tolerance for amount cross-checks (±N units). Covers small IVA
@@ -368,6 +369,7 @@ async def _call_llm(context: dict, prior_error: str | None = None) -> dict:
             502,
             f"Error contactando al modelo de IA — {_err_class}: {_err_msg}",
         )
+    await registrar_uso(None, EMAIL_MODEL, getattr(resp, "usage", None), "mail")
 
     text = ""
     for block in resp.content or []:

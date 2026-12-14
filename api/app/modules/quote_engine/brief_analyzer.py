@@ -19,6 +19,8 @@ import anthropic
 
 from app.core.config import settings
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 BRIEF_ANALYZER_MODEL = "claude-haiku-4-5-20251001"
@@ -618,6 +620,8 @@ async def analyze_brief(brief: str) -> dict:
     except Exception as e:
         logger.warning(f"[brief-analyzer] LLM error ({e}) → regex fallback")
         return _analyze_regex_fallback(brief)
+
+    await registrar_uso(None, BRIEF_ANALYZER_MODEL, getattr(response, "usage", None), "brief")
 
     # Parse LLM response
     text = ""

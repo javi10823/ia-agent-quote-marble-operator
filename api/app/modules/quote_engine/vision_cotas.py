@@ -16,6 +16,8 @@ import re
 
 from app.modules.quote_engine.cotas_extractor import Cota
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 TRANSCRIBE_TIMEOUT_SECONDS = 45.0
@@ -181,6 +183,7 @@ async def transcribe_cotas(
             ),
             timeout=TRANSCRIBE_TIMEOUT_SECONDS,
         )
+        await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "lectura_plano")
         text = "".join(getattr(b, "text", "") for b in response.content).strip()
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)

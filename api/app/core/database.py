@@ -112,6 +112,12 @@ async def init_db():
                 )
             """)
         )
+        # De dónde viene cada llamada a la IA. Solo 'agente' (o NULL, filas viejas) cuenta para el tope mensual.
+        await conn.execute(
+            __import__("sqlalchemy").text(
+                "ALTER TABLE token_usage ADD COLUMN IF NOT EXISTS origen VARCHAR(40) DEFAULT 'agente'"
+            )
+        )
 
         # Create catalogs table for persistent catalog storage
         await conn.execute(
