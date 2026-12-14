@@ -1347,7 +1347,42 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
         )
 
     # Residential con cálculo completo
-    return _serialize_residential_calc(breakdown, quote)
+    resp = _serialize_residential_calc(breakdown, quote)
+    resp.alertas = _alertas_vigia_calculo(quote, breakdown)
+    return resp
+
+
+def _precio_catalogo_con_iva(breakdown: dict, quote) -> float | None:
+    """Precio de catálogo del material, con IVA y en la moneda del cálculo (misma función que el cálculo)."""
+    from app.modules.quote_engine.calculator import _find_material
+
+    res = _find_material(breakdown.get("material_name") or quote.material or "")
+    if not res.get("found"):
+        return None
+    moneda = str(breakdown.get("material_currency") or res.get("currency") or "USD").upper()
+    if str(res.get("currency") or "").upper() != moneda:
+        return None
+    return res.get("price_usd") if moneda == "USD" else res.get("price_ars")
+
+
+def _alertas_vigia_calculo(quote, breakdown) -> list[dict]:
+    """Avisos del vigía en Cálculo: medidas raras del despiece + precio del material contra el catálogo.
+    Solo avisan: ante cualquier error, no devuelven nada."""
+    try:
+        from app.modules.quote_engine.vigia import alertas_calculo
+
+        bd = breakdown if isinstance(breakdown, dict) else {}
+        dual_read = bd.get("dual_read_result")
+        out = _alertas_vigia(dual_read, quote, bd) if dual_read else []
+        try:
+            precio_cat = _precio_catalogo_con_iva(bd, quote)
+        except Exception:
+            logger.warning("vigia: no se pudo buscar el precio de catálogo", exc_info=True)
+            precio_cat = None
+        return out + alertas_calculo(bd, precio_cat)
+    except Exception:
+        logger.warning("vigia: no se pudieron calcular los avisos del cálculo", exc_info=True)
+        return []
 
 
 async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request, fn, event: str, summary: str, payload: dict):
@@ -1383,7 +1418,9 @@ async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request,
     )
     await db.commit()
     await db.refresh(quote)
-    return _serialize_residential_calc(new_bd, quote)
+    resp = _serialize_residential_calc(new_bd, quote)
+    resp.alertas = _alertas_vigia_calculo(quote, new_bd)
+    return resp
 
 
 @router.patch("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)

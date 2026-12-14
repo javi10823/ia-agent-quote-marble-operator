@@ -938,8 +938,34 @@ export async function getCalculationForQuote(
     _calcStore.set(quoteId, seeded);
     return seeded;
   }
-  const base = CALCULATIONS_BY_QUOTE_ID[quoteId] ?? CANONICAL_CALCULATION_GENERIC;
+  // Sufijo -VIGIA (E2E): el vigía avisa de medidas raras y de un precio lejos del catálogo (sin bloquear nada).
+  const isVigia = quoteId.endsWith("-VIGIA");
+  const baseId = isVigia ? quoteId.slice(0, -"-VIGIA".length) : quoteId;
+  const base = CALCULATIONS_BY_QUOTE_ID[baseId] ?? CANONICAL_CALCULATION_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as import("./types").CalculationResult;
+  if (isVigia) {
+    seeded.quoteId = quoteId;
+    seeded.alertas = [
+      {
+        codigo: "LARGO_PIEZA",
+        pieza_id: "R2",
+        ambiente: "cocina",
+        texto: "Revisá: “Bacha” mide 6,20 m de largo; en cocina lo normal es hasta 5,50 m.",
+        valor: 6.2,
+        min: null,
+        max: 5.5,
+      },
+      {
+        codigo: "PRECIO_CATALOGO",
+        pieza_id: null,
+        ambiente: null,
+        texto: "Revisá: el material está a USD 720/m², 40 % más que en el catálogo (USD 514/m²).",
+        valor: 720,
+        min: 488,
+        max: 540,
+      },
+    ];
+  }
   _calcStore.set(quoteId, seeded);
   return seeded;
 }

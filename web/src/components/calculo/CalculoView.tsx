@@ -18,6 +18,7 @@ import { useCalculo } from "@/lib/hooks/useCalculo";
 import { useAuditMode } from "@/lib/hooks/useAuditMode";
 import { IaAuditBanner } from "@/components/observability/IaAuditBanner";
 import { CalcBanner } from "./CalcBanner";
+import { VigiaAlertas } from "../despiece/VigiaAlertas";
 import { CalcChatPanel } from "./CalcChatPanel";
 import { CalcLinesEditor } from "./CalcLinesEditor";
 import { CalcConfirmBar } from "./CalcConfirmBar";
@@ -119,6 +120,9 @@ export function CalculoView({ quoteId }: Props) {
         </div>
 
         <IaAuditBanner quoteId={quoteId} />
+
+        {/* Avisos del vigía: solo informan. En Cálculo no hay fila de pieza a la que ir, así que van como texto. */}
+        <VigiaAlertas alertas={data.alertas ?? []} />
 
         {isPatchError && data.patchError ? (
           <PatchErrorBanner

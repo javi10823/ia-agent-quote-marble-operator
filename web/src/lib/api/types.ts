@@ -517,6 +517,8 @@ export interface CalculationResult {
   hasEdits?: boolean;
   /** Había correcciones y un recálculo posterior las descartó. */
   editsLost?: boolean;
+  /** Avisos del vigía (medidas raras, precio lejos del catálogo). Solo informan; opcional en mocks y respuestas viejas. */
+  alertas?: VigiaAlerta[];
   /** Si estado B: detalle del patch-banner (trace + mensaje de Valentina). */
   patchError?: {
     traceId: string;
