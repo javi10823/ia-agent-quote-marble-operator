@@ -7,6 +7,8 @@ Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO.
 """
 from __future__ import annotations
 
+import logging
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -226,3 +228,34 @@ def alertas_calculo(breakdown: dict | None, precio_catalogo: float | None, cfg: 
              f"catálogo ({moneda} {_fmt(cat, dec)}/m²).")
     t = r.tolerancia_pct / 100
     return [_alerta("PRECIO_CATALOGO", texto, precio, cat * (1 - t), cat * (1 + t))]
+
+
+logger = logging.getLogger(__name__)
+
+
+def marca_de_alertas(alertas: list[dict] | None) -> dict:
+    """La marca liviana que se guarda en `quotes.vigia`: cantidad, hasta 3 textos y cuándo se calculó."""
+    al = list(alertas or [])
+    return {
+        "n": len(al),
+        "textos": [str(a.get("texto") or "") for a in al[:3]],
+        "at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+async def refrescar_marca(db, quote_id: str, alertas: list[dict] | None) -> None:
+    """Guarda la marca «Revisar» del presupuesto (con 0 avisos guarda n=0). Nunca rompe ni bloquea:
+    ante cualquier error lo registra y sigue. Hace su propio commit; llamarlo DESPUÉS del commit principal."""
+    try:
+        from sqlalchemy import update
+        from app.models.quote import Quote
+
+        marca = marca_de_alertas(alertas)   # antes de tocar la base: si falla, no hay nada que deshacer
+        await db.execute(update(Quote).where(Quote.id == quote_id).values(vigia=marca))
+        await db.commit()
+    except Exception:
+        logger.warning("vigia: no se pudo guardar la marca del presupuesto %s", quote_id, exc_info=True)
+        try:
+            await db.rollback()
+        except Exception:
+            pass

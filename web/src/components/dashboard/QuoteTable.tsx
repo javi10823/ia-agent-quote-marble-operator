@@ -11,6 +11,7 @@ import { entryPath } from "@/lib/quoteProgress";
 import { useRouter } from "next/navigation";
 import type { DashboardQuote } from "@/lib/api";
 import { StatusChip } from "./StatusChip";
+import { VigiaMarca } from "./VigiaMarca";
 import { SourceTag } from "./SourceTag";
 import {
   agruparPorClienteYFecha,
@@ -136,6 +137,7 @@ export function QuoteTable({ quotes, loading, selection }: Props) {
               <td className="right font-mono">{formatAmount(q.amount, q.currency)}</td>
               <td>
                 <StatusChip status={q.status} />
+                <VigiaMarca quote={q} />
               </td>
               <td className="font-mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
                 {formatActivity(q.lastActivityDays)}

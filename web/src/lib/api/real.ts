@@ -86,6 +86,8 @@ interface RealQuoteListItem {
   updated_at?: string | null;
   source?: string | null;
   is_read?: boolean | null;
+  /** Marca liviana del vigía: cantidad de avisos + primeros textos. null = todavía no se calculó. */
+  vigia?: { n?: number; textos?: string[]; at?: string } | null;
 }
 
 /** Los estados reales del backend se muestran tal cual (antes "pending" y "validated" salían
@@ -107,7 +109,7 @@ function daysSince(iso: string | null | undefined): number | null {
 /** El backend no expone m2/actividad/vigencia → degradación a em dash. */
 const EM_DASH = "—" as unknown as number; // el componente lo renderiza como string; ver known-issues
 
-function adaptListItem(item: RealQuoteListItem): DashboardQuote {
+export function adaptListItem(item: RealQuoteListItem): DashboardQuote {
   const currency: "ARS" | "USD" = (item.total_usd ?? 0) > 0 ? "USD" : "ARS";
   const amount = currency === "USD" ? (item.total_usd ?? 0) : (item.total_ars ?? 0);
   return {
@@ -127,6 +129,8 @@ function adaptListItem(item: RealQuoteListItem): DashboardQuote {
     lastActivityDays: (daysSince(item.updated_at ?? item.created_at) ?? EM_DASH) as number,
     daysToExpire: EM_DASH, // sin policy de vigencia en backend
     sentDate: null,
+    alertas: item.vigia && Number(item.vigia.n) > 0 ? Number(item.vigia.n) : undefined,
+    alertasTexto: item.vigia && Number(item.vigia.n) > 0 ? item.vigia.textos?.[0] : undefined,
   } as unknown as DashboardQuote;
 }
 
