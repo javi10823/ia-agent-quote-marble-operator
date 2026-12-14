@@ -83,9 +83,10 @@ def build_overview() -> dict:
                    "cambia el cálculo, el cálculo se descarta y hay que confirmar de nuevo."),
                 _r("Datos que el Paso 2 pide antes de seguir: cliente, obra, material y localidad siempre; anafe, pileta y zócalo "
                    "solo si están marcados como obligatorios. Con " + str(g("contexto.por_ambiente_desde", 2)) + " ambientes o más, "
-                   "pileta, zócalo y anafe se preguntan ambiente por ambiente.",
+                   "pileta, zócalo y anafe se preguntan ambiente por ambiente. Cada ambiente (cocina, isla, baño, lavadero, quincho) "
+                   "se reconoce por sus palabras y lleva sus propias preguntas; ambas listas se editan en pantalla.",
                    ("contexto.campos.anafe.obligatorio", "contexto.campos.pileta.obligatorio", "contexto.campos.zocalo.obligatorio",
-                    "contexto.por_ambiente_desde", "contexto.pileta_qty_max", "contexto.zocalo_excluye_piezas", "contexto.bloqueo_activo")),
+                    "contexto.por_ambiente_desde", *(f"{r}.{k}" for r in ("contexto.ambientes.cocina", "contexto.ambientes.bano", "contexto.ambientes.lavadero", "contexto.ambientes.quincho", "ambientes_extra.isla") for k in ("sinonimos", "servicios")), "contexto.pileta_qty_max", "contexto.zocalo_excluye_piezas", "contexto.bloqueo_activo")),
                 _r("Antes de generar el PDF y el Excel el sistema valida el cálculo (que los m² cierren con las piezas, "
                    "que los totales sumen). Con errores no genera."),
             ],

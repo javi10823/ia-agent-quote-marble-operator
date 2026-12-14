@@ -11,23 +11,16 @@ Reglas:
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from app.core import company_config
 
-_CAMPOS_RESPALDO: dict[str, dict] = {
-    "client_name": {"etiqueta": "Cliente", "obligatorio": True},
-    "project": {"etiqueta": "Obra", "obligatorio": True},
-    "material": {"etiqueta": "Material", "obligatorio": True, "validar": "catalogo"},
-    "localidad": {"etiqueta": "Localidad", "obligatorio": True, "validar": "zona_flete"},
-    "anafe": {"etiqueta": "Anafe", "obligatorio": True},
-    "pileta": {"etiqueta": "Pileta", "obligatorio": True},
-    "zocalo": {"etiqueta": "Zócalo", "obligatorio": True},
-    "colocacion": {"etiqueta": "Colocación", "obligatorio": False, "default_clave": "defaults.colocacion_particulares"},
-    "plazo": {"etiqueta": "Plazo de entrega", "obligatorio": False, "default_clave": "delivery_days.display"},
-    "forma_pago": {"etiqueta": "Forma de pago", "obligatorio": False, "default_clave": "defaults.forma_pago"},
-    "tipo_obra": {"etiqueta": "Tipo de obra", "obligatorio": False, "default": "particular"},
-}
+# Una sola copia de «lo de siempre»: el archivo `catalog/config.json` (campos, ambientes e isla). Si la base no
+# los trae o los trae a medias, se completa con esto.
+_ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config.json").read_text(encoding="utf-8"))
+_CAMPOS_RESPALDO: dict[str, dict] = {k: v for k, v in _ARCHIVO["contexto"]["campos"].items() if isinstance(v, dict)}
 
 
 def campos_config() -> dict[str, dict]:
@@ -44,30 +37,21 @@ def campos_config() -> dict[str, dict]:
 
 
 # ── Ambientes: cada ambiente (cocina, baño, lavadero…) lleva su propia pileta, zócalo y anafe ──
-_AMBIENTES_RESPALDO: dict[str, dict] = {
-    "cocina": {"etiqueta": "Cocina", "sinonimos": ["cocina", "isla", "barra", "desayunador"], "servicios": ["pileta", "zocalo", "anafe"]},
-    "bano": {"etiqueta": "Baño", "sinonimos": ["baño", "bano", "vanitory", "toilette", "toilet"], "servicios": ["pileta", "zocalo"]},
-    "lavadero": {"etiqueta": "Lavadero", "sinonimos": ["lavadero"], "servicios": ["pileta", "zocalo"]},
-    "quincho": {"etiqueta": "Quincho", "sinonimos": ["quincho", "parrilla", "asador"], "servicios": ["pileta", "zocalo", "anafe"]},
-    "_otro": {"etiqueta": "Otro", "servicios": ["pileta", "zocalo"]},
-}
-
-
-_AMBIENTES_EXTRA_RESPALDO: dict[str, dict] = {
-    "isla": {"etiqueta": "Isla", "sinonimos": ["isla"], "servicios": ["pileta", "anafe"]},
-}
+_AMBIENTES_RESPALDO: dict[str, dict] = dict(_ARCHIVO["contexto"]["ambientes"])
+_AMBIENTES_EXTRA_RESPALDO: dict[str, dict] = dict(_ARCHIVO["ambientes_extra"])
 
 
 def ambientes_config() -> dict[str, dict]:
     """Ambientes de la config editable (`contexto.ambientes`); si no está cargada, el respaldo."""
     cfg = company_config.get("contexto.ambientes", None)
-    base = {k: v for k, v in cfg.items() if isinstance(v, dict)} if isinstance(cfg, dict) and cfg else dict(_AMBIENTES_RESPALDO)
+    base = {k: {**_AMBIENTES_RESPALDO.get(k, {}), **v} for k, v in cfg.items() if isinstance(v, dict)} \
+        if isinstance(cfg, dict) and cfg else dict(_AMBIENTES_RESPALDO)   # lo que falte de un ambiente (etiqueta, servicios) sale del respaldo
     # Ambientes que van aparte de su ambiente de siempre (la isla tiene su propia pileta y anafe, no son los de la
     # cocina). Es una clave de la raíz de la config para que llegue sola a la base ya cargada; van primero.
     extra = company_config.get("ambientes_extra", None)
     if not isinstance(extra, dict):
         extra = _AMBIENTES_EXTRA_RESPALDO
-    extras = {k: v for k, v in extra.items() if isinstance(v, dict)}
+    extras = {k: {**_AMBIENTES_EXTRA_RESPALDO.get(k, {}), **v} for k, v in extra.items() if isinstance(v, dict)}
     quitar = {_sin_acentos(str(s)) for v in extras.values() for s in v.get("sinonimos") or []}
     for k, v in base.items():  # «isla» ya no cuenta como sinónimo de la cocina
         if k not in extras and v.get("sinonimos"):
