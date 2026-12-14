@@ -1619,7 +1619,7 @@ export async function updateCatalogConfig(
 }
 
 /* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
-import type { ConfigCampo, ConfigCampos, ConfigValor, VigiaCalibracion } from "./types";
+import type { ConfigCampo, ConfigCampos, ConfigValor, IaMetricas, VigiaCalibracion } from "./types";
 
 const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
 const _c = (
@@ -1773,6 +1773,34 @@ export async function getVigiaCalibracion(meses = 12): Promise<VigiaCalibracion>
       _amb("quincho", "Quincho", 0, 0.5, 6, {}),
       _amb("isla", "Isla", 3, 0.8, 4, { p2: 1.2, p50: 1.6, p98: 2.2, maximo: 2.2, pct_con_aviso_hoy: 0 }),
     ],
+  };
+}
+
+/** Mock de GET /api/admin/ia-metricas: 3 meses con datos, todavía sin veredicto a favor. */
+export async function getIaMetricas(meses = 6): Promise<IaMetricas> {
+  const mes = (m: string, casos: number, acum: number, pct: number | null, valido: boolean, extra: Partial<IaMetricas["meses"][number]> = {}) => ({
+    mes: m, casos, casos_acumulados: acum, tramos_ia: casos * 8, tramos_corregidos: Math.round((casos * 8 * (pct ?? 0)) / 100),
+    pct_corregido: pct, mes_valido: valido, motivos: {}, costo_ia_usd: 0, costo_por_origen: {}, costo_lectura_plano_usd: 0,
+    costo_mediana_por_presupuesto_usd: null, mediana_minutos_hasta_pdf: null, alertas_vigia_promedio: null, ...extra,
+  });
+  return {
+    meses: [
+      mes("2026-10", 12, 12, 31.2, false, { costo_ia_usd: 41.5, costo_lectura_plano_usd: 30.2, costo_mediana_por_presupuesto_usd: 1.8, mediana_minutos_hasta_pdf: 22.5, alertas_vigia_promedio: 0.4 }),
+      mes("2026-11", 34, 46, 24.6, true, { costo_ia_usd: 96.3, costo_lectura_plano_usd: 70.1, costo_mediana_por_presupuesto_usd: 1.5, mediana_minutos_hasta_pdf: 18, alertas_vigia_promedio: 0.3 }),
+      mes("2026-12", 21, 67, 19.8, true, { costo_ia_usd: 58.9, costo_lectura_plano_usd: 44.7, costo_mediana_por_presupuesto_usd: 1.4, mediana_minutos_hasta_pdf: 15.5, alertas_vigia_promedio: 0.2 }),
+    ].slice(-Math.max(1, meses)),
+    motivos_total: { medida_mal_leida: 38, pieza_inventada: 14, pieza_faltante: 9 },
+    costo_hosting_mensual_usd: 300,
+    casos_verificados: 67,
+    umbrales: { casos_minimos: 400, casos_min_por_mes: 20, meses_estancado: 3, mejora_minima_pp: 2, factor_costo: 1.5 },
+    veredicto: {
+      conviene: false,
+      condiciones: [
+        { nombre: "Casos verificados", cumplida: false, detalle: "Hay 67 presupuestos verificados y hacen falta 400." },
+        { nombre: "La IA dejó de mejorar", cumplida: false, detalle: "Hay 2 mes(es) con al menos 20 casos y hacen falta 3 para saber si la IA sigue mejorando." },
+        { nombre: "Leer planos sale caro", cumplida: false, detalle: "Leer planos costó 70,10 USD en 2026-11 y 44,70 USD en 2026-12; tendría que costar 450,00 USD o más (dos meses seguidos)." },
+      ],
+    },
   };
 }
 

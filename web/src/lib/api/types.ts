@@ -836,6 +836,46 @@ export interface VigiaCalibracion {
   ambientes: VigiaCalibracionAmbiente[];
 }
 
+/* ─── Datos de la IA · GET /api/admin/ia-metricas ───────────────────────────
+   Solo lectura: métricas por mes y el veredicto «¿conviene un modelo propio?». */
+export interface IaMetricasMes {
+  mes: string;
+  casos: number;
+  casos_acumulados: number;
+  tramos_ia: number;
+  tramos_corregidos: number;
+  pct_corregido: number | null;
+  mes_valido: boolean;
+  motivos: Record<string, number>;
+  costo_ia_usd: number;
+  costo_por_origen: Record<string, number>;
+  costo_lectura_plano_usd: number;
+  costo_mediana_por_presupuesto_usd: number | null;
+  mediana_minutos_hasta_pdf: number | null;
+  alertas_vigia_promedio: number | null;
+}
+
+export interface IaMetricasCondicion {
+  nombre: string;
+  cumplida: boolean;
+  detalle: string;
+}
+
+export interface IaMetricas {
+  meses: IaMetricasMes[];
+  motivos_total: Record<string, number>;
+  costo_hosting_mensual_usd: number;
+  casos_verificados: number;
+  umbrales: {
+    casos_minimos: number;
+    casos_min_por_mes: number;
+    meses_estancado: number;
+    mejora_minima_pp: number;
+    factor_costo: number;
+  };
+  veredicto: { conviene: boolean; condiciones: IaMetricasCondicion[] };
+}
+
 /** El backend rechazó el guardado (422): un mensaje por ruta. */
 export class ConfigCamposError extends Error {
   errores: Record<string, string>;

@@ -281,3 +281,32 @@ test.describe("Configuración · vigía: lo que dicen tus presupuestos", () => {
     await expect(page.locator('[data-testid="vigia-calibracion"]')).toHaveCount(0);
   });
 });
+
+test.describe("Configuración · pestaña «Datos de la IA»", () => {
+  test.use({ viewport: { width: 1440, height: 1300 } });
+
+  test("se ve el semáforo, la tabla por mes, los motivos y el botón de descarga", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-tab-datos_ia"]').click();
+    const pestana = page.locator('[data-testid="datos-ia"]');
+    await expect(pestana).toBeVisible();
+    await expect(page.locator('[data-testid="datos-ia-veredicto"]')).toHaveText("Todavía no conviene");
+    await expect(page.locator('[data-testid="datos-ia-condicion-0"]')).toContainText("Hay 67 presupuestos verificados y hacen falta 400");
+    await expect(page.locator('[data-testid="datos-ia-tabla"]')).toBeVisible();
+    const nov = page.locator('[data-testid="datos-ia-fila-2026-11"]');
+    await expect(nov).toContainText("noviembre 2026");
+    await expect(nov).toContainText("24,6 %");
+    await expect(page.locator('[data-testid="datos-ia-fila-2026-10"]')).toContainText("no cuenta");
+    await expect(page.locator('[data-testid="datos-ia-motivos"]')).toContainText("Medida mal leída: 38");
+    // descarga: link a planos=no; la casilla lo pasa a planos=si; todo mide al menos 44 px
+    const boton = page.locator('[data-testid="datos-ia-descargar"]');
+    await expect(boton).toContainText("Descargar datos (anonimizados)");
+    await expect(boton).toHaveAttribute("href", /\/api\/admin\/casos\/export\?planos=no$/);
+    await page.locator('[data-testid="datos-ia-con-planos"]').check();
+    await expect(boton).toHaveAttribute("href", /\/api\/admin\/casos\/export\?planos=si$/);
+    expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await page.locator('[data-testid="config-tab-datos_ia"]').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.locator('[data-testid="datos-ia-con-planos"]').uncheck();
+    if (process.env.DATOS_IA_CAPTURA) await page.screenshot({ path: process.env.DATOS_IA_CAPTURA, fullPage: true });
+  });
+});

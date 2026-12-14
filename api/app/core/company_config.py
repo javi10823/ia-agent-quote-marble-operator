@@ -239,3 +239,35 @@ def tolerancia_precio_pct() -> float:
 def datos_ia_min_libre_mb() -> float:
     """Espacio libre mínimo (MB) del volumen para copiar los planos de un caso; por debajo, solo se guardan los datos."""
     return _numero("datos_ia.min_libre_mb", 500.0, 0.0, 1_000_000.0)
+
+
+# ── ¿Conviene un modelo propio? (clave `modelo_propio`): umbrales de la pantalla «Datos de la IA» ──
+
+def modelo_propio_casos_minimos() -> int:
+    """Casos verificados que hacen falta para evaluar un modelo propio (`modelo_propio.casos_minimos`, 400)."""
+    return int(_numero("modelo_propio.casos_minimos", 400, 1, 1_000_000))
+
+
+def modelo_propio_meses_estancado() -> int:
+    """Cuántos meses válidos se miran para decir que la IA dejó de mejorar (`modelo_propio.meses_estancado`, 3)."""
+    return int(_numero("modelo_propio.meses_estancado", 3, 2, 24))
+
+
+def modelo_propio_mejora_minima_pp() -> float:
+    """Puntos de mejora del % corregido por debajo de los cuales se considera estancado (`modelo_propio.mejora_minima_pp`, 2)."""
+    return _numero("modelo_propio.mejora_minima_pp", 2.0, 0.0, 100.0)
+
+
+def modelo_propio_casos_min_por_mes() -> int:
+    """Casos verificados que tiene que tener un mes para que su % corregido cuente (`modelo_propio.casos_min_por_mes`, 20)."""
+    return int(_numero("modelo_propio.casos_min_por_mes", 20, 1, 100_000))
+
+
+def modelo_propio_costo_hosting_mensual_usd() -> float:
+    """Lo que costaría por mes hostear un modelo propio, en USD (`modelo_propio.costo_hosting_mensual_usd`, 300, provisorio)."""
+    return _numero("modelo_propio.costo_hosting_mensual_usd", 300.0, 0.0, 1_000_000.0)
+
+
+def modelo_propio_factor_costo() -> float:
+    """Cuántas veces el hosting tiene que costar leer planos para que convenga (`modelo_propio.factor_costo`, 1.5)."""
+    return _numero("modelo_propio.factor_costo", 1.5, 0.1, 100.0)

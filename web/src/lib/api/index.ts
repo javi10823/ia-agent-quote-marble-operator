@@ -172,6 +172,7 @@ export const updateCatalogConfig = USE_REAL_API
 export const getConfigCampos = USE_REAL_API ? real.getConfigCampos : mocks.getConfigCampos;
 export const saveConfigCampos = USE_REAL_API ? real.saveConfigCampos : mocks.saveConfigCampos;
 export const getVigiaCalibracion = USE_REAL_API ? real.getVigiaCalibracion : mocks.getVigiaCalibracion;
+export const getIaMetricas = USE_REAL_API ? real.getIaMetricas : mocks.getIaMetricas;
 export const _resetCatalogConfigStore = mocks._resetCatalogConfigStore;
 
 /* ─── Helpers de test (reset de stores in-memory del mock) ───────── */
