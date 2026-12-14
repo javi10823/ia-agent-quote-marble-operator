@@ -81,6 +81,11 @@ def build_overview() -> dict:
                    "con los mismos datos da siempre el mismo resultado."),
                 _r("Nada se calcula sin que confirmes el contexto y el despiece. Si editás una pieza o un dato que "
                    "cambia el cálculo, el cálculo se descarta y hay que confirmar de nuevo."),
+                _r("Datos que el Paso 2 pide antes de seguir: cliente, obra, material y localidad siempre; anafe, pileta y zócalo "
+                   "solo si están marcados como obligatorios. Con " + str(g("contexto.por_ambiente_desde", 2)) + " ambientes o más, "
+                   "pileta, zócalo y anafe se preguntan ambiente por ambiente.",
+                   ("contexto.campos.anafe.obligatorio", "contexto.campos.pileta.obligatorio", "contexto.campos.zocalo.obligatorio",
+                    "contexto.por_ambiente_desde", "contexto.pileta_qty_max", "contexto.zocalo_excluye_piezas", "contexto.bloqueo_activo")),
                 _r("Antes de generar el PDF y el Excel el sistema valida el cálculo (que los m² cierren con las piezas, "
                    "que los totales sumen). Con errores no genera."),
             ],

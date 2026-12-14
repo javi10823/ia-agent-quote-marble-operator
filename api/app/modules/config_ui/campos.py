@@ -61,6 +61,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("costing", "Costing", False),
     Seccion("edificios", "Edificios", False),
     Seccion("materiales", "Materiales y placas", False),
+    Seccion("paso2", "Paso 2: datos del pedido", False),
     Seccion("pdf", "Textos del PDF", False),
 )
 
@@ -155,6 +156,21 @@ CAMPOS: tuple[Campo, ...] = (
           "Una frase por coma. Si el pedido la dice, el presupuesto va sin flete. Ej.: «sin flete», «sacar el flete»."),
     Campo("flete_frases_retira_cliente", "flete_frases.retira_cliente", "operativos", "Frases de «el cliente retira»", LISTA, list(_FLETE_RETIRA),
           "Sacan el flete solo si el pedido no pide flete en otra parte. Ej.: «lo retiro», «retira en fábrica». Un «retiro» de la mesada vieja no cuenta."),
+    # ─── Paso 2: qué datos tiene que completar el operador antes de calcular ──────────────
+    Campo("ctx_anafe_obligatorio", "contexto.campos.anafe.obligatorio", "paso2", "Anafe: obligatorio", SI_NO, True,
+          "Activado: el Paso 2 no deja seguir sin decir si lleva anafe. Desactivado: queda como dato opcional."),
+    Campo("ctx_pileta_obligatorio", "contexto.campos.pileta.obligatorio", "paso2", "Pileta: obligatoria", SI_NO, True,
+          "Activado: el Paso 2 no deja seguir sin indicar la pileta (o que no lleva)."),
+    Campo("ctx_zocalo_obligatorio", "contexto.campos.zocalo.obligatorio", "paso2", "Zócalo: obligatorio", SI_NO, True,
+          "Activado: el Paso 2 no deja seguir sin indicar el zócalo (o que no lleva). Cliente, obra, material y localidad siempre son obligatorios."),
+    Campo("ctx_por_ambiente_desde", "contexto.por_ambiente_desde", "paso2", "Preguntar por ambiente desde (ambientes)", NUMERO, 2,
+          "Con esta cantidad de ambientes o más, pileta, zócalo y anafe se preguntan ambiente por ambiente.", 2, 10, 1),
+    Campo("ctx_pileta_qty_max", "contexto.pileta_qty_max", "paso2", "Piletas por ambiente: máximo", NUMERO, 4,
+          "Tope de piletas que se acepta en un mismo ambiente.", 1, 10, 1),
+    Campo("ctx_zocalo_excluye_piezas", "contexto.zocalo_excluye_piezas", "paso2", "Piezas que no llevan zócalo", LISTA, ["isla", "pata"],
+          "Palabras separadas por coma. Una pieza que las nombra se saltea al preguntar el zócalo."),
+    Campo("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", SI_NO, False,
+          "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
     # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
     Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
     Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),
