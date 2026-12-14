@@ -571,13 +571,16 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
   const isRejected = quoteId.endsWith("-REJECTED");
   const isFlagged = quoteId.endsWith("-FLAGGED");
   const isSinContexto = quoteId.endsWith("-SINCONTEXTO");
+  const isVigia = quoteId.endsWith("-VIGIA");
   const baseId = isRejected
     ? quoteId.slice(0, -"-REJECTED".length)
     : isFlagged
       ? quoteId.slice(0, -"-FLAGGED".length)
       : isSinContexto
         ? quoteId.slice(0, -"-SINCONTEXTO".length)
-        : quoteId;
+        : isVigia
+          ? quoteId.slice(0, -"-VIGIA".length)
+          : quoteId;
 
   const canon = PIECES_BY_QUOTE_ID[baseId] ?? PIECES_BY_QUOTE_ID[quoteId];
   if (canon && canon.length > 0) {
@@ -660,6 +663,29 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
       },
     };
     if (isRejected) base.rejected = true;
+    // Sufijo -VIGIA (E2E): el vigía avisa de una pieza con medida rara (sin bloquear nada).
+    if (isVigia) {
+      base.alertas = [
+        {
+          codigo: "LARGO_PIEZA",
+          pieza_id: "R2",
+          ambiente: "cocina",
+          texto: "Revisá: “Bacha” mide 6,20 m de largo; en cocina lo normal es hasta 5,50 m.",
+          valor: 6.2,
+          min: null,
+          max: 5.5,
+        },
+        {
+          codigo: "AMBIENTE_M2",
+          pieza_id: null,
+          ambiente: "cocina",
+          texto: "Revisá: la cocina dio 9,40 m²; lo normal es entre 1,50 y 8,00 m².",
+          valor: 9.4,
+          min: 1.5,
+          max: 8,
+        },
+      ];
+    }
     if (isFlagged) {
       // Preset del chat flagged · mockup 17 literal (4 mensajes sobre R5).
       const { CHAT_FLAGGED_PRESET_018 } = await import("../mocks/canonicalQuote");

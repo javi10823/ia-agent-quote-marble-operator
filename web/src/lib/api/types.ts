@@ -311,11 +311,25 @@ export interface DespieceSummary {
   };
 }
 
+/** Aviso del vigía: una medida que se ve rara. Solo informa, nunca bloquea. */
+export interface VigiaAlerta {
+  codigo: "AMBIENTE_M2" | "LARGO_PIEZA" | "PROFUNDIDAD" | "PLACA" | "PRECIO_CATALOGO" | string;
+  /** Pieza del despiece a la que apunta (null si es del ambiente entero). */
+  pieza_id: string | null;
+  ambiente: string | null;
+  texto: string;
+  valor?: number | number[] | null;
+  min?: number | number[] | null;
+  max?: number | number[] | null;
+}
+
 export interface PieceList {
   pieces: Piece[];
   status: "pending" | "inferring" | "done" | "failed";
   timeline: TimelineStep[];
   warnings: string[];
+  /** Avisos del vigía (medidas raras). Campo aparte de `warnings`; opcional en mocks y respuestas viejas. */
+  alertas?: VigiaAlerta[];
   /** Resumen del despiece (opcional: presupuestos viejos y mocks pueden no traerlo). */
   summary?: DespieceSummary | null;
   /** Sprint 3 error-states (mockup 15) · Marina marcó este despiece como

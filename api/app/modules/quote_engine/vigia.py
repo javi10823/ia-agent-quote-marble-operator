@@ -70,6 +70,40 @@ def _alerta(codigo, texto, valor, mn, mx, pieza_id=None, ambiente=None) -> dict:
 
 # ── Métricas ──
 
+# El lector de planos a veces tipa el sector con la forma de la mesada («l», «u», «recta») y no con el
+# ambiente. Igual que el resto del sistema (pending_questions._is_cocina_work), eso cuenta como cocina.
+_TIPOS_FORMA = {"l", "u", "c", "g", "recta", "recto", "lineal", "paralela", "en l", "en u", "en c", "en g"}
+
+
+def _ambiente_del_sector(tipo: Any) -> str:
+    clave = normalizar_ambiente(tipo)
+    if clave != "_otro":
+        return clave
+    t = _sin_acentos(str(tipo or "")).strip().replace("_", " ").replace("-", " ")
+    if t == "banio":
+        return "bano"
+    return "cocina" if t in _TIPOS_FORMA else clave
+
+
+def _n_zocalos_y_faldones(t: dict) -> int:
+    """Cuántas filas extra (zócalos/alzadas y faldones) le saca al tramo el despiece de la pantalla."""
+    n = 0
+    for z in t.get("zocalos") or []:
+        if isinstance(z, dict) and z.get("ml") is not None and z.get("alto_m") is not None:
+            try:
+                float(z["ml"]), float(z["alto_m"])
+                n += 1
+            except (TypeError, ValueError):
+                pass
+    for f in t.get("frentin") or []:
+        if isinstance(f, dict):
+            try:
+                float(f.get("ml")), float(f.get("alto_m"))
+                n += 1
+            except (TypeError, ValueError):
+                pass
+    return n
+
 def metricas_despiece(dual_read: dict | None) -> dict:
     """m² por ambiente (largo × ancho × cantidad de cada tramo, sin zócalos) y las piezas con su ambiente.
 
@@ -78,13 +112,16 @@ def metricas_despiece(dual_read: dict | None) -> dict:
     """
     m2: dict[str, float] = {}
     piezas: list[dict] = []
+    vistas = 0   # filas que ya muestra la pantalla: el id de un tramo sin id es «t{vistas + 1}», igual que en GET /pieces
     for sec in ((dual_read or {}).get("sectores") or []):
         if not isinstance(sec, dict):
             continue
-        amb = normalizar_ambiente(sec.get("tipo"))
-        for i, t in enumerate(sec.get("tramos") or []):
+        amb = _ambiente_del_sector(sec.get("tipo"))
+        for t in sec.get("tramos") or []:
             if not isinstance(t, dict):
                 continue
+            id_pantalla = str(t.get("id") or f"t{vistas + 1}")
+            vistas += 1 + _n_zocalos_y_faldones(t)
             largo, ancho = _num(t.get("largo_m")), _num(t.get("ancho_m"))
             if not largo or not ancho or largo <= 0 or ancho <= 0:
                 continue
@@ -93,7 +130,7 @@ def metricas_despiece(dual_read: dict | None) -> dict:
             area = largo * ancho * cant
             m2[amb] = m2.get(amb, 0.0) + area
             piezas.append({
-                "id": t.get("id") or f"{sec.get('id') or 's'}-{i + 1}",
+                "id": id_pantalla,
                 "nombre": str(t.get("descripcion") or "").strip() or "Mesada",
                 "ambiente": amb, "largo": largo, "ancho": ancho, "cantidad": cant, "m2": area,
             })
