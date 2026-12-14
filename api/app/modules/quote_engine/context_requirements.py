@@ -31,7 +31,7 @@ def campos_config() -> dict[str, dict]:
         # Campos nuevos (pileta, zócalo) que la config guardada todavía no tiene: entran con el respaldo,
         # así no hace falta tocar la base. Si la config los define, manda la config.
         for k in ("pileta", "zocalo"):
-            campos.setdefault(k, _CAMPOS_RESPALDO[k])
+            campos[k] = {**_CAMPOS_RESPALDO[k], **campos.get(k, {})}   # si la base solo trae «obligatorio», no pierde la etiqueta
         return campos
     return _CAMPOS_RESPALDO
 
