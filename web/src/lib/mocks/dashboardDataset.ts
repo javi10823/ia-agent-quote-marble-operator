@@ -38,6 +38,10 @@ export interface DashboardQuote {
   readonly expiredDate?: string;
   readonly lostDate?: string;
   readonly visits?: number;
+  /** Avisos del vigía (medidas o precios raros). Solo se muestra «Revisar» si es > 0. */
+  readonly alertas?: number;
+  /** Primer aviso, para el tooltip de la marca. */
+  readonly alertasTexto?: string;
 }
 
 export interface DashboardCounts {
@@ -178,6 +182,8 @@ export const DASHBOARD_QUOTES: ReadonlyArray<DashboardQuote> = [
   // ─── DRAFT (4) ────────────────────────────────────────────────────────
   {
     id: "PRES-2026-019",
+    alertas: 2,
+    alertasTexto: "Revisá: la cocina dio 9,40 m².",
     client: "Familia Sosa",
     clientFull: "Familia Sosa · cocina + isla",
     material: "Granito Negro Brasil",

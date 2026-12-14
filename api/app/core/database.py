@@ -78,6 +78,8 @@ async def init_db():
             # (qué mandó el bot vs qué derivó el backend). NULL para quotes
             # web pre-#400 (no hay backfill posible — el body original se perdió).
             "ALTER TABLE quotes ADD COLUMN IF NOT EXISTS web_input JSON",
+            # Vigía: marca «Revisar» liviana para la lista (n avisos + primeros textos).
+            "ALTER TABLE quotes ADD COLUMN IF NOT EXISTS vigia JSON",
             # PR #19 — backfill is_building para quotes que tenían is_edificio=true
             # solo en el JSON breakdown. Idempotente (UPDATE WHERE).
             "UPDATE quotes SET is_building = TRUE "
