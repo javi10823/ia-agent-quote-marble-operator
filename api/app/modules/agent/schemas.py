@@ -346,6 +346,8 @@ class PieceListResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     # Resumen del despiece (qué detectó, qué falta, preguntas). Opcional: presupuestos viejos y mocks no lo traen.
     summary: Optional[dict] = None
+    # Avisos del vigía (medidas raras). Solo informan: nunca bloquean. Campo aparte de `warnings`.
+    alertas: list[dict] = Field(default_factory=list)
 
 
 # ── Calculation Response · sub-PR sprint-4/calculation-real-wire ──────────

@@ -51,6 +51,7 @@ import { DespieceChatPanel } from "./DespieceChatPanel";
 import { DespieceEmptyChat } from "./DespieceEmptyChat";
 import { RecoveryBlock } from "./RecoveryBlock";
 import { DespieceSummaryPanel } from "./DespieceSummaryPanel";
+import { VigiaAlertas } from "./VigiaAlertas";
 import { SessionInfoBanner } from "./SessionInfoBanner";
 import { CorrectionReason } from "./CorrectionReason";
 import type { CorrectionAction } from "@/lib/despieceReasons";
@@ -103,6 +104,7 @@ export function DespieceView({ quoteId }: Props) {
     rejected,
     chatFlagged,
     warnings,
+    alertas,
     summary,
     answerQuestions,
   } = useDespiece(quoteId);
@@ -728,6 +730,8 @@ export function DespieceView({ quoteId }: Props) {
         )}
 
         {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} onAnswer={answerQuestions} busy={confirming || state === "saving"} />}
+
+        <VigiaAlertas alertas={alertas} onGoToPiece={goToPiece} />
 
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">

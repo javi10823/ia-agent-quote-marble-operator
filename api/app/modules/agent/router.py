@@ -1089,7 +1089,21 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         timeline=[],
         warnings=plan_warnings(dual_read),
         summary=_resumen_despiece(dual_read, quote, breakdown),
+        alertas=_alertas_vigia(dual_read, quote, breakdown),
     )
+
+
+def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
+    """Avisos de medidas raras del despiece (vigía). Solo avisan: ante cualquier error, no devuelven nada."""
+    try:
+        from app.modules.quote_engine.vigia import alertas_despiece
+
+        bd = breakdown if isinstance(breakdown, dict) else {}
+        es_edificio = bool(getattr(quote, "is_building", False)) or str(bd.get("tipo_obra") or "").lower() == "edificio"
+        return alertas_despiece(dual_read, quote.material, es_edificio)
+    except Exception:
+        logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)
+        return []
 
 
 def _contexto_del_presupuesto(material, localidad, breakdown) -> dict:
@@ -1149,7 +1163,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     pieces = _serialize_dual_read_to_pieces(dr)
     return PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
-        summary=_resumen_despiece(dr, quote, bd),
+        summary=_resumen_despiece(dr, quote, bd), alertas=_alertas_vigia(dr, quote, new_bd),
     ), (out[0] if isinstance(out, tuple) else None)
 
 

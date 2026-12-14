@@ -382,3 +382,23 @@ test("dato pendiente — aviso, responder en el chat, persiste al volver y titil
   await expect(page.locator('[data-testid="pending-badge"]')).toBeVisible();
   await expect(page.locator('[data-testid="confirm-error"]')).toContainText("Respuesta anotada: 1");
 });
+
+// ── Vigía: avisos de medidas raras (mock con sufijo -VIGIA) ──
+test("vigía — el aviso se ve, tocarlo lleva a la pieza y confirmar sigue habilitado", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-VIGIA/despiece");
+  await expect(page.locator('[data-testid="piece-row-R1"]')).toBeVisible({ timeout: 8000 });
+  const avisos = page.locator('[data-testid="vigia-alerta"]');
+  await expect(avisos).toHaveCount(2);
+  await expect(avisos.first()).toContainText("mide 6,20 m de largo");
+  await expect(avisos.first()).toHaveClass(/despiece-warning/);
+  // Tocarlo resalta la fila de su pieza.
+  await avisos.first().click();
+  await expect(page.locator('[data-testid="piece-row-R2"]')).toHaveCSS("outline-style", "solid");
+  // El aviso nunca bloquea: el botón de confirmar sigue activo.
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeEnabled();
+});
+
+test("vigía — sin avisos no se dibuja nada", async ({ page }) => {
+  await gotoLoaded(page);
+  await expect(page.locator('[data-testid="vigia-alerta"]')).toHaveCount(0);
+});

@@ -1065,7 +1065,8 @@ export async function listPiecesForQuote(
       response.status,
     );
   }
-  return (await response.json()) as PieceList;
+  const data = await response.json();
+  return { ...data, alertas: data.alertas ?? [] } as PieceList;
 }
 
 /* ─── despiece mutations ─────────────────────────────────────────────────
@@ -1115,6 +1116,7 @@ async function _piecesRequest(
     status: data.status ?? "done",
     timeline: data.timeline ?? [],
     warnings: data.warnings ?? [],
+    alertas: data.alertas ?? [],
     summary: data.summary ?? null,
   } as PieceList;
 }
@@ -1160,6 +1162,7 @@ export async function answerPendingQuestions(
     status: data.status ?? "done",
     timeline: data.timeline ?? [],
     warnings: data.warnings ?? [],
+    alertas: data.alertas ?? [],
     summary: data.summary ?? null,
   } as PieceList;
 }

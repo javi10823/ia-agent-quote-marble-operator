@@ -55,6 +55,16 @@ export function useDespiece(quoteId: string) {
     };
   }, [quoteId]);
 
+  /** Vuelve a pedir los avisos del vigía tras una edición (el servidor los recalcula con las medidas nuevas). */
+  const refreshAlertas = useCallback(async () => {
+    try {
+      const fresh = await listPiecesForQuote(quoteId);
+      setData((prev) => (prev ? { ...prev, alertas: fresh.alertas ?? [] } : prev));
+    } catch {
+      /* el aviso es informativo: si falla, queda el anterior */
+    }
+  }, [quoteId]);
+
   const answerQuestions = useCallback(
     async (answers: Array<{ id: string; value: string; label?: string; detail?: string }>, note?: string) => {
       mutAbortRef.current?.abort();
@@ -94,13 +104,14 @@ export function useDespiece(quoteId: string) {
         );
         setState("idle");
         notifyQuoteChanged();
+        void refreshAlertas();
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Error al guardar la pieza");
         setState("error");
       }
     },
-    [quoteId],
+    [quoteId, refreshAlertas],
   );
 
   const addPiece = useCallback(
@@ -112,6 +123,7 @@ export function useDespiece(quoteId: string) {
         setData((prev) => (prev ? { ...prev, pieces: [...prev.pieces, created] } : prev));
         setState("idle");
         notifyQuoteChanged();
+        void refreshAlertas();
         return created;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al agregar la pieza");
@@ -119,7 +131,7 @@ export function useDespiece(quoteId: string) {
         return null;
       }
     },
-    [quoteId],
+    [quoteId, refreshAlertas],
   );
 
   const deletePiece = useCallback(
@@ -133,12 +145,13 @@ export function useDespiece(quoteId: string) {
         );
         setState("idle");
         notifyQuoteChanged();
+        void refreshAlertas();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al eliminar la pieza");
         setState("error");
       }
     },
-    [quoteId],
+    [quoteId, refreshAlertas],
   );
 
   const regenerate = useCallback(
@@ -162,6 +175,7 @@ export function useDespiece(quoteId: string) {
   const timeline: TimelineStep[] = data?.timeline ?? [];
   const status = data?.status ?? "pending";
   const warnings = data?.warnings ?? [];
+  const alertas = data?.alertas ?? [];
   const summary = data?.summary ?? null;
   const isDirty = pieces.some(
     (p) => p.edited === true || p.origin === "EDITADO" || p.origin === "AGREGADO_MANUAL",
@@ -179,6 +193,7 @@ export function useDespiece(quoteId: string) {
     timeline,
     status,
     warnings,
+    alertas,
     summary,
     answerQuestions,
     state,
