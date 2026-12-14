@@ -862,5 +862,13 @@
   },
   "datos_ia": {
     "min_libre_mb": 500
+  },
+  "modelo_propio": {
+    "casos_minimos": 400,
+    "meses_estancado": 3,
+    "mejora_minima_pp": 2,
+    "casos_min_por_mes": 20,
+    "costo_hosting_mensual_usd": 300,
+    "factor_costo": 1.5
   }
 }

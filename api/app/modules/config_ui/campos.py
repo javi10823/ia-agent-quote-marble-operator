@@ -21,6 +21,7 @@ from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, 
 _MODOS_FLAG = ("off", "shadow", "enforce")
 _SERVICIOS_AMBIENTE = ("pileta", "zocalo", "anafe")
 _VIG = _ARCHIVO["vigia"]
+_MP = _ARCHIVO["modelo_propio"]
 
 # Tipos de campo
 METROS = "metros"
@@ -75,6 +76,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("pdf", "Textos del PDF", False),
     Seccion("vigia", "Avisos de medidas raras", False),
     Seccion("datos_ia", "Datos de la IA", False),
+    Seccion("modelo_propio", "¿Conviene un modelo propio?", False),
 )
 
 _DESC_AYUDA = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material."
@@ -335,6 +337,19 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("datos_ia_min_libre_mb", "datos_ia.min_libre_mb", "datos_ia", "Espacio libre mínimo para guardar planos (MB)", NUMERO,
           _ARCHIVO["datos_ia"]["min_libre_mb"],
           "Si el disco tiene menos espacio libre que esto, el caso se guarda sin copiar el plano (los datos sí se guardan).", 0, 100000, 50),
+    # ─── ¿Conviene un modelo propio? Umbrales del semáforo de la pestaña «Datos de la IA» ───
+    Campo("modelo_propio_casos_minimos", "modelo_propio.casos_minimos", "modelo_propio", "Casos verificados que hacen falta", NUMERO,
+          _MP["casos_minimos"], "Con menos presupuestos verificados que esto, todavía no alcanza para probar un modelo propio.", 1, 100000, 1),
+    Campo("modelo_propio_meses_estancado", "modelo_propio.meses_estancado", "modelo_propio", "Meses para decir «dejó de mejorar»", NUMERO,
+          _MP["meses_estancado"], "Cuántos meses seguidos se miran para ver si la IA sigue mejorando.", 2, 24, 1),
+    Campo("modelo_propio_mejora_minima_pp", "modelo_propio.mejora_minima_pp", "modelo_propio", "Mejora mínima (puntos de %)", NUMERO,
+          _MP["mejora_minima_pp"], "Si el % de piezas corregidas bajó menos que esto en esos meses, se considera que la IA dejó de mejorar.", 0, 100, 0.5),
+    Campo("modelo_propio_casos_min_por_mes", "modelo_propio.casos_min_por_mes", "modelo_propio", "Casos por mes para que el mes cuente", NUMERO,
+          _MP["casos_min_por_mes"], "Un mes con menos presupuestos verificados que esto no se usa para decir si la IA mejora.", 1, 10000, 1),
+    Campo("modelo_propio_costo_hosting", "modelo_propio.costo_hosting_mensual_usd", "modelo_propio", "Costo mensual de tener un modelo propio (USD)", NUMERO,
+          _MP["costo_hosting_mensual_usd"], "Lo que costaría por mes tener el modelo funcionando. Valor provisorio: confirmalo.", 0, 1000000, 10),
+    Campo("modelo_propio_factor_costo", "modelo_propio.factor_costo", "modelo_propio", "Cuántas veces más tiene que costar leer planos", NUMERO,
+          _MP["factor_costo"], "Si leer planos con la IA cuesta esta cantidad de veces el costo del modelo propio (2 meses seguidos), conviene cambiar.", 0.1, 100, 0.1),
 )
 
 # Claves que se calculan solas a partir de un campo, para que nunca queden desparejas:

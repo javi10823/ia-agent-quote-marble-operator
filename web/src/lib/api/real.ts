@@ -664,7 +664,7 @@ function fillMissingFromQuote(
    3 invalidaciones de cache module-level en el worker actual · caveat
    multi-worker: otros workers tardan unos segundos. */
 
-import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor, type VigiaCalibracion } from "./types";
+import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor, type IaMetricas, type VigiaCalibracion } from "./types";
 
 export async function getCatalogConfig(options?: {
   signal?: AbortSignal;
@@ -2016,4 +2016,13 @@ export async function patchQuoteOptions(
     throw new ApiError("OPTIONS_SAVE_FAILED", friendly[detail] ?? detail, response.status);
   }
   return await response.json();
+}
+
+/** Métricas mensuales de la IA y veredicto «¿conviene un modelo propio?» (solo lectura). */
+export async function getIaMetricas(meses = 6, options?: { signal?: AbortSignal }): Promise<IaMetricas> {
+  const response = await apiFetch(`/api/admin/ia-metricas?meses=${encodeURIComponent(String(meses))}`, { signal: options?.signal }, 30_000);
+  if (!response.ok) {
+    throw new ApiError("IA_METRICAS_FAILED", `GET /api/admin/ia-metricas falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as IaMetricas;
 }

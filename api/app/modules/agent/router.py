@@ -3340,6 +3340,13 @@ async def barrer_casos_endpoint(limite: int = Query(default=200, ge=1, le=2000))
     return await barrer_casos(limite)
 
 
+@router.get("/admin/ia-metricas")
+async def ia_metricas_endpoint(meses: int = Query(default=6, ge=1, le=24), db: AsyncSession = Depends(get_db)):
+    """Métricas mensuales de la IA y veredicto «¿conviene un modelo propio?». Solo lectura; JWT global como los /admin."""
+    from app.modules.quote_engine.ia_metricas import leer_y_calcular
+    return await leer_y_calcular(db, meses)
+
+
 # ── ADMIN: Backfill Drive URLs for existing quotes ───────────────────────────
 
 @router.post("/admin/backfill-drive")

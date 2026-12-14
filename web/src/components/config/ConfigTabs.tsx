@@ -4,8 +4,9 @@
 import { useState } from "react";
 import { ConfigForm } from "./ConfigForm";
 import { BusinessRulesView } from "./BusinessRulesView";
+import { DatosIA } from "./DatosIA";
 
-type Tab = "defaults" | "reglas";
+type Tab = "defaults" | "reglas" | "datos_ia";
 
 export function ConfigTabs() {
   const [tab, setTab] = useState<Tab>("defaults");
@@ -27,6 +28,7 @@ export function ConfigTabs() {
       <div role="tablist" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {btn("defaults", "Defaults operativos")}
         {btn("reglas", "Reglas de negocio")}
+        {btn("datos_ia", "Datos de la IA")}
       </div>
       {tab === "defaults" ? (
         <>
@@ -38,6 +40,14 @@ export function ConfigTabs() {
             </span>
           </div>
           <ConfigForm />
+        </>
+      ) : tab === "datos_ia" ? (
+        <>
+          <div className="section-head">
+            <h2>Datos de la IA</h2>
+            <span className="meta">Cómo viene leyendo la IA y si ya conviene un modelo propio · solo lectura</span>
+          </div>
+          <DatosIA />
         </>
       ) : (
         <>
