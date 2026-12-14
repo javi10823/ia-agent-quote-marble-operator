@@ -24,6 +24,7 @@ from app.core.database import get_db
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
+from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
 from app.modules.quote_engine.despiece_summary import apply_pending_answers, build_despiece_summary
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
@@ -1057,6 +1058,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         dual_read = card_from_web_pieces(quote.pieces, quote.material)
         new_bd = dict(breakdown)
         new_bd["dual_read_result"] = dual_read
+        guardar_lectura_ia(new_bd, dual_read, None, "web")
         await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=new_bd))
         await db.commit()
 
@@ -3506,6 +3508,7 @@ async def dual_read_retry(
 
     # Save updated result
     bd["dual_read_result"] = new_result
+    guardar_lectura_ia(bd, new_result, bd.get("dual_read_plan_hash"), "reintento")
     await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
     await db.commit()
 

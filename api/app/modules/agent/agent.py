@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
 from app.modules.agent.discount_authority import wants_discount_removed
+from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
 from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada, simular_negaciones
 from app.modules.agent.tools.catalog_tool import catalog_lookup, catalog_batch_lookup, check_stock, check_architect, get_ai_config
 from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
@@ -743,6 +744,7 @@ async def _run_dual_read(
                     _bd2 = dict(_ck_bd)
                     _bd2["dual_read_result"] = _dual_result
                     _bd2["dual_read_plan_hash"] = _plan_hash
+                    guardar_lectura_ia(_bd2, _dual_result, _plan_hash, "plano")
                     _bd2["dual_read_planilla_m2"] = planilla_m2
                     _bd2["dual_read_crop_label"] = crop_label
                     _bd2["context_analysis_pending"] = _context
@@ -926,8 +928,7 @@ async def _run_dual_read(
                 # Copia de la lectura original de la IA: base para medir
                 # cuánto corrige el operador (despiece_accuracy). Se renueva
                 # solo si cambia el plano.
-                if _bd.get("dual_read_plan_hash") != _plan_hash or "dual_read_ai_original" not in _bd:
-                    _bd["dual_read_ai_original"] = json.loads(json.dumps(_dual_result, default=str))
+                guardar_lectura_ia(_bd, _dual_result, _plan_hash, "plano")
                 _bd["dual_read_plan_hash"] = _plan_hash
                 _bd["dual_read_planilla_m2"] = planilla_m2
                 _bd["dual_read_crop_label"] = crop_label
@@ -3588,6 +3589,7 @@ class AgentService:
                             try:
                                 _persist_bd = dict(_tp_bd)
                                 _persist_bd["dual_read_result"] = _text_card
+                                guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                                 _persist_bd["context_analysis_pending"] = _context_tp
                                 if _mm_split is not None:
                                     _persist_bd["brief_original"] = _mm_original
@@ -3714,6 +3716,7 @@ class AgentService:
                     try:
                         _persist_bd = dict(_tp_bd)
                         _persist_bd["dual_read_result"] = _text_card
+                        guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                         _persist_update["quote_breakdown"] = _persist_bd
                         # PR #379 — JSON real de la card para reconstrucción
                         # al reabrir el quote.
