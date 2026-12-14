@@ -56,6 +56,8 @@ class Campo:
     variables: tuple[str, ...] | None = None
     # Listas con un conjunto cerrado de valores (ej. los servicios que se preguntan por ambiente).
     permitidos: tuple[str, ...] | None = None
+    # Código que tiene que existir en este catálogo (ej. «labor»): lo chequea el PATCH, que sí ve el catálogo.
+    catalogo: str | None = None
 
 
 SECCIONES: tuple[Seccion, ...] = (
@@ -66,6 +68,7 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("edificios", "Edificios", False),
     Seccion("materiales", "Materiales y placas", False),
     Seccion("paso2", "Paso 2: datos del pedido", False),
+    Seccion("mano_de_obra", "Códigos de mano de obra", False),
     Seccion("pdf", "Textos del PDF", False),
 )
 
@@ -196,6 +199,43 @@ CAMPOS: tuple[Campo, ...] = (
           "Palabras separadas por coma. Una pieza que las nombra se saltea al preguntar el zócalo."),
     Campo("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", SI_NO, False,
           "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
+    # ─── Códigos de mano de obra (labor.json): cuál se usa para cada servicio, común y sinterizado ───
+    Campo("sku_pegadopileta", "labor_skus.pegadopileta.normal", "mano_de_obra", "Agujero y pegado de pileta (común)", TEXTO, _ARCHIVO["labor_skus"]["pegadopileta"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pegadopileta_sint", "labor_skus.pegadopileta.sinterizado", "mano_de_obra", "Agujero y pegado de pileta (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pegadopileta"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_pileta_apoyo", "labor_skus.pileta_apoyo.normal", "mano_de_obra", "Agujero de pileta de apoyo (común)", TEXTO, _ARCHIVO["labor_skus"]["pileta_apoyo"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pileta_apoyo_sint", "labor_skus.pileta_apoyo.sinterizado", "mano_de_obra", "Agujero de pileta de apoyo (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pileta_apoyo"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_anafe", "labor_skus.anafe.normal", "mano_de_obra", "Agujero de anafe (común)", TEXTO, _ARCHIVO["labor_skus"]["anafe"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_anafe_sint", "labor_skus.anafe.sinterizado", "mano_de_obra", "Agujero de anafe (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["anafe"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_colocacion", "labor_skus.colocacion.normal", "mano_de_obra", "Colocación (común)", TEXTO, _ARCHIVO["labor_skus"]["colocacion"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_colocacion_sint", "labor_skus.colocacion.sinterizado", "mano_de_obra", "Colocación (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["colocacion"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_faldon", "labor_skus.faldon.normal", "mano_de_obra", "Faldón / frentín (común)", TEXTO, _ARCHIVO["labor_skus"]["faldon"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_faldon_sint", "labor_skus.faldon.sinterizado", "mano_de_obra", "Faldón / frentín (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["faldon"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_corte45", "labor_skus.corte45.normal", "mano_de_obra", "Corte a 45° (común)", TEXTO, _ARCHIVO["labor_skus"]["corte45"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_corte45_sint", "labor_skus.corte45.sinterizado", "mano_de_obra", "Corte a 45° (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["corte45"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_tomas", "labor_skus.tomas.normal", "mano_de_obra", "Agujeros de tomas (común)", TEXTO, _ARCHIVO["labor_skus"]["tomas"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_tomas_sint", "labor_skus.tomas.sinterizado", "mano_de_obra", "Agujeros de tomas (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["tomas"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_pulido", "labor_skus.pulido.normal", "mano_de_obra", "Pulido de cantos (común)", TEXTO, _ARCHIVO["labor_skus"]["pulido"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pulido_sint", "labor_skus.pulido.sinterizado", "mano_de_obra", "Pulido de cantos (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pulido"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_regrueso", "labor_skus.regrueso.normal", "mano_de_obra", "Regrueso", TEXTO, _ARCHIVO["labor_skus"]["regrueso"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_buna", "labor_skus.buna.normal", "mano_de_obra", "Buña", TEXTO, _ARCHIVO["labor_skus"]["buna"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
     # ─── Textos del PDF (salen al cliente) ────────────────────────────────────────────────
     Campo("empresa_nombre", "company.name", "pdf", "Empresa: nombre", TEXTO, _ARCHIVO["company"]["name"]),
     Campo("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", TEXTO, _ARCHIVO["company"]["subtitle"]),

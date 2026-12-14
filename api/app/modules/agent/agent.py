@@ -28,6 +28,7 @@ BASE_DIR = Path(__file__).parent.parent.parent.parent
 
 # Materials that MUST have merma
 from app.core.company_config import get as _cfg
+from app.core.company_config import sku_mano_de_obra as _sku_mano_de_obra
 from app.core.company_config import forma_pago_por_defecto as _forma_pago_defecto, plazo_por_defecto as _plazo_defecto
 def _synthetic_materials():
     """Materiales sintéticos vigentes (config viva; antes era una constante al importar)."""
@@ -8648,7 +8649,7 @@ class AgentService:
                     if not has_col:
                         mat_type = bd.get("material_type", "nacional")
                         is_sint = mat_type in ("sintetico", "sintético")
-                        sku = "COLOCACIONDEKTON/NEOLITH" if is_sint else "COLOCACION"
+                        sku = _sku_mano_de_obra("colocacion", is_sint)
                         col_result = catalog_lookup("labor", sku)
                         if col_result.get("found"):
                             price = col_result.get("price_ars", 0)

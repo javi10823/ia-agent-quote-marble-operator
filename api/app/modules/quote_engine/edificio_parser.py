@@ -867,7 +867,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # PEGADOPILETA
     peg_count = totals.get("pileta_pegado_total", 0)
     if peg_count > 0:
-        sku = "PILETADEKTON/NEOLITH" if any_sint else "PEGADOPILETA"
+        sku = company_config.sku_mano_de_obra("pegadopileta", any_sint)
         price, base = _get_mo_price(sku)
         # Edificio: ÷ divisor de mano de obra (config, 1.05)
         price_edif = round(price / _divisor_mo)
@@ -878,7 +878,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # AGUJEROAPOYO
     apo_count = totals.get("pileta_apoyo_total", 0)
     if apo_count > 0:
-        sku = "PILETAAPOYODEKTON/NEO" if any_sint else "AGUJEROAPOYO"
+        sku = company_config.sku_mano_de_obra("pileta_apoyo", any_sint)
         price, base = _get_mo_price(sku)
         price_edif = round(price / _divisor_mo)
         total = price_edif * apo_count
@@ -888,7 +888,7 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # Armado faldón
     fald_ml = totals.get("faldon_ml_total", 0)
     if fald_ml > 0:
-        sku = "FALDONDEKTON/NEOLITH" if any_sint else "FALDON"
+        sku = company_config.sku_mano_de_obra("faldon", any_sint)
         price, base = _get_mo_price(sku)
         price_edif = round(price / _divisor_mo)
         total = round(price_edif * fald_ml)

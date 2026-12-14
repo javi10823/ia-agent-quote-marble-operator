@@ -41,6 +41,12 @@ async def listar_campos() -> dict:
     }
 
 
+def _existe_en_catalogo(catalogo: str, codigo: object) -> bool:
+    from app.modules.agent.tools.catalog_tool import catalog_lookup   # se importa acá: evita ciclos
+
+    return bool(catalog_lookup(catalogo, str(codigo)).get("found"))
+
+
 def _poner(config: dict, ruta: str, valor: object) -> None:
     """Escribe en una ruta con puntos; un número en la ruta es un lugar de una lista (`tiers.0.days`)."""
     *padres, hoja = ruta.split(".")
@@ -73,6 +79,9 @@ async def guardar_campos(body: CambiosRequest) -> dict:
             limpios[ruta] = validar(campo, valor)
         except ValueError as e:
             errores[ruta] = str(e)
+            continue
+        if campo.catalogo and not _existe_en_catalogo(campo.catalogo, limpios[ruta]):
+            errores[ruta] = f"ese código no existe en el catálogo «{campo.catalogo}»"
     if errores:
         raise HTTPException(status_code=422, detail={"errores": errores})
 

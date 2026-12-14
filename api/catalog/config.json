@@ -171,6 +171,19 @@
     "sin_flete": ["sin flete", "no necesita flete", "sin el flete", "sacar flete", "quitar flete", "remover flete", "eliminar flete", "sacar el flete", "quitar el flete", "ya no lleva flete"],
     "retira_cliente": ["lo retiro", "retiro yo", "voy a buscar", "lo busco", "retira en fábrica", "retira en fabrica", "retiro en fábrica", "retiro en fabrica", "retiro en taller", "retiro en el taller", "retiro en la fábrica", "retiro en la fabrica", "retiro en marmolería", "retiro en marmoleria"]
   },
+  "labor_skus": {
+    "_comment": "Códigos (SKU) de labor.json que usa el cálculo de mano de obra. «sinterizado» es el que se usa con Dekton/Neolith/Puraprima/Laminatto. Se editan en Configuración.",
+    "pegadopileta": {"normal": "PEGADOPILETA", "sinterizado": "PILETADEKTON/NEOLITH"},
+    "pileta_apoyo": {"normal": "AGUJEROAPOYO", "sinterizado": "PILETAAPOYODEKTON/NEO"},
+    "anafe": {"normal": "ANAFE", "sinterizado": "ANAFEDEKTON/NEOLITH"},
+    "colocacion": {"normal": "COLOCACION", "sinterizado": "COLOCACIONDEKTON/NEOLITH"},
+    "faldon": {"normal": "FALDON", "sinterizado": "FALDONDEKTON/NEOLITH"},
+    "corte45": {"normal": "CORTE45", "sinterizado": "CORTE45DEKTON/NEOLITH"},
+    "tomas": {"normal": "TOMAS", "sinterizado": "TOMASDEKTON/NEO"},
+    "pulido": {"normal": "PUL", "sinterizado": "PUL2"},
+    "regrueso": {"normal": "REGRUESO"},
+    "buna": {"normal": "MOLBUÑA"}
+  },
   "building": {
     "_comment": "Reglas para obras de edificio",
     "flete_mesadas_per_trip": 6,

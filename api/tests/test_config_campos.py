@@ -25,9 +25,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_67_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 67
-    assert len(rutas_en_pantalla()) == 67 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
+def test_hay_85_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 85
+    assert len(rutas_en_pantalla()) == 85 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -49,12 +49,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_67_campos_con_su_valor(client):
+async def test_get_devuelve_los_85_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
-    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "pdf"]
-    assert len(data["campos"]) == 67
+    assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "mano_de_obra", "pdf"]
+    assert len(data["campos"]) == 85
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True

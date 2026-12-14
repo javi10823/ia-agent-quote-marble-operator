@@ -147,3 +147,24 @@ def rango_descuento_operador() -> tuple[int, int]:
     mn = int(_numero("discount.operador_min_pct", 1, 0, 99))
     mx = int(_numero("discount.operador_max_pct", 50, 1, 99))
     return (mn, mx) if mn <= mx else (1, 50)
+
+
+def sku_mano_de_obra(servicio: str, sinterizado: bool = False) -> str:
+    """Código de `labor.json` de un servicio de mano de obra (`labor_skus.<servicio>`).
+
+    Con material sinterizado se usa el código `sinterizado` (si el servicio lo tiene); si la config falta o está
+    mal, valen los de `catalog/config.json` (la copia de siempre).
+    """
+    clave = "sinterizado" if sinterizado else "normal"
+    for fuente in (get(f"labor_skus.{servicio}", None), _archivo().get("labor_skus", {}).get(servicio)):
+        if isinstance(fuente, dict):
+            v = fuente.get(clave) if sinterizado else fuente.get("normal")
+            if sinterizado and not (isinstance(v, str) and v.strip()):
+                v = fuente.get("normal")
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    raise KeyError(f"labor_skus.{servicio}")
+
+
+def _archivo() -> dict:
+    return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
