@@ -997,3 +997,133 @@ export interface RestoreBackupResponse {
   catalog: string;
   restored_from_backup: number;
 }
+
+/* ─── Paso 2 por ambiente · GET /api/quotes/{id}/pedido ───────────────
+   Shape crudo del backend (`vista:"nueva"`) y errores propios. El adaptador
+   `adapters/pedido-from-api.ts` lo pasa al modelo que usa la pantalla. */
+export type PedidoMaterialEstado = "ok" | "elegir" | "no_en_catalogo";
+export type PedidoServicio = "pileta" | "zocalo" | "anafe" | "borde";
+
+export interface PedidoApiPieza {
+  descripcion: string;
+  largo_m: number | null;
+  ancho_m: number | null;
+  falta_medida: boolean;
+}
+export interface PedidoApiDuda {
+  id: string;
+  sub_ambiente: string;
+  sub_etiqueta: string;
+  servicio: PedidoServicio;
+  etiqueta: string;
+  opciones: string[];
+  valor: string | null;
+}
+export interface PedidoApiFaltante {
+  code: string;
+  campo: string;
+  ambiente?: string;
+  mensaje: string;
+}
+export interface PedidoApiPresupuesto {
+  id: string;
+  letra: string;
+  material: string | null;
+  material_estado: PedidoMaterialEstado;
+  opciones_material: string[];
+  nota: string | null;
+  estado: "listo" | "faltan_datos";
+  confirmado: boolean;
+  faltantes: PedidoApiFaltante[];
+}
+export interface PedidoApiAmbiente {
+  clave: string;
+  grupo: string;
+  sub_ambiente: string;
+  etiqueta: string;
+  orden: number;
+  grupo_orden: number;
+  comparte_con: { clave: string; etiqueta: string } | null;
+  pendientes: number;
+  piezas: PedidoApiPieza[];
+  dudas: PedidoApiDuda[];
+  presupuestos: PedidoApiPresupuesto[];
+}
+export type PedidoObraOrigen = "brief" | "editado" | "cliente_localidad";
+export interface PedidoApiDatos {
+  cliente?: string | null;
+  contacto?: string | null;
+  localidad?: string | null;
+  plazo?: string | null;
+  obra?: { valor: string; origen: PedidoObraOrigen };
+  obra_plantilla?: string;
+  pendientes?: string[];
+}
+export interface PedidoApi {
+  vista: "nueva";
+  llave: boolean;
+  raiz_id: string;
+  pendientes_total: number;
+  datos: PedidoApiDatos;
+  ambientes: PedidoApiAmbiente[];
+  sin_ambiente: string[];
+}
+export type PedidoApiRespuesta = PedidoApi | { vista: "vieja" };
+
+/** Cuerpo de PATCH /pedido (valor null borra la respuesta). */
+export interface PedidoPatchInput {
+  datos?: {
+    cliente?: string;
+    telefono?: string;
+    email?: string;
+    localidad?: string;
+    plazo?: string;
+    obra?: string;
+  };
+  ambientes?: Array<{
+    clave: string;
+    respuestas: Partial<Record<PedidoServicio, string | null>>;
+  }>;
+}
+
+export interface PedidoMedidaInput {
+  descripcion: string;
+  largo_mm: number;
+  ancho_mm: number;
+}
+
+export interface PedidoFaltanteConfirmar {
+  quote_id: string;
+  letra: string;
+  ambiente: string;
+  campo: string;
+  code: string;
+  mensaje: string;
+}
+
+export interface PedidoConfirmarRespuesta {
+  ok: boolean;
+  presupuestos: Array<{ id: string; letra: string }>;
+  primero: string;
+}
+
+/** Error de las escrituras del pedido: `detail:{code,…}` del backend. */
+export class PedidoApiError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public status: number,
+    public detail: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = "PedidoApiError";
+  }
+}
+
+/** 422 pedido_incompleto de POST /pedido/confirmar (el backend no guardó nada). */
+export class PedidoIncompletoError extends Error {
+  constructor(public faltantes: PedidoFaltanteConfirmar[]) {
+    super(faltantes.map((f) => f.mensaje).join(" · ") || "Faltan datos del pedido");
+    this.name = "PedidoIncompletoError";
+  }
+}

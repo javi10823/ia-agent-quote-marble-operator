@@ -9,14 +9,16 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useContextForm } from "@/lib/hooks/useContextForm";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
+import { usePedido } from "@/lib/hooks/usePedido";
 import { getValentinaBriefSummary, IS_REAL_API } from "@/lib/api";
 import { ReadPlansBanner } from "./ReadPlansBanner";
 import { ContextForm, GROUPS } from "./ContextForm";
 import { formatForDisplay } from "./ContextField";
 import { ChatPanel } from "./ChatPanel";
+import { PasoContexto } from "./ambientes/PasoContexto";
 import {
   registerSnapshot,
   unregisterSnapshot,
@@ -31,6 +33,9 @@ export function ContextView({ quoteId }: Props) {
   const { context, state, error, fieldError, updateField, isDirty, editedCount } =
     useContextForm(quoteId);
   const chat = useChatScoped(quoteId, "contexto");
+  // Vista nueva (por ambiente): solo si el backend la ofrece y la llave está prendida.
+  // Mientras carga, o si el GET falla, se queda la pantalla de siempre.
+  const pedido = usePedido(quoteId);
   const chatOpen = chat.panelState !== "closed";
   // Texto que se carga en el chat al tocar «corregir con Valentina» en una fila: nombra el campo
   // y el valor actual, así Valentina sabe exactamente qué dato se corrige (no lo adivina).
@@ -79,6 +84,45 @@ export function ContextView({ quoteId }: Props) {
     return () => unregisterSnapshot(quoteId);
   }, [quoteId, context]);
 
+  if (pedido.status === "nueva" && pedido.pedido) {
+    return (
+      <div
+        data-testid="context-view"
+        data-vista="ambientes"
+        data-chat-open={chatOpen ? "true" : "false"}
+        style={{
+          display: "grid",
+          gridTemplateColumns: chatOpen ? "1fr 480px" : "1fr",
+          gap: 24,
+          minHeight: 0,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
+          <Suspense fallback={null}>
+            <PasoContexto
+              pedido={pedido.pedido}
+              p={pedido}
+              onOpenChat={chat.open}
+              chatOpen={chatOpen}
+            />
+          </Suspense>
+        </div>
+        {chatOpen && (
+          <ChatPanel
+            messages={chat.messages}
+            panelState={chat.panelState}
+            editedCount={0}
+            onSend={chat.send}
+            onClose={chat.close}
+            initialDraft={chatDraft}
+            onDraftUsed={() => setChatDraft("")}
+          />
+        )}
+      </div>
+    );
+  }
+
   if (state === "loading" && !context) {
     return (
       <div className="col" data-testid="context-loading">
@@ -115,6 +159,7 @@ export function ContextView({ quoteId }: Props) {
   return (
     <div
       data-testid="context-view"
+      data-vista="vieja"
       data-chat-open={chatOpen ? "true" : "false"}
       style={{
         display: "grid",

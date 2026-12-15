@@ -2026,3 +2026,121 @@ export async function getIaMetricas(meses = 6, options?: { signal?: AbortSignal 
   }
   return (await response.json()) as IaMetricas;
 }
+
+/* ─── Paso 2 por ambiente · /api/quotes/{id}/pedido… ─────────────────────
+   Todos devuelven el pedido completo (el backend es la fuente de verdad). Los errores
+   vienen como `detail:{code,…}` → PedidoApiError; el 422 de confirmar → PedidoIncompletoError. */
+import {
+  PedidoApiError,
+  PedidoIncompletoError,
+  type PedidoApi,
+  type PedidoApiRespuesta,
+  type PedidoConfirmarRespuesta,
+  type PedidoMedidaInput,
+  type PedidoPatchInput,
+} from "./types";
+
+const pedidoPath = (quoteId: string, resto = "") =>
+  `/api/quotes/${encodeURIComponent(quoteId)}/pedido${resto}`;
+
+async function pedidoFetch<T>(
+  path: string,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+  options?: { signal?: AbortSignal },
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await apiFetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options?.signal,
+    });
+  } catch (err) {
+    if (err instanceof TypeError)
+      throw new PedidoApiError("sin_conexion", "No hay conexión. Revisá tu internet.", 0);
+    throw err;
+  }
+  if (response.ok) return (await response.json()) as T;
+  let data: { detail?: unknown } | null = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  const d = data?.detail;
+  if (d && typeof d === "object") {
+    const det = d as Record<string, unknown>;
+    if (response.status === 422 && det.code === "pedido_incompleto")
+      throw new PedidoIncompletoError((det.faltantes as never) ?? []);
+    throw new PedidoApiError(
+      String(det.code ?? "error"),
+      String(det.mensaje ?? det.message ?? det.code ?? `HTTP ${response.status}`),
+      response.status,
+      det,
+    );
+  }
+  throw new PedidoApiError(
+    "error",
+    typeof d === "string" && d ? d : `HTTP ${response.status}`,
+    response.status,
+  );
+}
+
+export const getPedido = (quoteId: string, options?: { signal?: AbortSignal }) =>
+  pedidoFetch<PedidoApiRespuesta>(pedidoPath(quoteId), "GET", undefined, options);
+
+export const patchPedido = (quoteId: string, input: PedidoPatchInput) =>
+  pedidoFetch<PedidoApi>(pedidoPath(quoteId), "PATCH", input);
+
+export const addPedidoMaterial = (
+  quoteId: string,
+  clave: string,
+  input: { material: string } | { copiar_de: string },
+) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/ambientes/${encodeURIComponent(clave)}/materiales`),
+    "POST",
+    input,
+  );
+
+export const setPedidoMaterial = (quoteId: string, presupuestoId: string, material: string) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/presupuestos/${encodeURIComponent(presupuestoId)}`),
+    "PATCH",
+    { material },
+  );
+
+export const deletePedidoPresupuesto = (quoteId: string, presupuestoId: string) =>
+  pedidoFetch<PedidoApi & { eliminado?: string; quote_id_actual?: string }>(
+    pedidoPath(quoteId, `/presupuestos/${encodeURIComponent(presupuestoId)}`),
+    "DELETE",
+  );
+
+export const addPedidoMedida = (quoteId: string, clave: string, input: PedidoMedidaInput) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/ambientes/${encodeURIComponent(clave)}/medidas`),
+    "POST",
+    input,
+  );
+
+export const confirmarPedido = (quoteId: string, input: PedidoPatchInput = {}) =>
+  pedidoFetch<PedidoConfirmarRespuesta>(pedidoPath(quoteId, "/confirmar"), "POST", input);
+
+/** Avisa a Valentina que un presupuesto del pedido tiene el contexto confirmado (como la pantalla vieja).
+ * Devuelve el texto de rechazo si el agente contestó «Faltan datos del contexto…». */
+export async function enviarContextoConfirmado(quoteId: string): Promise<string | null> {
+  const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${JSON.stringify({ answers: [] })}`, "contexto", {
+    flow: true,
+  });
+  const reader = stream.getReader();
+  let rechazo: string | null = null;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto"))
+      rechazo = value.content;
+  }
+  return rechazo;
+}
