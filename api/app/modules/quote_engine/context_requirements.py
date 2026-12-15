@@ -39,6 +39,7 @@ def campos_config() -> dict[str, dict]:
 # ── Ambientes: cada ambiente (cocina, baño, lavadero…) lleva su propia pileta, zócalo y anafe ──
 _AMBIENTES_RESPALDO: dict[str, dict] = dict(_ARCHIVO["contexto"]["ambientes"])
 _AMBIENTES_EXTRA_RESPALDO: dict[str, dict] = dict(_ARCHIVO["ambientes_extra"])
+_CONTEXTO_POR_AMBIENTE_RESPALDO: dict = dict(_ARCHIVO["contexto_por_ambiente"])
 
 
 def ambientes_config() -> dict[str, dict]:
@@ -89,17 +90,99 @@ def normalizar_ambiente(texto: Any) -> str:
     return "_otro"
 
 
+def ambientes_en_linea(texto: Any) -> list[tuple[str, str]]:
+    """Ambientes que nombra un renglón, en el orden en que aparecen: [(clave, palabra como la escribió el brief)].
+
+    Los sinónimos salen de la config (`contexto.ambientes` + `ambientes_extra`); no hay palabras fijas en el código."""
+    import re
+
+    original = str(texto or "")
+    t = _sin_acentos(original)  # la normalización no cambia el largo: las posiciones valen para el original
+    hallados: list[tuple[int, str, str]] = []
+    for clave, spec in ambientes_config().items():
+        mejor = None
+        for sin in spec.get("sinonimos") or []:
+            m = re.search(rf"(?<![a-z0-9]){re.escape(_sin_acentos(str(sin)))}", t)
+            if m and (mejor is None or m.start() < mejor[0]):
+                mejor = (m.start(), original[m.start():m.end()])
+        if mejor:
+            hallados.append((mejor[0], clave, mejor[1]))
+    hallados.sort()
+    return [(c, p) for _pos, c, p in hallados]
+
+
+def ambiente_de_cabecera(linea: str, usadas: dict[str, int]) -> dict | None:
+    """Ambiente que encabeza un renglón (el primero que nombra), con clave única dentro del pedido.
+
+    `usadas` cuenta cuántas veces se usó cada clave base: el segundo baño es «bano-2» / «Baño 2». Se modifica.
+    None si el renglón no nombra ningún ambiente."""
+    hall = ambientes_en_linea(linea)
+    if not hall:
+        return None
+    base, palabra = hall[0]
+    spec = ambientes_config().get(base) or {}
+    n = usadas.get(base, 0) + 1
+    usadas[base] = n
+    etiqueta = spec.get("etiqueta") or base.title()
+    return {"clave": base if n == 1 else f"{base}-{n}", "base": base,
+            "etiqueta": etiqueta if n == 1 else f"{etiqueta} {n}", "pieza": palabra.strip().capitalize()}
+
+
+def contexto_por_ambiente_config() -> dict:
+    """Config del Paso 2 por ambiente (`contexto_por_ambiente`): llega sola a la base ya cargada, como `ambientes_extra`.
+
+    Si la base trae solo una parte, lo que falta sale del archivo de config."""
+    cfg = company_config.get("contexto_por_ambiente", None)
+    base = dict(_CONTEXTO_POR_AMBIENTE_RESPALDO)
+    if isinstance(cfg, dict):
+        base.update({k: v for k, v in cfg.items() if not k.startswith("_")})
+    return base
+
+
+def vista_por_ambientes_activa() -> bool:
+    return bool(contexto_por_ambiente_config().get("vista_por_ambientes"))
+
+
+def numeros_opciones() -> dict[str, int]:
+    """«dos»→2, «3»→3…: cuántas opciones pide «dos opciones de mármol» (config)."""
+    raw = contexto_por_ambiente_config().get("numeros_opciones")
+    out: dict[str, int] = {}
+    for k, v in (raw.items() if isinstance(raw, dict) else []):
+        try:
+            if int(v) >= 2:
+                out[str(k).lower()] = int(v)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def obra_por_defecto(cliente: Any, localidad: Any) -> str | None:
+    """Obra cuando el brief no trae «Obra:»: la plantilla de la config («{cliente} - {localidad}»).
+
+    None si falta el cliente o la localidad. Nunca el nombre de una sección ni el chip «Ambiente» del Paso 1."""
+    c = "" if _vacio(cliente) else str(cliente).strip()
+    l = "" if _vacio(localidad) else str(localidad).strip()
+    plantilla = str(contexto_por_ambiente_config().get("obra_por_defecto") or "")
+    if not plantilla or not c or not l:
+        return None
+    return plantilla.replace("{cliente}", c).replace("{localidad}", l)[:450]
+
+
 def ambientes_del_quote(bd: dict | None) -> list[dict]:
-    """Ambientes con mesadas del presupuesto: [{clave, etiqueta, servicios, sector_id, piezas}], en orden."""
+    """Ambientes con mesadas del presupuesto: [{clave, etiqueta, servicios, sector_id, piezas}], en orden.
+
+    Un sector sin tramos pero con piezas que todavía no tienen medida (`piezas_sin_medida`: el vanitory que el
+    brief nombra sin medirlo) también es un ambiente: tiene que preguntar su pileta y su zócalo."""
     cfg = ambientes_config()
     out: list[dict] = []
     for sec in (((bd or {}).get("dual_read_result") or {}).get("sectores")) or []:
-        if not isinstance(sec, dict) or not (sec.get("tramos") or []):
+        if not isinstance(sec, dict) or not ((sec.get("tramos") or []) or (sec.get("piezas_sin_medida") or [])):
             continue
         clave = normalizar_ambiente(sec.get("tipo"))
         spec = cfg.get(clave) or cfg.get("_otro") or {}
         existente = next((a for a in out if a["clave"] == clave), None)
-        piezas = [str(t.get("descripcion") or "") for t in sec.get("tramos") or []]
+        piezas = [str(t.get("descripcion") or "") for t in sec.get("tramos") or []] + \
+            [str(x) for x in sec.get("piezas_sin_medida") or []]
         if existente:
             existente["piezas"].extend(piezas)
             existente["sector_ids"].append(sec.get("id"))

@@ -3402,10 +3402,14 @@ class AgentService:
                 try:
                     from app.modules.quote_engine.text_parser import parse_brief_to_card
                     _info_hint = _extract_quote_info(user_message)
+                    _obra_explicita_tp = bool(re.search(r"(?i)\b(obra|proyecto)\s*:", _mm_original or ""))
+                    if _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
+                        # Pedido por ambiente: la obra es la del pedido («{cliente} - {localidad}»), nunca el nombre de
+                        # la sección ni el chip «Ambiente» del Paso 1. Se resuelve al guardar, con la localidad leída.
+                        if not _obra_explicita_tp:
+                            _info_hint.pop("project", None)
                     # Una «Obra:» / «Proyecto:» escrita por el operador no se pisa con el título del sector.
-                    if _mm_split is not None and _mm_split.secciones[0].nombre and not re.search(
-                        r"(?i)\b(obra|proyecto)\s*:", _mm_original or ""
-                    ):
+                    elif _mm_split is not None and _mm_split.secciones[0].nombre and not _obra_explicita_tp:
                         _info_hint["project"] = _mm_split.secciones[0].nombre
                     await _audit(
                         db=db,
@@ -3463,6 +3467,10 @@ class AgentService:
                         error_message=str(_e_tp)[:500],
                     )
 
+                if not _text_card and _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
+                    # El primer ambiente del brief no trae medidas («vanitory, después te paso la medida»): no se pierde.
+                    from app.modules.agent.material_siblings import card_sin_medidas
+                    _text_card = card_sin_medidas(_mm_split.secciones[0])
                 if _text_card and _mm_split is not None:
                     try:
                         from app.modules.agent.material_siblings import create_material_siblings
@@ -3613,6 +3621,24 @@ class AgentService:
                                     _persist_update["project"] = _pj_res[0]
                                     if _pj_res[1] == "inferred":
                                         _persist_bd["project_source"] = "inferred"
+                                if _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
+                                    from app.modules.agent.material_siblings import (
+                                        ambiente_bd, obra_del_pedido, poner_obra_en_contexto,
+                                    )
+                                    _persist_bd["ambiente"] = ambiente_bd(_mm_split.secciones[0])
+                                    _obra_p, _obra_src = obra_del_pedido(
+                                        _mm_original, _info_hint,
+                                        {"client_name": _persist_update.get("client_name") or _tp_quote.client_name,
+                                         "localidad": getattr(_tp_quote, "localidad", None)},
+                                        _context_tp,
+                                    )
+                                    if _obra_p:
+                                        _persist_update["project"] = _obra_p
+                                        poner_obra_en_contexto(_context_tp, _obra_p)
+                                        if _obra_src == "inferred":
+                                            _persist_bd["project_source"] = "inferred"
+                                        else:
+                                            _persist_bd.pop("project_source", None)
                                 _persist_update["quote_breakdown"] = _persist_bd
                                 # PR #379 — JSON real en content para que el
                                 # chat reconstruya la card al reabrir.
