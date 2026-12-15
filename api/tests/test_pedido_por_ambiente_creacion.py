@@ -115,7 +115,7 @@ def test_obra_explicita_manda_y_el_chip_no_cuenta():
     explicita = BRIEF + "\nObra: Casa Pérez"
     obra, src = obra_del_pedido(explicita, _extract(explicita), {"client_name": "Javi test"}, {})
     assert (obra, src) == ("Casa Pérez", None)
-    assert obra_del_pedido(BRIEF, info, {"client_name": "Javi test"}, {}) == ("", None)  # sin localidad: el Paso 2 la pide
+    assert obra_del_pedido(BRIEF, info, {"client_name": "Javi test"}, {}) == ("", "inferred")  # sin localidad: el Paso 2 la pide
 
 
 def test_el_ambiente_sin_medidas_es_un_ambiente_del_quote():

@@ -3599,7 +3599,8 @@ class AgentService:
                                     resolve_project_for_persist,
                                 )
                                 _brief_tp = _context_tp.get("_brief_analysis_raw") or {}
-                                _pj_res = resolve_project_for_persist(
+                                _por_ambiente = _mm_split is not None and bool(_mm_split.secciones[0].ambiente_clave)
+                                _pj_res = None if _por_ambiente else resolve_project_for_persist(
                                     _brief_tp,
                                     current_project=_tp_quote.project,
                                     pending_project=_persist_update.get("project"),
@@ -3621,24 +3622,17 @@ class AgentService:
                                     _persist_update["project"] = _pj_res[0]
                                     if _pj_res[1] == "inferred":
                                         _persist_bd["project_source"] = "inferred"
-                                if _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
-                                    from app.modules.agent.material_siblings import (
-                                        ambiente_bd, obra_del_pedido, poner_obra_en_contexto,
-                                    )
+                                if _por_ambiente:
+                                    # Pedido por ambiente: la obra es la del pedido (`{cliente} - {localidad}`), igual que en
+                                    # sus hermanos. Nunca «cliente - material».
+                                    from app.modules.agent.material_siblings import ambiente_bd, aplicar_obra_del_pedido
                                     _persist_bd["ambiente"] = ambiente_bd(_mm_split.secciones[0])
-                                    _obra_p, _obra_src = obra_del_pedido(
-                                        _mm_original, _info_hint,
+                                    aplicar_obra_del_pedido(
+                                        _persist_update, _persist_bd, _mm_original, _info_hint,
                                         {"client_name": _persist_update.get("client_name") or _tp_quote.client_name,
                                          "localidad": getattr(_tp_quote, "localidad", None)},
                                         _context_tp,
                                     )
-                                    if _obra_p:
-                                        _persist_update["project"] = _obra_p
-                                        poner_obra_en_contexto(_context_tp, _obra_p)
-                                        if _obra_src == "inferred":
-                                            _persist_bd["project_source"] = "inferred"
-                                        else:
-                                            _persist_bd.pop("project_source", None)
                                 _persist_update["quote_breakdown"] = _persist_bd
                                 # PR #379 — JSON real en content para que el
                                 # chat reconstruya la card al reabrir.

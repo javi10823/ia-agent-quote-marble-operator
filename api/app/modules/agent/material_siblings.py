@@ -92,16 +92,29 @@ def obra_del_pedido(texto: str, info: dict, base: dict, context) -> tuple[str, s
     """(obra, project_source) de un presupuesto armado por ambiente.
 
     La «Obra:» explícita del brief manda. Si no, la obra por defecto de la config (`{cliente} - {localidad}`), marcada
-    `inferred`. Nunca el nombre de la sección ni el chip «Ambiente» del Paso 1. Sin cliente o localidad: vacía
-    (el Paso 2 la pide)."""
+    `inferred`. Nunca el nombre de la sección, el chip «Ambiente» del Paso 1 ni «cliente - material». Sin cliente o
+    localidad: vacía, también `inferred` (el Paso 2 la pide y, al cargar la localidad, se arma sola)."""
     from app.modules.quote_engine.context_requirements import obra_por_defecto
 
     if re.search(r"(?i)\b(obra|proyecto)\s*:", texto or "") and (info.get("project") or "").strip():
         return info["project"].strip(), None
     cliente = info.get("client_name") or base.get("client_name")
     loc = base.get("localidad") or localidad_de_contexto(context)
-    obra = obra_por_defecto(cliente, loc)
-    return (obra, "inferred") if obra else ("", None)
+    return (obra_por_defecto(cliente, loc) or "", "inferred")
+
+
+def aplicar_obra_del_pedido(persist_update: dict, persist_bd: dict, texto: str, info: dict, base: dict, context) -> None:
+    """La obra de la RAÍZ de un pedido por ambiente: la misma lógica que la de sus hermanos (`obra_del_pedido`).
+
+    Escribe `project` en `persist_update` y `project_source` en `persist_bd`. La raíz no pasa por la sugerencia de
+    «cliente - material» de los presupuestos de antes: el material no es una obra."""
+    obra, src = obra_del_pedido(texto, info, base, context)
+    persist_update["project"] = obra
+    poner_obra_en_contexto(context, obra)
+    if src == "inferred":
+        persist_bd["project_source"] = "inferred"
+    else:
+        persist_bd.pop("project_source", None)
 
 
 async def _build_one(
