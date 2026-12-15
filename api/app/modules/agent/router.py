@@ -1521,6 +1521,38 @@ async def compare_quotes(quote_id: str, db: AsyncSession = Depends(get_db)):
     )
 
 
+async def _familia_del_pedido(db: AsyncSession, quote) -> tuple[str, list]:
+    """(raíz, presupuestos) del pedido: los hermanos del splitter y «mismas piezas» (`parent_quote_id`) más las
+    opciones de material (`comparison_group_id`), como `compare_quotes`."""
+    from sqlalchemy import or_
+
+    raiz = quote.parent_quote_id or quote.id
+    cond = [Quote.id == raiz, Quote.parent_quote_id == raiz]
+    if quote.comparison_group_id:
+        cond.append(Quote.comparison_group_id == quote.comparison_group_id)
+    familia = (await db.execute(select(Quote).where(or_(*cond)))).scalars().all()
+    if quote.comparison_group_id and not quote.parent_quote_id:
+        raiz = quote.comparison_group_id
+    return raiz, list(familia)
+
+
+@router.get("/quotes/{quote_id}/pedido")
+async def get_pedido(quote_id: str, db: AsyncSession = Depends(get_db)):
+    """El pedido del Paso 2 por ambiente (riel de ambientes, dudas, presupuestos con su letra).
+
+    Solo para pedidos creados con `bd["ambiente"]`; un presupuesto de antes del cambio devuelve `{"vista": "vieja"}`
+    y la pantalla sigue con el Paso 2 de siempre. Las letras las calcula el backend (ambiente → material → alta)."""
+    from app.modules.quote_engine.pedido import ambiente_de, armar_pedido
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if not ambiente_de(quote):
+        return {"vista": "vieja"}
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return armar_pedido(familia, raiz)
+
+
 @router.get("/quotes/{quote_id}/compare/pdf")
 async def compare_pdf(quote_id: str, db: AsyncSession = Depends(get_db)):
     """Generate and return a comparison PDF for all related quotes."""
