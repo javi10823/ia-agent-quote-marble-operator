@@ -327,6 +327,16 @@ export function breakdownToContext(
     zocalo = field<string | null>(null, "FALTA");
   }
 
+  // Lo que el operador ya confirmó en este presupuesto (o se copió de su hermano) manda sobre el análisis
+  // del brief: sin esto, al volver a abrirlo la pantalla mostraba «—» aunque la pileta y el zócalo
+  // estuvieran guardados y el cálculo los usara.
+  const guardado = (k: "pileta" | "zocalo"): string | null => {
+    const v = (breakdown as Record<string, unknown> | null)?.[k];
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  };
+  if (guardado("pileta")) pileta = field<string | null>(guardado("pileta"), "EDITADO");
+  if (guardado("zocalo")) zocalo = field<string | null>(guardado("zocalo"), "EDITADO");
+
   // ── Frentín / Regrueso · UI combina ambos en 1 row (label "Frentín
   // / Regrueso" mapeado al field `regrueso` de ContextData).
   //

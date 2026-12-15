@@ -156,7 +156,13 @@ export function ContextField({
             tabIndex={0}
             style={{ cursor: "pointer" }}
           >
-            {displayValue}
+            {field.value === null || field.value === undefined ? (
+              <span className="sub" data-testid={`context-empty-${name}`}>
+                Sin dato · tocá para completar
+              </span>
+            ) : (
+              displayValue
+            )}
           </span>
         )}
       </div>
