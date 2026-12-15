@@ -159,13 +159,14 @@ async def test_el_confirm_de_siempre_sigue_igual_para_un_presupuesto_viejo(clien
 
 
 def test_borde_efectos_de_la_config():
-    bd = {"dual_read_result": {"sectores": [{"id": "s1"}, {"id": "s2"}]}}
+    bd = {"dual_read_result": {"sectores": [{"id": "s1", "tramos": [tramo("Mesada", 2.6, 0.6)]},
+                                            {"id": "s2", "tramos": [tramo("Barra", 2.0, 1.0, "t2")]}]}}
     amb = [{"clave": "cocina", "sector_ids": ["s1"]}, {"clave": "isla", "sector_ids": ["s2"]}]
     aplicar_borde(bd, amb, {"cocina": {"borde": "Regrueso"}, "isla": {"borde": "Faldón"}})
     assert bd["regrueso"] is True and bd["frentin"] is True
     assert [s["borde"] for s in bd["dual_read_result"]["sectores"]] == ["Regrueso", "Faldón"]
     # lo que el pedido ya traía (regrueso del brief) no se pisa con un «No lleva» de otro ambiente
-    bd = {"regrueso": True, "dual_read_result": {"sectores": [{"id": "s1"}]}}
+    bd = {"regrueso": True, "dual_read_result": {"sectores": [{"id": "s1", "tramos": [tramo("Mesada", 2.6, 0.6)]}]}}
     aplicar_borde(bd, [{"clave": "cocina", "sector_ids": ["s1"]}], {"cocina": {"borde": "No lleva"}})
     assert bd["regrueso"] is True and bd["frentin"] is False
     # sin respuesta de borde no se toca nada

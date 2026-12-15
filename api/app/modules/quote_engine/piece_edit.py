@@ -28,6 +28,9 @@ def _find(dr: dict, piece_id: str):
             for i, f in enumerate(tramo.get("frentin") or []):
                 if f"{tid}-f{i + 1}" == piece_id:
                     return "faldon", tramo, tramo["frentin"], i, f
+            for i, r in enumerate(tramo.get("regrueso") or []):
+                if f"{tid}-r{i + 1}" == piece_id:
+                    return "regrueso", tramo, tramo["regrueso"], i, r
     return None
 
 
@@ -53,7 +56,7 @@ def edit_piece(dr: dict, piece_id: str, changes: dict) -> str | None:
         return "cantidad_invalida"
     new_type = changes.get("type")
     if new_type is not None:
-        allowed = {"tramo": {"encimera"}, "zocalo": {"zocalo", "alzada"}, "faldon": {"faldon"}}[kind]
+        allowed = {"tramo": {"encimera"}, "zocalo": {"zocalo", "alzada"}, "faldon": {"faldon"}, "regrueso": {"regrueso"}}[kind]
         if new_type not in allowed:
             return "tipo_no_editable"
 
@@ -86,6 +89,7 @@ def edit_piece(dr: dict, piece_id: str, changes: dict) -> str | None:
     # Lo editó el operador: pasa a EDITADO y deja de figurar «VERIFICAR».
     obj["_manual"] = True
     obj.pop("_from_text", None)
+    obj.pop("origen", None)  # ya no es la del Paso 2: reconfirmar el contexto no la pisa
     return None
 
 
