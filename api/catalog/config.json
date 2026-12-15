@@ -500,6 +500,13 @@
       "isla",
       "pata"
     ],
+    "parser_pares_no_pieza": [
+      "bacha",
+      "pileta",
+      "johnson",
+      "anafe",
+      "hornalla"
+    ],
     "pileta_qty_max": 4
   },
   "material_vocabulario": {
