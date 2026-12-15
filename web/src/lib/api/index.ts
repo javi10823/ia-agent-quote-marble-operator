@@ -37,6 +37,20 @@ export const confirmContext = USE_REAL_API ? real.confirmContext : mocks.confirm
 export const saveContextAmbientes = USE_REAL_API
   ? real.saveContextAmbientes
   : mocks.saveContextAmbientes;
+/* Paso 2 por ambiente (vista nueva detrás de la llave del backend). */
+export const getPedido = USE_REAL_API ? real.getPedido : mocks.getPedido;
+export const patchPedido = USE_REAL_API ? real.patchPedido : mocks.patchPedido;
+export const addPedidoMaterial = USE_REAL_API ? real.addPedidoMaterial : mocks.addPedidoMaterial;
+export const setPedidoMaterial = USE_REAL_API ? real.setPedidoMaterial : mocks.setPedidoMaterial;
+export const deletePedidoPresupuesto = USE_REAL_API
+  ? real.deletePedidoPresupuesto
+  : mocks.deletePedidoPresupuesto;
+export const addPedidoMedida = USE_REAL_API ? real.addPedidoMedida : mocks.addPedidoMedida;
+export const confirmarPedido = USE_REAL_API ? real.confirmarPedido : mocks.confirmarPedido;
+export const enviarContextoConfirmado = USE_REAL_API
+  ? real.enviarContextoConfirmado
+  : mocks.enviarContextoConfirmado;
+export const _resetPedidoStore = mocks._resetPedidoStore;
 export const suggestMaterials = USE_REAL_API ? real.suggestMaterials : mocks.suggestMaterials;
 /* Contexto editable: en modo real SOLO `project` se persiste (PATCH
    /api/quotes/{id}); el resto de los campos es edición local sin backend

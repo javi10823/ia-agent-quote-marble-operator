@@ -2036,3 +2036,16 @@ export async function suggestMaterials(q: string): Promise<string[]> {
   if (t.length < 2) return [];
   return MOCK_MATERIALES.filter((m) => m.toLowerCase().includes(t));
 }
+
+/* ─── Paso 2 por ambiente (vista nueva) · ver mocks-pedido.ts ─── */
+export {
+  getPedido,
+  patchPedido,
+  addPedidoMaterial,
+  setPedidoMaterial,
+  deletePedidoPresupuesto,
+  addPedidoMedida,
+  confirmarPedido,
+  enviarContextoConfirmado,
+  _resetPedidoStore,
+} from "./mocks-pedido";
