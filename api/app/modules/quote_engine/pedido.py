@@ -169,9 +169,9 @@ def _origen_obra(q: Any, valor: str, localidad: str | None) -> str:
     src = bd.get("project_source")
     if src == "edited":
         return "editado"
-    if not valor or (src == "inferred" and valor == obra_por_defecto(getattr(q, "client_name", None), localidad)):
+    if not valor or src == "inferred":  # la armó el sistema (plantilla) o todavía no hay: nunca «del brief»
         return "cliente_localidad"
-    return "brief"
+    return "brief"  # el brief trae «Obra:»
 
 
 def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
@@ -389,10 +389,10 @@ def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
                                     else "edited")
             cols["project"] = valor
         elif ("client_name" in cols or "localidad" in cols) and bd.get("project_source") == "inferred":
-            if getattr(q, "project", None) in (None, "", obra_por_defecto(cliente_actual, loc_actual)):
-                nueva = obra_por_defecto(cliente_nuevo, loc_nueva)
-                if nueva:
-                    cols["project"] = nueva
+            # una obra inferida la armó el sistema, no el operador: se recalcula con la plantilla («Javi test - Rosario»)
+            nueva = obra_por_defecto(cliente_nuevo, loc_nueva)
+            if nueva:
+                cols["project"] = nueva
         out[q.id] = {"cols": cols, "bd": bd}
     return out
 
