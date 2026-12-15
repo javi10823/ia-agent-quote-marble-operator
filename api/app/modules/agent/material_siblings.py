@@ -22,6 +22,88 @@ from app.modules.quote_engine.brief_splitter import Split
 logger = logging.getLogger(__name__)
 
 
+def ambiente_bd(section) -> dict | None:
+    """`bd["ambiente"]` del presupuesto que arma esta sección, o None si el splitter no supo el ambiente.
+
+    {clave, etiqueta, orden, orden_material}: la clave es única dentro del pedido («bano», «bano-2»); `orden` es el
+    lugar del ambiente en el pedido y `orden_material` el del material dentro del ambiente. Con ellos el backend
+    calcula las letras (A, B, C) siempre en el mismo orden."""
+    clave = getattr(section, "ambiente_clave", "") or ""
+    if not clave:
+        return None
+    out = {"clave": clave, "etiqueta": section.ambiente_etiqueta or clave.title(),
+           "orden": int(section.ambiente_orden or 0), "orden_material": int(section.orden_material or 0)}
+    if getattr(section, "elegir_material", False):
+        out["elegir_material"] = True
+    return out
+
+
+def card_sin_medidas(section) -> dict | None:
+    """Tarjeta de un ambiente que el brief nombra SIN medidas («vanitory, después te paso la medida»).
+
+    Sin esto el presupuesto no se creaba y el ambiente se perdía sin aviso. Queda un sector del ambiente sin tramos
+    y con `piezas_sin_medida`: el Paso 2 pregunta su pileta y zócalo y pide la medida antes de confirmar."""
+    clave = getattr(section, "ambiente_clave", "") or ""
+    if not clave:
+        return None
+    from app.modules.quote_engine.context_requirements import ambientes_config
+
+    base = re.sub(r"-\d+$", "", clave)
+    pieza = getattr(section, "ambiente_pieza", "") or (ambientes_config().get(base) or {}).get("etiqueta") or clave.title()
+    return {
+        "source": "TEXT",
+        "view_type": "texto",
+        "sectores": [{
+            "id": "sector_1", "tipo": base, "etiqueta": section.ambiente_etiqueta or pieza,
+            "tramos": [], "piezas_sin_medida": [pieza], "ambiguedades": [], "_manual": True,
+        }],
+        "sin_medida": [pieza],
+        "m2_warning": f"No se leyó la medida de: {pieza}. Cargala en el Paso 2.",
+        "requires_human_review": False, "otros_materiales": [], "material_principal": None, "conflict_fields": [],
+        "_retry": True,
+    }
+
+
+def localidad_de_contexto(context) -> str | None:
+    """Localidad que el análisis del brief encontró (para la obra por defecto)."""
+    if not isinstance(context, dict):
+        return None
+    for e in context.get("data_known") or []:
+        if isinstance(e, dict) and str(e.get("field", "")).lower() == "localidad" and str(e.get("value") or "").strip():
+            return str(e["value"]).strip()
+    raw = context.get("_brief_analysis_raw")
+    v = raw.get("localidad") if isinstance(raw, dict) else None
+    return str(v).strip() if isinstance(v, str) and v.strip() else None
+
+
+def poner_obra_en_contexto(context, obra: str) -> None:
+    """La card de contexto muestra la obra que se guardó (la del pedido), no la que adivinó el análisis."""
+    if not isinstance(context, dict) or not obra:
+        return
+    known = context.setdefault("data_known", [])
+    for e in known:
+        if isinstance(e, dict) and str(e.get("field", "")).lower() in ("proyecto", "obra"):
+            e["value"], e["source"] = obra, "quote"
+            return
+    known.append({"field": "Proyecto", "value": obra, "source": "quote"})
+
+
+def obra_del_pedido(texto: str, info: dict, base: dict, context) -> tuple[str, str | None]:
+    """(obra, project_source) de un presupuesto armado por ambiente.
+
+    La «Obra:» explícita del brief manda. Si no, la obra por defecto de la config (`{cliente} - {localidad}`), marcada
+    `inferred`. Nunca el nombre de la sección ni el chip «Ambiente» del Paso 1. Sin cliente o localidad: vacía
+    (el Paso 2 la pide)."""
+    from app.modules.quote_engine.context_requirements import obra_por_defecto
+
+    if re.search(r"(?i)\b(obra|proyecto)\s*:", texto or "") and (info.get("project") or "").strip():
+        return info["project"].strip(), None
+    cliente = info.get("client_name") or base.get("client_name")
+    loc = base.get("localidad") or localidad_de_contexto(context)
+    obra = obra_por_defecto(cliente, loc)
+    return (obra, "inferred") if obra else ("", None)
+
+
 async def _build_one(
     split: Split, i: int, base: dict, *, parse_card: Callable[..., Awaitable], build_context: Callable[..., Awaitable],
     extract_info: Callable[[str], dict], cfg: dict,
@@ -29,10 +111,15 @@ async def _build_one(
     section = split.secciones[i]
     text = split.section_text(i)
     info = extract_info(text)
+    ambiente = ambiente_bd(section)
     obra_explicita = bool(re.search(r"(?i)\b(obra|proyecto)\s*:", text or ""))
-    project = (
-        (info.get("project") if obra_explicita else None) or section.nombre or info.get("project") or base.get("project") or ""
-    )
+    if ambiente:
+        # Por ambiente la obra es la del pedido: nunca el nombre de la sección ni el chip «Ambiente» del Paso 1.
+        project = (info.get("project") or "") if obra_explicita else ""
+    else:
+        project = (
+            (info.get("project") if obra_explicita else None) or section.nombre or info.get("project") or base.get("project") or ""
+        )
     # El material de la sección (ya resuelto con su familia: «Granito Negro Brasil») manda sobre lo que la extracción
     # por texto saque del renglón («Negro Brasil» a secas, sin familia, no se encuentra en el catálogo).
     from app.modules.quote_engine.brief_splitter import _FAMILIAS
@@ -40,6 +127,9 @@ async def _build_one(
     _mi = info.get("material")
     material = _mi if _mi and any(f in _mi.lower() for f in _FAMILIAS) else (section.material or _mi)
     card = await parse_card(text, material or "", project)
+    if not card and ambiente:
+        card = card_sin_medidas(section)
+        logger.info("[material-siblings] ambiente %s sin medidas: se crea con piezas_sin_medida", ambiente["clave"])
     if not card:
         logger.warning("[material-siblings] sección %s sin medidas legibles", section.nombre)
         return None
@@ -55,8 +145,13 @@ async def _build_one(
     # flete propio: lo carga el principal.
     card["flete_en_principal"] = split.textos is None or not section.alternativa
     context = await build_context(text, ctx_quote, card, cfg)
+    project_source = None
+    if ambiente:
+        project, project_source = obra_del_pedido(text, info, base, context)
+        poner_obra_en_contexto(context, project)
     return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"],
-            "project": project, "material": material, "nombre": section.nombre}
+            "project": project, "material": material, "nombre": section.nombre,
+            "ambiente": ambiente, "project_source": project_source}
 
 
 async def create_material_siblings(
@@ -104,6 +199,8 @@ async def create_material_siblings(
                 "dual_read_result": res["card"],
                 "context_analysis_pending": res["context"],
                 "brief_original": original_text,
+                **({"ambiente": res["ambiente"]} if res.get("ambiente") else {}),
+                **({"project_source": res["project_source"]} if res.get("project_source") else {}),
             },
         ))
         created.append({"id": qid, "material": res["material"], "nombre": res["nombre"]})

@@ -255,14 +255,51 @@ def _etiqueta_linea(linea: str) -> str:
     return (m.group(1).replace("baño", "Baño").title() if m else "")
 
 
+_CON_MEDIDAS = re.compile(r"\d\s*(?:x|por)\s*\d|\d[\d,.]*\s*(?:m|mts|metros)\b", re.I)
+
+
+def _grupo_de_medidas(linea: str, grupos: dict[int, list[int]], lines: list[str]) -> int | None:
+    """Cabecera del grupo al que pertenece una línea CON MEDIDAS que no tiene material propio.
+
+    Se asigna al único grupo cuya cabecera nombra el mismo ambiente que la línea (los sinónimos salen de la config).
+    Si no hay ninguno, o hay más de uno, no se adivina: devuelve None y el pedido lo lee la IA. Una línea con
+    medidas nunca va a las líneas comunes: se copiaría al texto de todos los presupuestos (el vanitory recibía la
+    mesada de la cocina)."""
+    from app.modules.quote_engine.context_requirements import ambientes_en_linea
+
+    mios = {c for c, _p in ambientes_en_linea(linea)}
+    if not mios:
+        return None
+    candidatos = [h for h in grupos if mios & {c for c, _p in ambientes_en_linea(lines[h])}]
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
+def _cantidad_de_opciones(linea: str) -> tuple[int, re.Match | None]:
+    """«dos opciones de mármol barato» → (2, match). La palabra→número sale de la config."""
+    from app.modules.quote_engine.context_requirements import numeros_opciones
+
+    nums = numeros_opciones()
+    if not nums:
+        return 0, None
+    pal = "|".join(re.escape(k) for k in sorted(nums, key=len, reverse=True))
+    m = re.search(rf"(?i)\b({pal})\s+opciones\s+(?:de|en)\s+", linea)
+    if not m:
+        return 0, None
+    return int(nums.get(m.group(1).lower(), 0) or 0), m
+
+
 def alternativas_por_linea(text: str) -> "Split | None":
     """Un renglón por ambiente, y alguno con «A y B» (o «A o B»): cada ambiente es lo suyo, sin pasar por la IA.
 
     «cocina de 2 x 0,60 en A y un granito blanco, isla en el mismo material que la cocina y vanitory en C y D»
     → cocina + isla en A, cocina + isla en B, vanitory en C, vanitory en D. La línea que dice «mismo material que
     la cocina» viaja con la cocina; las líneas sin material (colocación, plazo…) valen para todos.
+    Una línea con medidas que no trae material ni referencia va al grupo del mismo ambiente; nunca a las comunes.
+    «vanitory, dos opciones de mármol» se abre en dos presupuestos (el material se elige en el Paso 2).
     Devuelve None si no hay al menos un ambiente con opciones y otro renglón con material (lo demás lo resuelve
     la IA o `alternativas_split`)."""
+    from app.modules.quote_engine.context_requirements import ambiente_de_cabecera
+
     lines = number_lines(text)
     chips = chip_line_indexes(lines)
     body_idx = [i for i, l in enumerate(lines) if i not in chips and l.strip()]
@@ -273,6 +310,7 @@ def alternativas_por_linea(text: str) -> "Split | None":
     # cada línea con material encabeza su grupo; la que dice «mismo material que X» se une al grupo de X
     grupos: dict[int, list[int]] = {i: [i] for i in con_material}
     comunes: list[int] = []
+    con_medidas: list[int] = []
     for i in body_idx:
         if i in grupos:
             continue
@@ -284,26 +322,52 @@ def alternativas_por_linea(text: str) -> "Split | None":
             if dest is not None:
                 grupos[dest].append(i)
                 continue
-        if re.search(r"\d\s*(?:x|por)\s*\d|\d[\d,.]*\s*(?:m|mts|metros)\b", lines[i], re.I) and _AMB_PALABRA.match(lines[i]):
-            return None  # una pieza con medidas sin material ni referencia: no se adivina, que lo lea la IA
+        if _CON_MEDIDAS.search(lines[i]):
+            con_medidas.append(i)  # se reparte cuando ya están todas las cabeceras
+            continue
         comunes.append(i)
+    for i in con_medidas:
+        dest = _grupo_de_medidas(lines[i], grupos, lines)
+        if dest is None:
+            return None  # una pieza con medidas sin material ni ambiente claro: no se adivina, que lo lea la IA
+        grupos[dest].append(i)
     pre = "\n".join(lines[i] for i in chips)
     textos: list[str] = []
     secciones: list[Section] = []
-    for cab, idxs in grupos.items():
+    usadas: dict[str, int] = {}
+    for orden, (cab, idxs) in enumerate(grupos.items(), start=1):
         idxs = sorted(idxs)
         cad = cadenas[cab]
-        opciones = cad[2] if cad else [_menciones(lines[cab])[0][2]]
-        ini = cad[0] if cad else _menciones(lines[cab])[0][0]
-        fin = cad[1] if cad else _menciones(lines[cab])[0][1]
-        base = " + ".join(x for x in (_etiqueta_linea(lines[i]) for i in idxs) if x) or "Material"
+        mencion = _menciones(lines[cab])[0] if not cad else None
+        opciones = cad[2] if cad else [mencion[2]]
+        ini = cad[0] if cad else mencion[0]
+        fin = cad[1] if cad else mencion[1]
+        elegir = False
+        n_op, m_op = (0, None) if cad else _cantidad_de_opciones(lines[cab])
+        if n_op >= 2:
+            opciones, elegir = [opciones[0]] * n_op, True
+        amb = ambiente_de_cabecera(lines[cab], usadas)
+        etiquetas: list[str] = []
+        vistas: list[str] = []
+        for i in idxs:
+            a = amb if i == cab else ambiente_de_cabecera(lines[i], {})
+            if a and a["base"] not in vistas:
+                vistas.append(a["base"])
+                etiquetas.append(a["etiqueta"])
+        base = " + ".join(etiquetas) or "Material"
         for k, nombre in enumerate(opciones, 1):
             mat = _material_de_alternativa(lines[cab], ini, nombre) if cad else nombre
-            cuerpo = [(_reemplazar_cadena(lines[cab], ini, fin, mat) if i == cab else lines[i])
-                      for i in sorted(set(idxs) | set(comunes))]
+            linea_cab = _reemplazar_cadena(lines[cab], ini, fin, mat) if cad else lines[cab]
+            if elegir and m_op is not None:  # «dos opciones de mármol» → «en mármol»: cada presupuesto lleva UNA
+                linea_cab = linea_cab[:m_op.start()] + "en " + linea_cab[m_op.end():]
+            cuerpo = [(linea_cab if i == cab else lines[i]) for i in sorted(set(idxs) | set(comunes))]
             textos.append((pre + "\n\n" if pre else "") + "\n".join(cuerpo).strip())
-            secciones.append(Section(nombre=f"{base} opción {k}" if len(opciones) > 1 else base, material=mat,
-                                     lineas=idxs, alternativa=len(opciones) > 1))
+            secciones.append(Section(
+                nombre=f"{base} opción {k}" if len(opciones) > 1 else base, material=mat,
+                lineas=idxs, alternativa=len(opciones) > 1, elegir_material=elegir,
+                ambiente_clave=(amb or {}).get("clave", ""), ambiente_etiqueta=(amb or {}).get("etiqueta", ""),
+                ambiente_orden=orden, orden_material=k - 1, ambiente_pieza=(amb or {}).get("pieza", ""),
+            ))
     return Split(lineas=lines, chips=chips, comun=comunes, secciones=secciones, textos=textos)
 
 
@@ -314,6 +378,16 @@ class Section:
     lineas: list[int]
     # Es una opción entre materiales («en A o en B»): el cliente elige UNA, así que lleva su propio flete.
     alternativa: bool = False
+    # «dos opciones de mármol»: el brief no dice cuál; se elige en el Paso 2.
+    elegir_material: bool = False
+    # Ambiente del pedido que arma este presupuesto (clave única: «cocina», «bano», «bano-2»), con su etiqueta, su
+    # lugar en el pedido y el lugar del material dentro del ambiente. Vacío si el splitter no lo pudo saber.
+    ambiente_clave: str = ""
+    ambiente_etiqueta: str = ""
+    ambiente_orden: int = 0
+    orden_material: int = 0
+    # La palabra que usó el brief para el ambiente («Vanitory»): nombra la pieza si no trae medida.
+    ambiente_pieza: str = ""
 
 
 @dataclass
