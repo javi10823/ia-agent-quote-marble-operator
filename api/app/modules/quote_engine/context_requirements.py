@@ -355,6 +355,29 @@ def zocalo_lleva(valor: Any) -> tuple[bool, float | None]:
     return True, (float(m.group(1).replace(",", ".")) / 100 if m else None)
 
 
+ORIGEN_ZOCALO_PASO2 = "paso2:zocalo"
+
+
+def quitar_zocalo_trasero(bd: dict, sector_ids: list | None = None) -> None:
+    """Saca los zócalos que puso el Paso 2 (`origen == paso2:zocalo`) y devuelve sus m² al total del sector.
+
+    Sirve para que cambiar la respuesta («Sí, 5 cm» → «Sí, 7 cm» o «No lleva») no deje el zócalo viejo. Los zócalos
+    que trajo el brief o el operador (sin ese origen) no se tocan. Modifica `bd` en el lugar."""
+    for sector in ((bd.get("dual_read_result") or {}).get("sectores")) or []:
+        if sector_ids is not None and sector.get("id") not in sector_ids:
+            continue
+        sacado = 0.0
+        for tramo in sector.get("tramos") or []:
+            propios = [z for z in tramo.get("zocalos") or [] if isinstance(z, dict) and z.get("origen") == ORIGEN_ZOCALO_PASO2]
+            if not propios:
+                continue
+            sacado += sum(float(z.get("m2") or 0) for z in propios)
+            tramo["zocalos"] = [z for z in tramo["zocalos"] if z not in propios]
+        tot = sector.get("m2_total")
+        if sacado and isinstance(tot, dict) and isinstance(tot.get("valor"), (int, float)):
+            tot["valor"] = round(tot["valor"] - sacado, 2)
+
+
 def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | None = None) -> None:
     """Agrega el zócalo trasero (largo de la mesada × alto) a cada mesada de la tarjeta que no tenga uno.
 
@@ -379,7 +402,7 @@ def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | No
             tramo["zocalos"] = [{
                 "tipo": "zocalo", "lado": "trasero", "ml": round(float(largo), 2), "alto_m": round(alto, 3),
                 "m2": round(float(largo) * alto * qty, 2), "quantity": qty, "status": "CONFIRMADO",
-                "opus_ml": None, "sonnet_ml": None,
+                "opus_ml": None, "sonnet_ml": None, "origen": ORIGEN_ZOCALO_PASO2,
             }]
             agregado += float(largo) * alto * qty
         tot = sector.get("m2_total")
@@ -462,6 +485,7 @@ def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: l
             continue
         lleva, alto = zocalo_lleva(r["zocalo"])
         textos.append(f"{a['etiqueta']}: " + ("Sí" + (f", {round(alto * 100)} cm" if alto else "") if lleva else "No lleva"))
+        quitar_zocalo_trasero(bd, sector_ids=a["sector_ids"])  # cambiar la respuesta no deja el zócalo viejo
         if lleva:
             aplicar_zocalo_trasero(bd, alto, sector_ids=a["sector_ids"])
     if textos:

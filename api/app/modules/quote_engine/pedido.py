@@ -487,6 +487,39 @@ def _quitar_aviso_sin_medida(bd: dict) -> None:
         pend["assumptions"] = [a for a in pend["assumptions"] if not (isinstance(a, dict) and a.get("field") == "Piezas sin medida")]
 
 
+def aviso_del_pedido(q: Any, familia: list[Any]) -> str:
+    """Qué es ESTE presupuesto dentro del pedido, armado con su ambiente y los presupuestos hermanos reales.
+
+    «Cocina + Isla en Silestone Blanco Norte. Otra opción de material: Granito Blanco Dallas. Otros ambientes del
+    pedido: Baño (2 opciones).» Vacío si el presupuesto está solo en el pedido (o si no es de la vista por ambiente)."""
+    amb = ambiente_de(q)
+    if not amb:
+        return ""
+    con = ordenar([x for x in familia if ambiente_de(x)])
+    if len(con) < 2:
+        return ""
+
+    def _mat(x: Any) -> str:
+        m = (getattr(x, "material", None) or "").strip()
+        if not m or (ambiente_de(x) or {}).get("elegir_material"):
+            return ""
+        return " ".join(w.capitalize() if w.isalpha() else w for w in m.split()) if m.isupper() else m
+
+    nombres = " + ".join(a["etiqueta"] for a in ambientes_del_quote(q.quote_breakdown or {})) or amb.get("etiqueta") or amb["clave"]
+    partes = [f"{nombres} en {_mat(q)}" if _mat(q) else nombres]
+    otras = [m for x in con if x.id != q.id and (ambiente_de(x) or {})["clave"] == amb["clave"] and (m := _mat(x))]
+    if otras:
+        partes.append(("Otra opción de material: " if len(otras) == 1 else "Otras opciones de material: ") + ", ".join(otras))
+    grupos: dict[str, list[Any]] = {}
+    for x in con:
+        if (ambiente_de(x) or {})["clave"] != amb["clave"]:
+            grupos.setdefault(ambiente_de(x)["clave"], []).append(x)
+    if grupos:
+        etiquetas = [f"{ambiente_de(g[0]).get('etiqueta') or k}" + (f" ({len(g)} opciones)" if len(g) > 1 else "") for k, g in grupos.items()]
+        partes.append("Otros ambientes del pedido: " + ", ".join(etiquetas))
+    return ". ".join(partes) + "."
+
+
 # ═══ Confirmar el pedido ═══
 
 def _proxy(q: Any, cols: dict | None = None, bd: dict | None = None):
@@ -573,6 +606,11 @@ def faltantes_del_pedido(pedido: dict) -> list[dict]:
                 _add(p, amb, f.get("campo"), f["code"], f["mensaje"])
             if p["material_estado"] != "ok" and not any(f["campo"] == "material" for f in p["faltantes"]):
                 _add(p, propias[0]["clave"], "material", "material_" + p["material_estado"], p["nota"] or "Falta elegir el material")
+        for d in e["dudas"]:  # el borde con opción necesita el largo de una mesada: sin medida no se inventa el ml
+            if d["servicio"] == "borde" and efecto_borde(d["valor"]) and not any(p["largo_m"] and not p["falta_medida"] for p in e["piezas"]):
+                for p in e["presupuestos"]:
+                    _add(p, e["clave"], "borde", "falta_medida_borde",
+                         f"Falta la medida de la mesada de {e['etiqueta'].lower()} para calcular los metros del {str(d['valor']).lower()}")
         for d in e["dudas"]:  # una duda sin contestar bloquea aunque `faltantes()` no la pida (el borde, el anafe de un quincho)
             if d["valor"] is None:
                 for p in e["presupuestos"]:
@@ -581,14 +619,43 @@ def faltantes_del_pedido(pedido: dict) -> list[dict]:
     return out
 
 
-def aplicar_borde(bd: dict, ambientes: list[dict], spa: dict) -> None:
-    """El borde contestado (frentín / regrueso / faldón) → marcas del cálculo (`bd["frentin"]`, `bd["regrueso"]`) y
-    `sector["borde"]` en los sectores de ESE ambiente. Qué opción activa qué marca sale de la config (`borde_efectos`).
+ORIGEN_BORDE = "paso2:borde"
 
-    Se activa lo elegido; lo que ningún ambiente eligió queda en falso salvo que el pedido ya lo traiga. Los metros y
-    el alto no se preguntan acá: salen de las piezas del despiece. Modifica `bd` en el lugar."""
+
+def efecto_borde(valor: Any) -> str | None:
+    """«Regrueso» → "regrueso"; «Frentín» / «Faldón» → "frentin"; «No lleva» o vacío → None. Sale de `borde_efectos`."""
     efectos = {str(k).lower(): v for k, v in (contexto_por_ambiente_config().get("borde_efectos") or {}).items()}
-    marcas = set(efectos.values())
+    return None if _vacio(valor) else efectos.get(str(valor).strip().lower())
+
+
+def _alto_borde(marca: str) -> float:
+    from app.core import company_config
+
+    if marca == "regrueso":
+        return company_config.regrueso_alto_m()
+    return float(company_config.get("measurements.default_faldon_height", 0.05) or 0.05)
+
+
+def _largo_tramo(t: dict) -> float:
+    v = t.get("largo_m")
+    v = v.get("valor") if isinstance(v, dict) else v
+    try:
+        return float(v) if v not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def aplicar_borde(bd: dict, ambientes: list[dict], spa: dict) -> None:
+    """El borde contestado (frentín / regrueso / faldón) → piezas del despiece + marcas del cálculo.
+
+    Por cada ambiente que contestó, en SUS sectores: se sacan las piezas que había puesto el Paso 2 antes
+    (`origen == paso2:borde`, así cambiar la respuesta no deja piezas viejas) y, si eligió regrueso o frentín/faldón,
+    cada mesada recibe su pieza en `tramo["regrueso"]` / `tramo["frentin"]` con `ml` = el largo de la mesada (el frente)
+    y el alto de la config (`alto_por_defecto`). «No lleva» no crea nada. Las marcas (`bd["regrueso"]`,
+    `bd["regrueso_ml"]`, `bd["frentin"]`, `bd["frentin_ml"]`) salen de la suma de esas piezas, así el cálculo no cobra
+    «1 ml por defecto». Qué opción activa qué marca sale de la config (`borde_efectos`). Si la mesada no tiene largo
+    no se inventa nada (el pedido ya lo bloquea con `falta_medida_borde`). Modifica `bd` en el lugar."""
+    marcas = set((contexto_por_ambiente_config().get("borde_efectos") or {}).values())
     if not marcas:
         return
     respondio = False
@@ -599,16 +666,39 @@ def aplicar_borde(bd: dict, ambientes: list[dict], spa: dict) -> None:
         if _vacio(borde):
             continue
         respondio = True
-        marca = efectos.get(str(borde).strip().lower())
-        if marca:
-            activas.add(marca)
+        marca = efecto_borde(borde)
         for sid in a["sector_ids"]:
-            if sid in sectores:
-                sectores[sid]["borde"] = borde
+            sec = sectores.get(sid)
+            if sec is None:
+                continue
+            sec["borde"] = borde
+            for t in sec.get("tramos") or []:
+                for m in marcas:
+                    t[m] = [x for x in t.get(m) or [] if not (isinstance(x, dict) and x.get("origen") == ORIGEN_BORDE)]
+                largo = _largo_tramo(t)
+                if not marca or t.get("_derived") or largo <= 0:
+                    continue
+                item = {"lado": "frente", "ml": round(largo, 2), "alto_m": round(_alto_borde(marca), 3), "alto_por_defecto": True,
+                        "status": "CONFIRMADO", "origen": ORIGEN_BORDE, "opcion": str(borde)}
+                if isinstance(t.get("quantity"), int) and t["quantity"] > 1:
+                    item["quantity"] = t["quantity"]
+                t.setdefault(marca, []).append(item)
+                activas.add(marca)
     if not respondio:
         return
+    previas = set(bd.get("borde_paso2_marcas") or [])
     for m in marcas:
+        total = round(sum(float(x.get("ml") or 0) * int(x.get("quantity") or 1) for s_ in sectores.values()
+                          for t in s_.get("tramos") or [] for x in t.get(m) or [] if isinstance(x, dict)), 2)
         if m in activas:
             bd[m] = True
+            bd[f"{m}_ml"] = total
+        elif m in previas:  # lo había puesto el Paso 2 y ya no: se apaga (lo que traía el pedido por otro lado se respeta)
+            bd[m] = total > 0
+            if total > 0:
+                bd[f"{m}_ml"] = total
+            else:
+                bd.pop(f"{m}_ml", None)
         elif not bd.get(m):
             bd[m] = False
+    bd["borde_paso2_marcas"] = sorted(activas)

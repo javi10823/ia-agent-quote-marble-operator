@@ -530,6 +530,25 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                     "edited": False,
                     **_review_fields(None),
                 })
+            for idx, r in enumerate(tramo.get("regrueso") or []):  # el regrueso del Paso 2 también se ve en el despiece
+                try:
+                    r_ml = float(r.get("ml"))
+                    r_alto = float(r.get("alto_m"))
+                except (TypeError, ValueError):
+                    continue
+                r_lado = str(r.get("lado") or "").strip() or "frente"
+                pieces.append({
+                    "id": f"{tramo_id}-r{idx + 1}",
+                    "type": "regrueso",
+                    "label": str(r.get("nombre") or "").strip() or f"Regrueso {r_lado}",
+                    "width_mm": round(r_ml * 1000, 2),
+                    "depth_mm": round(r_alto * 1000, 2),
+                    "quantity": max(1, int(r.get("quantity") or 1)) if str(r.get("quantity") or 1).isdigit() else 1,
+                    "options": {},
+                    "origin": "EDITADO" if r.get("_manual") else "IA",
+                    "edited": False,
+                    **_review_fields(None),
+                })
     return pieces
 
 
@@ -1093,7 +1112,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         pieces=[PieceSchema(**p) for p in pieces],
         status="done",
         timeline=[],
-        warnings=plan_warnings(dual_read),
+        warnings=plan_warnings(dual_read, await _aviso_pedido(db, quote)),
         summary=_resumen_despiece(dual_read, quote, breakdown),
         alertas=alertas,
     )
@@ -1119,6 +1138,16 @@ def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
     except Exception:
         logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)
         return []
+
+
+async def _aviso_pedido(db: AsyncSession, quote) -> str | None:
+    """Aviso del pedido por ambiente para el despiece de `quote`; None si es de la vista vieja (sigue el aviso de siempre)."""
+    from app.modules.quote_engine.pedido import ambiente_de, aviso_del_pedido
+
+    if not ambiente_de(quote):
+        return None
+    _raiz, familia = await _familia_del_pedido(db, quote)
+    return aviso_del_pedido(quote, familia)
 
 
 def _contexto_del_presupuesto(material, localidad, breakdown) -> dict:
@@ -1155,6 +1184,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     if error:
         code = 404 if error == "pieza_no_encontrada" else 422
         raise HTTPException(status_code=code, detail=error)
+    aviso_pedido = await _aviso_pedido(db, quote)  # antes del commit: después el objeto queda vencido
     reverting = is_paso2_confirmed(bd)
     from app.modules.quote_engine.calc_edit import active_edits
     had_manual_edits = reverting and bool(active_edits(bd))
@@ -1178,7 +1208,8 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     pieces = _serialize_dual_read_to_pieces(dr)
     alertas = _alertas_vigia(dr, quote, new_bd)
     resp = PieceListResponse(
-        pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
+        pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[],
+        warnings=plan_warnings(dr, aviso_pedido),
         summary=_resumen_despiece(dr, quote, bd), alertas=alertas,
     )
     await _marca_vigia(db, quote_id, alertas)

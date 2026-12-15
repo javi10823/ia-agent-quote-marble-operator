@@ -48,7 +48,9 @@ def zocalo_review_reason(zocalo: dict) -> str | None:
     return _REASONS.get(zocalo.get("status") or "")
 
 
-def plan_warnings(dual_read: dict | None) -> list[str]:
+def plan_warnings(dual_read: dict | None, pedido_aviso: str | None = None) -> list[str]:
+    """`pedido_aviso`: el aviso de un pedido por ambiente (`pedido.aviso_del_pedido`). Si viene (aunque sea vacío), reemplaza
+    al de «otros presupuestos» de la tarjeta, que cuenta ambientes como si fueran materiales."""
     from app.modules.quote_engine.vision_cotas import area_warning
 
     warnings = [NO_TEXT_WARNING] if (dual_read or {}).get("sin_texto_en_plano") else []
@@ -56,15 +58,18 @@ def plan_warnings(dual_read: dict | None) -> list[str]:
     if area:
         warnings.append(area)
     warnings.extend(_otros_materiales_warnings(dual_read))
-    warnings.extend(_otros_presupuestos_warnings(dual_read))
+    warnings.extend(_otros_presupuestos_warnings(dual_read, por_ambiente=pedido_aviso is not None))
+    if pedido_aviso:
+        warnings.append(pedido_aviso)
     return warnings
 
 
-def _otros_presupuestos_warnings(dual_read: dict | None) -> list[str]:
-    """El brief pedía varios materiales: se armó un presupuesto por material."""
+def _otros_presupuestos_warnings(dual_read: dict | None, por_ambiente: bool = False) -> list[str]:
+    """El brief pedía varios materiales: se armó un presupuesto por material. En un pedido por ambiente el aviso lo
+    arma `aviso_del_pedido` con los presupuestos reales: acá no se cuenta nada."""
     dr = dual_read or {}
     out = []
-    otros = dr.get("otros_presupuestos") or []
+    otros = [] if por_ambiente else (dr.get("otros_presupuestos") or [])
     if otros:
         nombres = ", ".join(str(o.get("material") or o.get("nombre")) for o in otros)
         n = len(otros)
