@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request, UploadFile, File, Form, HTTPException, Query
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import delete as sql_delete, select, update
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
@@ -32,6 +32,10 @@ from app.modules.quote_engine.piece_review import (
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    PedidoMaterialIn,
+    PedidoMedidaIn,
+    PedidoPatchRequest,
+    PedidoPresupuestoPatch,
     ContextAmbientesRequest,
     ContextConfirmRequest,
     DespieceFeedbackRequest,
@@ -1551,6 +1555,200 @@ async def get_pedido(quote_id: str, db: AsyncSession = Depends(get_db)):
         return {"vista": "vieja"}
     raiz, familia = await _familia_del_pedido(db, quote)
     return armar_pedido(familia, raiz)
+
+
+async def _pedido_del_quote(db: AsyncSession, quote_id: str):
+    """(quote, raíz, familia) de un presupuesto del pedido por ambiente; 404 si no existe, 409 si es de la vista vieja."""
+    from app.modules.quote_engine.pedido import ambiente_de
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if not ambiente_de(quote):
+        raise HTTPException(status_code=409, detail={"code": "pedido_sin_ambientes"})
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return quote, raiz, familia
+
+
+async def _pedido_actual(db: AsyncSession, quote_id: str, extra: dict | None = None) -> dict:
+    """El pedido tal como quedó en la base (se vuelve a leer: los cambios van por UPDATE y no por el ORM)."""
+    from app.modules.quote_engine.pedido import armar_pedido
+
+    db.expire_all()
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one()
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return {**armar_pedido(familia, raiz), **(extra or {})}
+
+
+def _pedido_http(e) -> HTTPException:
+    return HTTPException(status_code=e.status, detail={"code": e.code, **e.extra})
+
+
+@router.patch("/quotes/{quote_id}/pedido")
+async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession = Depends(get_db)):
+    """Guarda el borrador del Paso 2 al tocar (sin confirmar ni calcular).
+
+    `datos` va a TODOS los presupuestos del pedido. Las respuestas de un ambiente van solo a los presupuestos de ESE
+    ambiente: lo del segundo baño no toca al primero. Devuelve el pedido."""
+    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        cambios_bd: dict[str, dict] = {}
+        cambios_cols: dict[str, dict] = {}
+        if body.datos is not None:
+            d = body.datos.model_dump(exclude_unset=True)
+            for qid, c in aplicar_datos(familia, d).items():
+                cambios_bd[qid], cambios_cols[qid] = c["bd"], c["cols"]
+        if body.ambientes:
+            pedido = armar_pedido(familia, raiz)
+            for a in body.ambientes:
+                ent = entrada_de(pedido, a.clave)
+                for qid, bd in aplicar_respuestas(familia, ent, a.respuestas).items():
+                    # si dos ambientes del mismo presupuesto (cocina e isla) cambian a la vez, se suman
+                    base = cambios_bd.get(qid)
+                    if base is None:
+                        cambios_bd[qid] = bd
+                    else:
+                        base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+    except PedidoError as e:
+        raise _pedido_http(e)
+    for qid, bd in cambios_bd.items():
+        await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd, **cambios_cols.get(qid, {})))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
+
+
+@router.post("/quotes/{quote_id}/pedido/ambientes/{clave}/materiales")
+async def agregar_materiales_pedido(quote_id: str, clave: str, body: PedidoMaterialIn, db: AsyncSession = Depends(get_db)):
+    """Suma materiales a un ambiente: `material` (uno del catálogo) o `copiar_de` (agrega los que le faltan de otro ambiente).
+
+    Cada material es un presupuesto más de ESE ambiente, con las mismas piezas. Devuelve el pedido."""
+    from app.modules.agent.material_siblings import clonar_para_materiales
+    from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion, contexto_por_ambiente_config
+    from app.modules.quote_engine.material_resolver import resolver_material
+    from app.modules.quote_engine.pedido import (
+        PedidoError, ambiente_de, armar_pedido, entrada_de, materiales_a_copiar, quotes_del_grupo,
+    )
+
+    if bool(body.material) == bool(body.copiar_de):
+        raise HTTPException(status_code=422, detail={"code": "material_o_copiar_de"})
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    pedido = armar_pedido(familia, raiz)
+    try:
+        ent = entrada_de(pedido, clave)
+        propios = quotes_del_grupo(familia, ent["grupo"])
+        if body.material:
+            r = resolver_material(body.material)
+            if not (r["confiable"] and r["nombre"]) or _parece_lista_o_descripcion(body.material):
+                raise PedidoError("material_no_en_catalogo", 422, material=body.material,
+                                  opciones=[c["nombre"] for c in r["candidatos"]])
+            nuevos = [r["nombre"]]
+        else:
+            nuevos = materiales_a_copiar(familia, entrada_de(pedido, body.copiar_de)["grupo"], ent["grupo"])
+        tope = int(contexto_por_ambiente_config().get("max_materiales_por_ambiente") or 6)
+        if len(propios) + len(nuevos) > tope:
+            raise PedidoError("demasiados_materiales", 422, maximo=tope)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    creados = await clonar_para_materiales(db, propios[0], nuevos, ambiente=ambiente_de(propios[0]))
+    await db.commit()
+    return await _pedido_actual(db, quote_id, {"creados": creados})
+
+
+@router.patch("/quotes/{quote_id}/pedido/presupuestos/{qid}")
+async def elegir_material_pedido(quote_id: str, qid: str, body: PedidoPresupuestoPatch, db: AsyncSession = Depends(get_db)):
+    """Elige el material de un presupuesto del pedido que lo tenía que elegir («dos opciones de mármol»)."""
+    from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion
+    from app.modules.quote_engine.material_resolver import resolver_material
+    from app.modules.quote_engine.pedido import ambiente_de, quotes_del_grupo
+    from app.modules.quote_engine.text_parser import _same_material
+
+    _q, _raiz, familia = await _pedido_del_quote(db, quote_id)
+    destino = next((x for x in familia if x.id == qid), None)
+    if destino is None or not ambiente_de(destino):
+        raise HTTPException(status_code=404, detail={"code": "presupuesto_no_encontrado"})
+    r = resolver_material(body.material)
+    if not (r["confiable"] and r["nombre"]) or _parece_lista_o_descripcion(body.material):
+        raise HTTPException(status_code=422, detail={"code": "material_no_en_catalogo", "material": body.material,
+                                                     "opciones": [c["nombre"] for c in r["candidatos"]]})
+    amb = ambiente_de(destino)
+    if any(x.id != qid and x.material and _same_material(r["nombre"], x.material) and not (ambiente_de(x) or {}).get("elegir_material")
+           for x in quotes_del_grupo(familia, amb["clave"])):
+        raise HTTPException(status_code=409, detail={"code": "material_repetido", "material": r["nombre"]})
+    bd = dict(destino.quote_breakdown or {})
+    bd["ambiente"] = {k: v for k, v in amb.items() if k != "elegir_material"}
+    bd["material_name"] = r["nombre"]
+    ctx = bd.get("context_analysis_pending")
+    if ctx:
+        from app.modules.agent.material_siblings import _contexto_con_material
+        bd["context_analysis_pending"] = _contexto_con_material(ctx, r["nombre"])
+    await db.execute(update(Quote).where(Quote.id == qid).values(material=r["nombre"], quote_breakdown=bd))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
+
+
+@router.delete("/quotes/{quote_id}/pedido/presupuestos/{qid}")
+async def borrar_presupuesto_pedido(quote_id: str, qid: str, db: AsyncSession = Depends(get_db)):
+    """Quita UN presupuesto (un material) del pedido. No es el DELETE del presupuesto: ese borra toda la familia.
+
+    Nunca el último de su ambiente ni uno ya generado/enviado. Si era la raíz, la más vieja de las que quedan
+    pasa a serlo (el response trae `raiz_id`, y `quote_id_actual` es un presupuesto que sigue existiendo)."""
+    from app.modules.quote_engine.pedido import PedidoError, nueva_raiz, puede_borrarse
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        q = puede_borrarse(familia, qid)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    restantes = [x for x in familia if x.id != qid]
+    import shutil
+    from app.core.static import OUTPUT_DIR
+    if (OUTPUT_DIR / q.id).exists():
+        try:
+            shutil.rmtree(OUTPUT_DIR / q.id)
+        except Exception as ex:
+            logging.warning(f"No se pudieron borrar los archivos de {q.id}: {ex}")
+    from app.modules.quote_engine.casos_ia import borrar_caso
+    await borrar_caso(db, q.id)
+    from app.models.gmail_message import GmailMessage
+    await db.execute(update(GmailMessage).where(GmailMessage.quote_id == q.id).values(status="nuevo", quote_id=None))
+    # Si era la raíz, los demás se re-enlazan a la más vieja que queda. Solo se toca el parentesco de los que sobran.
+    if q.id == raiz or any(x.parent_quote_id == q.id for x in restantes):
+        nueva = nueva_raiz(restantes)
+        await db.execute(update(Quote).where(Quote.id == nueva.id).values(parent_quote_id=None))
+        for x in restantes:
+            if x.id != nueva.id:
+                await db.execute(update(Quote).where(Quote.id == x.id).values(parent_quote_id=nueva.id))
+    # Los avisos del despiece («hay otros presupuestos…») ya no nombran al que se fue.
+    for x in restantes:
+        dr = (x.quote_breakdown or {}).get("dual_read_result")
+        if isinstance(dr, dict) and any(o.get("id") == q.id for o in dr.get("otros_presupuestos") or [] if isinstance(o, dict)):
+            bd = dict(x.quote_breakdown)
+            bd["dual_read_result"] = {**dr, "otros_presupuestos": [o for o in dr["otros_presupuestos"] if o.get("id") != q.id]}
+            await db.execute(update(Quote).where(Quote.id == x.id).values(quote_breakdown=bd))
+    await db.execute(sql_delete(Quote).where(Quote.id == q.id))
+    await db.commit()
+    actual = quote_id if quote_id != q.id else restantes[0].id
+    return await _pedido_actual(db, actual, {"eliminado": q.id, "quote_id_actual": actual})
+
+
+@router.post("/quotes/{quote_id}/pedido/ambientes/{clave}/medidas")
+async def cargar_medida_pedido(quote_id: str, clave: str, body: PedidoMedidaIn, db: AsyncSession = Depends(get_db)):
+    """Carga largo × ancho de una pieza que el pedido nombró sin medida; entra a TODOS los presupuestos del ambiente
+    (llevan las mismas piezas) y deja de ser un pendiente. Devuelve el pedido."""
+    from app.modules.quote_engine.pedido import PedidoError, armar_pedido, completar_medida, entrada_de
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        ent = entrada_de(armar_pedido(familia, raiz), clave)
+        cambios = completar_medida(familia, ent, body.descripcion, body.largo_mm, body.ancho_mm)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    for qid, bd in cambios.items():
+        await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
 
 
 @router.get("/quotes/{quote_id}/compare/pdf")

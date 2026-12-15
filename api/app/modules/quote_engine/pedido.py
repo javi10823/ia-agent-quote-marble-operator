@@ -277,3 +277,211 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
         "pendientes_total": sum(e["pendientes"] for e in entradas) + len(datos_pend),
         "datos": datos, "ambientes": entradas, "sin_ambiente": sin,
     }
+
+
+# ═══ Escrituras del borrador (PATCH / materiales / DELETE / medidas) ═══
+# Todo lo que sigue es lógica pura sobre los presupuestos ya cargados: devuelve los cambios y el router los guarda.
+# Regla de oro: lo contestado en un ambiente se escribe SOLO en los presupuestos de ese ambiente del pedido.
+# Nunca por la clave de la config («bano») hacia otros ambientes: dos baños no se pisan.
+
+
+class PedidoError(Exception):
+    """Error de validación del pedido: `code` y `status` HTTP para el router."""
+
+    def __init__(self, code: str, status: int = 422, **extra: Any):
+        super().__init__(code)
+        self.code, self.status, self.extra = code, status, extra
+
+
+def entrada_de(pedido: dict, clave: str) -> dict:
+    ent = next((a for a in pedido.get("ambientes") or [] if a["clave"] == clave), None)
+    if ent is None:
+        raise PedidoError("ambiente_no_encontrado", 404, clave=clave)
+    return ent
+
+
+def quotes_del_grupo(quotes: list[Any], grupo: str) -> list[Any]:
+    return ordenar([q for q in quotes if (ambiente_de(q) or {}).get("clave") == grupo])
+
+
+def _bool_anafe(v: Any) -> bool:
+    return v is True or str(v).strip().lower() in ("sí", "si", "true", "1")
+
+
+def validar_respuestas(entrada: dict, respuestas: dict) -> dict:
+    """Respuestas de un ambiente → lo que se guarda en `servicios_por_ambiente[sub]`. None borra la respuesta.
+
+    Solo se aceptan las dudas que el ambiente pregunta y valores de sus opciones (config)."""
+    dudas = {d["servicio"]: d for d in entrada["dudas"]}
+    out: dict = {}
+    for srv, v in respuestas.items():
+        if srv not in dudas:
+            raise PedidoError("duda_no_corresponde", 422, campo=srv, ambiente=entrada["clave"])
+        if v is None or (isinstance(v, str) and not v.strip()):
+            out[srv] = None
+            continue
+        if srv == "anafe":
+            if not (isinstance(v, bool) or str(v).strip().lower() in ("sí", "si", "no", "true", "false")):
+                raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v)
+            out[srv] = _bool_anafe(v)
+            continue
+        ops = {str(o).lower(): o for o in dudas[srv]["opciones"]}
+        if str(v).strip().lower() not in ops:
+            raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v, opciones=list(ops.values()))
+        out[srv] = ops[str(v).strip().lower()]
+    return out
+
+
+def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> dict[str, dict]:
+    """Escribe las respuestas en `servicios_por_ambiente[sub]` de los presupuestos del GRUPO de la entrada.
+
+    Devuelve {quote_id: nuevo quote_breakdown}; los de otros ambientes no se tocan."""
+    nuevos = validar_respuestas(entrada, respuestas)
+    sub = entrada["sub_ambiente"]
+    cambios: dict[str, dict] = {}
+    for q in quotes_del_grupo(quotes, entrada["grupo"]):
+        bd = dict(q.quote_breakdown or {})
+        spa = {k: dict(v) for k, v in (bd.get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}
+        actual = spa.setdefault(sub, {})
+        for k, v in nuevos.items():
+            if v is None:
+                actual.pop(k, None)
+            else:
+                actual[k] = v
+        if not actual:
+            spa.pop(sub, None)
+        bd["servicios_por_ambiente"] = spa
+        cambios[q.id] = bd
+    return cambios
+
+
+def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
+    """Datos generales del pedido → columnas y breakdown de TODOS los presupuestos con ambiente.
+
+    Devuelve {quote_id: {"cols": {...}, "bd": {...}}}. La obra: si la escribe el operador queda «editada» (o «de la
+    plantilla» si es exactamente `{cliente} - {localidad}`); si no la tocó y venía de la plantilla, se recalcula con el
+    cliente y la localidad nuevos."""
+    out: dict[str, dict] = {}
+    for q in ordenar([q for q in quotes if ambiente_de(q)]):
+        bd = dict(q.quote_breakdown or {})
+        cols: dict = {}
+        cliente_actual = getattr(q, "client_name", None)
+        loc_actual = getattr(q, "localidad", None) or bd.get("localidad")
+        if datos.get("cliente") is not None:
+            cols["client_name"] = str(datos["cliente"]).strip()
+        if datos.get("telefono") is not None:
+            cols["client_phone"] = str(datos["telefono"]).strip() or None
+        if datos.get("email") is not None:
+            cols["client_email"] = str(datos["email"]).strip() or None
+        if datos.get("localidad") is not None:
+            loc = str(datos["localidad"]).strip()
+            cols["localidad"] = loc or None
+            bd["localidad"] = loc
+        if datos.get("plazo") is not None:
+            bd["plazo"] = str(datos["plazo"]).strip()
+        cliente_nuevo = cols.get("client_name", cliente_actual)
+        loc_nueva = cols["localidad"] if "localidad" in cols else loc_actual
+        obra = datos.get("obra")
+        if obra is not None:
+            valor = str(obra.get("valor") if isinstance(obra, dict) else obra or "").strip()
+            origen = obra.get("origen") if isinstance(obra, dict) else "editado"
+            bd["project_source"] = ("inferred" if origen == "cliente_localidad" and valor == obra_por_defecto(cliente_nuevo, loc_nueva)
+                                    else "edited")
+            cols["project"] = valor
+        elif ("client_name" in cols or "localidad" in cols) and bd.get("project_source") == "inferred":
+            if getattr(q, "project", None) in (None, "", obra_por_defecto(cliente_actual, loc_actual)):
+                nueva = obra_por_defecto(cliente_nuevo, loc_nueva)
+                if nueva:
+                    cols["project"] = nueva
+        out[q.id] = {"cols": cols, "bd": bd}
+    return out
+
+
+def siguiente_orden_material(quotes: list[Any], grupo: str) -> int:
+    return max([int((ambiente_de(q) or {}).get("orden_material") or 0) for q in quotes_del_grupo(quotes, grupo)] + [-1]) + 1
+
+
+def materiales_a_copiar(quotes: list[Any], origen: str, destino: str) -> list[str]:
+    """Materiales del ambiente `origen` que el ambiente `destino` todavía no tiene («Usar los de…» AGREGA los que faltan).
+
+    Los presupuestos que todavía tienen que elegir su material no se copian: no hay nada que copiar."""
+    from app.modules.quote_engine.text_parser import _same_material
+
+    propios = [q.material for q in quotes_del_grupo(quotes, destino) if q.material]
+    out: list[str] = []
+    for q in quotes_del_grupo(quotes, origen):
+        if not q.material or (ambiente_de(q) or {}).get("elegir_material"):
+            continue
+        if any(_same_material(q.material, y) for y in propios + out):
+            continue
+        out.append(q.material)
+    return out
+
+
+def nueva_raiz(restantes: list[Any]) -> Any | None:
+    """Si se borra la raíz del pedido, la más vieja de las que quedan pasa a ser la raíz."""
+    if not restantes:
+        return None
+    return min(restantes, key=lambda q: (getattr(q, "created_at", None) is None, str(getattr(q, "created_at", "") or ""), str(q.id)))
+
+
+def puede_borrarse(quotes: list[Any], qid: str) -> Any:
+    """El presupuesto a borrar, o PedidoError. Nunca el último de su ambiente; nunca uno ya generado o enviado."""
+    q = next((x for x in quotes if x.id == qid), None)
+    if q is None:
+        raise PedidoError("presupuesto_no_encontrado", 404)
+    amb = ambiente_de(q)
+    if amb is None:
+        raise PedidoError("presupuesto_sin_ambiente", 409)
+    if str(getattr(getattr(q, "status", None), "value", getattr(q, "status", ""))) in ("validated", "sent"):
+        raise PedidoError("presupuesto_generado", 409)
+    if len(quotes_del_grupo(quotes, amb["clave"])) <= 1:
+        raise PedidoError("ultimo_del_ambiente", 409, ambiente=amb["clave"])
+    return q
+
+
+def completar_medida(quotes: list[Any], entrada: dict, descripcion: str, largo_mm: float, ancho_mm: float) -> dict[str, dict]:
+    """«Falta la medida» → se carga largo × ancho en cada presupuesto del ambiente (todos llevan las mismas piezas).
+
+    La pieza sale de `piezas_sin_medida` y entra como tramo al sector de ESE ambiente. Devuelve {quote_id: bd nuevo}."""
+    import copy
+
+    from app.modules.quote_engine.piece_edit import add_piece
+
+    if not (largo_mm and largo_mm > 0 and ancho_mm and ancho_mm > 0):
+        raise PedidoError("medida_invalida", 422)
+    pieza_ok = next((p for p in entrada["piezas"] if p["falta_medida"] and p["descripcion"].strip().lower() == descripcion.strip().lower()), None)
+    if pieza_ok is None:
+        raise PedidoError("pieza_sin_medida_no_encontrada", 404, descripcion=descripcion)
+    nombre = pieza_ok["descripcion"]
+    sub = entrada["sub_ambiente"]
+    cambios: dict[str, dict] = {}
+    for q in quotes_del_grupo(quotes, entrada["grupo"]):
+        bd = copy.deepcopy(q.quote_breakdown or {})
+        dr = bd.get("dual_read_result") or {}
+        ids = next((a["sector_ids"] for a in ambientes_del_quote(bd) if a["clave"] == sub), None)
+        sector = next((s for s in dr.get("sectores") or [] if isinstance(s, dict) and s.get("id") in (ids or [])), None)
+        if sector is None or nombre not in (sector.get("piezas_sin_medida") or []):
+            continue
+        _id, err = add_piece({"sectores": [sector]}, {"type": "encimera", "label": nombre, "width_mm": largo_mm,
+                                                       "depth_mm": ancho_mm, "quantity": 1})
+        if err:
+            raise PedidoError(err, 422)
+        sector["piezas_sin_medida"] = [p for p in sector["piezas_sin_medida"] if p != nombre]
+        if not sector["piezas_sin_medida"]:
+            sector.pop("piezas_sin_medida")
+        m2 = round(sum(float((t.get("m2") or {}).get("valor") or 0) for t in sector.get("tramos") or []), 2)
+        sector["m2_total"] = {"valor": m2, "status": "CONFIRMADO", "opus": None, "sonnet": None}
+        dr["sin_medida"] = [p for p in dr.get("sin_medida") or [] if p != nombre]
+        if not dr["sin_medida"]:
+            dr["m2_warning"] = None
+            _quitar_aviso_sin_medida(bd)
+        bd["dual_read_result"] = dr
+        cambios[q.id] = bd
+    return cambios
+
+
+def _quitar_aviso_sin_medida(bd: dict) -> None:
+    pend = bd.get("context_analysis_pending")
+    if isinstance(pend, dict) and isinstance(pend.get("assumptions"), list):
+        pend["assumptions"] = [a for a in pend["assumptions"] if not (isinstance(a, dict) and a.get("field") == "Piezas sin medida")]

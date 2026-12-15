@@ -163,6 +163,51 @@ class ContextAmbientesRequest(BaseModel):
     ambientes: list[AmbienteServiciosIn] = Field(..., max_length=12)
 
 
+class PedidoObraIn(BaseModel):
+    valor: str = Field(..., max_length=500)
+    origen: Optional[str] = Field(None, pattern=r"^(cliente_localidad|editado|brief)$")
+
+
+class PedidoDatosIn(BaseModel):
+    """Datos generales del pedido (se guardan en TODOS sus presupuestos). `obra` puede ser un texto (queda «editada»)
+    o {valor, origen}; con origen «cliente_localidad» y el valor de la plantilla sigue siendo la obra por defecto."""
+    cliente: Optional[str] = Field(None, max_length=500)
+    telefono: Optional[str] = Field(None, max_length=100)
+    email: Optional[str] = Field(None, max_length=200)
+    localidad: Optional[str] = Field(None, max_length=200)
+    plazo: Optional[str] = Field(None, max_length=200)
+    obra: Optional[PedidoObraIn | str] = None
+
+
+class PedidoAmbienteIn(BaseModel):
+    """Respuestas de UN ambiente del riel (`clave` = la del GET /pedido): pileta, zocalo, anafe, borde. null borra."""
+    clave: str = Field(..., max_length=60)
+    respuestas: dict[str, Optional[str | bool]] = Field(..., max_length=6)
+
+
+class PedidoPatchRequest(BaseModel):
+    datos: Optional[PedidoDatosIn] = None
+    ambientes: Optional[list[PedidoAmbienteIn]] = Field(None, max_length=20)
+
+
+class PedidoMaterialIn(BaseModel):
+    """Agrega material(es) a un ambiente: `material` (uno del catálogo) o `copiar_de` (clave de otro ambiente)."""
+    material: Optional[str] = Field(None, max_length=500)
+    copiar_de: Optional[str] = Field(None, max_length=60)
+
+
+class PedidoPresupuestoPatch(BaseModel):
+    """Elige el material de un presupuesto que lo tiene que elegir («dos opciones de mármol»)."""
+    material: str = Field(..., min_length=1, max_length=500)
+
+
+class PedidoMedidaIn(BaseModel):
+    """Carga la medida de una pieza que el pedido nombró sin medida (largo × ancho, en mm)."""
+    descripcion: str = Field(..., min_length=1, max_length=200)
+    largo_mm: float = Field(..., gt=0, le=20000)
+    ancho_mm: float = Field(..., gt=0, le=20000)
+
+
 class ContextConfirmRequest(BaseModel):
     """Datos del Paso 2 (contexto). Lo que no viene se toma de lo ya guardado en el presupuesto."""
     client_name: Optional[str] = Field(None, max_length=500)
