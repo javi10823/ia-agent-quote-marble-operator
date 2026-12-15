@@ -26,8 +26,8 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
 
 
 def test_hay_124_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 124
-    assert len(rutas_en_pantalla()) == 124 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
+    assert len(CAMPOS) == 125
+    assert len(rutas_en_pantalla()) == 125 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -54,7 +54,7 @@ async def test_get_devuelve_los_124_campos_con_su_valor(client):
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "mano_de_obra", "avanzado", "pdf", "vigia", "datos_ia", "modelo_propio"]
-    assert len(data["campos"]) == 124
+    assert len(data["campos"]) == 125
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -263,3 +263,16 @@ async def test_patch_del_vigia_valido_guarda(client, db_engine, monkeypatch):
     r = await client.patch("/api/config/campos", json={"cambios": {"vigia.ambientes.cocina.m2_max": 10}})
     assert r.status_code == 200, r.text
     assert (await _leer(factory))["vigia"]["ambientes"]["cocina"]["m2_max"] == 10
+
+
+@pytest.mark.asyncio
+async def test_el_interruptor_de_la_pantalla_por_ambiente_se_guarda_y_la_llave_lo_lee(client, db_engine, monkeypatch):
+    base = {"contexto_por_ambiente": {"vista_por_ambientes": False, "obra_por_defecto": "{cliente} - {localidad}"}}
+    factory = await _sembrar(db_engine, base)
+    monkeypatch.setattr("app.core.database.AsyncSessionLocal", factory)
+
+    r = await client.patch("/api/config/campos", json={"cambios": {"contexto_por_ambiente.vista_por_ambientes": True}})
+    assert r.status_code == 200, r.text
+    cfg = await _leer(factory)
+    assert cfg["contexto_por_ambiente"]["vista_por_ambientes"] is True
+    assert cfg["contexto_por_ambiente"]["obra_por_defecto"] == "{cliente} - {localidad}"   # lo demás intacto
