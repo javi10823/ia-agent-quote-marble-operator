@@ -190,6 +190,13 @@ class PedidoPatchRequest(BaseModel):
     ambientes: Optional[list[PedidoAmbienteIn]] = Field(None, max_length=20)
 
 
+class PedidoConfirmarRequest(BaseModel):
+    """Confirma TODO el pedido de una vez. `datos` y `ambientes` son lo último que tocó el operador (como el PATCH):
+    se validan y se guardan junto con la confirmación."""
+    datos: Optional[PedidoDatosIn] = None
+    ambientes: Optional[list[PedidoAmbienteIn]] = Field(None, max_length=20)
+
+
 class PedidoMaterialIn(BaseModel):
     """Agrega material(es) a un ambiente: `material` (uno del catálogo) o `copiar_de` (clave de otro ambiente)."""
     material: Optional[str] = Field(None, max_length=500)

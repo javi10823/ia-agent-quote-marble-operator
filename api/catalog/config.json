@@ -841,7 +841,7 @@
     }
   },
   "contexto_por_ambiente": {
-    "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (solo la usan los pedidos creados con el splitter por ambiente). obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón.",
+    "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (solo la usan los pedidos creados con el splitter por ambiente). obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón. borde_efectos: qué marca del cálculo (frentin/regrueso) activa cada opción de borde.",
     "vista_por_ambientes": false,
     "obra_por_defecto": "{cliente} - {localidad}",
     "numeros_opciones": {"dos": 2, "2": 2, "tres": 3, "3": 3, "cuatro": 4, "4": 4},
@@ -853,6 +853,7 @@
     },
     "opciones_por_ambiente": {},
     "borde_en": ["cocina", "isla"],
+    "borde_efectos": {"Frentín": "frentin", "Faldón": "frentin", "Regrueso": "regrueso"},
     "max_materiales_por_ambiente": 6
   },
   "flete": {
