@@ -485,3 +485,130 @@ def _quitar_aviso_sin_medida(bd: dict) -> None:
     pend = bd.get("context_analysis_pending")
     if isinstance(pend, dict) and isinstance(pend.get("assumptions"), list):
         pend["assumptions"] = [a for a in pend["assumptions"] if not (isinstance(a, dict) and a.get("field") == "Piezas sin medida")]
+
+
+# ═══ Confirmar el pedido ═══
+
+def _proxy(q: Any, cols: dict | None = None, bd: dict | None = None):
+    """Copia liviana de un presupuesto con los cambios del borrador aplicados (sin tocar el original ni la base)."""
+    from types import SimpleNamespace
+
+    attrs = {c.name: getattr(q, c.name, None) for c in q.__table__.columns} if hasattr(q, "__table__") else dict(vars(q))
+    attrs.update(cols or {})
+    attrs["quote_breakdown"] = bd if bd is not None else dict(getattr(q, "quote_breakdown", None) or {})
+    return SimpleNamespace(**attrs)
+
+
+def proponer(quotes: list[Any], datos: dict | None, ambientes: list[dict] | None) -> list[Any]:
+    """El pedido tal como quedaría con `datos` y las respuestas por ambiente del body, sin guardar nada.
+
+    Devuelve copias (`_proxy`) de TODOS los presupuestos del pedido. Lanza PedidoError si una respuesta no vale."""
+    cambios_cols: dict[str, dict] = {}
+    cambios_bd: dict[str, dict] = {}
+    if datos:
+        for qid, c in aplicar_datos(quotes, datos).items():
+            cambios_cols[qid], cambios_bd[qid] = c["cols"], c["bd"]
+    if ambientes:
+        base = [_proxy(q, cambios_cols.get(q.id), cambios_bd.get(q.id)) for q in quotes]
+        pedido = armar_pedido(base, "")
+        for a in ambientes:
+            ent = entrada_de(pedido, a["clave"])
+            for qid, bd in aplicar_respuestas(base, ent, a["respuestas"]).items():
+                previo = cambios_bd.get(qid)
+                if previo is None:
+                    cambios_bd[qid] = bd
+                else:
+                    previo["servicios_por_ambiente"] = {**(previo.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+                for p in base:
+                    if p.id == qid:
+                        p.quote_breakdown = cambios_bd[qid]
+    out = [_proxy(q, cambios_cols.get(q.id), cambios_bd.get(q.id)) for q in quotes]
+    return _unificar_datos(out)
+
+
+def _unificar_datos(prop: list[Any]) -> list[Any]:
+    """Cliente, localidad, obra y plazo son del PEDIDO: si los presupuestos no coinciden (uno se completó antes que
+    otro), valen los del primero. Así la obra queda igual en todos."""
+    con = ordenar([p for p in prop if ambiente_de(p)])
+    if len(con) < 2:
+        return prop
+    p0 = con[0]
+    for p in con[1:]:
+        for col in ("client_name", "localidad", "project"):
+            if getattr(p0, col, None):
+                setattr(p, col, getattr(p0, col))
+        for k in ("project_source", "plazo", "localidad"):
+            if k in p0.quote_breakdown:
+                p.quote_breakdown = {**p.quote_breakdown, k: p0.quote_breakdown[k]}
+    return prop
+
+
+def faltantes_del_pedido(pedido: dict) -> list[dict]:
+    """Todo lo que impide confirmar: [{quote_id, letra, ambiente, campo, code, mensaje}], sin repetir.
+
+    Una duda sin contestar, un material por elegir o fuera del catálogo, «Falta la medida» y los datos generales
+    (cliente, obra, localidad) bloquean por igual. El borde se pregunta en los ambientes de `borde_en`: sin él tampoco."""
+    entradas_de: dict[str, list[dict]] = {}
+    for e in pedido["ambientes"]:
+        for p in e["presupuestos"]:
+            entradas_de.setdefault(p["id"], []).append(e)
+    out: list[dict] = []
+    vistos: set[tuple] = set()
+
+    def _add(p: dict, ambiente: str, campo: str | None, code: str, mensaje: str) -> None:
+        k = (p["id"], code, ambiente, campo)
+        if k not in vistos:
+            vistos.add(k)
+            out.append({"quote_id": p["id"], "letra": p["letra"], "ambiente": ambiente, "campo": campo, "code": code, "mensaje": mensaje})
+
+    for e in pedido["ambientes"]:
+        for p in e["presupuestos"]:
+            propias = entradas_de[p["id"]]
+            for f in p["faltantes"]:
+                if f["code"] in ("falta_client_name", "falta_project", "falta_localidad", "localidad_sin_flete"):
+                    amb = "datos"
+                else:
+                    amb = next((x["clave"] for x in propias if x["sub_ambiente"] == f.get("ambiente")),
+                               propias[0]["clave"] if f.get("campo") in SERVICIOS + ("medidas", "borde") else "datos")
+                _add(p, amb, f.get("campo"), f["code"], f["mensaje"])
+            if p["material_estado"] != "ok" and not any(f["campo"] == "material" for f in p["faltantes"]):
+                _add(p, propias[0]["clave"], "material", "material_" + p["material_estado"], p["nota"] or "Falta elegir el material")
+        for d in e["dudas"]:  # una duda sin contestar bloquea aunque `faltantes()` no la pida (el borde, el anafe de un quincho)
+            if d["valor"] is None:
+                for p in e["presupuestos"]:
+                    _add(p, e["clave"], d["servicio"], f"falta_{d['servicio']}",
+                         f"Falta indicar: {d['etiqueta'].lower()} de {e['etiqueta'].lower()}")
+    return out
+
+
+def aplicar_borde(bd: dict, ambientes: list[dict], spa: dict) -> None:
+    """El borde contestado (frentín / regrueso / faldón) → marcas del cálculo (`bd["frentin"]`, `bd["regrueso"]`) y
+    `sector["borde"]` en los sectores de ESE ambiente. Qué opción activa qué marca sale de la config (`borde_efectos`).
+
+    Se activa lo elegido; lo que ningún ambiente eligió queda en falso salvo que el pedido ya lo traiga. Los metros y
+    el alto no se preguntan acá: salen de las piezas del despiece. Modifica `bd` en el lugar."""
+    efectos = {str(k).lower(): v for k, v in (contexto_por_ambiente_config().get("borde_efectos") or {}).items()}
+    marcas = set(efectos.values())
+    if not marcas:
+        return
+    respondio = False
+    activas: set[str] = set()
+    sectores = {s.get("id"): s for s in ((bd.get("dual_read_result") or {}).get("sectores")) or [] if isinstance(s, dict)}
+    for a in ambientes:
+        borde = (spa.get(a["clave"]) or {}).get("borde")
+        if _vacio(borde):
+            continue
+        respondio = True
+        marca = efectos.get(str(borde).strip().lower())
+        if marca:
+            activas.add(marca)
+        for sid in a["sector_ids"]:
+            if sid in sectores:
+                sectores[sid]["borde"] = borde
+    if not respondio:
+        return
+    for m in marcas:
+        if m in activas:
+            bd[m] = True
+        elif not bd.get(m):
+            bd[m] = False

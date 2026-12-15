@@ -32,6 +32,7 @@ from app.modules.quote_engine.piece_review import (
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    PedidoConfirmarRequest,
     PedidoMaterialIn,
     PedidoMedidaIn,
     PedidoPatchRequest,
@@ -1619,6 +1620,65 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
     return await _pedido_actual(db, quote_id)
 
 
+@router.post("/quotes/{quote_id}/pedido/confirmar")
+async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """Confirma el Paso 2 de TODOS los presupuestos del pedido a la vez.
+
+    Primero valida todo (datos, dudas de cada ambiente, borde, material de cada presupuesto, medidas): si falta algo
+    responde 422 `pedido_incompleto` con la lista y NO guarda nada. Si está completo, a cada presupuesto le aplica lo
+    mismo que `/context/confirm` (`_aplicar_contexto`), sin copiar respuestas entre ambientes, y suma el borde.
+    La pantalla manda después `[CONTEXT_CONFIRMED]` por cada id, en el orden de `presupuestos`."""
+    from app.modules.quote_engine.context_requirements import faltantes as _faltantes
+    from app.modules.quote_engine.pedido import (
+        PedidoError, ambiente_de, aplicar_borde, armar_pedido, contexto_efectivo, faltantes_del_pedido, ordenar, proponer,
+    )
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        prop = proponer(familia, body.datos.model_dump(exclude_unset=True) if body.datos else None,
+                        [a.model_dump() for a in body.ambientes] if body.ambientes else None)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    pedido = armar_pedido(prop, raiz)
+    faltan = faltantes_del_pedido(pedido)
+    contextos = {}
+    for pq in prop:
+        if not ambiente_de(pq):
+            continue
+        ctx = contexto_efectivo(pq)
+        res = _faltantes(ctx)
+        if not res["ok"]:  # no debería pasar: el pedido ya validó lo mismo
+            letra_ = next((p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"] if p["id"] == pq.id), "")
+            for f in res["faltantes"]:
+                if not any(x["quote_id"] == pq.id and x["code"] == f["code"] for x in faltan):
+                    faltan.append({"quote_id": pq.id, "letra": letra_, "ambiente": f.get("ambiente") or "datos",
+                                   "campo": f.get("campo"), "code": f["code"], "mensaje": f["mensaje"]})
+        contextos[pq.id] = (ctx, res)
+    if faltan:
+        raise HTTPException(status_code=422, detail={"code": "pedido_incompleto", "faltantes": faltan})
+
+    reales = {q.id: q for q in familia}
+    letras = {p["id"]: p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"]}
+    for pq in ordenar([p for p in prop if ambiente_de(p)]):
+        ctx, res = contextos[pq.id]
+        cols, bd, _defectos = _aplicar_contexto(reales[pq.id], ctx, res, bd_base=pq.quote_breakdown)
+        aplicar_borde(bd, ctx.get("_ambientes") or [], ctx.get("servicios_por_ambiente") or {})
+        for k in ("client_phone", "client_email"):
+            if getattr(pq, k, None) != getattr(reales[pq.id], k, None):
+                cols[k] = getattr(pq, k, None)
+        if "project_source" in pq.quote_breakdown:
+            bd["project_source"] = pq.quote_breakdown["project_source"]
+        await db.execute(update(Quote).where(Quote.id == pq.id).values(**cols))
+    ids = [{"id": q.id, "letra": letras[q.id]} for q in ordenar([p for p in prop if ambiente_de(p)])]
+    await log_event(
+        db, event_type="quote.context_confirmed", source="router",
+        summary=f"Pedido por ambiente confirmado ({len(ids)} presupuestos)", request=request, quote_id=quote_id,
+        payload={"pedido": True, "presupuestos": [x["id"] for x in ids]},
+    )
+    await db.commit()
+    return {"ok": True, "presupuestos": ids, "primero": ids[0]["id"]}
+
+
 @router.post("/quotes/{quote_id}/pedido/ambientes/{clave}/materiales")
 async def agregar_materiales_pedido(quote_id: str, clave: str, body: PedidoMaterialIn, db: AsyncSession = Depends(get_db)):
     """Suma materiales a un ambiente: `material` (uno del catálogo) o `copiar_de` (agrega los que le faltan de otro ambiente).
@@ -2737,6 +2797,72 @@ async def save_context_ambientes(
     return {"ok": True, "presupuestos_actualizados": tocados}
 
 
+def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = None) -> tuple[dict, dict, dict]:
+    """Lo que guarda la confirmación del Paso 2 de UN presupuesto: (columnas, breakdown, valores por regla del taller).
+
+    `ctx` ya está validado (`resultado = faltantes(ctx)` sin faltantes). Función pura: no escribe en la base; quien llama
+    ejecuta el UPDATE. La usan `confirm_context` (un presupuesto) y `confirmar_pedido` (todos los del pedido por
+    ambiente). `bd_base` = el breakdown de partida si no es el guardado (el borrador del pedido, todavía sin guardar)."""
+    from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+    from app.modules.quote_engine.context_requirements import (
+        anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero,
+        modo_por_ambiente, pileta_a_codigo, zocalo_lleva,
+    )
+
+    bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
+    cols: dict = {}
+    for campo, col, clave_bd in (
+        ("client_name", "client_name", "client_name"), ("project", "project", "project"),
+        ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
+        ("anafe", "anafe", "anafe"),
+    ):
+        if ctx.get(campo) is not None:
+            cols[col] = ctx[campo]
+            bd[clave_bd] = ctx[campo]
+    ambientes = ctx.get("_ambientes") or []
+    if modo_por_ambiente(ambientes):
+        # Con varios ambientes cada uno lleva su pileta, zócalo y anafe: se guarda todo por ambiente y,
+        # para el cálculo y el PDF, el agregado en las claves de siempre.
+        aplicar_servicios_por_ambiente(bd, cols, ctx.get("servicios_por_ambiente") or {}, ambientes,
+                                       anafe_por_amb=anafe_por_ambiente(ambientes))
+    else:
+        # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
+        if ctx.get("pileta") is not None:
+            _cod, _txt = pileta_a_codigo(ctx["pileta"])
+            cols["pileta"] = _cod
+            bd["pileta"] = _txt
+            bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
+        # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
+        if ctx.get("zocalo") is not None:
+            _lleva, _alto = zocalo_lleva(ctx["zocalo"])
+            bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
+            if _lleva:
+                aplicar_zocalo_trasero(bd, _alto)
+    defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
+    colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
+    if colocacion is not None:
+        cols["colocacion"] = bool(colocacion)
+        bd["colocacion"] = bool(colocacion)
+    tipo_obra = ctx.get("tipo_obra") or defectos.get("tipo_obra")
+    if tipo_obra:
+        bd["tipo_obra"] = tipo_obra
+        cols["is_building"] = tipo_obra == "edificio"
+    for campo in ("plazo", "forma_pago"):
+        valor = ctx.get(campo) or defectos.get(campo)
+        if valor:
+            bd[campo] = valor
+    bd["context_defaults"] = sorted(defectos)  # qué se completó con la regla del taller
+
+    stales = {k for k in cols if k in _PATCH_STALES_CALCULATION} & {
+        k for k in cols if getattr(quote, k, None) != cols[k]
+    }
+    if stales and is_paso2_confirmed(bd):
+        bd = reset_quote_to_paso1(bd)
+        cols.update(total_ars=None, total_usd=None)
+    cols["quote_breakdown"] = bd
+    return cols, bd, defectos
+
+
 @router.post("/quotes/{quote_id}/context/confirm")
 async def confirm_context(
     quote_id: str, body: ContextConfirmRequest, request: Request, db: AsyncSession = Depends(get_db)
@@ -2797,57 +2923,7 @@ async def confirm_context(
             detail={"code": "contexto_incompleto", "faltantes": resultado["faltantes"], "por_defecto": resultado["por_defecto"]},
         )
 
-    bd = dict(quote.quote_breakdown or {})
-    cols: dict = {}
-    for campo, col, clave_bd in (
-        ("client_name", "client_name", "client_name"), ("project", "project", "project"),
-        ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
-        ("anafe", "anafe", "anafe"),
-    ):
-        if ctx.get(campo) is not None:
-            cols[col] = ctx[campo]
-            bd[clave_bd] = ctx[campo]
-    ambientes = ctx.get("_ambientes") or []
-    if modo_por_ambiente(ambientes):
-        # Con varios ambientes cada uno lleva su pileta, zócalo y anafe: se guarda todo por ambiente y,
-        # para el cálculo y el PDF, el agregado en las claves de siempre.
-        aplicar_servicios_por_ambiente(bd, cols, ctx.get("servicios_por_ambiente") or {}, ambientes,
-                                       anafe_por_amb=anafe_por_ambiente(ambientes))
-    else:
-        # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
-        if ctx.get("pileta") is not None:
-            _cod, _txt = pileta_a_codigo(ctx["pileta"])
-            cols["pileta"] = _cod
-            bd["pileta"] = _txt
-            bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
-        # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
-        if ctx.get("zocalo") is not None:
-            _lleva, _alto = zocalo_lleva(ctx["zocalo"])
-            bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
-            if _lleva:
-                aplicar_zocalo_trasero(bd, _alto)
-    defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
-    colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
-    if colocacion is not None:
-        cols["colocacion"] = bool(colocacion)
-        bd["colocacion"] = bool(colocacion)
-    tipo_obra = ctx.get("tipo_obra") or defectos.get("tipo_obra")
-    if tipo_obra:
-        bd["tipo_obra"] = tipo_obra
-        cols["is_building"] = tipo_obra == "edificio"
-    for campo in ("plazo", "forma_pago"):
-        valor = ctx.get(campo) or defectos.get(campo)
-        if valor:
-            bd[campo] = valor
-    bd["context_defaults"] = sorted(defectos)  # qué se completó con la regla del taller
-
-    stales = {k for k in cols if k in _PATCH_STALES_CALCULATION} & {
-        k for k in cols if getattr(quote, k, None) != cols[k]
-    }
-    if stales and is_paso2_confirmed(bd):
-        bd = reset_quote_to_paso1(bd)
-        cols.update(total_ars=None, total_usd=None)
-    cols["quote_breakdown"] = bd
+    cols, bd, defectos = _aplicar_contexto(quote, ctx, resultado)
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**cols))
     # Lo que contestó acá vale para los demás materiales del mismo pedido (solo donde todavía está vacío).
     creados: list[dict] = []
