@@ -208,6 +208,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Palabras separadas por coma. Una pieza que las nombra se saltea al preguntar el zócalo."),
     Campo("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", SI_NO, False,
           "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
+    Campo("ctx_vista_por_ambientes", "contexto_por_ambiente.vista_por_ambientes", "paso2", "Pantalla del Paso 2 por ambiente", SI_NO, False,
+          "Activado: los pedidos nuevos usan la pantalla con la lista de ambientes a la izquierda. Desactivado: pantalla de siempre. Los pedidos que ya existen siguen con la de siempre."),
     # ─── Códigos de mano de obra (labor.json): cuál se usa para cada servicio, común y sinterizado ───
     Campo("sku_pegadopileta", "labor_skus.pegadopileta.normal", "mano_de_obra", "Agujero y pegado de pileta (común)", TEXTO, _ARCHIVO["labor_skus"]["pegadopileta"]["normal"],
           "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
