@@ -229,7 +229,7 @@ def _contexto_con_material(ctx, material: str):
     return out
 
 
-async def clonar_para_materiales(db, quote, materiales: list[str]) -> list[dict]:
+async def clonar_para_materiales(db, quote, materiales: list[str], ambiente: dict | None = None) -> list[dict]:
     """Un presupuesto nuevo por cada material extra elegido en el Paso 2, con las MISMAS piezas.
 
     Se crean recién cuando el operador confirma la lista. Cada uno queda enlazado a la obra
@@ -246,14 +246,25 @@ async def clonar_para_materiales(db, quote, materiales: list[str]) -> list[dict]
     grupo = (await db.execute(
         select(Quote).where(or_(Quote.id == raiz, Quote.parent_quote_id == raiz))
     )).scalars().all()
+    if ambiente is not None:
+        # Por ambiente: «ya tiene ese material» se mira solo dentro del ambiente (el mismo material puede estar en la
+        # cocina y en el baño). Cada clon es un material más de ESE ambiente: sigue a los que ya hay.
+        grupo = [g for g in grupo if ((g.quote_breakdown or {}).get("ambiente") or {}).get("clave") == ambiente["clave"]]
     ya = [g.material for g in grupo if g.material]
     bd0 = quote.quote_breakdown or {}
     creados: list[dict] = []
+    siguiente = max([int(((g.quote_breakdown or {}).get("ambiente") or {}).get("orden_material") or 0) for g in grupo] + [-1]) + 1
     for mat in materiales:
         if any(_same_material(mat, y) for y in ya):
             continue
         bd = {k: copy.deepcopy(bd0[k]) for k in ("dual_read_result", "brief_original", "brief_analysis", "servicios_por_ambiente")
               if k in bd0}
+        if ambiente is not None:
+            bd["ambiente"] = {**{k: v for k, v in ambiente.items() if k != "elegir_material"}, "orden_material": siguiente}
+            siguiente += 1
+            for k in ("project_source", "localidad", "plazo"):
+                if k in bd0:
+                    bd[k] = bd0[k]
         if isinstance(bd.get("dual_read_result"), dict):
             bd["dual_read_result"]["flete_en_principal"] = False
         ctx = bd0.get("context_analysis_pending") or bd0.get("verified_context_analysis")
@@ -300,8 +311,13 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
     saltear = {"pileta", "pileta_qty_cero", "zocalo"} if spa_origen else set()
     if spa_origen and any("anafe" in (r or {}) for r in spa_origen.values()):
         saltear.add("anafe")
+    mi_ambiente = (bd.get("ambiente") or (quote.quote_breakdown or {}).get("ambiente") or {}).get("clave")
     for h in hermanos:
         if getattr(h, "quote_kind", None) not in (None, "obra_material", "standard") and h.id != raiz:
+            continue
+        # Pedido por ambiente: lo contestado en un ambiente NO se copia a otro (dos baños no se pisan). Los presupuestos
+        # de antes (sin ambiente) siguen propagando entre sí como siempre.
+        if ((h.quote_breakdown or {}).get("ambiente") or {}).get("clave") != mi_ambiente:
             continue
         hbd = dict(h.quote_breakdown or {})
         hcols: dict = {}

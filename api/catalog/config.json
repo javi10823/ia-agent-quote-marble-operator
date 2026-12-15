@@ -852,7 +852,8 @@
       "borde": {"etiqueta": "Borde", "opciones": ["No lleva", "Frentín", "Regrueso", "Faldón"]}
     },
     "opciones_por_ambiente": {},
-    "borde_en": ["cocina", "isla"]
+    "borde_en": ["cocina", "isla"],
+    "max_materiales_por_ambiente": 6
   },
   "flete": {
     "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",
