@@ -94,8 +94,9 @@ async def create_quote_api(body: QuoteInput, db: AsyncSession = Depends(get_db))
     if not body.pieces:
         if body.notes:
             try:
-                from app.modules.quote_engine.text_parser import parse_measurements
-                parsed = await parse_measurements(body.notes, materials[0], body.project)
+                from app.modules.quote_engine.text_parser import parse_measurements, texto_trae_medidas
+                # Sin ninguna medida en el texto no se le pregunta al modelo: inventaba una.
+                parsed = (await parse_measurements(body.notes, materials[0], body.project)) if texto_trae_medidas(body.notes) else None
                 if parsed and parsed.get("pieces"):
                     body.pieces = [PieceInput(**{k: v for k, v in p.items() if k in ("description", "largo", "prof", "alto")}) for p in parsed["pieces"]]
                     if parsed.get("pileta") and not body.pileta:

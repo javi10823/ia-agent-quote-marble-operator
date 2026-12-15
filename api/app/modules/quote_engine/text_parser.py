@@ -5,6 +5,7 @@ instead of pre-structured pieces[].
 """
 
 import json
+import re
 import logging
 import anthropic
 
@@ -35,6 +36,7 @@ def _parse_system() -> str:
 Recibís texto libre con medidas de un trabajo y devolvés JSON estructurado.
 
 Reglas de medidas:
+- NUNCA inventes una medida. Una pieza que el texto nombra sin medidas (ej. «vanitory» a secas) NO va en `pieces`.
 - Todo en METROS (convertir cm a m: 60cm = 0.60m, {zocalo_cm}cm = {zocalo}m)
 - Mesada: largo × prof (profundidad default cocina: {depth}m si no dice)
 - Zócalo: largo × alto (alto default: {zocalo}m si no dice)
@@ -102,6 +104,14 @@ _AVISO_REINTENTO = (
     "\n\n(Intento anterior sin resultado: devolvé SOLO el objeto JSON, sin texto antes ni después, y extraé TODAS las "
     "piezas con medida que aparezcan en el texto.)"
 )
+
+
+_MEDIDA_EN_TEXTO = re.compile(r"\d+(?:[.,]\d+)?\s*(?:x|×|por|cm|mts?\b|metros?\b|ml\b|m\b)", re.IGNORECASE)
+
+
+def texto_trae_medidas(notes: str) -> bool:
+    """¿El texto dice alguna medida («2,60 x 0,60», «60 cm», «3 metros»)? Sin una, el modelo no tiene qué leer."""
+    return bool(_MEDIDA_EN_TEXTO.search(notes or ""))
 
 
 async def parse_measurements(notes: str, material: str, project: str = "") -> dict | None:
@@ -619,6 +629,10 @@ async def parse_brief_to_card(notes: str, material: str, project: str = "") -> d
     """Parsea un brief de texto y devuelve la card editable lista para
     emitir como chunk `dual_read_result`, o `None` si no hay medidas.
     """
+    # Un texto sin ninguna medida ni se le manda al modelo: «vanitory en dos opciones de mármol» volvía como un
+    # vanitory de 0,60 × 0,50 inventado, que el Paso 2 mostraba como si el brief lo hubiera dicho.
+    if not texto_trae_medidas(notes):
+        return None
     parsed = await parse_measurements(notes, material, project)
     if not parsed:
         return None
