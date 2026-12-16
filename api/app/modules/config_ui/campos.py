@@ -209,6 +209,8 @@ CAMPOS: tuple[Campo, ...] = (
     Campo("ctx_parser_pares_no_pieza", "contexto.parser_pares_no_pieza", "paso2", "Palabras de un recorte (no una pieza)", LISTA,
           ["bacha", "pileta", "johnson", "anafe", "hornalla"],
           "Palabras separadas por coma. Una medida escrita justo después de ellas («bacha 52x37») no respalda una mesada al leer el texto."),
+    Campo("ctx_parser_recorte_max_m", "contexto.parser_recorte_max_m", "paso2", "Recorte de bacha/anafe: lado máximo (m)", NUMERO, 0.9,
+          "Una medida pegada a esas palabras solo se toma como recorte si ninguno de sus lados pasa este valor. Más grande es una mesada («mesada con bacha 2,40 x 0,60»).", 0.3, 2, 0.05),
     Campo("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", SI_NO, False,
           "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
     Campo("ctx_vista_por_ambientes", "contexto_por_ambiente.vista_por_ambientes", "paso2", "Pantalla del Paso 2 por ambiente", SI_NO, False,
