@@ -4,10 +4,30 @@ import { useState } from "react";
 import type { AmbienteVM, PiezaVM } from "@/lib/api/adapters/pedido-from-api";
 import type { usePedido } from "@/lib/hooks/usePedido";
 
-/** «1,40» o «1.4» (metros) → milímetros. null si no es un número mayor que cero. */
-export function metrosAMm(texto: string): number | null {
+/** Una mesada de más de 10 m no existe: lo más probable es que esté escrita en cm o en mm. (El backend corta en 20 m.) */
+export const MEDIDA_MAX_M = 10;
+
+const coma = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function numero(texto: string): number | null {
   const n = Number(texto.trim().replace(",", "."));
-  if (!Number.isFinite(n) || n <= 0) return null;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Aviso cuando la medida parece estar en cm o mm (o es imposible). null si está bien o todavía no es un número. */
+export function avisoMedida(texto: string): string | null {
+  const n = numero(texto);
+  if (n === null || n <= MEDIDA_MAX_M) return null;
+  // Hasta 300 se lee como centímetros (240 → 2,40 m); más que eso, como milímetros (2400 → 2,40 m).
+  const metros = n <= 300 ? n / 100 : n / 1000;
+  if (metros > MEDIDA_MAX_M) return "Esa medida es demasiado grande. Escribila en metros, por ejemplo 2,40.";
+  return `Esa medida parece estar en cm o mm: ¿querés decir ${coma(metros)} m?`;
+}
+
+/** «1,40» o «1.4» (metros) → milímetros. null si no es un número mayor que cero o si parece cm/mm. */
+export function metrosAMm(texto: string): number | null {
+  const n = numero(texto);
+  if (n === null || n > MEDIDA_MAX_M) return null;
   return Math.round(n * 1000);
 }
 
@@ -25,6 +45,7 @@ function FormMedida({
   const [guardando, setGuardando] = useState(false);
   const l = metrosAMm(largo);
   const a = metrosAMm(ancho);
+  const aviso = avisoMedida(largo) ?? avisoMedida(ancho);
   return (
     <form
       data-testid="form-medida"
@@ -62,6 +83,11 @@ function FormMedida({
       <button type="button" className="pa-btn" onClick={onCancelar}>
         Cancelar
       </button>
+      {aviso && (
+        <div role="alert" className="pa-warn" style={{ fontSize: 13, flexBasis: "100%" }} data-testid="aviso-medida">
+          {aviso}
+        </div>
+      )}
     </form>
   );
 }
