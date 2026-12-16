@@ -332,6 +332,17 @@ def validar_respuestas(entrada: dict, respuestas: dict) -> dict:
     return out
 
 
+def congelado(q: Any) -> bool:
+    """Un presupuesto ya validado o enviado no se recalcula ni se edita desde el Paso 2 (como `puede_borrarse`)."""
+    return str(getattr(getattr(q, "status", None), "value", getattr(q, "status", ""))) in ("validated", "sent")
+
+
+def _avisar_congelados(ids: list[str]) -> None:
+    if ids:
+        raise PedidoError("presupuesto_generado", 409, presupuestos=ids,
+                          mensaje="Ese cambio afectaría a presupuestos ya generados o enviados: no se tocan.")
+
+
 def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> dict[str, dict]:
     """Escribe las respuestas en `servicios_por_ambiente[sub]` de los presupuestos del GRUPO de la entrada.
 
@@ -339,6 +350,7 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
     nuevos = validar_respuestas(entrada, respuestas)
     sub = entrada["sub_ambiente"]
     cambios: dict[str, dict] = {}
+    bloqueados: list[str] = []
     for q in quotes_del_grupo(quotes, entrada["grupo"]):
         bd = dict(q.quote_breakdown or {})
         spa = {k: dict(v) for k, v in (bd.get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}
@@ -350,8 +362,13 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
                 actual[k] = v
         if not actual:
             spa.pop(sub, None)
+        if congelado(q):
+            if spa != {k: v for k, v in ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}:
+                bloqueados.append(q.id)
+            continue
         bd["servicios_por_ambiente"] = spa
         cambios[q.id] = bd
+    _avisar_congelados(bloqueados)
     return cambios
 
 
@@ -362,6 +379,7 @@ def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
     plantilla» si es exactamente `{cliente} - {localidad}`); si no la tocó y venía de la plantilla, se recalcula con el
     cliente y la localidad nuevos."""
     out: dict[str, dict] = {}
+    bloqueados: list[str] = []
     for q in ordenar([q for q in quotes if ambiente_de(q)]):
         bd = dict(q.quote_breakdown or {})
         cols: dict = {}
@@ -393,7 +411,12 @@ def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
             nueva = obra_por_defecto(cliente_nuevo, loc_nueva)
             if nueva:
                 cols["project"] = nueva
+        if congelado(q):  # solo cuenta lo que de verdad cambiaría: reenviar los mismos datos no es un cambio
+            if any(getattr(q, k, None) != v for k, v in cols.items()) or bd.get("plazo") != (q.quote_breakdown or {}).get("plazo"):
+                bloqueados.append(q.id)
+            continue
         out[q.id] = {"cols": cols, "bd": bd}
+    _avisar_congelados(bloqueados)
     return out
 
 
