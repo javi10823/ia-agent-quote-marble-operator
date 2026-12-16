@@ -7478,25 +7478,15 @@ class AgentService:
             # Con varios ambientes el operador contestó pileta/anafe de cada uno en el Paso 2: ese agregado
             # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
             try:
-                from app.modules.quote_engine.context_requirements import servicios_para_calculo, servicios_del_quote
+                from app.modules.quote_engine.context_requirements import (
+                    servicios_para_calculo, servicios_del_quote, aplicar_servicios_a_inputs,
+                )
                 _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
                 _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
                 # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
                 _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
-                    _agg = servicios_para_calculo(_spa)
-                    if _agg["hay_respuesta"]:
-                        inputs["pileta"] = _agg["pileta"]
-                        inputs["pileta_qty"] = _agg["pileta_qty"]
-                        inputs["pileta_apoyo_extra"] = _agg["pileta_apoyo_extra"]
-                        if _agg["pileta"] is None:
-                            inputs.pop("pileta_sku", None)
-                            inputs.pop("pileta_modelos", None)
-                    _anafe_resp = [r.get("anafe") for r in _spa.values() if isinstance(r, dict) and r.get("anafe") is not None]
-                    if _anafe_resp:
-                        inputs["anafe"] = _agg["anafe"]
-                        if _agg["anafe"]:
-                            inputs["anafe_qty"] = _agg["anafe_qty"]
+                    aplicar_servicios_a_inputs(inputs, servicios_para_calculo(_spa), _spa)
             except Exception as _e_spa:  # noqa: BLE001
                 logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
