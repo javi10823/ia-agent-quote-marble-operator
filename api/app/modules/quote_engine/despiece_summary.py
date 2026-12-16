@@ -75,6 +75,20 @@ def _num(v) -> float | None:
         return None
 
 
+def _m2_pieza(largo: float, alto: float, cantidad: int = 1) -> float:
+    """m² de una pieza como los suma la tabla del despiece: el unitario a 2 decimales (half-up) × la cantidad."""
+    from app.modules.quote_engine.calculator import _round_half_up
+
+    return _round_half_up(_round_half_up(largo * alto, 2) * max(1, cantidad), 2)
+
+
+def _cantidad(v) -> int:
+    try:
+        return max(1, int(v or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
 def _gap(kind: str, piece_id: str | None, reason: str) -> dict:
     return {"kind": kind, "piece_id": piece_id, "reason": reason, "severity": _severidad(kind)}
 
@@ -143,7 +157,7 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
     sectores = dr.get("sectores") or []
     gaps: list[dict] = []
     tramos_n = 0
-    m2 = zocalo_ml = alzada_ml = faldon_ml = 0.0
+    m2 = m2_mesadas = zocalo_ml = alzada_ml = faldon_ml = 0.0
     faldones_n = 0
     ambiguedades: list[str] = []
     altos_defecto = False
@@ -162,7 +176,7 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
             if largo is None or ancho is None:
                 gaps.append(_gap("medida_faltante", tid, "Falta una medida de la mesada: completala contra el plano"))
             else:
-                m2 += largo * ancho * qty
+                m2_mesadas += _m2_pieza(largo, ancho, qty)
                 razon = tramo_review_reason(tramo)
                 if razon:
                     gaps.append(_gap("verificar", tid, razon))
@@ -172,6 +186,7 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
                 if ml is None or alto is None:
                     gaps.append(_gap("descartado", zid, "Un zócalo o alzada sin largo o alto no se muestra: cargalo a mano"))
                     continue
+                m2 += _m2_pieza(ml, alto, _cantidad(z.get("quantity")))
                 if z.get("tipo") == "alzada":
                     alzada_ml += ml
                 else:
@@ -190,8 +205,14 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
                     continue
                 faldones_n += 1
                 faldon_ml += ml
+                m2 += _m2_pieza(ml, alto, _cantidad(f.get("quantity")))
                 if f.get("alto_por_defecto"):
                     altos_defecto = True
+
+            for r in tramo.get("regrueso") or []:  # el regrueso también es una fila de la tabla
+                ml, alto = _num(r.get("ml")), _num(r.get("alto_m"))
+                if ml is not None and alto is not None:
+                    m2 += _m2_pieza(ml, alto, _cantidad(r.get("quantity")))
 
     # Una ambigüedad de «Región R4» que ya tiene su tramo marcado es la misma duda: no se repite.
     con_aviso = {g["piece_id"] for g in gaps}
@@ -220,7 +241,10 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
         "detected": {
             "sectores": len(sectores),
             "mesadas": tramos_n,
-            "m2": round(m2, 2),
+            # `m2` = lo mismo que suma la tabla del despiece (mesadas + zócalos + alzadas + faldones + regrueso);
+            # `m2_mesadas` = solo las mesadas.
+            "m2": round(m2 + m2_mesadas, 2),
+            "m2_mesadas": round(m2_mesadas, 2),
             "zocalo_ml": round(zocalo_ml, 2),
             "alzada_ml": round(alzada_ml, 2),
             "faldones": faldones_n,

@@ -32,7 +32,8 @@ def test_detecta_totales():
     f = {"ml": 1.59, "alto_m": 0.05}
     r = ds.build_despiece_summary(_dr([_tramo(zocalos=[z, a], frentin=[f])]))
     d = r["detected"]
-    assert (d["mesadas"], d["m2"], d["zocalo_ml"], d["alzada_ml"], d["faldones"], d["faldon_ml"]) == (1, 1.2, 1.5, 1.0, 1, 1.59)
+    # `m2` suma todo lo que suma la tabla (mesada 1,20 + zócalo 0,08 + alzada 0,60 + faldón 0,08); `m2_mesadas`, solo la mesada
+    assert (d["mesadas"], d["m2"], d["m2_mesadas"], d["zocalo_ml"], d["alzada_ml"], d["faldones"], d["faldon_ml"]) == (1, 1.96, 1.2, 1.5, 1.0, 1, 1.59)
     assert r["status"]["level"] == "listo"
 
 
@@ -154,3 +155,21 @@ def test_config_real_clasifica_cada_pregunta_conocida():
     assert {k for k, m in modo.items() if m == "contexto"} == {"material", "localidad", "anafe_count", "colocacion", "pileta_simple_doble"}
     assert {k for k, m in modo.items() if m == "preguntar"} == {"isla_profundidad", "isla_patas", "isla_presence"}
     assert {k: v["modo"] for k, v in ds._PREGUNTAS_RESPALDO.items()} == modo
+
+
+def test_el_resumen_suma_lo_mismo_que_la_tabla_del_despiece():
+    """QA Opus: el resumen sumaba solo las mesadas (3,56 m²) y la tabla también zócalos, faldones y regrueso (3,69 m²)."""
+    from app.modules.agent.router import _serialize_dual_read_to_pieces
+
+    z = {"ml": 2.0, "alto_m": 0.05, "tipo": "zocalo", "status": "CONFIRMADO"}
+    f = {"ml": 1.0, "alto_m": 0.25, "quantity": 2}
+    r = {"ml": 2.0, "alto_m": 0.05, "lado": "frente"}
+    t = _tramo(largo=2.0, ancho=0.6, zocalos=[z], frentin=[f])
+    t["regrueso"] = [r]
+    t["quantity"] = 3
+    dr = _dr([t, _tramo("t2", largo=1.37, ancho=0.62)])
+    tabla = round(sum(round(p["width_mm"] * p["depth_mm"] / 1_000_000 + 1e-9, 2) * p["quantity"] for p in _serialize_dual_read_to_pieces(dr)), 2)
+    d = ds.build_despiece_summary(dr)["detected"]
+    assert d["m2"] == tabla
+    assert d["m2_mesadas"] == round(1.2 * 3 + 0.85, 2)       # las mesadas solas, aparte
+    assert d["m2"] > d["m2_mesadas"]
