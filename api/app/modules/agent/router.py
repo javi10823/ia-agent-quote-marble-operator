@@ -2842,7 +2842,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
     from app.modules.quote_engine.context_requirements import (
         anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero,
-        modo_por_ambiente, pileta_a_codigo, zocalo_lleva,
+        modo_por_ambiente, pileta_a_codigo, quitar_zocalo_trasero, zocalo_lleva,
     )
 
     bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
@@ -2872,6 +2872,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
         if ctx.get("zocalo") is not None:
             _lleva, _alto = zocalo_lleva(ctx["zocalo"])
             bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
+            quitar_zocalo_trasero(bd)  # cambiar la respuesta no deja el zócalo viejo (con varios ambientes ya se hace)
             if _lleva:
                 aplicar_zocalo_trasero(bd, _alto)
     defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
