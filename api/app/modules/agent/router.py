@@ -1661,7 +1661,8 @@ async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request:
     La pantalla manda después `[CONTEXT_CONFIRMED]` por cada id, en el orden de `presupuestos`."""
     from app.modules.quote_engine.context_requirements import faltantes as _faltantes
     from app.modules.quote_engine.pedido import (
-        PedidoError, ambiente_de, aplicar_borde, armar_pedido, contexto_efectivo, faltantes_del_pedido, ordenar, proponer,
+        PedidoError, ambiente_de, aplicar_borde, armar_pedido, congelado, contexto_efectivo, faltantes_del_pedido, ordenar,
+        proponer,
     )
 
     _q, raiz, familia = await _pedido_del_quote(db, quote_id)
@@ -1671,10 +1672,12 @@ async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request:
     except PedidoError as e:
         raise _pedido_http(e)
     pedido = armar_pedido(prop, raiz)
-    faltan = faltantes_del_pedido(pedido)
+    # Los presupuestos ya validados o enviados se congelan: ni se validan ni se recalculan.
+    congelados = {q.id for q in familia if congelado(q)}
+    faltan = [f for f in faltantes_del_pedido(pedido) if f["quote_id"] not in congelados]
     contextos = {}
     for pq in prop:
-        if not ambiente_de(pq):
+        if not ambiente_de(pq) or pq.id in congelados:
             continue
         ctx = contexto_efectivo(pq)
         res = _faltantes(ctx)
@@ -1690,7 +1693,7 @@ async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request:
 
     reales = {q.id: q for q in familia}
     letras = {p["id"]: p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"]}
-    for pq in ordenar([p for p in prop if ambiente_de(p)]):
+    for pq in ordenar([p for p in prop if ambiente_de(p) and p.id not in congelados]):
         ctx, res = contextos[pq.id]
         cols, bd, _defectos = _aplicar_contexto(reales[pq.id], ctx, res, bd_base=pq.quote_breakdown)
         aplicar_borde(bd, ctx.get("_ambientes") or [], ctx.get("servicios_por_ambiente") or {})
@@ -1700,7 +1703,9 @@ async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request:
         if "project_source" in pq.quote_breakdown:
             bd["project_source"] = pq.quote_breakdown["project_source"]
         await db.execute(update(Quote).where(Quote.id == pq.id).values(**cols))
-    ids = [{"id": q.id, "letra": letras[q.id]} for q in ordenar([p for p in prop if ambiente_de(p)])]
+    ids = [{"id": q.id, "letra": letras[q.id]} for q in ordenar([p for p in prop if ambiente_de(p) and p.id not in congelados])]
+    if not ids:
+        raise HTTPException(status_code=409, detail={"code": "presupuesto_generado", "presupuestos": sorted(congelados)})
     await log_event(
         db, event_type="quote.context_confirmed", source="router",
         summary=f"Pedido por ambiente confirmado ({len(ids)} presupuestos)", request=request, quote_id=quote_id,
