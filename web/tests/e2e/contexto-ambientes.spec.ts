@@ -29,6 +29,15 @@ test.describe("qué pantalla se muestra", () => {
     await expect(page.getByTestId("paso-contexto")).toHaveCount(0);
   });
 
+  test("si falla la carga: aviso con Reintentar, nunca el formulario viejo", async ({ page }) => {
+    await page.goto("/quotes/PEDIDO-GET-FALLA/contexto");
+    await expect(page.getByTestId("pedido-error")).toBeVisible();
+    await expect(page.locator('[data-testid="context-form"]')).toHaveCount(0);
+    await page.getByTestId("pedido-reintentar").click();
+    await expect(page.getByTestId("paso-contexto")).toBeVisible();
+    await expect(page.getByTestId("pedido-error")).toHaveCount(0);
+  });
+
   test("vista nueva con la llave prendida", async ({ page }) => {
     await listo(page, JAVI);
     await expect(page.getByTestId("context-view")).toHaveAttribute("data-vista", "ambientes");
