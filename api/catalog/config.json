@@ -500,6 +500,10 @@
       "isla",
       "pata"
     ],
+    "borde_excluye_piezas": [
+      "pata",
+      "patas"
+    ],
     "parser_pares_no_pieza": [
       "bacha",
       "pileta",

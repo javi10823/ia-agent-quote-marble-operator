@@ -72,6 +72,17 @@ def zocalo_excluye_piezas() -> list[str]:
     return [str(x).lower() for x in v] if isinstance(v, list) and v else ["isla", "pata"]
 
 
+def borde_excluye_piezas() -> list[str]:
+    """Palabras de las piezas que no llevan borde (pata de isla: `contexto.borde_excluye_piezas`)."""
+    v = company_config.get("contexto.borde_excluye_piezas", None)
+    return [str(x).lower() for x in v] if isinstance(v, list) and v else ["pata", "patas"]
+
+
+def pieza_sin_borde(descripcion: Any) -> bool:
+    d = str(descripcion or "").lower()
+    return any(x in d for x in borde_excluye_piezas())
+
+
 def _sin_acentos(t: str) -> str:
     import unicodedata
 
