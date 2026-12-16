@@ -500,6 +500,10 @@
       "isla",
       "pata"
     ],
+    "borde_excluye_piezas": [
+      "pata",
+      "patas"
+    ],
     "parser_pares_no_pieza": [
       "bacha",
       "pileta",
@@ -507,6 +511,7 @@
       "anafe",
       "hornalla"
     ],
+    "parser_recorte_max_m": 0.9,
     "pileta_qty_max": 4
   },
   "material_vocabulario": {

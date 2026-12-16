@@ -72,6 +72,17 @@ def zocalo_excluye_piezas() -> list[str]:
     return [str(x).lower() for x in v] if isinstance(v, list) and v else ["isla", "pata"]
 
 
+def borde_excluye_piezas() -> list[str]:
+    """Palabras de las piezas que no llevan borde (pata de isla: `contexto.borde_excluye_piezas`)."""
+    v = company_config.get("contexto.borde_excluye_piezas", None)
+    return [str(x).lower() for x in v] if isinstance(v, list) and v else ["pata", "patas"]
+
+
+def pieza_sin_borde(descripcion: Any) -> bool:
+    d = str(descripcion or "").lower()
+    return any(x in d for x in borde_excluye_piezas())
+
+
 def _sin_acentos(t: str) -> str:
     import unicodedata
 
@@ -419,7 +430,55 @@ def servicios_del_quote(spa: dict | None, bd: dict | None) -> dict:
     claves = {a["clave"] for a in ambientes_del_quote(bd)}
     if not claves or not isinstance(spa, dict):
         return dict(spa or {})
-    return {k: v for k, v in spa.items() if normalizar_ambiente(k) in claves}
+    reps = repeticiones_por_ambiente(bd)
+    out: dict = {}
+    for k, v in spa.items():
+        clave = normalizar_ambiente(k)
+        if clave not in claves:
+            continue
+        # «Mesada × 12»: una pileta y un anafe por cada unidad repetida (decisión de Javi).
+        out[k] = {**v, "repeticiones": reps[clave]} if isinstance(v, dict) and reps.get(clave, 1) > 1 else v
+    return out
+
+
+def repeticiones_por_ambiente(bd: dict | None) -> dict[str, int]:
+    """Cuántas veces se repite cada ambiente («× N»): la mayor `quantity` de sus tramos (1 si no declara ninguna).
+
+    Es el máximo y no la suma: un ambiente en L con dos tramos de ×1 sigue llevando UNA pileta."""
+    out: dict[str, int] = {}
+    for sec in (((bd or {}).get("dual_read_result") or {}).get("sectores")) or []:
+        if not isinstance(sec, dict):
+            continue
+        clave = normalizar_ambiente(sec.get("tipo"))
+        for t in sec.get("tramos") or []:
+            try:
+                q = int((t or {}).get("quantity") or 1)
+            except (TypeError, ValueError):
+                q = 1
+            out[clave] = max(out.get(clave, 1), q, 1)
+    return out
+
+
+def aplicar_servicios_a_inputs(inputs: dict, agg: dict, spa: dict) -> None:
+    """Vuelca el agregado del Paso 2 en los inputs del cálculo. Nunca baja una cantidad mayor que ya traiga el modelo."""
+    if agg["hay_respuesta"]:
+        inputs["pileta"] = agg["pileta"]
+        inputs["pileta_qty"] = max(agg["pileta_qty"], _entero(inputs.get("pileta_qty"))) if agg["pileta"] else agg["pileta_qty"]
+        inputs["pileta_apoyo_extra"] = agg["pileta_apoyo_extra"]
+        if agg["pileta"] is None:
+            inputs.pop("pileta_sku", None)
+            inputs.pop("pileta_modelos", None)
+    if [r.get("anafe") for r in (spa or {}).values() if isinstance(r, dict) and r.get("anafe") is not None]:
+        inputs["anafe"] = agg["anafe"]
+        if agg["anafe"]:
+            inputs["anafe_qty"] = max(agg["anafe_qty"], _entero(inputs.get("anafe_qty")))
+
+
+def _entero(v: Any) -> int:
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None) -> dict:
@@ -444,13 +503,14 @@ def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None
                 n = max(1, min(int(r.get("pileta_qty") or 1), int(company_config.get("contexto.pileta_qty_max", 4) or 4)))
             except (TypeError, ValueError):
                 n = 1
+            n *= _entero(r.get("repeticiones")) or 1
             if cod == "apoyo":
                 apoyo += n
             elif cod:
                 pegado += n
                 johnson = johnson or cod == "empotrada_johnson"
         if r.get("anafe") is True or str(r.get("anafe")).lower() in ("sí", "si", "true", "1"):
-            anafes += 1
+            anafes += _entero(r.get("repeticiones")) or 1
     out: dict = {"hay_respuesta": hay_respuesta, "anafe": anafes > 0, "anafe_qty": anafes}
     if pegado:
         out.update(pileta="empotrada_johnson" if johnson and pegado == 1 and not apoyo else "empotrada_cliente",
