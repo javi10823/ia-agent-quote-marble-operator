@@ -2129,18 +2129,23 @@ export const confirmarPedido = (quoteId: string, input: PedidoPatchInput = {}) =
   pedidoFetch<PedidoConfirmarRespuesta>(pedidoPath(quoteId, "/confirmar"), "POST", input);
 
 /** Avisa a Valentina que un presupuesto del pedido tiene el contexto confirmado (como la pantalla vieja).
- * Devuelve el texto de rechazo si el agente contestó «Faltan datos del contexto…». */
+ * Devuelve el texto de rechazo si el agente contestó «Faltan datos del contexto…».
+ * Si el chat falla (error HTTP, tope de uso, corte), LANZA: no es «confirmado». */
 export async function enviarContextoConfirmado(quoteId: string): Promise<string | null> {
   const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${JSON.stringify({ answers: [] })}`, "contexto", {
     flow: true,
   });
   const reader = stream.getReader();
   let rechazo: string | null = null;
+  let fallo: string | null = null;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto"))
       rechazo = value.content;
+    if (value?.type === "error") fallo = value.content || fallo || "Valentina no pudo responder.";
+    if (value?.type === "done" && value.error) fallo = fallo || "Valentina no pudo responder.";
   }
+  if (fallo) throw new Error(fallo);
   return rechazo;
 }
