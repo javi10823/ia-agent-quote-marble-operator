@@ -2070,6 +2070,10 @@ async function pedidoFetch<T>(
     data = null;
   }
   const d = data?.detail;
+  if (Array.isArray(d)) {
+    // 422 de validación (lista de pydantic): se dice qué dato está mal, no «HTTP 422».
+    throw new PedidoApiError("validacion", mensajeValidacion(d), response.status);
+  }
   if (d && typeof d === "object") {
     const det = d as Record<string, unknown>;
     if (response.status === 422 && det.code === "pedido_incompleto")
@@ -2086,6 +2090,27 @@ async function pedidoFetch<T>(
     typeof d === "string" && d ? d : `HTTP ${response.status}`,
     response.status,
   );
+}
+
+const CAMPOS_VALIDACION: Record<string, string> = {
+  largo_mm: "el largo",
+  ancho_mm: "el ancho",
+  descripcion: "la descripción",
+  material: "el material",
+};
+
+/** `detail` de pydantic (lista de `{loc, msg}`) → una frase en castellano. */
+export function mensajeValidacion(detail: unknown[]): string {
+  const campos: string[] = [];
+  for (const it of detail) {
+    const loc = (it as { loc?: unknown[] } | null)?.loc;
+    const ultimo = Array.isArray(loc) ? String(loc[loc.length - 1] ?? "") : "";
+    const nombre = CAMPOS_VALIDACION[ultimo] ?? (ultimo && !/^\d+$/.test(ultimo) ? ultimo : "");
+    if (nombre && !campos.includes(nombre)) campos.push(nombre);
+  }
+  const medidas = campos.some((c) => c === "el largo" || c === "el ancho");
+  if (medidas) return "La medida no es válida: va en metros, mayor que 0 y hasta 20 m. Revisá el largo y el ancho.";
+  return campos.length ? `Revisá estos datos: ${campos.join(", ")}.` : "Hay datos que no son válidos. Revisalos y probá de nuevo.";
 }
 
 export const getPedido = (quoteId: string, options?: { signal?: AbortSignal }) =>
