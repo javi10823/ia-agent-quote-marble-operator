@@ -16,7 +16,7 @@ from typing import Any
 
 from app.modules.quote_engine.context_requirements import (
     _vacio, ambientes_del_quote, anafe_por_ambiente, contexto_desde_quote, contexto_por_ambiente_config, faltantes,
-    modo_por_ambiente, obra_por_defecto, vista_por_ambientes_activa,
+    modo_por_ambiente, obra_por_defecto, pieza_sin_borde, vista_por_ambientes_activa,
 )
 
 SERVICIOS = ("pileta", "zocalo", "anafe")
@@ -630,7 +630,7 @@ def faltantes_del_pedido(pedido: dict) -> list[dict]:
             if p["material_estado"] != "ok" and not any(f["campo"] == "material" for f in p["faltantes"]):
                 _add(p, propias[0]["clave"], "material", "material_" + p["material_estado"], p["nota"] or "Falta elegir el material")
         for d in e["dudas"]:  # el borde con opción necesita el largo de una mesada: sin medida no se inventa el ml
-            if d["servicio"] == "borde" and efecto_borde(d["valor"]) and not any(p["largo_m"] and not p["falta_medida"] for p in e["piezas"]):
+            if d["servicio"] == "borde" and efecto_borde(d["valor"]) and not any(p["largo_m"] and not p["falta_medida"] and not pieza_sin_borde(p["descripcion"]) for p in e["piezas"]):
                 for p in e["presupuestos"]:
                     _add(p, e["clave"], "borde", "falta_medida_borde",
                          f"Falta la medida de la mesada de {e['etiqueta'].lower()} para calcular los metros del {str(d['valor']).lower()}")
@@ -699,7 +699,7 @@ def aplicar_borde(bd: dict, ambientes: list[dict], spa: dict) -> None:
                 for m in marcas:
                     t[m] = [x for x in t.get(m) or [] if not (isinstance(x, dict) and x.get("origen") == ORIGEN_BORDE)]
                 largo = _largo_tramo(t)
-                if not marca or t.get("_derived") or largo <= 0:
+                if not marca or t.get("_derived") or largo <= 0 or pieza_sin_borde(t.get("descripcion")):
                     continue
                 item = {"lado": "frente", "ml": round(largo, 2), "alto_m": round(_alto_borde(marca), 3), "alto_por_defecto": True,
                         "status": "CONFIRMADO", "origen": ORIGEN_BORDE, "opcion": str(borde)}

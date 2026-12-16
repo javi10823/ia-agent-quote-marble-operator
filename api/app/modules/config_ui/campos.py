@@ -206,6 +206,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Tope de piletas que se acepta en un mismo ambiente.", 1, 10, 1),
     Campo("ctx_zocalo_excluye_piezas", "contexto.zocalo_excluye_piezas", "paso2", "Piezas que no llevan zócalo", LISTA, ["isla", "pata"],
           "Palabras separadas por coma. Una pieza que las nombra se saltea al preguntar el zócalo."),
+    Campo("ctx_borde_excluye_piezas", "contexto.borde_excluye_piezas", "paso2", "Piezas que no llevan borde", LISTA, ["pata", "patas"],
+          "Palabras separadas por coma. Una pieza que las nombra («Pata de isla») se saltea al aplicar el borde: el frentín o regrueso va solo en la mesada."),
     Campo("ctx_parser_pares_no_pieza", "contexto.parser_pares_no_pieza", "paso2", "Palabras de un recorte (no una pieza)", LISTA,
           ["bacha", "pileta", "johnson", "anafe", "hornalla"],
           "Palabras separadas por coma. Una medida escrita justo después de ellas («bacha 52x37») no respalda una mesada al leer el texto."),
