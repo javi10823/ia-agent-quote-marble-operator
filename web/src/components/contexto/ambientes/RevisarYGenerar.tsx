@@ -2,6 +2,7 @@
 
 import { filasRevision, type PedidoVM } from "@/lib/api/adapters/pedido-from-api";
 import type { Confirmacion } from "@/lib/hooks/usePedido";
+import { REVISAR } from "./RielAmbientes";
 
 interface Props {
   pedido: PedidoVM;
@@ -13,6 +14,9 @@ interface Props {
 export function RevisarYGenerar({ pedido, confirmacion, onIr, onReintentar }: Props) {
   const filas = filasRevision(pedido);
   const c = confirmacion;
+  const etiquetas = new Map(pedido.ambientes.map((a) => [a.clave, a.etiqueta]));
+  // Cada faltante lleva al ambiente que dice el backend; los datos generales están en esta misma pantalla.
+  const destino = (ambiente: string) => (etiquetas.has(ambiente) ? ambiente : REVISAR);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }} data-testid="revisar-y-generar">
       <h2 style={{ margin: 0, fontSize: 20, fontWeight: 500 }}>Revisar y generar</h2>
@@ -59,7 +63,15 @@ export function RevisarYGenerar({ pedido, confirmacion, onIr, onReintentar }: Pr
             <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4 }}>
               {c.faltantes.map((f, i) => (
                 <li key={`${f.quote_id}-${f.code}-${i}`} className="pa-warn" style={{ fontSize: 13 }}>
-                  {f.letra} · {f.ambiente}: {f.mensaje}
+                  <button
+                    type="button"
+                    className="pa-btn"
+                    style={{ color: "inherit", textAlign: "left", height: "auto", minHeight: 44 }}
+                    data-testid={`faltante-${i}`}
+                    onClick={() => onIr(destino(f.ambiente))}
+                  >
+                    {f.letra} · {etiquetas.get(f.ambiente) ?? f.ambiente}: {f.mensaje}
+                  </button>
                 </li>
               ))}
             </ul>

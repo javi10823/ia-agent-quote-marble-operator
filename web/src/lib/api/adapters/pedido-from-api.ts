@@ -5,6 +5,10 @@
  *   - cada duda sin respuesta,
  *   - cada pieza a la que le falta la medida,
  *   - cada material «por elegir» o «no está en el catálogo» (los amarillos).
+ *   - el borde contestado con efecto cuando ninguna pieza tiene medida (no hay de dónde sacar los metros),
+ *   - cualquier otro faltante que el backend informe para ese ambiente (`presupuestos[].faltantes`).
+ * Los contadores del backend (`pendientes`, `pendientes_total`) no se usan: se quedan viejos mientras
+ * se ve al instante lo que se contesta; lo que sí se usa son sus faltantes por presupuesto.
  * Si el ambiente comparte presupuestos con otro (la isla con la cocina) los materiales
  * los cuenta el ambiente dueño, así no se cuentan dos veces.
  */
@@ -12,6 +16,7 @@ import type {
   PedidoApi,
   PedidoApiAmbiente,
   PedidoApiDuda,
+  PedidoApiFaltante,
   PedidoApiPieza,
   PedidoApiPresupuesto,
   PedidoApiRespuesta,
@@ -38,6 +43,10 @@ export interface AmbienteVM {
   dudasSinResponder: number;
   materialesPorResolver: number;
   piezasSinMedida: number;
+  /** Borde con efecto contestado y ninguna pieza con medida: no se pueden calcular los metros. */
+  bordeSinMedida: boolean;
+  /** Otros faltantes que informa el backend para este ambiente (sin repetir los de arriba). */
+  otrosFaltantes: PedidoApiFaltante[];
   pendientes: number;
 }
 
@@ -102,6 +111,11 @@ export function obraMostrada(d: {
   return d.obra;
 }
 
+const CODIGO_BORDE_SIN_MEDIDA = "falta_medida_borde";
+
+/** «No lleva» / «No» = el borde no suma metros. Cualquier otra opción contestada sí. */
+const sinEfecto = (valor: string) => /^no(\s|$)/i.test(valor.trim());
+
 export function ambienteVM(a: PedidoApiAmbiente, num: number): AmbienteVM {
   const piezas = a.piezas.map(piezaVM);
   const dudasSinResponder = a.dudas.filter((d) => d.valor == null || d.valor === "").length;
@@ -109,6 +123,26 @@ export function ambienteVM(a: PedidoApiAmbiente, num: number): AmbienteVM {
   const materialesPorResolver = a.comparte_con
     ? 0
     : a.presupuestos.filter((p) => p.material_estado !== "ok").length;
+  const servicios = new Set(a.dudas.map((d) => d.servicio as string));
+  const delBackend = a.presupuestos
+    .flatMap((p) => p.faltantes ?? [])
+    .filter((f) => f.ambiente === a.sub_ambiente); // sin ambiente = datos generales (los cuenta `datos.pendientes`)
+  const bordeConEfecto = a.dudas.some((d) => d.servicio === "borde" && !!d.valor && !sinEfecto(d.valor));
+  const algunaMedida = a.piezas.some((p) => !p.falta_medida && p.largo_m != null && p.largo_m > 0);
+  const bordeSinMedida =
+    (bordeConEfecto && !algunaMedida) || delBackend.some((f) => f.code === CODIGO_BORDE_SIN_MEDIDA);
+  // Lo que ya cuenta la pantalla (piezas, material, dudas sin contestar) no se suma dos veces.
+  const vistos = new Set<string>();
+  const otrosFaltantes = delBackend.filter((f) => {
+    if (f.code === CODIGO_BORDE_SIN_MEDIDA || f.campo === "medidas" || f.campo === "material") return false;
+    if (f.code.startsWith("material_") || f.code === "falta_medida") return false;
+    if (f.campo && servicios.has(f.campo) && f.code === `falta_${f.campo}`) return false;
+    const k = `${f.code}|${f.campo ?? ""}`;
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+  const propios = dudasSinResponder + piezasSinMedida + materialesPorResolver;
   return {
     clave: a.clave,
     grupo: a.grupo,
@@ -122,7 +156,9 @@ export function ambienteVM(a: PedidoApiAmbiente, num: number): AmbienteVM {
     dudasSinResponder,
     materialesPorResolver,
     piezasSinMedida,
-    pendientes: dudasSinResponder + piezasSinMedida + materialesPorResolver,
+    bordeSinMedida,
+    otrosFaltantes,
+    pendientes: propios + (bordeSinMedida ? 1 : 0) + otrosFaltantes.length,
   };
 }
 
