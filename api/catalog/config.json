@@ -507,6 +507,7 @@
       "anafe",
       "hornalla"
     ],
+    "parser_recorte_max_m": 0.9,
     "pileta_qty_max": 4
   },
   "material_vocabulario": {
