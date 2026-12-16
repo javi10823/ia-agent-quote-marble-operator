@@ -34,7 +34,8 @@ export function ContextView({ quoteId }: Props) {
     useContextForm(quoteId);
   const chat = useChatScoped(quoteId, "contexto");
   // Vista nueva (por ambiente): solo si el backend la ofrece y la llave está prendida.
-  // Mientras carga, o si el GET falla, se queda la pantalla de siempre.
+  // Solo si el backend dice «vieja» se muestra la pantalla de siempre. Mientras carga no se pinta
+  // nada editable, y si el GET falla se avisa con «Reintentar» (no se cae a la vieja en silencio).
   const pedido = usePedido(quoteId);
   const chatOpen = chat.panelState !== "closed";
   // Texto que se carga en el chat al tocar «corregir con Valentina» en una fila: nombra el campo
@@ -123,7 +124,21 @@ export function ContextView({ quoteId }: Props) {
     );
   }
 
-  if (state === "loading" && !context) {
+  if (pedido.status === "error") {
+    return (
+      <div className="col" data-testid="pedido-error" role="alert">
+        <div className="section-head">
+          <h2>No pude cargar el contexto</h2>
+        </div>
+        <p style={{ fontSize: 13 }}>{pedido.errorCarga ?? "No se pudo cargar el contexto."}</p>
+        <button type="button" className="pa-btn is-on" data-testid="pedido-reintentar" onClick={pedido.recargar}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+
+  if ((state === "loading" && !context) || pedido.status === "loading") {
     return (
       <div className="col" data-testid="context-loading">
         <div className="section-head">

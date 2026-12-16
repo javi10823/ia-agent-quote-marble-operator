@@ -274,3 +274,24 @@ def test_aviso_del_pedido_sin_hermanos_es_vacio_y_con_hermanos_nombra_ambientes_
         "Cocina + Isla en Silestone Blanco Norte 20MM. Otra opción de material: Granito Blanco Ceara. "
         "Otros ambientes del pedido: Baño (2 opciones), Baño 2, Lavadero, Quincho.")
     assert "materiales" not in aviso_del_pedido(por_id["raiz"], qs) and "Variantes" not in aviso_del_pedido(por_id["raiz"], qs)
+
+
+def test_el_borde_de_la_isla_no_se_aplica_a_las_patas():
+    pata = tramo("Pata de isla", 1.0, 0.9, "t2")
+    pata["quantity"] = 2
+    bd = _sector([tramo("Isla", 2.0, 1.0), pata])
+    aplicar_borde(bd, AMB, {"cocina": {"borde": "Faldón"}})
+    isla, pata = bd["dual_read_result"]["sectores"][0]["tramos"]
+    assert len(isla["frentin"]) == 1 and pata["frentin"] == []
+    assert bd["frentin"] is True and bd["frentin_ml"] == 2.0
+
+
+def test_las_palabras_de_las_piezas_sin_borde_salen_de_la_config(monkeypatch):
+    from app.core import company_config
+
+    real = company_config.get
+    monkeypatch.setattr(company_config, "get", lambda k, d=None: ["barra"] if k == "contexto.borde_excluye_piezas" else real(k, d))
+    bd = _sector([tramo("Barra", 2.0, 0.4), tramo("Pata de isla", 1.0, 0.9, "t2")])
+    aplicar_borde(bd, AMB, {"cocina": {"borde": "Regrueso"}})
+    barra, pata = bd["dual_read_result"]["sectores"][0]["tramos"]
+    assert barra["regrueso"] == [] and len(pata["regrueso"]) == 1

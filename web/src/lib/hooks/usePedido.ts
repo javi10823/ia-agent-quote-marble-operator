@@ -1,6 +1,7 @@
 /**
  * Hook del Paso 2 por ambiente.
- *   - carga el pedido (GET /pedido): `vista:"vieja"` o error → la pantalla de siempre,
+ *   - carga el pedido (GET /pedido): `vista:"vieja"` (lo dice el backend) → la pantalla de siempre;
+ *     si la carga FALLA no se cae a la vieja en silencio: queda en "error" con «Reintentar»,
  *   - guarda con PATCH al tocar cada opción (se ve al instante y después manda lo que devuelve el backend),
  *   - cada escritura devuelve el pedido entero: se recarga con eso, nunca se arma a mano,
  *   - confirmar: valida todo junto, avisa a Valentina presupuesto por presupuesto (con avance y reintento)
@@ -29,7 +30,7 @@ import {
 } from "../api";
 import { pedidoFromApi, usaVistaNueva, type PedidoVM } from "../api/adapters/pedido-from-api";
 
-export type PedidoStatus = "loading" | "nueva" | "vieja";
+export type PedidoStatus = "loading" | "nueva" | "vieja" | "error";
 
 export interface Confirmacion {
   fase: "idle" | "validando" | "avisando" | "error";
@@ -63,6 +64,8 @@ export function usePedido(quoteId: string) {
   const [raw, setRaw] = useState<PedidoApi | null>(null);
   const [status, setStatus] = useState<PedidoStatus>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
   const [saving, setSaving] = useState(0);
   const [confirmacion, setConfirmacion] = useState<Confirmacion>(IDLE);
   const cola = useRef<Promise<unknown>>(Promise.resolve());
@@ -75,6 +78,7 @@ export function usePedido(quoteId: string) {
     vivo.current = true;
     const ctrl = new AbortController();
     setStatus("loading");
+    setErrorCarga(null);
     getPedido(quoteId, { signal: ctrl.signal })
       .then((r) => {
         if (!vivo.current) return;
@@ -87,13 +91,22 @@ export function usePedido(quoteId: string) {
       })
       .catch((err) => {
         if (!vivo.current || (err instanceof DOMException && err.name === "AbortError")) return;
-        setStatus("vieja"); // si falla el GET, la pantalla de siempre
+        // 404 = este backend no ofrece la pantalla por ambiente: la de siempre.
+        // Cualquier otra falla NO es «vieja»: se avisa y se puede reintentar.
+        if (err instanceof PedidoApiError && err.status === 404) {
+          setStatus("vieja");
+          return;
+        }
+        setErrorCarga("No se pudo cargar el contexto. Revisá tu conexión y probá de nuevo.");
+        setStatus("error");
       });
     return () => {
       vivo.current = false;
       ctrl.abort();
     };
-  }, [quoteId]);
+  }, [quoteId, recarga]);
+
+  const recargar = useCallback(() => setRecarga((n) => n + 1), []);
 
   const pedido: PedidoVM | null = useMemo(() => (raw ? pedidoFromApi(raw) : null), [raw]);
 
@@ -249,6 +262,8 @@ export function usePedido(quoteId: string) {
     pedido,
     raw,
     error,
+    errorCarga,
+    recargar,
     saving: saving > 0,
     confirmacion,
     responder,
