@@ -120,6 +120,12 @@ def _excluye_contexto() -> tuple[str, ...]:
     return tuple(str(x).lower() for x in v) if isinstance(v, list) and v else ("bacha", "pileta", "johnson", "anafe", "hornalla")
 
 
+def _recorte_max_m() -> float | None:
+    """Lado máximo (m) de un recorte de bacha/anafe (`contexto.parser_recorte_max_m`): más grande es una mesada."""
+    v = _cfg("contexto.parser_recorte_max_m", None)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+
 def respaldar_piezas(parsed: dict, notes: str) -> dict:
     """Deja solo las piezas que el texto respalda. El modelo a veces inventa medidas aunque el texto traiga otras.
 
@@ -133,7 +139,7 @@ def respaldar_piezas(parsed: dict, notes: str) -> dict:
     from app.modules.quote_engine.brief_measures import brief_medidas
     from app.modules.quote_engine.plan_anchor_validator import _matches_any
 
-    pares, sueltas = brief_medidas(notes, _excluye_contexto())
+    pares, sueltas = brief_medidas(notes, _excluye_contexto(), _recorte_max_m())
     todos = [v for par in pares for v in par] + sueltas
     libres_p = list(pares)
     libres_s = list(sueltas)
@@ -745,9 +751,13 @@ def _pedir_medida_de(card: dict, nombres: list[str]) -> None:
 
     for nombre in nombres:
         clave = normalizar_ambiente(nombre)
-        if clave == "_otro":
-            continue
         sector = next((x for x in card["sectores"] if x.get("tipo") == clave), None)
+        if clave == "_otro":
+            # «Mesada» / «Mesada tramo 1»: el nombre no dice ambiente → va al primer sector (el único, si hay uno solo).
+            # Nunca se pierde: una mesada con medida en el texto sin tramo tiene que bloquear.
+            sector = card["sectores"][0] if card["sectores"] else None
+            if sector is None:
+                continue
         if sector is None:
             sector = {"id": f"sector_{len(card['sectores']) + 1}", "tipo": clave,
                       "etiqueta": (ambientes_config().get(clave) or {}).get("etiqueta") or clave.title(),

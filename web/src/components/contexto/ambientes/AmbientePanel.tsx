@@ -37,6 +37,19 @@ export function AmbientePanel({ ambiente, total, anterior, p }: Props) {
         quitarMaterial={p.quitarMaterial}
       />
 
+      {(ambiente.bordeSinMedida || ambiente.otrosFaltantes.length > 0) && (
+        <div role="status" className="pa-warn" style={{ fontSize: 13 }} data-testid="faltantes-backend">
+          {ambiente.bordeSinMedida && (
+            <div data-testid="falta-medida-borde">
+              Falta la medida de una mesada para calcular los metros del borde. Cargala en Piezas.
+            </div>
+          )}
+          {ambiente.otrosFaltantes.map((f) => (
+            <div key={`${f.code}|${f.campo ?? ""}`}>{f.mensaje}</div>
+          ))}
+        </div>
+      )}
+
       <section className="pa-card" data-testid="dudas" aria-label="Dudas" style={{ gap: 2 }}>
         <div className="pa-head" style={{ paddingBottom: 4 }}>
           <h3>Dudas</h3>

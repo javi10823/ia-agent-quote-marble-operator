@@ -307,9 +307,13 @@ function entrada(s: Store, clave: string): Entrada {
   return e;
 }
 
+let fallasGet = 0;
 export async function getPedido(quoteId: string, options?: { signal?: AbortSignal }): Promise<PedidoApiRespuesta> {
   await wait(60);
   if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  // Mock de «falló la carga»: la primera vez 502, la segunda (Reintentar) anda.
+  if (quoteId === "PEDIDO-GET-FALLA" && fallasGet++ === 0) throw new PedidoApiError("error", "HTTP 502", 502);
+  if (quoteId === "PEDIDO-GET-FALLA") return copia(vista(construir("PEDIDO-JAVI-TEST")!));
   // Mock de «llave apagada»: el backend ofrece la vista nueva pero la llave está en false.
   if (quoteId === "PEDIDO-LLAVE-OFF") return { ...copia(vista(construir("PEDIDO-JAVI-TEST")!)), llave: false };
   const s = store(quoteId);
