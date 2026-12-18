@@ -3399,9 +3399,18 @@ class AgentService:
                 _plazo_operador = None
                 _sibs: list = []
                 try:
-                    from app.modules.quote_engine.brief_splitter import split_pedido
+                    from app.modules.quote_engine.brief_splitter import RepartoInvalido, split_pedido
                     # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
                     _mm_split = await split_pedido(user_message)
+                except RepartoInvalido:
+                    # El modelo no pudo repartir los renglones por material: no se cotiza NADA (el baño no puede salir con el
+                    # material de la cocina). El operador aclara y vuelve a mandar.
+                    yield {"type": "text", "content": (
+                        "No pude separar el pedido por material con seguridad, así que no cotizo nada todavía. "
+                        "Escribime qué renglones van con cada material (por ejemplo «cocina en Silestone Blanco Norte, "
+                        "baño en Granito Negro Brasil») y lo armo.")}
+                    yield {"type": "done", "content": ""}
+                    return
                 except Exception as _e_split:  # noqa: BLE001
                     logging.warning(f"[brief-splitter] no se pudo evaluar: {_e_split}")
                 if _mm_split is not None:

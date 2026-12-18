@@ -45,3 +45,62 @@ async def test_r2_largo_como_texto_no_es_una_medida(client, golden, mundo, monke
 
 async def test_r3_respuesta_sin_pieces_pide_la_medida(client, golden, mundo, monkeypatch, db_engine):
     await _leer_roto(client, golden, monkeypatch, db_engine, "r3")
+
+
+BRIEF_DOS_MATERIALES = ("Cliente: Cliente Prueba · Plazo: 30 días\n"
+                        "cocina 2,60 x 0,60 e isla 2 x 1 en silestone blanco norte y baño vanitory 1,20 x 0,50 en granito negro brasil, en rosario")
+
+
+async def test_r4_reparto_invalido_del_modelo_pide_aclaracion_y_no_cotiza_el_bano_con_el_material_de_la_cocina(client, golden, mundo, monkeypatch, db_engine):
+    """El modelo contesta un reparto que no cierra (un renglón que no existe y el baño sin asignar). Antes caía a «un solo
+    ambiente con todo el brief» y el baño se cotizaba en Silestone. Ahora: aclaración y NADA cotizado."""
+    c = golden("r4")
+    F.zona_con_flete(monkeypatch)
+    qid = (await client.post("/api/quotes")).json()["id"]
+    eventos = await F.chat(client, qid, BRIEF_DOS_MATERIALES)
+    texto = " ".join(e["content"] for e in eventos if e["type"] == "text")
+    assert "No pude separar el pedido" in texto and eventos[-1]["type"] == "done"
+    q = await releer(db_engine, qid)
+    bd = q.quote_breakdown or {}
+    assert "dual_read_result" not in bd and not q.material and not q.total_ars and not q.total_usd
+    assert all(e["operacion"] == "brief_splitter._call_llm" for e in c.entradas.values())   # no se leyó ninguna medida
+    assert not any(p[0] == "Vanitory" for p in piezas_guardadas(bd))
+
+
+# ── unitarios del reparto (sin modelo: el reparto llega por un `llm` de mentira) ──
+
+def _llm(respuesta=None, error=None):
+    async def _f(numerado):
+        if error:
+            raise error
+        return respuesta
+    return _f
+
+
+async def test_r4_un_reparto_de_una_sola_seccion_con_todo_es_un_pedido_de_un_material_no_un_error(monkeypatch):
+    from app.modules.quote_engine import brief_splitter as bs
+
+    sp = await bs.split_pedido(BRIEF_DOS_MATERIALES, _llm({"comun": [0], "secciones": [{"nombre": "Todo", "material": "Silestone", "lineas": [1, 2, 3]}]}))
+    assert sp is not None and len(sp.secciones) == 1          # no lanza: una sección que cubre todo es válida
+
+
+async def test_r4_json_roto_o_error_de_red_del_modelo(monkeypatch):
+    import json
+
+    from app.modules.quote_engine import brief_splitter as bs
+
+    with pytest.raises(bs.RepartoInvalido):                    # contestó algo ilegible: se aclara
+        await bs.split_pedido(BRIEF_DOS_MATERIALES, _llm(error=json.JSONDecodeError("roto", "{", 1)))
+    sp = await bs.split_pedido(BRIEF_DOS_MATERIALES, _llm(error=RuntimeError("timeout")))
+    assert sp is not None and len(sp.secciones) == 1           # el modelo no contestó (red): sigue como antes (riesgo documentado)
+
+
+def test_r4_reparto_invalido_detecta_renglon_inexistente_y_renglon_sin_grupo():
+    from app.modules.quote_engine.brief_splitter import reparto_invalido
+
+    lineas = ["Cliente: X", "cocina 1 x 1", "baño 1 x 1"]
+    assert reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1]}, {"lineas": [9]}]})       # renglón 9 no existe
+    assert reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1]}, {"lineas": []}]})        # el 2 quedó sin grupo
+    assert reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1, 9]}, {"lineas": [2]}]})    # todo asignado + uno que no existe
+    assert reparto_invalido(lineas, ["no", "es", "un", "dict"]) and reparto_invalido(lineas, {"secciones": []})
+    assert not reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1]}, {"lineas": [2]}]})
