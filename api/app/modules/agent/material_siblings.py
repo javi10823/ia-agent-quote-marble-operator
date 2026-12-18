@@ -84,6 +84,40 @@ def localidad_de_contexto(context) -> str | None:
     return str(v).strip() if isinstance(v, str) and v.strip() else None
 
 
+def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
+    """La localidad del pedido. La que ya tiene el presupuesto (la escribió el operador) manda siempre; si no, la que
+    encontró el análisis del brief (el de este presupuesto o, si no, el de un hermano). Sin ninguna: None (no se inventa)."""
+    for v in (actual, (bd or {}).get("localidad"), localidad_de_contexto(context),
+              *[h.get("localidad") for h in hermanos or [] if isinstance(h, dict)]):
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
+async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:
+    """La localidad del pedido llega a los presupuestos hermanos que no la tienen (columna y `bd.localidad`). No pisa
+    la que ya tienen, y si su obra era la sugerida («{cliente} - {localidad}») la recalcula con la ciudad. No hace commit."""
+    from sqlalchemy import select, update
+
+    from app.modules.quote_engine.context_requirements import obra_por_defecto
+
+    hijos = (await db.execute(select(Quote).where(Quote.parent_quote_id == raiz_id))).scalars().all()
+    for h in hijos:
+        hbd = dict(h.quote_breakdown or {})
+        cols: dict = {}
+        if not (h.localidad or "").strip():
+            cols["localidad"] = loc
+        if not str(hbd.get("localidad") or "").strip():
+            hbd["localidad"] = (h.localidad or "").strip() or loc
+            cols["quote_breakdown"] = hbd
+        if hbd.get("project_source") == "inferred" and not (h.project or "").strip():
+            obra = obra_por_defecto(h.client_name, (h.localidad or "").strip() or loc)
+            if obra:
+                cols["project"] = obra
+        if cols:
+            await db.execute(update(Quote).where(Quote.id == h.id).values(**cols))
+
+
 def poner_obra_en_contexto(context, obra: str) -> None:
     """La card de contexto muestra la obra que se guardó (la del pedido), no la que adivinó el análisis."""
     if not isinstance(context, dict) or not obra:
@@ -231,7 +265,8 @@ async def create_material_siblings(
             quote_kind="obra_material",
             quote_breakdown=bd_nuevo,
         ))
-        created.append({"id": qid, "material": res["material"], "nombre": res["nombre"]})
+        created.append({"id": qid, "material": res["material"], "nombre": res["nombre"],
+                        "localidad": localidad_de_contexto(res["context"])})
     return created, failed
 
 
