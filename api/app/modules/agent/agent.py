@@ -7555,16 +7555,22 @@ class AgentService:
                 # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
                 _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
-                    aplicar_servicios_a_inputs(inputs, servicios_para_calculo(_spa), _spa)
+                    try:
+                        _servicios = servicios_para_calculo(_spa)
+                    except Exception as _e_serv:  # noqa: BLE001
+                        # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin
+                        # pileta, anafe o borde) y parece bueno: se corta con un error en vez de calcular igual.
+                        logging.error(f"[servicios-por-ambiente] servicios_para_calculo falló: {_e_serv}", exc_info=True)
+                        return {
+                            "ok": False,
+                            "error": ("⛔ No pude leer los servicios que el operador contestó en el Paso 2 (pileta, anafe, borde): "
+                                      "no calculo con datos incompletos. Avisale al operador que revise el Paso 2 y reintente."),
+                        }
+                    # Si falla `aplicar_servicios_a_inputs` se sigue como siempre: el control de emisión compara el
+                    # borrador con lo calculado y bloquea (tests/test_emision_bloqueada.py::test_x12_perdido_bloquea).
+                    aplicar_servicios_a_inputs(inputs, _servicios, _spa)
             except Exception as _e_spa:  # noqa: BLE001
-                # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin pileta, anafe o
-                # borde) y parece bueno: se corta con un error en vez de calcular igual.
-                logging.error(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}", exc_info=True)
-                return {
-                    "ok": False,
-                    "error": ("⛔ No pude aplicar los servicios que el operador contestó en el Paso 2 (pileta, anafe, borde): "
-                              "no calculo con datos incompletos. Avisale al operador que revise el Paso 2 y reintente."),
-                }
+                logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
             # ── MO list authority ──────────────────────────────────────────
             # If the operator explicitly listed the MO items (markers like

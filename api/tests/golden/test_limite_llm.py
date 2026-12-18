@@ -103,7 +103,7 @@ def test_r4_reparto_invalido_detecta_renglon_inexistente_y_renglon_sin_grupo():
 # ── R5–R7: lo que el modelo manda al CALCULAR (tool_use) y fallas del propio cálculo ──
 
 async def test_r5_tool_use_con_tipos_invalidos_no_guarda_ningun_importe(client, golden, mundo, monkeypatch, db_engine):
-    """El modelo manda pieces como texto en vez de lista: el cálculo se rechaza y no queda ningún importe."""
+    """El modelo manda tomas_qty como texto («dos») en vez de número: el cálculo se rechaza y no queda ningún importe."""
     _raiz, qid, _c = await hasta_el_calculo(client, golden, monkeypatch, "r5")
     eventos = await F.chat(client, qid, "[DUAL_READ_CONFIRMED]{}")
     assert eventos[-1]["type"] == "done"
