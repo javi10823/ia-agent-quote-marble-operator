@@ -14,8 +14,8 @@ PASO2 = [{"clave": "cocina", "respuestas": F.RESP_PASO2_COCINA},
 
 
 async def correr_caso1(client, golden, mundo, monkeypatch):
-    """Devuelve (raiz, {letra: id}, despiece_antes_del_calculo)."""
-    golden("caso1")
+    """Devuelve (raiz, {letra: id}, pedido, despiece_antes_del_calculo)."""
+    golden("lectura1", "caso1")
     F.zona_con_flete(monkeypatch)
     raiz = await F.crear_con_brief(client, E.BRIEF)
     ped = await F.pedido(client, raiz)

@@ -77,3 +77,18 @@ async def bd_de(db_engine, qid: str) -> dict:
 RESP_PASO2_COCINA = {"pileta": "Empotrada", "zocalo": "Sí, 5 cm", "anafe": "Sí", "borde": "Regrueso"}
 RESP_PASO2_ISLA = {"pileta": "No lleva", "anafe": "No", "borde": "No lleva"}
 RESP_PASO2_BANO = {"pileta": "De apoyo", "zocalo": "No lleva"}
+
+
+async def pedido_caso1(client, monkeypatch, paso2, brief, *, calcular_antes: bool):
+    """Del brief a Paso 2 confirmado y contexto confirmado; con `calcular_antes` también calcula. Devuelve (raiz, ids, ped, orden)."""
+    zona_con_flete(monkeypatch)
+    raiz = await crear_con_brief(client, brief)
+    ped = await pedido(client, raiz)
+    ids = letras(ped)
+    r = await confirmar_paso2(client, raiz, paso2)
+    assert r.status_code == 200, r.text
+    orden = [p["id"] for p in r.json()["presupuestos"]]
+    await confirmar_contexto(client, orden)
+    if calcular_antes:
+        await calcular(client, orden)
+    return raiz, ids, ped, orden
