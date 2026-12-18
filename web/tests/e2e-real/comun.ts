@@ -121,3 +121,50 @@ export function letras(ped: any): Record<string, string> {
   for (const e of ped.ambientes) for (const p of e.presupuestos) out[p.letra] = p.id;
   return out;
 }
+
+/** Foto del presupuesto para comparar «antes y después»: el cálculo y el presupuesto guardado, sin campos de reloj. */
+export async function fotoDe(page: Page, id: string) {
+  const q = await api<any>(page, `/api/quotes/${id}`);
+  const guardado = Object.fromEntries(
+    ["client_name", "project", "material", "localidad", "total_ars", "total_usd", "status", "quote_breakdown"].map((k) => [k, q[k]]),
+  );
+  return { calculo: await api(page, `/api/quotes/${id}/calculation`), guardado };
+}
+
+/** Pasos 1-7 del flujo A (sin las aserciones de cada pantalla): deja A y B calculados. Devuelve {raiz, ids}. */
+export async function llevarPedidoAlCalculo(page: Page) {
+  await login(page);
+  const raiz = await crearPedidoDesdeBrief(page);
+  const ids = letras(await pedidoDe(page, raiz));
+  await responderPaso2(page);
+  await page.getByTestId("riel-revisar").click();
+  await expect(page.getByTestId("confirmar-pedido")).toBeEnabled();
+  await page.getByTestId("confirmar-pedido").click();
+  await page.waitForURL(reUrl("despiece", ids.A), { timeout: 60_000 });
+  await page.getByTestId("confirm-despiece").click();
+  await page.waitForURL(reUrl("calculo", ids.A), { timeout: 60_000 });
+  await page.goto(`/quotes/${ids.B}/despiece`);
+  await expect(page.getByTestId("despiece-summary")).toContainText("1 piezas · 0.60 m²");
+  await page.getByTestId("confirm-despiece").click();
+  await page.waitForURL(reUrl("calculo", ids.B), { timeout: 60_000 });
+  return { raiz, ids };
+}
+
+/** El operador vuelve a la cocina de A, pone el borde en «No lleva», reconfirma y confirma el despiece nuevo. */
+export async function sacarElRegrueso(page: Page, idA: string) {
+  await page.goto(`/quotes/${idA}/contexto?amb=cocina`);
+  await page.getByTestId("riel-cocina").click();
+  const opcion = page.getByTestId("opcion-cocina.borde-No lleva");
+  const guardado = page.waitForResponse((r) => /\/pedido(\?|$)/.test(r.url()) && r.request().method() === "PATCH");
+  await opcion.click();
+  expect((await guardado).ok()).toBeTruthy();
+  await expect(opcion).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("riel-revisar").click();
+  await expect(page.getByTestId("confirmar-pedido")).toBeEnabled();
+  await page.getByTestId("confirmar-pedido").click();
+  await page.waitForURL(reUrl("despiece", idA), { timeout: 60_000 });
+  await expect(page.getByTestId("despiece-summary")).toContainText("3 piezas · 3.69 m²");
+  await expect(page.getByText("Regrueso frente")).toHaveCount(0);
+  await page.getByTestId("confirm-despiece").click();
+  await page.waitForURL(reUrl("calculo", idA), { timeout: 60_000 });
+}
