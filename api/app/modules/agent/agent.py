@@ -3397,6 +3397,7 @@ class AgentService:
                 _mm_split = None
                 _mm_original = user_message
                 _plazo_operador = None
+                _sibs: list = []
                 try:
                     from app.modules.quote_engine.brief_splitter import split_pedido
                     # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
@@ -3645,6 +3646,16 @@ class AgentService:
                                     _persist_update["project"] = _pj_res[0]
                                     if _pj_res[1] == "inferred":
                                         _persist_bd["project_source"] = "inferred"
+                                # La localidad del pedido: la que ya tiene el presupuesto (la escribió el operador) manda;
+                                # si no, la que el análisis del brief encontró («Colocación en Rosario»). Se guarda como
+                                # dato (columna + bd) y alimenta el flete; si el análisis no la encuentra, no se inventa.
+                                from app.modules.agent.material_siblings import localidad_del_pedido
+                                _loc_pedido = localidad_del_pedido(
+                                    getattr(_tp_quote, "localidad", None), _tp_bd, _context_tp, _sibs)
+                                if _por_ambiente and _loc_pedido:
+                                    if not (getattr(_tp_quote, "localidad", None) or "").strip():
+                                        _persist_update["localidad"] = _loc_pedido
+                                    _persist_bd["localidad"] = _loc_pedido
                                 if _por_ambiente:
                                     # Pedido por ambiente: la obra es la del pedido (`{cliente} - {localidad}`), igual que en
                                     # sus hermanos. Nunca «cliente - material».
@@ -3653,7 +3664,7 @@ class AgentService:
                                     aplicar_obra_del_pedido(
                                         _persist_update, _persist_bd, _mm_original, _info_hint,
                                         {"client_name": _persist_update.get("client_name") or _tp_quote.client_name,
-                                         "localidad": getattr(_tp_quote, "localidad", None)},
+                                         "localidad": _loc_pedido},
                                         _context_tp,
                                     )
                                     # Una obra que ya tenía el presupuesto (la puso el operador) no se pisa con la
@@ -3686,6 +3697,9 @@ class AgentService:
                                     .where(Quote.id == quote_id)
                                     .values(**_persist_update)
                                 )
+                                if _por_ambiente and _loc_pedido and _sibs:
+                                    from app.modules.agent.material_siblings import guardar_localidad_en_hermanos
+                                    await guardar_localidad_en_hermanos(db, quote_id, _loc_pedido)
                                 await db.commit()
                                 await _audit(
                                     db=db,
