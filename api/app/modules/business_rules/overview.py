@@ -228,7 +228,7 @@ def build_overview() -> dict:
                 _r("Sin flete solo si el operador lo pide: «sin flete», «sacar el flete», o que el cliente retira en fábrica "
                    "(«lo retiro yo», «retira en fábrica»). Un «retiro» de la mesada vieja en obra no saca el flete. "
                    "Las frases se editan en pantalla.", ("flete_frases.sin_flete", "flete_frases.retira_cliente")),
-                _r(f"Edificio: un viaje de flete cada {_num(g('building.flete_mesadas_per_trip', 6))} mesadas.", ("building.flete_mesadas_per_trip",)),
+                _r(f"Edificio: {_num(g('building.fletes_por_defecto', 4))} viajes de flete por defecto (el operador los edita).", ("building.fletes_por_defecto",)),
                 _r(f"Plazo por defecto: {g('delivery_days.display', '30 días desde la toma de medidas')}. "
                    "Si el pedido escribe un plazo, ese manda.", ("delivery_days.display", "delivery_days.default")),
                 _r("Plazo por tramos de m²: " + (", ".join(f"hasta {_num(t.get('max_m2'))} m² → {t.get('days')} días" for t in tiers if t.get("max_m2", 999) < 999)

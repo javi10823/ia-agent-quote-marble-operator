@@ -539,13 +539,8 @@ def compute_edificio_aggregates(data: NormalizedEdificioData) -> EdificioSummary
         grand_faldon_ml += ms["faldon_ml_total"]
 
     grand_m2 = round(grand_m2, 2)
-    _per_trip = 6
-    try:
-        from app.core.company_config import get as _cfg
-        _per_trip = _cfg("building.flete_mesadas_per_trip", 6)
-    except Exception:
-        pass
-    flete_qty = math.ceil(grand_physical / _per_trip) if grand_physical > 0 else 1
+    # Flete de edificio: viajes por defecto de la config (4), no ceil(piezas/6) — decisión del dueño 18/12/2026.
+    flete_qty = company_config.fletes_edificio_por_defecto()
 
     return EdificioSummary(
         materials=materials,
@@ -565,12 +560,6 @@ def compute_edificio_aggregates(data: NormalizedEdificioData) -> EdificioSummary
 
 def validate_edificio(data: NormalizedEdificioData, summary: EdificioSummary) -> ValidationResult:
     """Hard validation. Errors block automatic quoting."""
-    _per_trip = 6
-    try:
-        from app.core.company_config import get as _cfg
-        _per_trip = _cfg("building.flete_mesadas_per_trip", 6)
-    except Exception:
-        pass
     errors = []
     warnings = []
 
@@ -612,9 +601,9 @@ def validate_edificio(data: NormalizedEdificioData, summary: EdificioSummary) ->
 
     # ERROR: flete mismatch
     totals = summary.get("totals", {})
-    expected_flete = math.ceil(totals.get("pieces_physical_total", 0) / _per_trip) if totals.get("pieces_physical_total", 0) > 0 else 1
+    expected_flete = company_config.fletes_edificio_por_defecto()
     if totals.get("flete_qty") != expected_flete:
-        errors.append(f"flete: {totals.get('flete_qty')} != ceil({totals.get('pieces_physical_total')}/8)={expected_flete}")
+        errors.append(f"flete: {totals.get('flete_qty')} != {expected_flete} viajes por defecto (config building.fletes_por_defecto)")
 
     # ERROR: pileta sum mismatch
     actual_pegado = sum(

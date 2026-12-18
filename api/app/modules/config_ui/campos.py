@@ -132,8 +132,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
     Campo("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", NUMERO, 50,
           "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
-    Campo("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", NUMERO, 6,
-          "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
+    Campo("edificio_fletes_por_defecto", "building.fletes_por_defecto", "edificios", "Edificio: viajes de flete por defecto", NUMERO, 4,
+          "En obras de edificio se cobran siempre estos viajes (no depende de las piezas); el operador edita la cantidad o agrega fletes.", 1, 50, 1),
     # ─── Materiales y placas (el calculador los lee en cada uso desde el PR «4b») ─────────────
     Campo("materiales_sinteticos", "materials.sinteticos", "materiales", "Materiales sintéticos (llevan merma)", LISTA,
           ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"],

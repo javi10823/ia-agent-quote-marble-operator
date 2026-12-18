@@ -904,7 +904,7 @@ Ver calculation-formulas.md.
 - Mostrar fila explicita DESC
 
 ### Edificios
-Ver quote-process-buildings.md. Sin colocacion | Flete: ceil(piezas_fisicas/6) (config building.flete_mesadas_per_trip) — no contar faldones | MO ÷1.05 (excepto flete) | desc ÷1,18 si TOTAL m²>15 sobre TODOS los materiales
+Ver quote-process-buildings.md. Sin colocacion | Flete: 4 fletes por defecto (config building.fletes_por_defecto) | MO ÷1.05 (excepto flete) | desc ÷1,18 si TOTAL m²>15 sobre TODOS los materiales
 
 ### Colocacion
 Ver calculation-formulas.md. Minimo 1 m² | Sobre total m² incluyendo zocalos | Estantes sueltos NO
@@ -1164,7 +1164,7 @@ SERVICIOS (MO):
   - PEGADOPILETA: ×N
   - ANAFE: ×N (si corresponde)
   - Armado frentín: ×ml
-  - Flete + toma de medidas: pendiente de cálculo según reglas de edificio (ceil(piezas/6))
+  - Flete + toma de medidas: pendiente de cálculo según reglas de edificio (4 fletes por defecto)
 DESCUENTOS: ÷1,18 si total m² > 15
 ¿Confirmás?
 ```

@@ -186,8 +186,8 @@ class TestGeometry:
         geo = compute_visual_geometry([
             {"id": "A", "qty": 10, "shape": "linear", "segments_m": [2.0], "depth_m": 0.60},
         ], mat)
-        # 10 pieces, each 1 physical piece = 10 total. ceil(10/6) = 2
-        assert geo.flete_qty == 2
+        # 10 piezas físicas; el flete es el default de la config (antes ceil(10/6) = 2)
+        assert geo.flete_qty == 4
 
 
 # ── Services ─────────────────────────────────────────────────────────────────

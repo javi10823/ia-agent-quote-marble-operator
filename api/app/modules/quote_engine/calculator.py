@@ -1933,25 +1933,10 @@ def calculate_quote(input_data: dict) -> dict:
                 flete_qty = int(_operator_flete_qty)
                 logging.info(f"Flete override by operator: {flete_qty} fletes (no auto-calc)")
             elif is_edificio:
-                # Sum quantity per piece, not just len() — a DC-04 × 8 is 8 physical pieces, not 1.
-                # Also exclude zócalos (they travel with mesadas, not as separate pieces).
-                physical_pieces = [
-                    p for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
-                    if not any(kw in (p.get("description") or "").lower()
-                               for kw in ["faldón", "faldon", "frentín", "frentin", "zócalo", "zocalo"])
-                ]
-                num_pieces = sum(int(p.get("quantity", 1) or 1) for p in physical_pieces)
-                _per_trip = cfg("building.flete_mesadas_per_trip", 6)
-                flete_qty = math.ceil(num_pieces / _per_trip)
-                flete_qty = max(1, flete_qty)
-                # Sanity cap: very high values are usually a bug (double counting).
-                # Log a warning but don't silently correct — operator must see it.
-                if flete_qty > 20:
-                    logging.warning(
-                        f"[flete-sanity] Unusually high flete_qty={flete_qty} for {num_pieces} pieces. "
-                        f"Verify the input doesn't double-count quantities."
-                    )
-                logging.info(f"Edificio flete: {num_pieces} piezas físicas ÷ {_per_trip} = {flete_qty} fletes")
+                # Edificio: SIEMPRE los viajes por defecto de la config (4), no ceil(piezas/6). Es el piso
+                # conservador que decidió el dueño (18/12/2026); el operador lo edita con `flete_qty`.
+                flete_qty = company_config.fletes_edificio_por_defecto()
+                logging.info(f"Edificio flete: {flete_qty} viajes por defecto (config building.fletes_por_defecto)")
             else:
                 flete_qty = 1
             # PR #415 — propagar el flag price_includes_vat del catálogo

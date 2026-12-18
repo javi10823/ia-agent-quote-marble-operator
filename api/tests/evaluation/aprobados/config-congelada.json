@@ -191,8 +191,8 @@
     "m2_total_decimales": 2
   },
   "building": {
-    "_comment": "Reglas para obras de edificio",
-    "flete_mesadas_per_trip": 6,
+    "_comment": "Reglas para obras de edificio. fletes_por_defecto: viajes de flete que se cobran SIEMPRE en un edificio (decisión del dueño 18/12/2026: conservador, 4); el operador edita la cantidad o agrega fletes.",
+    "fletes_por_defecto": 4,
     "divisor_mano_de_obra": 1.05
   },
   "company": {

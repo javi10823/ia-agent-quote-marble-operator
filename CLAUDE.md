@@ -168,7 +168,7 @@ El agente lee `CONTEXT.md` y todos los archivos de `rules/` al inicio de cada co
 - **TOTAL USD/ARS:** misma fila que primera pieza del primer sector
 - **Forma de pago:** siempre "Contado"
 - **Descuento arquitecta:** 5% sobre material importado
-- **Edificios:** sin colocación, MO ÷1.05, flete ceil(piezas/6), descuento = precio ÷1,18 por m² si total >15 m²
+- **Edificios:** sin colocación, MO ÷1.05, flete 4 por defecto (config `building.fletes_por_defecto`; el operador edita), descuento = precio ÷1,18 por m² si total >15 m²
 
 Ver `api/CONTEXT.md` y `api/rules/` para el detalle completo.
 

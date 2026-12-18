@@ -134,6 +134,13 @@ def precio_unitario_edificio(precio_unitario: float, currency: str) -> int:
     return int(cociente.quantize(Decimal("1"), rounding=modo))
 
 
+def fletes_edificio_por_defecto() -> int:
+    """Edificio: cantidad de viajes de flete por defecto (`building.fletes_por_defecto`, 4), sin depender de las piezas.
+
+    Decisión del dueño 18/12/2026: «conservador, 4 siempre; después el operador edita o agrega más»."""
+    return int(_numero("building.fletes_por_defecto", 4, 1, 50))
+
+
 def divisor_mano_de_obra_edificio() -> float:
     """Edificios: la mano de obra (menos el flete) se divide por este número (`building.divisor_mano_de_obra`, 1.05)."""
     return _numero("building.divisor_mano_de_obra", 1.05, 1.0, 1.5)
