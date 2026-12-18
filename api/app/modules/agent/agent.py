@@ -1744,6 +1744,11 @@ def _extract_quote_info(user_message: str) -> dict:
             info["project"] = chips["ambiente"]
     if chips.get("plazo"):
         info["plazo"] = chips["plazo"]
+    elif not info.get("plazo"):
+        # «Plazo: 3 semanas» escrito como renglón del brief (sin chips): también es del operador.
+        m_pz = _re.search(r"(?im)^\s*plazo\s*:[ \t]*(\S[^\n]*)$", msg)
+        if m_pz:
+            info["plazo"] = m_pz.group(1).strip()
     return info
 
 
@@ -3391,6 +3396,7 @@ class AgentService:
                 # se queda con la primera sección; las demás se crean más abajo.
                 _mm_split = None
                 _mm_original = user_message
+                _plazo_operador = None
                 try:
                     from app.modules.quote_engine.brief_splitter import split_pedido
                     # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
@@ -3407,6 +3413,10 @@ class AgentService:
                 try:
                     from app.modules.quote_engine.text_parser import parse_brief_to_card
                     _info_hint = _extract_quote_info(user_message)
+                    # El plazo y el cliente vienen del pedido entero (los chips están en el texto original; la
+                    # sección 0 puede haberlos perdido).
+                    _info_pedido = _extract_quote_info(_mm_original) if _mm_split is not None else _info_hint
+                    _plazo_operador = _info_pedido.get("plazo") or _info_hint.get("plazo")
                     _obra_explicita_tp = bool(re.search(r"(?i)\b(obra|proyecto)\s*:", _mm_original or ""))
                     if _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
                         # Pedido por ambiente: la obra es la del pedido («{cliente} - {localidad}»), nunca el nombre de
@@ -3494,7 +3504,7 @@ class AgentService:
                             db, _mm_split,
                             {"id": quote_id, "client_name": _info_hint.get("client_name") or _tp_quote.client_name,
                              "project": _info_hint.get("project"), "localidad": getattr(_tp_quote, "localidad", None),
-                             "source": getattr(_tp_quote, "source", None)},
+                             "source": getattr(_tp_quote, "source", None), "plazo": _plazo_operador},
                             original_text=_mm_original,
                             parse_card=parse_brief_to_card, build_context=_bca,
                             extract_info=_extract_quote_info, cfg=_sib_cfg,
@@ -3601,6 +3611,10 @@ class AgentService:
                                 _persist_bd["context_analysis_pending"] = _context_tp
                                 if _mm_split is not None:
                                     _persist_bd["brief_original"] = _mm_original
+                                # El plazo que escribió el operador (chip del Paso 1 o «Plazo:» del brief) manda sobre
+                                # el del taller y sobre lo que invente el modelo (#596). Vale para todo el pedido.
+                                from app.modules.agent.material_siblings import poner_plazo_del_operador
+                                poner_plazo_del_operador(_persist_bd, _plazo_operador)
                                 # Project sugerido: el brief de solo texto no
                                 # persiste analysis.project y el calculator
                                 # rechaza project vacío. Marcado "inferred".

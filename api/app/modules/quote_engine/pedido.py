@@ -397,6 +397,8 @@ def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
             bd["localidad"] = loc
         if datos.get("plazo") is not None:
             bd["plazo"] = str(datos["plazo"]).strip()
+            if bd.get("delivery_days"):
+                bd["delivery_days"] = bd["plazo"]  # no queda el plazo viejo al lado del nuevo
         cliente_nuevo = cols.get("client_name", cliente_actual)
         loc_nueva = cols["localidad"] if "localidad" in cols else loc_actual
         obra = datos.get("obra")
@@ -593,7 +595,7 @@ def _unificar_datos(prop: list[Any]) -> list[Any]:
         for col in ("client_name", "localidad", "project"):
             if getattr(p0, col, None):
                 setattr(p, col, getattr(p0, col))
-        for k in ("project_source", "plazo", "localidad"):
+        for k in ("project_source", "plazo", "delivery_days", "localidad"):
             if k in p0.quote_breakdown:
                 p.quote_breakdown = {**p.quote_breakdown, k: p0.quote_breakdown[k]}
     return prop

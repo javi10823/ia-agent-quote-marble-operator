@@ -64,6 +64,14 @@ def card_sin_medidas(section) -> dict | None:
     }
 
 
+def poner_plazo_del_operador(bd: dict, plazo) -> None:
+    """El plazo que escribió el operador queda en `plazo` (lo que lee el Paso 2) y en `delivery_days`."""
+    v = str(plazo or "").strip()
+    if v:
+        bd["plazo"] = v
+        bd["delivery_days"] = v
+
+
 def localidad_de_contexto(context) -> str | None:
     """Localidad que el análisis del brief encontró (para la obra por defecto)."""
     if not isinstance(context, dict):
@@ -166,7 +174,8 @@ async def _build_one(
     if ambiente:
         project, project_source = obra_del_pedido(text, info, base, context)
         poner_obra_en_contexto(context, project)
-    return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"],
+    plazo = (info.get("plazo") or base.get("plazo") or "").strip() or None
+    return {"text": text, "card": card, "context": context, "client": ctx_quote["client_name"], "plazo": plazo,
             "project": project, "material": material, "nombre": section.nombre,
             "ambiente": ambiente, "project_source": project_source}
 
@@ -198,6 +207,14 @@ async def create_material_siblings(
             failed.append(nombre)
             continue
         qid = str(uuid.uuid4())
+        bd_nuevo = {
+            "dual_read_result": res["card"],
+            "context_analysis_pending": res["context"],
+            "brief_original": original_text,
+            **({"ambiente": res["ambiente"]} if res.get("ambiente") else {}),
+            **({"project_source": res["project_source"]} if res.get("project_source") else {}),
+        }
+        poner_plazo_del_operador(bd_nuevo, res.get("plazo"))
         db.add(Quote(
             id=qid,
             client_name=res["client"] or base.get("client_name") or "",
@@ -212,13 +229,7 @@ async def create_material_siblings(
             source=base.get("source") or "operator",
             parent_quote_id=base["id"],
             quote_kind="obra_material",
-            quote_breakdown={
-                "dual_read_result": res["card"],
-                "context_analysis_pending": res["context"],
-                "brief_original": original_text,
-                **({"ambiente": res["ambiente"]} if res.get("ambiente") else {}),
-                **({"project_source": res["project_source"]} if res.get("project_source") else {}),
-            },
+            quote_breakdown=bd_nuevo,
         ))
         created.append({"id": qid, "material": res["material"], "nombre": res["nombre"]})
     return created, failed
@@ -279,7 +290,7 @@ async def clonar_para_materiales(db, quote, materiales: list[str], ambiente: dic
         if ambiente is not None:
             bd["ambiente"] = {**{k: v for k, v in ambiente.items() if k != "elegir_material"}, "orden_material": siguiente}
             siguiente += 1
-            for k in ("project_source", "localidad", "plazo"):
+            for k in ("project_source", "localidad", "plazo", "delivery_days"):
                 if k in bd0:
                     bd[k] = bd0[k]
         if isinstance(bd.get("dual_read_result"), dict):
