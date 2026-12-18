@@ -29,7 +29,8 @@ async def test_5a_doce_mesadas_son_doce_unidades_doce_piletas_y_doce_anafes(clie
     (tramo,) = [t for s in bd["dual_read_result"]["sectores"] for t in s["tramos"]]
     assert tramo["quantity"] == 12 and tramo["largo_m"]["valor"] == 1.5 and tramo["ancho_m"]["valor"] == 0.6
     assert tramo["m2"]["valor"] == pytest.approx(10.8)                           # 12 × 0,90
-    assert [(p["description"], p["largo"], p["dim2"], p["quantity"]) for p in bd["piece_details"]] == [("Mesada cocina", 1.5, 0.6, 12)]
+    assert [(p["description"], p["largo"], p["dim2"], p["quantity"]) for p in bd["piece_details"]] == [("Mesada cocina (×12)", 1.5, 0.6, 12)]  # como el despiece: «(×12)»
+    assert [r for _t, r, *_ in antes] == ["Mesada cocina (×12)"]
     assert bd["material_m2"] == pytest.approx(10.8)
     a = await F.calculo(client, qid)
     assert F.linea(a, "GRANITO")["qty"] == pytest.approx(10.8)

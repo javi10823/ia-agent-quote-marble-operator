@@ -7744,6 +7744,7 @@ class AgentService:
                     ((_mm_q.quote_breakdown or {}).get("dual_read_result") if _mm_q else None),
                     (_mm_q.material if _mm_q else None),
                     _card_pieces,
+                    bd=(_mm_q.quote_breakdown if _mm_q else None),
                 )
                 if _mm_notes:
                     logging.warning(f"[brief-guard-multi-material] {save_to_qid}: " + " | ".join(_mm_notes))

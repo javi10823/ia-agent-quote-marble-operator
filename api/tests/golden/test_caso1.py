@@ -68,8 +68,10 @@ async def test_caso1_cocina_isla_y_bano_de_punta_a_punta(client, golden, mundo, 
     assert F.linea(a, "regrueso")["qty"] == pytest.approx(2.6) and F.linea(a, "regrueso")["unitPrice"] == 16710
     assert F.linea(a, "Flete")["total"] == 52000
     ba = bds["A"]
-    assert [(p["description"], p["largo"], p["dim2"]) for p in ba["piece_details"]] == [
-        ("Mesada cocina", 2.6, 0.6), ("Isla", 2.0, 1.0), ("Zócalo trasero", 2.6, 0.05)]   # = despiece confirmado sin el regrueso
+    # lo calculado = el despiece confirmado (mismo orden), sin la fila de regrueso (su m² va aparte, ver arriba)
+    confirmado = [(rotulo, largo, dim) for tipo, rotulo, largo, dim in antes["A"] if tipo != "regrueso"]
+    assert [(p["description"], p["largo"], p["dim2"]) for p in ba["piece_details"]] == confirmado
+    assert sorted(confirmado) == sorted([("Mesada cocina", 2.6, 0.6), ("Isla", 2.0, 1.0), ("Zócalo trasero", 2.6, 0.05)])
     assert ba["regrueso"] is True and ba["regrueso_ml"] == 2.6 and ba["material_m2"] == pytest.approx(3.82)
 
     # ── cálculo de B: 0,60 m², agujero de apoyo, sin merma (Negro Brasil), flete solo en A ──
