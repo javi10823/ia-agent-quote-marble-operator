@@ -247,12 +247,29 @@ def alternativas_split(text: str) -> "Split | None":
     return Split(lineas=lines, chips=chips, comun=[], secciones=secciones, textos=textos)
 
 
-_AMB_PALABRA = re.compile(r"(?i)^\s*(cocina|isla|ba[ñn]os?|vanitory|lavadero|quincho|barra)\b")
+def _alternativa(palabras) -> str:
+    """«a|b|c» para una regex, de la más larga a la más corta (que «baños» gane a «baño»)."""
+    return "|".join(re.escape(str(p)) for p in sorted({str(p) for p in palabras if str(p).strip()}, key=len, reverse=True))
 
 
-def _etiqueta_linea(linea: str) -> str:
-    m = _AMB_PALABRA.match(linea)
-    return (m.group(1).replace("baño", "Baño").title() if m else "")
+def _sinonimos_ambiente() -> list[str]:
+    """Todas las palabras que nombran un ambiente (cocina, isla, vanitory…): salen de la config, no del código."""
+    from app.modules.quote_engine.context_requirements import ambientes_config
+
+    return [str(s) for v in ambientes_config().values() for s in (v.get("sinonimos") or [])]
+
+
+def _lista_config(clave: str) -> list[str]:
+    from app.modules.quote_engine.context_requirements import contexto_por_ambiente_config
+
+    raw = contexto_por_ambiente_config().get(clave)
+    return [str(x) for x in raw if str(x).strip()] if isinstance(raw, list) else []
+
+
+def frase_mismo_material(linea: str) -> bool:
+    """El renglón dice «mismo material», «igual», «lo mismo»… (frases de `contexto_por_ambiente.frases_mismo_material`)."""
+    frases = _alternativa(_lista_config("frases_mismo_material"))
+    return bool(frases) and bool(re.search(rf"(?i)(?<!\w)(?:{frases})(?!\w)", linea or ""))
 
 
 _CON_MEDIDAS = re.compile(r"\d\s*(?:x|por)\s*\d|\d[\d,.]*\s*(?:m|mts|metros)\b", re.I)
@@ -298,14 +315,18 @@ def alternativas_por_linea(text: str) -> "Split | None":
     «vanitory, dos opciones de mármol» se abre en dos presupuestos (el material se elige en el Paso 2).
     Devuelve None si no hay al menos un ambiente con opciones y otro renglón con material (lo demás lo resuelve
     la IA o `alternativas_split`)."""
-    from app.modules.quote_engine.context_requirements import ambiente_de_cabecera
+    from app.modules.quote_engine.context_requirements import ambiente_de_cabecera, ambientes_en_linea
 
     lines = number_lines(text)
     chips = chip_line_indexes(lines)
     body_idx = [i for i, l in enumerate(lines) if i not in chips and l.strip()]
     cadenas = {i: _cadena_en_linea(lines[i]) for i in body_idx}
     con_material = [i for i in body_idx if cadenas[i] or len(_menciones(lines[i])) == 1]
-    if not any(cadenas.values()) or len(con_material) < 2:
+    # Se arranca con «A y B» de materiales, con «dos opciones de…», o cuando cada ambiente trae SU material (≥2
+    # renglones con material y todos nombran un ambiente): así un pedido escrito de corrido también va por ambiente.
+    por_ambiente = len(con_material) >= 2 and all(ambientes_en_linea(lines[i]) for i in con_material)
+    con_opciones = any(_cantidad_de_opciones(lines[i])[0] >= 2 for i in con_material if not cadenas[i])
+    if not (any(cadenas.values()) or por_ambiente or con_opciones) or (len(con_material) < 2 and not con_opciones):
         return None
     # cada línea con material encabeza su grupo; la que dice «mismo material que X» se une al grupo de X
     grupos: dict[int, list[int]] = {i: [i] for i in con_material}
@@ -314,13 +335,17 @@ def alternativas_por_linea(text: str) -> "Split | None":
     for i in body_idx:
         if i in grupos:
             continue
-        m = _REFERENCIA.search(lines[i])
-        if m:
-            ref = m.group(1).lower().replace("baño", "bano")
-            dest = next((h for h in con_material if re.match(
-                rf"(?i)\s*{'ba[ñn]o' if ref == 'bano' else ref}\b", lines[h])), None)
+        ref = _referido(lines[i])
+        if ref is not None:
+            dest = _cabecera_de(ref, con_material, lines)
             if dest is not None:
                 grupos[dest].append(i)
+                continue
+        if (_CON_MEDIDAS.search(lines[i]) or ambientes_en_linea(lines[i])) and frase_mismo_material(lines[i]):
+            # «isla de 1 x 1 igual» / «lo mismo»: hereda el material de la cabecera que tiene arriba
+            antes = [h for h in con_material if h < i]
+            if antes:
+                grupos[antes[-1]].append(i)
                 continue
         if _CON_MEDIDAS.search(lines[i]):
             con_medidas.append(i)  # se reparte cuando ya están todas las cabeceras
@@ -414,32 +439,49 @@ class Split:
 
 
 def number_lines(text: str) -> list[str]:
-    """Líneas del brief. Un párrafo largo con varios materiales se parte en «;» y «. » para poder repartirlo:
-    sin esto, un brief escrito de corrido (un solo renglón) nunca se separaba y un sector se perdía."""
+    """Líneas del brief. Un renglón con medidas que pide varios ambientes («cocina de 2 x 0,60 en A, isla de 2 x 1 en el
+    mismo y vanitory de 1,20 x 0,55 en B») se parte por ambiente; después un párrafo largo con varios materiales se
+    parte en «;» y «. ». Sin esto, un brief escrito de corrido (un solo renglón) nunca se separaba y un sector se perdía."""
     out: list[str] = []
     for l in (text or "").split("\n"):
-        if len(l) > 120 and len(material_mentions(l)) >= 2 and not _CHIP.match(l):
-            partes = [x for x in re.split(r"(?<=;)\s+|(?<=[a-z0-9]{4}\.)\s+", l, flags=re.IGNORECASE) if x.strip()]
-            out.extend(partes or [l])
-        else:
-            out.append(l)
-    # Un renglón con medidas que pide varios ambientes («cocina de 2 x 0,60 en A, isla de 2 x 1 en el mismo y vanitory de
-    # 1,20 x 0,55 en B») se parte por ambiente: sin esto no hay nada que repartir y todo queda en un solo presupuesto.
-    final: list[str] = []
-    for l in out:
-        final.extend(_partir_por_ambiente(l))
-    return final
+        l = l.rstrip("\r")  # «\r\n» de Windows: el retorno no es parte del renglón
+        largo = len(l) > 120 and len(material_mentions(l)) >= 2 and not _CHIP.match(l)  # se mide en el renglón entero
+        for p in _partir_por_ambiente(l):
+            if largo:
+                partes = [x for x in re.split(r"(?<=;)\s+|(?<=[a-z0-9]{4}\.)\s+", p, flags=re.IGNORECASE) if x.strip()]
+                out.extend(partes or [p])
+            else:
+                out.append(p)
+    return out
 
 
-_AMBIENTE_INICIO = re.compile(
-    r"(?:,\s*|\s+y\s+|\s+e\s+)(?=(?:isla|vanitory|ba[ñn]o|lavadero|quincho|cocina)\b)", re.IGNORECASE
-)
+def _corte_por_ambiente() -> "re.Pattern | None":
+    """Dónde empieza el ambiente siguiente: una coma/punto y coma/punto (o una «y»/«e») y la palabra de un ambiente.
+
+    Los sinónimos de ambiente salen de `contexto.ambientes` y los conectores de `contexto_por_ambiente.conectores_ambiente`.
+    Un punto entre dígitos («2.60») no corta."""
+    pal = _alternativa(_sinonimos_ambiente())
+    conectores = _lista_config("conectores_ambiente")
+    signos = [c for c in conectores if not c.isalnum()]
+    palabras = [c for c in conectores if c.isalnum()]
+    if not pal or not (signos or palabras):
+        return None
+    sig = "|".join((r"\.(?!\d)" if c == "." else re.escape(c)) for c in signos)
+    pa = _alternativa(palabras)
+    union = rf"(?:(?:{pa})\s+)?" if pa else ""
+    ramas = []
+    if sig:
+        ramas.append(rf"\s*(?:{sig})\s*{union}")
+    if pa:
+        ramas.append(rf"\s+(?:{pa})\s+")
+    return re.compile(rf"(?:{'|'.join(ramas)})(?=(?:{pal}))", re.IGNORECASE)
 
 
 def _partir_por_ambiente(linea: str) -> list[str]:
     if _CHIP.match(linea) or not re.search(r"\d", linea) or len(material_mentions(linea)) < 2:
         return [linea]
-    cortes = [m for m in _AMBIENTE_INICIO.finditer(linea)]
+    corte = _corte_por_ambiente()
+    cortes = list(corte.finditer(linea)) if corte else []
     if not cortes:
         return [linea]
     partes, ini = [], 0
@@ -447,7 +489,7 @@ def _partir_por_ambiente(linea: str) -> list[str]:
         partes.append(linea[ini:m.start()])
         ini = m.end()
     partes.append(linea[ini:])
-    partes = [p.strip(" ,") for p in partes if p.strip(" ,")]
+    partes = [p.strip(" ,;") for p in partes if p.strip(" ,;")]
     # solo vale si cada parte trae medidas: «y vanitory» sin medidas no es otro ambiente
     return partes if len(partes) >= 2 and all(re.search(r"\d", p) for p in partes) else [linea]
 
@@ -510,10 +552,36 @@ def build_split(lines: list[str], data: object) -> Split | None:
     return sp
 
 
-_REFERENCIA = re.compile(
-    r"(?i)\b(?:mismo\s+(?:material|color)|igual|id[eé]ntic[oa]|lo\s+mismo)\b.{0,25}?\b(?:que|a|de)\s+(?:el\s+|la\s+|los\s+|las\s+)?(?:de\s+(?:la\s+)?)?"
-    r"(cocina|isla|ba[ñn]o|vanitory|lavadero|quincho)"
-)
+def _referencia() -> "re.Pattern | None":
+    """«… igual que la cocina»: frase de referencia + «que/a/de» + un ambiente. Todo sale de la config.
+
+    Usa `frases_referencia` (más estrecha que `frases_mismo_material`): «baños iguales en el mismo de la cocina» es otro
+    ambiente con el material de la cocina, no una línea de la cocina."""
+    frases, pal = _alternativa(_lista_config("frases_referencia")), _alternativa(_sinonimos_ambiente())
+    if not frases or not pal:
+        return None
+    return re.compile(
+        rf"(?i)(?<!\w)(?:{frases})(?!\w).{{0,25}}?\b(?:que|a|de)\s+(?:el\s+|la\s+|los\s+|las\s+)?(?:de\s+(?:la\s+)?)?({pal})"
+    )
+
+
+def _referido(linea: str) -> str | None:
+    """Clave del ambiente al que apunta «mismo material que la cocina», o None si el renglón no referencia a ninguno."""
+    from app.modules.quote_engine.context_requirements import ambientes_en_linea
+
+    rx = _referencia()
+    m = rx.search(linea or "") if rx else None
+    hall = ambientes_en_linea(m.group(1)) if m else []
+    return hall[0][0] if hall else None
+
+
+def _cabecera_de(clave: str, indices: list[int], lines: list[str]) -> int | None:
+    """Índice del renglón que encabeza ese ambiente: el que lo nombra primero; si no, el primero que lo nombra."""
+    from app.modules.quote_engine.context_requirements import ambientes_en_linea
+
+    nombrados = {i: [c for c, _p in ambientes_en_linea(lines[i])] for i in indices}
+    return next((i for i in indices if nombrados[i][:1] == [clave]), None) or \
+        next((i for i in indices if clave in nombrados[i]), None)
 
 
 def _seguir_referencias(lines: list[str], secciones: list["Section"]) -> None:
@@ -522,14 +590,11 @@ def _seguir_referencias(lines: list[str], secciones: list["Section"]) -> None:
     La IA a veces la deja sola; si la línea referida está en otra sección, se mueve (sin tocar el texto)."""
     for sec in list(secciones):
         for i in list(sec.lineas):
-            m = _REFERENCIA.search(lines[i])
-            if not m:
+            ref = _referido(lines[i])
+            if ref is None:
                 continue
-            ref = m.group(1).lower().replace("baño", "bano")
             destino = next(
-                (o for o in secciones if o is not sec and any(
-                    re.match(rf"(?i)\s*{ref if ref != 'bano' else 'ba[ñn]o'}\b", lines[j]) for j in o.lineas)),
-                None,
+                (o for o in secciones if o is not sec and _cabecera_de(ref, o.lineas, lines) is not None), None
             )
             if destino is not None:
                 sec.lineas.remove(i)
@@ -641,7 +706,7 @@ async def _call_llm(numbered: str) -> object:  # pragma: no cover - red
 
 async def split_brief(text: str, llm=_call_llm) -> Split | None:
     """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad."""
-    if not might_have_several_materials(text):
+    if not might_have_several_materials(text) and not any(_cantidad_de_opciones(l)[0] >= 2 for l in number_lines(text)):
         return None
     alt = alternativas_split(text) or alternativas_por_linea(text)
     if alt is not None:
