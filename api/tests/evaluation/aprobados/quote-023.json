@@ -141,48 +141,7 @@
  },
  "total_ars": 2992256,
  "total_usd": 13581,
- "excepciones": [
-  {
-   "concepto": "material",
-   "campo": "unitario",
-   "aprobado": 344,
-   "calculado": 407,
-   "delta": 63,
-   "causa": "método de descuento de edificio: el taller usó USD/m² ÷ 1,18 (floor(407/1,18)=344); el calculador deja el unitario en 407 y descuenta 18 % sobre el total",
-   "derivacion": "floor(337,17 × 1,21) = 407 (sin descuento en el unitario)",
-   "derivacion_expr": "floor(337.17*1.21)"
-  },
-  {
-   "concepto": "descuento",
-   "campo": "monto",
-   "aprobado": 0,
-   "calculado": 2892,
-   "delta": 2892,
-   "causa": "método de descuento de edificio: el taller usó USD/m² ÷ 1,18 (floor(407/1,18)=344); el calculador deja el unitario en 407 y descuenta 18 % sobre el total",
-   "derivacion": "39,48 × 407 = 16.068,36 → 16.068; × 18 % = 2.892,2 → 2.892",
-   "derivacion_expr": "redondeo(redondeo(39.48*407)*0.18)"
-  },
-  {
-   "concepto": "material",
-   "campo": "total",
-   "aprobado": 13581,
-   "calculado": 13176,
-   "delta": -405,
-   "causa": "método de descuento de edificio: el taller usó USD/m² ÷ 1,18 (floor(407/1,18)=344); el calculador deja el unitario en 407 y descuenta 18 % sobre el total",
-   "derivacion": "16.068 − 2.892 = 13.176",
-   "derivacion_expr": "redondeo(39.48*407)-redondeo(redondeo(39.48*407)*0.18)"
-  },
-  {
-   "concepto": "total_usd",
-   "campo": "total",
-   "aprobado": 13581,
-   "calculado": 13176,
-   "delta": -405,
-   "causa": "método de descuento de edificio: el taller usó USD/m² ÷ 1,18 (floor(407/1,18)=344); el calculador deja el unitario en 407 y descuenta 18 % sobre el total",
-   "derivacion": "16.068 − 2.892 = 13.176",
-   "derivacion_expr": "redondeo(39.48*407)-redondeo(redondeo(39.48*407)*0.18)"
-  }
- ],
+ "excepciones": [],
  "notas": [
   "PEGADOPILETA 59.768 (pre ÷1,05) no figura en el .md de 023; se toma del 021, emitido el mismo día (14/03/2026): L61: | Agujero y pegado de pileta | PEGADOPILETA | 2 | $59.768 | $119.536 |"
  ],

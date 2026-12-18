@@ -899,12 +899,12 @@ Ver calculation-formulas.md.
 
 ### Descuentos
 - Solo 1 por presupuesto — si aplican 2, el mayor %
-- Calculo: `precio x (1 - desc%)` | 5%→x0.95 | 8%→x0.92 | 18%→x0.82
+- Calculo: `precio x (1 - desc%)` | 5%→x0.95 | 8%→x0.92 | edif ÷1,18
 - Solo sobre material, NUNCA MO
 - Mostrar fila explicita DESC
 
 ### Edificios
-Ver quote-process-buildings.md. Sin colocacion | Flete: ceil(piezas_fisicas/6) (config building.flete_mesadas_per_trip) — no contar faldones | MO ÷1.05 (excepto flete) | 18% desc si TOTAL m²>15 sobre TODOS los materiales
+Ver quote-process-buildings.md. Sin colocacion | Flete: ceil(piezas_fisicas/6) (config building.flete_mesadas_per_trip) — no contar faldones | MO ÷1.05 (excepto flete) | desc ÷1,18 si TOTAL m²>15 sobre TODOS los materiales
 
 ### Colocacion
 Ver calculation-formulas.md. Minimo 1 m² | Sobre total m² incluyendo zocalos | Estantes sueltos NO
@@ -1165,7 +1165,7 @@ SERVICIOS (MO):
   - ANAFE: ×N (si corresponde)
   - Armado frentín: ×ml
   - Flete + toma de medidas: pendiente de cálculo según reglas de edificio (ceil(piezas/6))
-DESCUENTOS: 18% si total m² > 15
+DESCUENTOS: ÷1,18 si total m² > 15
 ¿Confirmás?
 ```
 

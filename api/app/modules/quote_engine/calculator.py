@@ -1693,15 +1693,32 @@ def calculate_quote(input_data: dict) -> dict:
         except (TypeError, ValueError):
             _otros_m2 = 0.0
         edificio_total_m2 = round(total_m2 + _otros_m2, 2)
-    if is_edificio and not discount_pct:
+    # Descuento de edificio (decisión del dueño 18/12/2026): se DIVIDE el unitario por 1,18 (como los
+    # presupuestos emitidos 019, 020 y 023), no se resta 18 % del total. Un `discount_pct` explícito igual al
+    # porcentaje de edificio, en una obra de edificio, es ese mismo descuento.
+    edificio_descuento = None
+    _bpct = cfg("discount.building_percentage", 18)
+    if is_edificio and discount_pct and float(discount_pct) == float(_bpct):
+        discount_pct = 0
+        edificio_total_m2 = edificio_total_m2 if edificio_total_m2 is not None else total_m2
+        _aplica_edificio = True
+    elif is_edificio and not discount_pct:
         _bmin = cfg("discount.building_min_m2_threshold", 15)
-        _bpct = cfg("discount.building_percentage", 18)
-        if edificio_total_m2 > _bmin:
-            discount_pct = _bpct
+        _aplica_edificio = edificio_total_m2 > _bmin
+        if _aplica_edificio:
             logging.info(
-                f"Applied auto edificio discount: {discount_pct}% "
+                f"Applied auto edificio discount: unitario ÷ {company_config.divisor_descuento_edificio()} "
                 f"(total de la obra {edificio_total_m2} m² > {_bmin})"
             )
+    else:
+        _aplica_edificio = False
+    if _aplica_edificio:
+        _unit_sin = price_unit
+        price_unit = company_config.precio_unitario_edificio(price_unit, currency)
+        edificio_descuento = {
+            "pct": _bpct, "divisor": company_config.divisor_descuento_edificio(),
+            "unitario_sin_descuento": _unit_sin, "unitario_con_descuento": price_unit,
+        }
 
     # 4c. Auto-apply cantidad discount (sub-PR 22.W · Regla 14 master).
     #
@@ -1711,7 +1728,7 @@ def calculate_quote(input_data: dict) -> dict:
     # > min_m2_threshold (default 6). USD → imported_percentage (5%),
     # ARS → national_percentage (8%). Mismo scope que arquitecto: solo
     # sobre material (NO mo, NO flete). Decisión Agos OPCIÓN A 12.06.
-    if not discount_pct:
+    if not discount_pct and not edificio_descuento:
         _qmin = cfg("discount.min_m2_threshold", 6)
         if total_m2 > _qmin:
             _qpct = (
@@ -2209,6 +2226,7 @@ def calculate_quote(input_data: dict) -> dict:
         "discount_pct": discount_pct,
         "discount_amount": discount_amount,
         **({"edificio_total_m2": edificio_total_m2} if edificio_total_m2 is not None else {}),
+        **({"edificio_descuento": edificio_descuento} if edificio_descuento else {}),
         "mo_discount_pct": mo_discount_pct,
         "mo_discount_amount": mo_discount_amount,
         "merma": merma,
@@ -2259,7 +2277,7 @@ def calculate_quote(input_data: dict) -> dict:
             "flete_qty": next((m["quantity"] for m in mo_items if "flete" in m["description"].lower()), 0),
             "flete_calculo": f"{next((m['quantity'] for m in mo_items if 'flete' in m['description'].lower()), 0)} fletes",
             "mo_dividido_1_05": True,
-            "descuento_18": discount_pct == 18,
+            "descuento_18": bool(edificio_descuento),
             "total_m2": total_m2,
             "pileta_qty": pileta_qty if pileta else 0,
             "frentin_ml": frentin_ml if frentin else 0,

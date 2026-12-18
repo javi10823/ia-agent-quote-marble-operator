@@ -12,7 +12,7 @@ Todos los materiales en **m2**. Zocalos, alzas, frentines se suman al m2 total �
 m2 = largo (m) x ancho (m)
 ```
 
-**NO redondear piezas.** Sumar el m² exacto y redondear solo el TOTAL a 2 dec, mitad hacia arriba (39,475 → 39,48). Cobros salen del total.
+**NO redondear piezas.** Sumar m² exacto; redondear solo el TOTAL a 2 dec, mitad arriba (39,475 → 39,48).
 
 ### Politica de redondeo — CENTRALIZADA
 

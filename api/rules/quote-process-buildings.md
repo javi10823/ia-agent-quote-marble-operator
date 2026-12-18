@@ -4,12 +4,12 @@
 Preguntar si es particular o edificio. Indicadores: enunciado lo dice, multiples unidades, nombre archivo/plano indica cantidad.
 
 ### Descuento por volumen
-- m2 total material > 15 m2 → **18% descuento** sobre material
+- m2 total material > 15 m2 → **desc. edificio**
 - Siempre, sin excepcion, cuando supera umbral
 - Solo sobre material, NUNCA MO
-- **m² TOTAL:** sumar m² de TODOS los materiales del edificio. Si total > 15 → 18% a TODOS.
+- **m² TOTAL:** sumar m² de TODOS los materiales del edificio. Si total > 15 → descuento a TODOS.
   - Ej: Boreal 12.6 + Brasil 4.3 + Sahara 37.2 = 54.1 m² > 15 → descuento a los 3.
-- **METODO:** `precio_unitario_desc = precio_con_iva × 0.82` (18% real).
+- **METODO:** `precio_con_iva ÷ 1,18` (USD floor, ARS round). NO restar 18%.
 - CLIENTE OBLIGATORIO — si no se tiene, pedirlo antes de generar PDF.
 
 ### MO en edificios

@@ -160,7 +160,7 @@ class TestFase1EdificioESH:
         # Edificio → no merma
         assert result["merma"]["aplica"] is False, f"Edificio NO debe tener merma: {result['merma']}"
         # 18% descuento material
-        assert result["discount_pct"] == 18
+        assert bool(result.get("edificio_descuento"))
         # Flete: 25 piezas / 6 per trip = 5 fletes
         flete_item = next((m for m in result["mo_items"] if "flete" in m["description"].lower()), None)
         assert flete_item is not None
@@ -372,8 +372,8 @@ class TestVentusEdificioEndToEnd:
         """Sin pasar discount_pct, edificio con ≥15 m² debe aplicar 18%."""
         result = calculate_quote(self._ventus_input())
         assert result["ok"] is True
-        assert result["discount_pct"] == 18, (
-            f"Auto edificio discount expected 18%, got {result['discount_pct']}"
+        assert bool(result.get("edificio_descuento")), (
+            f"Auto edificio discount expected ÷1,18, got {result.get('edificio_descuento')}"
         )
 
     def test_anafe_qty_25(self):

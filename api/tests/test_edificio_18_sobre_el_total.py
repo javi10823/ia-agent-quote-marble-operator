@@ -22,24 +22,24 @@ def _calc(m2_largo: float, **over):
 
 def test_umbral_es_estricto_exactamente_15_no_descuenta():
     r = _calc(15.0)
-    assert r["discount_pct"] != 18
+    assert not r.get("edificio_descuento")
 
 
 def test_mas_de_15_si_descuenta():
-    assert _calc(15.5)["discount_pct"] == 18
+    assert bool(_calc(15.5).get("edificio_descuento"))
 
 
 def test_un_material_chico_descuenta_si_la_obra_suma_mas_de_15():
     solo = _calc(10.0)
-    assert solo["discount_pct"] != 18
+    assert not solo.get("edificio_descuento")
     con_otros = _calc(10.0, edificio_otros_m2=8.0)
-    assert con_otros["discount_pct"] == 18
+    assert bool(con_otros.get("edificio_descuento"))
     assert con_otros["edificio_total_m2"] == round(con_otros["material_m2"] + 8.0, 2)
 
 
 def test_otros_m2_no_afectan_a_un_particular():
     r = _calc(10.0, is_edificio=False, edificio_otros_m2=50.0)
-    assert r["discount_pct"] != 18 and "edificio_total_m2" not in r
+    assert not r.get("edificio_descuento") and "edificio_total_m2" not in r
 
 
 def test_descuento_manual_gana_sobre_el_automatico():
@@ -90,7 +90,7 @@ async def _calc_tool(db_session, qid, inputs):
 async def test_segundo_material_suma_al_total_y_avisa_del_primero(db_session):
     qid = await _quote(db_session)
     r1 = await _calc_tool(db_session, qid, _inputs("Silestone Blanco Norte", 9.0))
-    assert r1["ok"] and r1["discount_pct"] != 18       # 9 m² solo: no llega
+    assert r1["ok"] and not r1.get("edificio_descuento")       # 9 m² solo: no llega
     r2 = await _calc_tool(db_session, qid, _inputs("Dekton Kelya", 8.0))
-    assert r2["ok"] and r2["discount_pct"] == 18       # 9 + 8 > 15
+    assert r2["ok"] and bool(r2.get("edificio_descuento"))       # 9 + 8 > 15
     assert any("recalculá" in w and "SILESTONE" in w.upper() for w in r2.get("warnings", []))

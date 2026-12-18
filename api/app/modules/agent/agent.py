@@ -8325,9 +8325,10 @@ class AgentService:
                 # Este material hizo que la obra pase el umbral: los otros que
                 # se cotizaron antes sin descuento quedaron desactualizados.
                 _bpct_cfg = _cfg("discount.building_percentage", 18)
-                if calc_result.get("discount_pct") == _bpct_cfg:
+                if calc_result.get("edificio_descuento"):
                     for _oc in _other_edif:
-                        if _oc.get("discount_pct") != _bpct_cfg:
+                        # (los cálculos viejos guardaban el 18 % como discount_pct)
+                        if not _oc.get("edificio_descuento") and _oc.get("discount_pct") != _bpct_cfg:
                             _auth_warnings.append(
                                 f"La obra suma {calc_result.get('edificio_total_m2')} m² y pasa el umbral del "
                                 f"descuento de edificio: recalculá {_oc.get('material_name')} para que lo lleve."
