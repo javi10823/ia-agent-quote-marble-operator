@@ -88,10 +88,14 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
     if opts["regrueso_ml"]:
         data["regrueso"] = True
         data["regrueso_ml"] = opts["regrueso_ml"]
+        if bd.get("regrueso_ml_sin_respaldo"):
+            data["regrueso_ml_sin_respaldo"] = True  # un recálculo no convierte el 1 por defecto en dato declarado
     if bd.get("frentin") and not has_faldon:
         data["frentin"] = True
         if bd.get("frentin_ml"):
             data["frentin_ml"] = bd["frentin_ml"]
+            if bd.get("frentin_ml_sin_respaldo"):
+                data["frentin_ml_sin_respaldo"] = True
     if bd.get("pileta"):
         data["pileta"] = bd["pileta"]
         data["pileta_qty"] = opts["pileta_qty"] or 1
@@ -119,6 +123,7 @@ def apply_options(data: dict, changes: dict) -> str | None:
         ml = float(changes["regrueso_ml"])
         if ml < 0:
             return "medida_invalida"
+        data.pop("regrueso_ml_sin_respaldo", None)  # el operador declara los metros: ya hay respaldo
         if ml:
             data["regrueso"] = True
             data["regrueso_ml"] = ml

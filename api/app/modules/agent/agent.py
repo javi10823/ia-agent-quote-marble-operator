@@ -6721,6 +6721,19 @@ class AgentService:
                     if db_material == valentina_material:
                         logging.info(f"Using DB breakdown for {target_qid} (material: {db_material})")
                         qdata = db_bd
+                        # PR 2 — la emisión se valida contra lo GUARDADO, no contra lo que mandó el modelo:
+                        # un error comercial crítico (1 ml por defecto, pieza sin medida, servicio perdido,
+                        # cálculo viejo) impide emitir; el borrador queda guardado igual.
+                        _crit = validate_despiece(db_bd)
+                        if _crit.errors:
+                            _lista = "\n".join(f"❌ {e}" for e in _crit.errors)
+                            return {
+                                "ok": False,
+                                "error": (
+                                    f"No se puede emitir el presupuesto de {db_bd.get('material_name', '?')}:\n{_lista}\n\n"
+                                    "El borrador quedó guardado. Resolvé lo de arriba (o preguntale al operador) y volvé a emitir."
+                                ),
+                            }
 
                 # PR #65 + #66 — first-wins para client_name y project CON
                 # excepción retroactiva: si el valor existente parece

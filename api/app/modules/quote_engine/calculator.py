@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -428,6 +429,29 @@ def _top_suggestions(
     return out
 
 
+def _palabra_sin_parecido(pedido: str, nombre_material: str) -> tuple[str, int] | None:
+    """Primera palabra del pedido que no se parece a ninguna del material elegido, con su mejor puntaje.
+
+    El puntaje fuzzy del nombre completo no separa «Ivory Desert» (que NO está) de un error de tipeo: una sola
+    palabra en común alcanza para pasarlo. Se exige parecido POR PALABRA (umbral en config
+    `materials.fuzzy_min_similitud_por_palabra`). Sin tildes ni familia, sin números ni relleno."""
+    from thefuzz import fuzz
+    from app.modules.quote_engine.material_resolver import _RUIDO, _norm
+
+    minimo = float(cfg("materials.fuzzy_min_similitud_por_palabra", 70) or 0)
+    def palabras(t: str) -> list[str]:
+        crudas = re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()).split()
+        # «pura stone» se une a «purastone» en _norm: se conservan las dos formas para comparar.
+        todas = _norm(t).split() + crudas
+        return [w for w in todas if w not in _RUIDO and not any(c.isdigit() for c in w)]
+    del_material = palabras(nombre_material)
+    for w in palabras(pedido):
+        mejor = max((fuzz.ratio(w, m) for m in del_material), default=0)
+        if mejor < minimo:
+            return w, int(mejor)
+    return None
+
+
 def _find_material(material_name: str) -> dict:
     """Search for material across all catalogs with fuzzy fallback."""
     from app.modules.agent.tools.catalog_tool import _load_catalog
@@ -651,6 +675,22 @@ def _find_material(material_name: str) -> dict:
                         break
 
         if match:
+            _palabra_mala = _palabra_sin_parecido(_fuzzy_input, matched_name)
+            if _palabra_mala:
+                # Acierto «de casualidad»: una palabra del pedido no está en el material elegido. No se cotiza.
+                _w, _w_score = _palabra_mala
+                return {
+                    "found": False,
+                    "family": detected_family,
+                    "error": (
+                        f"«{material_name}» no está en el catálogo; el más parecido es «{matched_name}» "
+                        f"(puntaje {int(match[1])}, pero «{_w}» no se parece a ninguna palabra de ese material). "
+                        "Confirmá el material."
+                    ),
+                    "suggestions": _top_suggestions(_clean_input, working_scope, top_k=3),
+                    "fuzzy_rechazado": {"material_pedido": material_name, "elegido": matched_name,
+                                        "palabra": _w, "similitud_palabra": _w_score, "puntaje": int(match[1])},
+                }
             _, score = match
             # matched_name + matched_cat ya resueltos arriba.
             result = catalog_lookup(matched_cat, matched_name)
@@ -1536,7 +1576,8 @@ def calculate_quote(input_data: dict) -> dict:
     # 1. Find material
     mat_result = _find_material(material_name)
     if not mat_result.get("found"):
-        return {"ok": False, "error": mat_result.get("error", f"Material '{material_name}' no encontrado")}
+        return {"ok": False, "error": mat_result.get("error", f"Material '{material_name}' no encontrado"),
+                "material_no_encontrado": True, "suggestions": mat_result.get("suggestions", [])}
 
     # Surface variant negation: operador pidió "NO Extra 2" / "sin Fiamatado"
     # pero el catálogo solo tiene esa variante → el sistema la devuelve igual
@@ -1566,6 +1607,8 @@ def calculate_quote(input_data: dict) -> dict:
     # Ver rules/calculation-formulas.md:83-88 ("SI suma m²: ml_total × alto").
     regrueso = input_data.get("regrueso", False)
     regrueso_ml = input_data.get("regrueso_ml", 0)
+    # El 1 ml por defecto NO es un dato: se marca para que ni el recálculo ni la emisión lo tomen por declarado.
+    regrueso_ml_sin_respaldo = bool(input_data.get("regrueso_ml_sin_respaldo")) and regrueso_ml > 0
     if regrueso and regrueso_ml <= 0:
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):
             desc = (p.get("description") or "").lower()
@@ -1573,6 +1616,7 @@ def calculate_quote(input_data: dict) -> dict:
                 regrueso_ml += p.get("largo", 0)
         if regrueso_ml <= 0:
             regrueso_ml = 1
+            regrueso_ml_sin_respaldo = True
             warnings.append(
                 "⚠️ Regrueso sin metros lineales declarados: se cotizó 1 ml por defecto. "
                 "Confirmá los metros (regrueso_ml)."
@@ -1733,6 +1777,7 @@ def calculate_quote(input_data: dict) -> dict:
     # Frentín/faldón — MO is charged per METRO LINEAL, not per piece
     # frentin_ml = total metros lineales of faldón/frentín pieces
     frentin_ml = input_data.get("frentin_ml", 0)
+    frentin_ml_sin_respaldo = bool(input_data.get("frentin_ml_sin_respaldo")) and (frentin_ml or 0) > 0
     # Los metros del faldón salen de las piezas (largo × cantidad), no de lo que mande el
     # modelo: en Dux 7254 (Dinale) mandó 4,72 (los largos sin la cantidad) y eran 12,38.
     _faldon_ml_piezas = round(sum(
@@ -1747,6 +1792,7 @@ def calculate_quote(input_data: dict) -> dict:
                 f"({_faldon_ml_piezas} ml): se usaron los de las piezas."
             )
         frentin_ml = _faldon_ml_piezas
+        frentin_ml_sin_respaldo = False  # ahora salen de las piezas: hay respaldo
     if frentin and frentin_ml <= 0:
         # Auto-calculate from pieces that look like faldón/frentín
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):
@@ -1755,6 +1801,7 @@ def calculate_quote(input_data: dict) -> dict:
                 frentin_ml += p.get("largo", 0) * (p.get("quantity") or 1)
         if frentin_ml <= 0:
             frentin_ml = 1  # Fallback: at least 1 ml
+            frentin_ml_sin_respaldo = True
             warnings.append(
                 "⚠️ Frentín sin metros lineales declarados: se cotizó 1 ml por defecto. "
                 "Confirmá los metros (frentin_ml)."
@@ -2172,10 +2219,12 @@ def calculate_quote(input_data: dict) -> dict:
         "pileta_apoyo_extra": _apoyo_extra,
         "frentin": frentin,
         "frentin_ml": frentin_ml,
+        **({"frentin_ml_sin_respaldo": True} if frentin and frentin_ml_sin_respaldo else {}),
         # PR #401 — regrueso. Persistir en el output para patch mode
         # (re-cálculo con el mismo regrueso sin perderlo).
         "regrueso": regrueso,
         "regrueso_ml": regrueso_ml,
+        **({"regrueso_ml_sin_respaldo": True} if regrueso and regrueso_ml_sin_respaldo else {}),
         "inglete": inglete,
         "pulido": pulido,
         "skip_flete": skip_flete,

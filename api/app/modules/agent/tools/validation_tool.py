@@ -54,6 +54,10 @@ def validate_despiece(qdata: dict) -> ValidationResult:
         _check_regrueso_consistency,  # PR #419 — detecta double-count
         _check_products_only_consistency,  # PR #424 — modo solo producto
         _check_grand_total,  # total general = suma de sus partes
+        _check_ml_sin_respaldo,  # PR 2 — errores comerciales críticos: bloquean la EMISIÓN, no el guardado
+        _check_piezas_sin_medida,
+        _check_servicios_confirmados,
+        _check_calculo_desactualizado,
     ):
         try:
             errors, warnings = check(qdata)
@@ -71,6 +75,65 @@ def validate_despiece(qdata: dict) -> ValidationResult:
 
 
 # ── Sub-validators ──────────────────────────────────────────────────────────
+
+
+def _check_ml_sin_respaldo(qdata: dict) -> tuple[list[str], list[str]]:
+    """Regrueso o frentín cobrados con el 1 ml por defecto (sin pieza ni metros declarados): no se emite."""
+    errors: list[str] = []
+    for clave, nombre in (("regrueso", "regrueso"), ("frentin", "frentín")):
+        if qdata.get(clave) and qdata.get(f"{clave}_ml_sin_respaldo"):
+            errors.append(
+                f"El {nombre} se cobró con 1 ml por defecto, sin pieza ni metros declarados. "
+                f"Cargá los metros del {nombre} (o sacalo) antes de emitir."
+            )
+    return errors, []
+
+
+def _check_piezas_sin_medida(qdata: dict) -> tuple[list[str], list[str]]:
+    """Hay un importe calculado pero alguna pieza del pedido sigue sin medida: no se emite un presupuesto con huecos."""
+    if not qdata.get("mo_items"):
+        return [], []
+    faltan: list[str] = []
+    for sec in ((qdata.get("dual_read_result") or {}).get("sectores")) or []:
+        if isinstance(sec, dict):
+            faltan.extend(str(x) for x in sec.get("piezas_sin_medida") or [])
+    if not faltan:
+        return [], []
+    return [f"Faltan las medidas de: {', '.join(faltan)}. Cargalas antes de emitir."], []
+
+
+def _check_servicios_confirmados(qdata: dict) -> tuple[list[str], list[str]]:
+    """Lo que el operador confirmó en el Paso 2 (pileta, anafe, regrueso) tiene que estar cobrado, con su ×N."""
+    spa = qdata.get("servicios_por_ambiente")
+    mo = qdata.get("mo_items") or []
+    errors: list[str] = []
+    if spa and mo:
+        from app.modules.quote_engine.context_requirements import servicios_del_quote, servicios_para_calculo
+
+        esperado = servicios_para_calculo(servicios_del_quote(spa, qdata))
+
+        def cobrado(texto: str) -> int:
+            return sum(int(m.get("quantity") or 0) for m in mo if texto in str(m.get("description", "")).lower())
+
+        if esperado.get("pileta") in ("empotrada_cliente", "empotrada_johnson") and cobrado("pegado pileta") < int(esperado.get("pileta_qty") or 0):
+            errors.append(
+                f"Se confirmaron {esperado['pileta_qty']} piletas con pegado pero se cobran {cobrado('pegado pileta')}. "
+                "Recalculá el presupuesto."
+            )
+        if esperado.get("anafe") and cobrado("agujero anafe") < int(esperado.get("anafe_qty") or 0):
+            errors.append(
+                f"Se confirmaron {esperado['anafe_qty']} anafes pero se cobran {cobrado('agujero anafe')}. Recalculá el presupuesto."
+            )
+    if mo and "regrueso" in (qdata.get("borde_paso2_marcas") or []) and not any("regrueso" in str(m.get("description", "")).lower() for m in mo):
+        errors.append("El Paso 2 confirmó regrueso pero no se cobra mano de obra de regrueso. Recalculá el presupuesto.")
+    return errors, []
+
+
+def _check_calculo_desactualizado(qdata: dict) -> tuple[list[str], list[str]]:
+    """El operador cambió una respuesta (servicios, localidad, medida) después de calcular: el importe es viejo."""
+    if qdata.get("calculo_desactualizado"):
+        return ["El presupuesto cambió después de calcular (servicios, localidad o medidas). Recalculá antes de emitir."], []
+    return [], []
 
 
 def _check_iva_material(qdata: dict) -> tuple[list[str], list[str]]:

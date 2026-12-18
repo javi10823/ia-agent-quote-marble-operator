@@ -52,3 +52,11 @@ async def guardar(db_session, quotes):
         db_session.add(q)
     await db_session.commit()
     return quotes
+
+
+async def releer(db_engine, qid):
+    """Lee el presupuesto desde una sesión NUEVA (como si se hubiera cerrado y reabierto): lo que no se guardó no aparece."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    async with async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)() as sesion:
+        return await sesion.get(Quote, qid)

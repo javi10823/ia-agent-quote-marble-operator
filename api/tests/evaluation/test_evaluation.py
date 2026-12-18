@@ -33,6 +33,10 @@ def load_cases():
 
 
 ALL_CASES = load_cases()
+# Casos que se cotizan de punta a punta. Los que piden aclaración (el material no está en el catálogo) no se
+# cotizan: su prueba es TestRequiresClarification. El m² (TestM2Calculation) sigue corriendo con los 34.
+QUOTABLE_CASES = [c for c in ALL_CASES if not c["expected"].get("requires_clarification")]
+CLARIFICATION_CASES = [c for c in ALL_CASES if c["expected"].get("requires_clarification")]
 
 
 # ── Guardas de la suite ──────────────────────────────────────────────────────
@@ -103,7 +107,7 @@ class TestM2Calculation:
 class TestQuoteExecution:
     """Verify calculate_quote() runs successfully for each case."""
 
-    @pytest.fixture(params=ALL_CASES, ids=[c["id"] for c in ALL_CASES])
+    @pytest.fixture(params=QUOTABLE_CASES, ids=[c["id"] for c in QUOTABLE_CASES])
     def case(self, request):
         return request.param
 
@@ -125,7 +129,7 @@ class TestQuoteExecution:
 class TestMOItems:
     """Verify correct MO items are present and incorrect ones are absent."""
 
-    @pytest.fixture(params=ALL_CASES, ids=[c["id"] for c in ALL_CASES])
+    @pytest.fixture(params=QUOTABLE_CASES, ids=[c["id"] for c in QUOTABLE_CASES])
     def case(self, request):
         return request.param
 
@@ -160,7 +164,7 @@ class TestMOItems:
 class TestTotals:
     """Verify totals are within expected bounds."""
 
-    @pytest.fixture(params=ALL_CASES, ids=[c["id"] for c in ALL_CASES])
+    @pytest.fixture(params=QUOTABLE_CASES, ids=[c["id"] for c in QUOTABLE_CASES])
     def case(self, request):
         return request.param
 
@@ -190,7 +194,7 @@ class TestTotals:
 class TestStructuralIntegrity:
     """Verify output structure is complete and consistent."""
 
-    @pytest.fixture(params=ALL_CASES, ids=[c["id"] for c in ALL_CASES])
+    @pytest.fixture(params=QUOTABLE_CASES, ids=[c["id"] for c in QUOTABLE_CASES])
     def case(self, request):
         return request.param
 
@@ -246,3 +250,30 @@ class TestStructuralIntegrity:
         expected_qty = max(result["material_m2"], 1.0)
         assert coloc[0]["quantity"] == expected_qty, \
             f'{case["id"]}: colocación qty={coloc[0]["quantity"]}, material_m2={result["material_m2"]}'
+
+
+# ── Casos que piden aclaración (no se cotizan) ───────────────────────────────
+
+def test_requires_clarification_pinned():
+    """Qué casos piden aclaración es una decisión consciente: hoy solo el 005 (Ivory Desert no está en el catálogo)."""
+    assert [c["id"] for c in CLARIFICATION_CASES] == ["quote-005"]
+    assert len(QUOTABLE_CASES) + len(CLARIFICATION_CASES) == 34
+
+
+class TestRequiresClarification:
+    """Un material que no está en el catálogo no se cotiza «como el más parecido»: se pide confirmar."""
+
+    @pytest.fixture(params=CLARIFICATION_CASES, ids=[c["id"] for c in CLARIFICATION_CASES])
+    def case(self, request):
+        return request.param
+
+    def test_no_cotiza_otro_material(self, case):
+        pedido = case["expected"]["requires_clarification"]
+        result = calculate_quote(case["input"])
+        assert result.get("ok") is False, f'{case["id"]}: se cotizó un material que no está en el catálogo'
+        assert result.get("material_no_encontrado") is True
+        assert pedido["material_pedido"] in result.get("error", "")
+        assert "total_usd" not in result and "material_name" not in result
+        elegido = (result.get("material_name") or "").upper()
+        for prohibido in pedido["no_cotizar_como"]:
+            assert elegido != prohibido.upper()
