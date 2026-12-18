@@ -46,6 +46,8 @@ def _round_half_up(value: float, decimals: int = 2) -> float:
     """
     if value is None:
         return 0.0
+    if isinstance(value, Decimal):
+        return float(value.quantize(Decimal("1").scaleb(-decimals), rounding=ROUND_HALF_UP))
     quant = Decimal("1").scaleb(-decimals)  # ej: 0.01 para decimals=2
     return float(Decimal(str(value)).quantize(quant, rounding=ROUND_HALF_UP))
 
@@ -910,12 +912,15 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
     zócalo/frente y D'Angelo cotiza sin recalcular. El detail entry conserva
     `override=True` para que el renderer del PDF marque la fila con *.
 
-    Rounding policy (BUG-045):
-    - Per piece: NO rounding (sum raw values)
-    - Total: round to 2 decimals
-    - Display per piece: 4 decimals (for traceability only)
+    Política de redondeo (decisión del dueño, 18/12/2026):
+    - Por pieza: NO se redondea para cobrar. El total es la suma EXACTA de largo × prof × cantidad.
+    - Total: se redondea UNA vez a `redondeo.m2_total_decimales` decimales (config, 2), mitad hacia
+      arriba (Decimal ROUND_HALF_UP sobre la suma exacta; no el redondeo al par de Python):
+      39,475 → 39,48 como el taller.
+    - El m² por pieza de `piece_details["m2"]` va redondeado SOLO para mostrar; el valor exacto está en
+      `m2_exacto`. Material, colocación, merma y sobrante usan el total, nunca la suma de lo mostrado.
     """
-    total = 0.0
+    total = Decimal(0)  # suma exacta (Decimal sobre la repr del float: 1.31 × 0.5 = 0.655 justo)
     raw_details = []
     for p in pieces:
         largo = p.get("largo", 0)
@@ -951,20 +956,23 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
             or _desc_head.startswith("frentín")
             or _desc_head.startswith("frentin")
         )
-        # m² por pieza con half-up a 2 decimales (lo que el operador ve en la
-        # columna m²). Sumamos al total el valor ya redondeado para que el
-        # total coincida con la suma visual — antes total_m2 usaba los raw
-        # floats (1.5749...), generando inconsistencias entre display (5.34)
-        # y precio calculado (5.33 × USD → cobraba menos de lo mostrado).
+        # m² por pieza: el detalle muestra half-up a 2 decimales (solo display); el TOTAL suma el valor
+        # exacto. Decisión del dueño 18/12/2026 (antes se sumaba lo redondeado por pieza y el total
+        # se corría 0,01 m² respecto de los presupuestos emitidos).
         _cuenta_m2 = (not is_frentin_piece) or _faldon_suma_material()
         m2_piece_2d = _round_half_up(raw_m2, 2) if _cuenta_m2 else 0
+        if used_override:
+            _exacto = Decimal(str(raw_m2))
+        else:
+            _exacto = Decimal(str(largo)) * Decimal(str(dim2))
         if _cuenta_m2:
-            total += m2_piece_2d * qty_in  # respect input quantity
+            total += _exacto * qty_in  # respect input quantity
         raw_details.append({
             "description": p.get("description", ""),
             "largo": largo,
             "dim2": dim2,
-            "m2": m2_piece_2d,
+            "m2": m2_piece_2d,         # solo para mostrar (half-up a 2 decimales)
+            "m2_exacto": float(_exacto) if _cuenta_m2 else 0,
             "quantity": qty_in,        # preserve explicit qty
             "override": used_override, # renderer uses this to add '*' mark
             "_is_frentin": is_frentin_piece,
@@ -985,7 +993,8 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
         else:
             seen[key] = dict(d)
             details.append(seen[key])
-    return round(total, 2), details
+    _dec = int(cfg("redondeo.m2_total_decimales", 2))
+    return _round_half_up(total, _dec), details
 
 
 def list_pieces(pieces: list, is_edificio: bool = False) -> dict:
@@ -2093,7 +2102,7 @@ def calculate_quote(input_data: dict) -> dict:
     raw_labels = []
     has_m2_override = False
     for pd in piece_details:
-        if pd["m2"] > 0:
+        if pd.get("m2_exacto", pd["m2"]) > 0:
             desc_lower = (pd["description"] or "").lower().lstrip()
             # Pure zócalo pieces have descriptions that START with "zócalo"
             # (e.g. "Zócalo 1.50 × 0.05"). Pieces like "Mesada recta c/zócalo

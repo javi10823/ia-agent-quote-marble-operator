@@ -186,6 +186,10 @@
     "regrueso": {"normal": "REGRUESO"},
     "buna": {"normal": "MOLBUÑA"}
   },
+  "redondeo": {
+    "_comment": "Redondeo del m². Decisión del dueño 18/12/2026: se suma el m² EXACTO de las piezas y se redondea solo el TOTAL, mitad hacia arriba (39,475 → 39,48). El m² por pieza que se ve en pantalla va redondeado solo para mostrar.",
+    "m2_total_decimales": 2
+  },
   "building": {
     "_comment": "Reglas para obras de edificio",
     "flete_mesadas_per_trip": 6,

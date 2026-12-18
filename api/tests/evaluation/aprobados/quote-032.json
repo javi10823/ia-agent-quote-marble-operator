@@ -173,68 +173,7 @@
  },
  "total_ars": 434918,
  "total_usd": 1387,
- "excepciones": [
-  {
-   "concepto": "material",
-   "campo": "m2",
-   "aprobado": 1.84,
-   "calculado": 1.85,
-   "delta": 0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "1,265→1,27; 0,23; 0,345→0,35; suma 1,85",
-   "derivacion_expr": "round2(1.265)+round2(0.23)+round2(0.345)"
-  },
-  {
-   "concepto": "colocación",
-   "campo": "cantidad",
-   "aprobado": 1.84,
-   "calculado": 1.85,
-   "delta": 0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "misma suma",
-   "derivacion_expr": "round2(1.265)+round2(0.23)+round2(0.345)"
-  },
-  {
-   "concepto": "colocación",
-   "campo": "total",
-   "aprobado": 110648,
-   "calculado": 111250,
-   "delta": 602,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "1,85 × 60.135 = 111.249,75 → 111.250",
-   "derivacion_expr": "redondeo(1.85*60135)"
-  },
-  {
-   "concepto": "material",
-   "campo": "total",
-   "aprobado": 845,
-   "calculado": 849,
-   "delta": 4,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "1,85 × 459 = 849,15 → 849",
-   "derivacion_expr": "redondeo(1.85*459)"
-  },
-  {
-   "concepto": "total_ars",
-   "campo": "total",
-   "aprobado": 434918,
-   "calculado": 435520,
-   "delta": 602,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "195.441 + 42.683 + 34.146 + 111.250 + 52.000 = 435.520",
-   "derivacion_expr": "195441+42683+34146+redondeo(1.85*60135)+52000"
-  },
-  {
-   "concepto": "total_usd",
-   "campo": "total",
-   "aprobado": 1387,
-   "calculado": 1391,
-   "delta": 4,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 1,84 sin redondear (1,265+0,23+0,345); el calculador redondea cada pieza (1,27+0,23+0,35) = 1,85",
-   "derivacion": "849 + 542 = 1.391 (el sobrante 1,18 × 459 no cambia)",
-   "derivacion_expr": "redondeo(1.85*459)+redondeo(1.18*459)"
-  }
- ],
+ "excepciones": [],
  "notas": [],
  "aprobado_por": "Javi (dueño)",
  "aprobado_el": "2026-12-18",

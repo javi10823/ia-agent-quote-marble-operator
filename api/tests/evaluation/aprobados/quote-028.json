@@ -197,34 +197,14 @@
  "total_usd": 1970,
  "excepciones": [
   {
-   "concepto": "material",
-   "campo": "m2",
-   "aprobado": 5.09,
-   "calculado": 5.08,
-   "delta": -0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
-   "derivacion": "0,4186→0,42; 0,882→0,88; 1,374→1,37; 1,344→1,34; 1,072→1,07; suma 5,08",
-   "derivacion_expr": "round2(0.4186)+round2(0.882)+round2(1.374)+round2(1.344)+round2(1.072)"
-  },
-  {
-   "concepto": "colocación",
-   "campo": "cantidad",
-   "aprobado": 5.09,
-   "calculado": 5.08,
-   "delta": -0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
-   "derivacion": "misma suma",
-   "derivacion_expr": "round2(0.4186)+round2(0.882)+round2(1.374)+round2(1.344)+round2(1.072)"
-  },
-  {
    "concepto": "colocación",
    "campo": "total",
    "aprobado": 280816,
-   "calculado": 280264,
-   "delta": -552,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
-   "derivacion": "5,08 × 55.170 = 280.263,6 → 280.264",
-   "derivacion_expr": "redondeo(5.08*55170)"
+   "calculado": 280815,
+   "delta": -1,
+   "causa": "el taller multiplicó por el unitario sin redondear (45.595,09 × 1,21 = 55.170,06, del 030 emitido el mismo día) → 280.816; el calculador usa el unitario redondeado 55.170",
+   "derivacion": "5,09 × 55.170 = 280.815,3 → 280.815",
+   "derivacion_expr": "redondeo(5.09*55170)"
   },
   {
    "concepto": "sobrante",
@@ -232,9 +212,9 @@
    "aprobado": 0,
    "calculado": 1.66,
    "delta": 1.66,
-   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20)",
-   "derivacion": "(2 × 4,20 − 5,08) / 2 = 1,66",
-   "derivacion_expr": "round((2*4.20-5.08)*0.5,2)"
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,09 m² (2 placas de 4,20)",
+   "derivacion": "(2 × 4,20 − 5,09) / 2 = 1,655 → 1,66",
+   "derivacion_expr": "round2((2*4.20-5.09)*0.5)"
   },
   {
    "concepto": "sobrante",
@@ -242,7 +222,7 @@
    "aprobado": 0,
    "calculado": 676,
    "delta": 676,
-   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20)",
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,09 m² (2 placas de 4,20)",
    "derivacion": "1,66 × 407 = 675,62 → 676",
    "derivacion_expr": "redondeo(1.66*407)"
   },
@@ -250,41 +230,41 @@
    "concepto": "descuento",
    "campo": "monto",
    "aprobado": 102,
-   "calculado": 103,
-   "delta": 1,
-   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material y m² 5,08",
-   "derivacion": "407 × 5,08 = 2.067,56 → 2.068; × 5 % = 103,4 → 103",
-   "derivacion_expr": "redondeo(redondeo(407*5.08)*0.05)"
+   "calculado": 104,
+   "delta": 2,
+   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material",
+   "derivacion": "407 × 5,09 = 2.071,63 → 2.072; × 5 % = 103,6 → 104",
+   "derivacion_expr": "redondeo(redondeo(407*5.09)*0.05)"
   },
   {
    "concepto": "material",
    "campo": "total",
    "aprobado": 1970,
-   "calculado": 1965,
-   "delta": -5,
-   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material y m² 5,08",
-   "derivacion": "2.068 − 103 = 1.965",
-   "derivacion_expr": "redondeo(407*5.08)-redondeo(redondeo(407*5.08)*0.05)"
+   "calculado": 1968,
+   "delta": -2,
+   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material",
+   "derivacion": "2.072 − 104 = 1.968",
+   "derivacion_expr": "redondeo(407*5.09)-redondeo(redondeo(407*5.09)*0.05)"
   },
   {
    "concepto": "total_ars",
    "campo": "total",
    "aprobado": 531430,
-   "calculado": 530878,
-   "delta": -552,
-   "causa": "colocación con 5,08 m²",
-   "derivacion": "39.539 + 119.536 + 39.539 + 280.264 + 52.000 = 530.878",
-   "derivacion_expr": "39539+119536+39539+redondeo(5.08*55170)+52000"
+   "calculado": 531429,
+   "delta": -1,
+   "causa": "el taller multiplicó por el unitario sin redondear (45.595,09 × 1,21 = 55.170,06, del 030 emitido el mismo día) → 280.816; el calculador usa el unitario redondeado 55.170",
+   "derivacion": "39.539 + 119.536 + 39.539 + 280.815 + 52.000 = 531.429",
+   "derivacion_expr": "39539+119536+39539+redondeo(5.09*55170)+52000"
   },
   {
    "concepto": "total_usd",
    "campo": "total",
    "aprobado": 1970,
-   "calculado": 2641,
-   "delta": 671,
-   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20); método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material",
-   "derivacion": "material 1.965 + sobrante 676 = 2.641",
-   "derivacion_expr": "redondeo(407*5.08)-redondeo(redondeo(407*5.08)*0.05)+redondeo(1.66*407)"
+   "calculado": 2644,
+   "delta": 674,
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,09 m² (2 placas de 4,20); método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material",
+   "derivacion": "material 1.968 + sobrante 676 = 2.644",
+   "derivacion_expr": "redondeo(407*5.09)-redondeo(redondeo(407*5.09)*0.05)+redondeo(1.66*407)"
   }
  ],
  "notas": [],

@@ -353,7 +353,9 @@ def _check_piece_m2(qdata: dict) -> tuple[list[str], list[str]]:
                     f"Pieza '{p.get('description', '?')}': m2={m2} pero "
                     f"largo={largo} × dim2={dim2} = {expected_m2:.4f}"
                 )
-        total_m2 += m2 * qty
+        # Suma EXACTA (m2_exacto): el `m2` por pieza va redondeado solo para mostrar. Un cálculo viejo
+        # guardado sin `m2_exacto` cae al `m2` (así se sumaba entonces).
+        total_m2 += (p.get("m2_exacto") if p.get("m2_exacto") is not None else m2) * qty
 
     # El calculador suma a propósito regrueso_ml × 0.05 m² al material cuando el regrueso está
     # declarado SIN piezas de regrueso en el despiece (caso #417). Sin descontarlo acá, todo

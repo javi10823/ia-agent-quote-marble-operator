@@ -159,24 +159,64 @@
  "total_usd": 1350,
  "excepciones": [
   {
+   "concepto": "material",
+   "campo": "m2",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "2,89×0,62 + 3,49×0,07 = 2,0361 → 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "cantidad",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "misma suma: 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
    "concepto": "colocación",
    "campo": "total",
    "aprobado": 111995.1,
-   "calculado": 111995,
-   "delta": -0.1,
-   "causa": "el taller muestra centavos en la colocación (2,03 × 55.170 = 111.995,10); el calculador redondea a pesos",
-   "derivacion": "2,03 × 55.170 = 111.995,1 → redondeo a pesos = 111.995 (Δ −0,10)",
-   "derivacion_expr": "redondeo(2.03*55170)"
+   "calculado": 112547,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04; el taller además muestra centavos",
+   "derivacion": "2,04 × 55.170 = 112.546,8 → 112.547",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
   },
   {
    "concepto": "total_ars",
    "campo": "total",
    "aprobado": 467832.1,
-   "calculado": 467832,
-   "delta": -0.1,
-   "causa": "el taller muestra centavos en la colocación (2,03 × 55.170 = 111.995,10); el calculador redondea a pesos",
-   "derivacion": "211.532 + 59.767 + 39.538 + 45.000 + 111.995 = 467.832 (Δ −0,10 por la colocación)",
-   "derivacion_expr": "211532+59767+39538+45000+redondeo(2.03*55170)"
+   "calculado": 468384,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "211.532 + 59.767 + 39.538 + 45.000 + 112.547 = 468.384",
+   "derivacion_expr": "211532+59767+39538+45000+redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
+  },
+  {
+   "concepto": "material",
+   "campo": "total",
+   "aprobado": 1350,
+   "calculado": 1357,
+   "delta": 7,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "2,04 × 665 = 1.356,6 → 1.357",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*floor(550*1.21))"
+  },
+  {
+   "concepto": "total_usd",
+   "campo": "total",
+   "aprobado": 1350,
+   "calculado": 1357,
+   "delta": 7,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "2,04 × 665 = 1.356,6 → 1.357",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*floor(550*1.21))"
   }
  ],
  "notas": [],

@@ -221,54 +221,14 @@
    "derivacion_expr": "0"
   },
   {
-   "concepto": "material",
-   "campo": "m2",
-   "aprobado": 3.92,
-   "calculado": 3.93,
-   "delta": 0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 3,92 (1,088+0,608+0,608+1,615 = 3,919); el calculador redondea cada pieza (1,09+0,61+0,61+1,62) = 3,93",
-   "derivacion": "1,088→1,09; 0,608→0,61; 0,608→0,61; 1,615→1,62; suma 3,93",
-   "derivacion_expr": "round2(1.088)+round2(0.608)+round2(0.608)+round2(1.615)"
-  },
-  {
-   "concepto": "colocación",
-   "campo": "cantidad",
-   "aprobado": 3.92,
-   "calculado": 3.93,
-   "delta": 0.01,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 3,92 (1,088+0,608+0,608+1,615 = 3,919); el calculador redondea cada pieza (1,09+0,61+0,61+1,62) = 3,93",
-   "derivacion": "misma suma",
-   "derivacion_expr": "round2(1.088)+round2(0.608)+round2(0.608)+round2(1.615)"
-  },
-  {
-   "concepto": "colocación",
-   "campo": "total",
-   "aprobado": 235729,
-   "calculado": 236331,
-   "delta": 602,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 3,92 (1,088+0,608+0,608+1,615 = 3,919); el calculador redondea cada pieza (1,09+0,61+0,61+1,62) = 3,93",
-   "derivacion": "3,93 × 60.135 = 236.330,55 → 236.331",
-   "derivacion_expr": "redondeo(3.93*60135)"
-  },
-  {
-   "concepto": "material",
-   "campo": "total",
-   "aprobado": 1122884,
-   "calculado": 1125748,
-   "delta": 2864,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller suma 3,92 (1,088+0,608+0,608+1,615 = 3,919); el calculador redondea cada pieza (1,09+0,61+0,61+1,62) = 3,93; 3,93 × 286.450 = 1.125.748,5 justo en la mitad: el calculador redondea al par (1.125.748), mitad hacia arriba daría 1.125.749",
-   "derivacion": "3,93 × 286.450 = 1.125.748,5 → 1.125.748 (redondeo al par de Python)",
-   "derivacion_expr": "round(3.93*286450)"
-  },
-  {
    "concepto": "total_ars",
    "campo": "total",
    "aprobado": 1617745,
-   "calculado": 1548763,
-   "delta": -68982,
-   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml); redondeo del m² por pieza SIN decidir: el taller suma 3,92 (1,088+0,608+0,608+1,615 = 3,919); el calculador redondea cada pieza (1,09+0,61+0,61+1,62) = 3,93",
-   "derivacion": "1.125.748 + 91.047 + 65.147 + 30.490 + 236.331 = 1.548.763",
-   "derivacion_expr": "round(3.93*286450)+91047+65147+redondeo(4.68*6515)+redondeo(3.93*60135)"
+   "calculado": 1545297,
+   "delta": -72448,
+   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml)",
+   "derivacion": "1.122.884 + 91.047 + 65.147 + 30.490 + 235.729 = 1.545.297 (falta solo el corte 45)",
+   "derivacion_expr": "redondeo(3.92*286450)+91047+65147+redondeo(4.68*6515)+redondeo(3.92*60135)"
   }
  ],
  "notas": [

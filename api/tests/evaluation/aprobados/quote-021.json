@@ -181,9 +181,9 @@
    "aprobado": 2.78,
    "calculado": 3.04,
    "delta": 0.26,
-   "causa": "base de la colocación SIN decidir: el taller cobró solo las mesadas (2,7768 m² → 2,78); el calculador usa el m² total con zócalos (3,04)",
-   "derivacion": "m² total por pieza (0,86+0,79+1,13+0,08+0,09+0,09) = 3,04",
-   "derivacion_expr": "round2(0.8568)+round2(0.789)+round2(1.131)+round2(0.0765)+round2(0.093)+round2(0.09425)"
+   "causa": "base de la colocación: el presupuesto emitido cobró solo las mesadas (2,78); la regla decidida es el m² total con zócalos (3,04)",
+   "derivacion": "m² total = suma exacta 3,04065 → 3,04",
+   "derivacion_expr": "round2(0.8568+0.789+1.131+0.0765+0.093+0.09425)"
   },
   {
    "concepto": "colocación",
@@ -191,7 +191,7 @@
    "aprobado": 153196,
    "calculado": 167717,
    "delta": 14521,
-   "causa": "base de la colocación SIN decidir: el taller cobró solo las mesadas (2,7768 m² → 2,78); el calculador usa el m² total con zócalos (3,04)",
+   "causa": "base de la colocación: el presupuesto emitido cobró solo las mesadas (2,78); la regla decidida es el m² total con zócalos (3,04)",
    "derivacion": "3,04 × 55.170 = 167.716,8 → 167.717",
    "derivacion_expr": "redondeo(3.04*55170)"
   },
@@ -201,9 +201,9 @@
    "aprobado": 3.0406,
    "calculado": 3.04,
    "delta": -0.0006,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller sumó sin redondear (3,0406); el calculador redondea cada pieza a 2 decimales y suma 3,04",
-   "derivacion": "0,8568→0,86; 0,789→0,79; 1,131→1,13; 0,0765→0,08; 0,093→0,09; 0,09425→0,09; suma 3,04",
-   "derivacion_expr": "round2(0.8568)+round2(0.789)+round2(1.131)+round2(0.0765)+round2(0.093)+round2(0.09425)"
+   "causa": "el taller multiplicó por el m² sin redondear (3,0406); la regla decidida redondea el total a 2 decimales (3,04065 → 3,04)",
+   "derivacion": "suma exacta 3,04065 → 3,04",
+   "derivacion_expr": "round2(0.8568+0.789+1.131+0.0765+0.093+0.09425)"
   },
   {
    "concepto": "material",
@@ -211,7 +211,7 @@
    "aprobado": 791800,
    "calculado": 791643,
    "delta": -157,
-   "causa": "redondeo del m² por pieza SIN decidir: el taller sumó sin redondear (3,0406); el calculador redondea cada pieza a 2 decimales y suma 3,04",
+   "causa": "el taller multiplicó por el m² sin redondear (3,0406); la regla decidida redondea el total a 2 decimales (3,04065 → 3,04)",
    "derivacion": "260.409 × 3,04 = 791.643,36 → 791.643",
    "derivacion_expr": "redondeo(260409*3.04)"
   },
@@ -221,7 +221,7 @@
    "aprobado": 1149764,
    "calculado": 1164128,
    "delta": 14364,
-   "causa": "suma de la colocación (3,04 m²) y del material (3,04 m²)",
+   "causa": "colocación sobre 3,04 m² y material sobre 3,04 m²",
    "derivacion": "791.643 + 119.536 + 33.232 + 167.717 + 52.000 = 1.164.128",
    "derivacion_expr": "redondeo(260409*3.04)+119536+33232+redondeo(3.04*55170)+52000"
   }

@@ -163,24 +163,44 @@
  "total_usd": 1713,
  "excepciones": [
   {
+   "concepto": "material",
+   "campo": "m2",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "2,89×0,62 + 3,49×0,07 = 2,0361 → 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "cantidad",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "misma suma: 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
    "concepto": "colocación",
    "campo": "total",
    "aprobado": 111995.1,
-   "calculado": 111995,
-   "delta": -0.1,
-   "causa": "el taller muestra centavos en la colocación (2,03 × 55.170 = 111.995,10); el calculador redondea a pesos",
-   "derivacion": "2,03 × 55.170 = 111.995,1 → redondeo a pesos = 111.995 (Δ −0,10)",
-   "derivacion_expr": "redondeo(2.03*55170)"
+   "calculado": 112547,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04; el taller además muestra centavos",
+   "derivacion": "2,04 × 55.170 = 112.546,8 → 112.547",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
   },
   {
    "concepto": "total_ars",
    "campo": "total",
    "aprobado": 467832.1,
-   "calculado": 467832,
-   "delta": -0.1,
-   "causa": "el taller muestra centavos en la colocación (2,03 × 55.170 = 111.995,10); el calculador redondea a pesos",
-   "derivacion": "211.532 + 59.767 + 39.538 + 45.000 + 111.995 = 467.832 (Δ −0,10 por la colocación)",
-   "derivacion_expr": "211532+59767+39538+45000+redondeo(2.03*55170)"
+   "calculado": 468384,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "211.532 + 59.767 + 39.538 + 45.000 + 112.547 = 468.384",
+   "derivacion_expr": "211532+59767+39538+45000+redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
   },
   {
    "concepto": "material",
@@ -196,11 +216,11 @@
    "concepto": "material",
    "campo": "total",
    "aprobado": 1116,
-   "calculado": 1114,
-   "delta": -2,
-   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549",
-   "derivacion": "2,03 × 549 = 1.114,47 → 1.114",
-   "derivacion_expr": "redondeo(2.03*floor(454.54*1.21))"
+   "calculado": 1120,
+   "delta": 4,
+   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549; y m² 2,04",
+   "derivacion": "2,04 × 549 = 1.119,96 → 1.120",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*floor(454.54*1.21))"
   },
   {
    "concepto": "sobrante",
@@ -208,9 +228,9 @@
    "aprobado": 1.085,
    "calculado": 1.08,
    "delta": -0.005,
-   "causa": "el calculador redondea el sobrante a 2 decimales (el taller deja 3: 1,085); 1,085 en float es 1,08499… y redondea a 1,08",
-   "derivacion": "(4,20 − 2,03) / 2 = 1,085 → 2 decimales = 1,08",
-   "derivacion_expr": "round(round(4.20-2.03,2)*0.5,2)"
+   "causa": "con m² 2,04 el desperdicio es 4,20 − 2,04 = 2,16 y el sobrante 1,08 (el taller tenía 2,03 → 1,085)",
+   "derivacion": "(4,20 − 2,04) / 2 = 1,08",
+   "derivacion_expr": "round2((4.20-round2(2.89*0.62+3.49*0.07))*0.5)"
   },
   {
    "concepto": "sobrante",
@@ -218,19 +238,9 @@
    "aprobado": 597,
    "calculado": 593,
    "delta": -4,
-   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549; y sobrante 1,08 en vez de 1,085",
+   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549; y sobrante 1,08",
    "derivacion": "1,08 × 549 = 592,92 → 593",
    "derivacion_expr": "redondeo(1.08*floor(454.54*1.21))"
-  },
-  {
-   "concepto": "total_usd",
-   "campo": "total",
-   "aprobado": 1713,
-   "calculado": 1707,
-   "delta": -6,
-   "causa": "suma de los dos anteriores (precio 549 y sobrante 1,08)",
-   "derivacion": "1.114 + 593 = 1.707 (Δ −2 −4)",
-   "derivacion_expr": "redondeo(2.03*549)+redondeo(1.08*549)"
   }
  ],
  "notas": [],
