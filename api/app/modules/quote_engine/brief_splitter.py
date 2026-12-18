@@ -832,17 +832,17 @@ def split_unico(text: str) -> "Split | None":
     return sp
 
 
-async def split_brief(text: str, llm=_call_llm, estricto: bool = False) -> Split | None:
+async def split_brief(text: str, llm=_call_llm) -> Split | None:
     """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad.
 
     Con la pantalla por ambiente activa, cada sección sale con su ambiente (`asignar_ambientes`)."""
     from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa
 
-    sp = await _split_brief(text, llm, estricto)
+    sp = await _split_brief(text, llm)
     return asignar_ambientes(sp) if vista_por_ambientes_activa() else sp
 
 
-async def _split_brief(text: str, llm, estricto: bool = False) -> Split | None:
+async def _split_brief(text: str, llm) -> Split | None:
     """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad."""
     if not might_have_several_materials(text) and not any(_cantidad_de_opciones(l)[0] >= 2 for l in number_lines(text)):
         return None
@@ -853,19 +853,10 @@ async def _split_brief(text: str, llm, estricto: bool = False) -> Split | None:
     numbered = "\n".join(f"{i}: {l}" for i, l in enumerate(lines))
     try:
         data = await llm(numbered)
-    except ValueError as e:  # JSON roto del modelo (JSONDecodeError): contestó algo que no sirve
-        logger.warning("[brief-splitter] la IA contestó un reparto ilegible: %s", e)
-        if estricto:
-            raise RepartoInvalido(str(e)) from e
-        return None
     except Exception as e:  # noqa: BLE001
         logger.warning("[brief-splitter] la IA no pudo agrupar: %s", e)
         return None
-    sp = build_split(lines, data)
-    if sp is None and estricto and reparto_invalido(lines, data):
-        logger.warning("[brief-splitter] el reparto de la IA no cierra: %r", data)
-        raise RepartoInvalido("reparto que no cierra")
-    return sp
+    return build_split(lines, data)
 
 
 async def split_pedido(text: str, llm=_call_llm) -> Split | None:
@@ -876,9 +867,23 @@ async def split_pedido(text: str, llm=_call_llm) -> Split | None:
     None si la llave está apagada y no hay nada que separar, o si el texto no parece un pedido."""
     from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa
 
-    # Si el modelo contestó un reparto que no cierra, `RepartoInvalido` sube hasta el agente, que pide una aclaración:
-    # `split_unico` cotizaría todos los renglones (el baño también) con el material de la primera sección.
-    sp = await split_brief(text, llm, estricto=vista_por_ambientes_activa())
+    # Se anota qué contestó el modelo: si contestó un reparto que no cierra (o JSON roto), `RepartoInvalido` sube hasta el
+    # agente, que pide una aclaración: `split_unico` cotizaría todos los renglones (el baño también) con el material de la
+    # primera sección. Si el modelo no contestó (red, tope), sigue como antes: un solo ambiente.
+    visto: dict = {}
+
+    async def _llm_anotado(numbered: str) -> object:
+        try:
+            visto["data"] = await llm(numbered)
+        except ValueError as e:  # JSONDecodeError: contestó algo ilegible
+            visto["ilegible"] = str(e)
+            raise
+        return visto["data"]
+
+    sp = await split_brief(text, _llm_anotado)
     if sp is None and vista_por_ambientes_activa():
+        if "ilegible" in visto or ("data" in visto and reparto_invalido(number_lines(text), visto["data"])):
+            logger.warning("[brief-splitter] el reparto de la IA no sirve: %r", visto)
+            raise RepartoInvalido("reparto que no cierra")
         sp = split_unico(text)
     return sp
