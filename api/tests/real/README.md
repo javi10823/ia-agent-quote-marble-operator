@@ -24,7 +24,7 @@ Salida: `tests/real/reportes/AAAA-MM-DD-HHMM.{md,json}` (ignorados por git). Có
 | reservas colgadas de una corrida muerta cuentan como gastadas | `test_reserva_colgada_cuenta_como_gastada` | ignorar `en_vuelo` |
 | una sola corrida a la vez (`flock`) | `test_segunda_corrida_se_niega` | sacar el `flock` |
 | solo `https://api.anthropic.com:443/v1/messages`; DNS y sockets cerrados; proxy falla cerrado | `test_hosts_ajenos_*`, `test_sockets_y_dns_*`, `test_un_proxy_*` | permitir cualquier host |
-| reintentos acotados (2) ante 429/529; 3 seguidos = INFRA; crédito corta al instante | `test_dos_429_*`, `test_429_sin_fin_*`, `test_error_de_credito_*` | reintentos sin límite |
+| reintentos acotados (2) ante 429/529; 3 seguidos = INFRA; crédito corta al instante | `test_dos_429_*`, `test_429_sin_fin_*`, `test_error_de_credito_*` | quitar a la vez el tope de reintentos y el corte por 3 seguidos (cada uno cubre al otro: sacar uno solo no falla, y es a propósito) |
 | pytest no recoge nada que gaste | `test_pytest_solo_recoge_los_tests_de_la_guardia` | agregar un `test_casos.py` / sacar un nombre de `collect_ignore_glob` |
 | reportes sin claves | `test_el_reporte_se_escribe_sin_claves` | sacar la redacción |
 | briefs sin datos personales | `test_los_briefs_no_traen_datos_personales` | meter un mail en `casos.py` |
