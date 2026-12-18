@@ -1121,8 +1121,15 @@ def build_deterministic_paso1(
     return "\n".join(lines)
 
 
-def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False) -> dict:
+def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False,
+                    familia: str | None = None) -> dict:
     """Calculate merma for synthetic materials.
+
+    `familia` es el `material_type` del catálogo de origen (p. ej. "purastone"). Si viene, manda sobre
+    el nombre: hay ítems del catálogo cuyo nombre no contiene la familia ("PURASTINE CREMA PISA",
+    "PURA STONE BLANCO CANA") y por nombre se trataban como piedra natural. Las familias sintéticas y
+    las de media placa / placa entera salen de la config (materials.*). Sin `familia` se decide por
+    nombre, como antes.
 
     Edificios NEVER apply merma — the operator handles piece cutting
     per tipología manually. Only residential quotes have merma logic.
@@ -1138,14 +1145,16 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Negro Brasil — nunca merma"}
 
     # Natural stone: no merma
-    is_synthetic = any(s in mat_lower for s in sinteticos())
+    fam = (familia or "").lower().strip()
+    clave = fam or mat_lower
+    is_synthetic = (fam in sinteticos()) if fam else any(s in mat_lower for s in sinteticos())
     if not is_synthetic:
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Piedra natural — sin merma"}
 
     # Get reference size
     _media = merma_media_placa()
     _placas = plate_sizes()
-    if mat_lower in _media or any(s in mat_lower for s in _media):
+    if clave in _media or any(s in clave for s in _media):
         plate_m2 = _placas.get("silestone", 4.20)
         m2_ref = plate_m2 / 2  # media placa
         ref_label = f"media placa ({m2_ref} m²)"
@@ -1156,7 +1165,7 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         # Find plate size for this material type
         plate_m2 = 4.20  # default
         for key, size in _placas.items():
-            if key in mat_lower:
+            if key in clave:
                 plate_m2 = size
                 break
         m2_ref = plate_m2  # placa entera
@@ -1652,7 +1661,8 @@ def calculate_quote(input_data: dict) -> dict:
         # del validator (ruidoso, no acá).
 
     # 3. Merma
-    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio)
+    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio,
+                            familia=mat_result.get("material_type"))
 
     # 4. Auto-apply architect discount if detected
     if input_data.get("_auto_architect_discount") and not discount_pct:
