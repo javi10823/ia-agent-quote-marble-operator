@@ -5,6 +5,12 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Veces que se repite cada flujo de Playwright con backend real (para medir estabilidad)"
+        required: false
+        default: "1"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -52,3 +58,54 @@ jobs:
 
       - name: Run evaluation suite (blocking)
         run: python -m pytest tests/evaluation/ -v --tb=short
+
+  # PR 5 del plan de evaluación: Playwright contra la API REAL (cassettes escritos a mano, red cerrada, SQLite en
+  # memoria) y la web compilada. No llama a ningún servicio externo. El check obligatorio lo configura el dueño.
+  e2e-backend-real:
+    name: Playwright con backend real
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      E2E_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('api/requirements.txt') }}
+          restore-keys: pip-
+
+      - name: Instalar dependencias de la API
+        run: pip install -r api/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependencias de la web
+        run: npm ci
+        working-directory: web
+
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+
+      - name: Flujos con backend real
+        run: npm run test:e2e:real -- --repeat-each=${{ inputs.repeat || 1 }}
+        working-directory: web
+
+      - name: Guardar trazas y capturas (solo si falló)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-backend-real
+          path: web/test-results/
+          retention-days: 7
