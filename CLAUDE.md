@@ -163,6 +163,7 @@ El agente lee `CONTEXT.md` y todos los archivos de `rules/` al inicio de cada co
 - **Johnson:** siempre PEGADOPILETA (empotrada)
 - **PEGADOPILETA:** 1 por pileta, no por mesada
 - **m²:** se suma el m² EXACTO de las piezas y se redondea solo el TOTAL a 2 decimales, mitad hacia arriba (39,475 → 39,48); el m² por pieza mostrado es solo display
+- **Colocación:** sobre el m² TOTAL con zócalos (el 021 emitido cobró solo mesadas: excepción documentada)
 - **Zócalos:** ml real de cada lado, default 5cm
 - **TOTAL USD/ARS:** misma fila que primera pieza del primer sector
 - **Forma de pago:** siempre "Contado"
