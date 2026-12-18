@@ -22,6 +22,9 @@ from tests.golden import cassette as C
 @pytest.fixture(autouse=True)
 def registro(monkeypatch):
     r = C.Registro()
+    from app.core import auth
+
+    auth._chat_limiter._hits.clear()   # el límite de 20 chats/min es por proceso: cada test arranca de cero (solo estado)
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
 
     def _bloqueo(donde):

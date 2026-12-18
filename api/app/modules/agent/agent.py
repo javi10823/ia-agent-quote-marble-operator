@@ -7557,7 +7557,14 @@ class AgentService:
                 if _spa:
                     aplicar_servicios_a_inputs(inputs, servicios_para_calculo(_spa), _spa)
             except Exception as _e_spa:  # noqa: BLE001
-                logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
+                # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin pileta, anafe o
+                # borde) y parece bueno: se corta con un error en vez de calcular igual.
+                logging.error(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}", exc_info=True)
+                return {
+                    "ok": False,
+                    "error": ("⛔ No pude aplicar los servicios que el operador contestó en el Paso 2 (pileta, anafe, borde): "
+                              "no calculo con datos incompletos. Avisale al operador que revise el Paso 2 y reintente."),
+                }
 
             # ── MO list authority ──────────────────────────────────────────
             # If the operator explicitly listed the MO items (markers like

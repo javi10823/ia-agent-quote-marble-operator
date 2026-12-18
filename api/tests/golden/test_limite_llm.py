@@ -8,13 +8,7 @@ from tests.golden import flujo as F
 from tests.golden.procedencia import piezas_guardadas
 from tests.pedido_fixtures import releer
 
-BRIEF = "Cliente: Cliente Prueba\ncocina 2,60 x 0,60 en granito gris mara, en rosario"
-PASO2 = [{"clave": "cocina", "respuestas": {"pileta": "Empotrada", "zocalo": "Sí, 5 cm", "anafe": "Sí", "borde": "Regrueso"}}]
-
-
-async def _sin_importe(db_engine, qid):
-    q = await releer(db_engine, qid)
-    assert not q.total_ars and not q.total_usd and "total_ars" not in (q.quote_breakdown or {})
+from tests.golden.limite_comun import BRIEF, PASO2, hasta_el_calculo, sin_importe
 
 
 async def _leer_roto(client, golden, monkeypatch, db_engine, cassette):
@@ -29,7 +23,7 @@ async def _leer_roto(client, golden, monkeypatch, db_engine, cassette):
     r = await F.confirmar_paso2(client, raiz, PASO2, {"cliente": "Cliente Prueba"})
     assert r.status_code == 422 and r.json()["detail"]["code"] == "pedido_incompleto"
     assert "falta_medida" in {f["code"] for f in r.json()["detail"]["faltantes"]}
-    await _sin_importe(db_engine, qid)
+    await sin_importe(db_engine, qid)
     assert not [e for e in c.entradas.values() if e["operacion"] == "agent.stream_chat"]   # ninguna vuelta del agente
     return c
 
@@ -104,3 +98,18 @@ def test_r4_reparto_invalido_detecta_renglon_inexistente_y_renglon_sin_grupo():
     assert reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1, 9]}, {"lineas": [2]}]})    # todo asignado + uno que no existe
     assert reparto_invalido(lineas, ["no", "es", "un", "dict"]) and reparto_invalido(lineas, {"secciones": []})
     assert not reparto_invalido(lineas, {"comun": [0], "secciones": [{"lineas": [1]}, {"lineas": [2]}]})
+
+
+# ── R5–R7: lo que el modelo manda al CALCULAR (tool_use) y fallas del propio cálculo ──
+
+async def test_r5_tool_use_con_tipos_invalidos_no_guarda_ningun_importe(client, golden, mundo, monkeypatch, db_engine):
+    """El modelo manda pieces como texto en vez de lista: el cálculo se rechaza y no queda ningún importe."""
+    _raiz, qid, _c = await hasta_el_calculo(client, golden, monkeypatch, "r5")
+    eventos = await F.chat(client, qid, "[DUAL_READ_CONFIRMED]{}")
+    assert eventos[-1]["type"] == "done"
+    await sin_importe(db_engine, qid)
+    calc = (await client.get(f"/api/quotes/{qid}/calculation")).json()
+    assert calc["status"] != "ok" and not calc.get("lines")
+    bd = await F.bd_de(db_engine, qid)
+    assert "error" not in bd and "mo_items" not in bd and bd.get("ok") is not False   # el rechazo no se guardó como cálculo
+    assert ("Mesada cocina", "largo", 2.6, "texto") in piezas_guardadas(bd)             # y el despiece confirmado sigue ahí
