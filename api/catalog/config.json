@@ -871,7 +871,8 @@
     "opciones_por_ambiente": {},
     "borde_en": ["cocina", "isla"],
     "borde_efectos": {"Frentín": "frentin", "Faldón": "frentin", "Regrueso": "regrueso"},
-    "max_materiales_por_ambiente": 6
+    "max_materiales_por_ambiente": 6,
+    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente"]
   },
   "flete": {
     "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",
