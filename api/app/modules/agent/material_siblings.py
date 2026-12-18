@@ -138,7 +138,11 @@ async def _build_one(
     from app.modules.quote_engine.brief_splitter import _FAMILIAS
 
     _mi = info.get("material")
-    material = _mi if _mi and any(f in _mi.lower() for f in _FAMILIAS) else (section.material or _mi)
+    if ambiente:
+        # Por ambiente el material de la sección ya viene resuelto contra el catálogo: manda sobre lo extraído del texto.
+        material = section.material or _mi
+    else:
+        material = _mi if _mi and any(f in _mi.lower() for f in _FAMILIAS) else (section.material or _mi)
     card = await parse_card(text, material or "", project)
     if not card and ambiente:
         card = card_sin_medidas(section)

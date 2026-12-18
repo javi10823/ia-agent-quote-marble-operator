@@ -122,6 +122,13 @@ def ambientes_en_linea(texto: Any) -> list[tuple[str, str]]:
     return [(c, p) for _pos, c, p in hallados]
 
 
+def ambiente_extra_en(texto: Any) -> str | None:
+    """Clave del ambiente «aparte» (`ambientes_extra`: la isla) que nombra el texto, o None. La config manda."""
+    extra = company_config.get("ambientes_extra", None)
+    claves = set(extra if isinstance(extra, dict) else _AMBIENTES_EXTRA_RESPALDO)
+    return next((c for c, _p in ambientes_en_linea(texto) if c in claves), None)
+
+
 def ambiente_de_cabecera(linea: str, usadas: dict[str, int]) -> dict | None:
     """Ambiente que encabeza un renglón (el primero que nombra), con clave única dentro del pedido.
 

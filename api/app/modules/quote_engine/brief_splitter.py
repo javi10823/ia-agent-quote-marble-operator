@@ -266,6 +266,14 @@ def _lista_config(clave: str) -> list[str]:
     return [str(x) for x in raw if str(x).strip()] if isinstance(raw, list) else []
 
 
+def quitar_conectores_finales(texto: str) -> str:
+    """«granito negro boreal y» → «granito negro boreal»: los conectores al final (`conectores_finales_material`) no son
+    parte del nombre de un material."""
+    pal = _alternativa(_lista_config("conectores_finales_material"))
+    t = (texto or "").strip(" ,;.")
+    return re.sub(rf"(?i)(?:\s+(?:{pal}))+$", "", t).strip(" ,;.") if pal else t
+
+
 def frase_mismo_material(linea: str) -> bool:
     """El renglón dice «mismo material», «igual», «lo mismo»… (frases de `contexto_por_ambiente.frases_mismo_material`)."""
     frases = _alternativa(_lista_config("frases_mismo_material"))
@@ -704,7 +712,115 @@ async def _call_llm(numbered: str) -> object:  # pragma: no cover - red
     return json.loads(text.strip())
 
 
+def _ambiente_por_defecto() -> str:
+    """Clave del ambiente cuando el brief no nombra ninguno (`contexto_por_ambiente.ambiente_por_defecto`)."""
+    from app.modules.quote_engine.context_requirements import ambientes_config, contexto_por_ambiente_config
+
+    cfg = ambientes_config()
+    clave = str(contexto_por_ambiente_config().get("ambiente_por_defecto") or "").strip().lower()
+    return clave if clave in cfg else next(iter(cfg))
+
+
+def _ambiente_de_seccion(sp: "Split", sec: "Section") -> tuple[str, str]:
+    """(clave base, palabra del brief) del ambiente de una sección: el primer renglón SUYO que nombra un ambiente; si no,
+    el chip «Ambiente:»; si no, el ambiente por defecto de la config."""
+    from app.modules.quote_engine.context_requirements import ambientes_en_linea
+
+    for n in sorted(sec.lineas):
+        hall = ambientes_en_linea(sp.lineas[n]) if 0 <= n < len(sp.lineas) else []
+        if hall:
+            return hall[0]
+    for n in sp.chips:
+        m = re.search(r"(?i)\bambiente:\s*([^·]*)", sp.lineas[n])
+        hall = ambientes_en_linea(m.group(1)) if m else []
+        if hall:
+            return hall[0]
+    return _ambiente_por_defecto(), ""
+
+
+def asignar_ambientes(sp: "Split | None") -> "Split | None":
+    """Ningún presupuesto nuevo sin `bd.ambiente`: a cada sección que no trae ambiente se le pone el suyo.
+
+    Las secciones que comparten renglones (las opciones de un mismo ambiente: «cocina en A o B») comparten clave y se
+    ordenan con `orden_material`; dos secciones con renglones distintos que caen en el mismo ambiente son «cocina» y
+    «cocina-2». Las secciones que ya traen ambiente no se tocan. Función pura (modifica y devuelve el mismo Split)."""
+    from app.modules.quote_engine.context_requirements import ambientes_config
+
+    if sp is None:
+        return None
+    cfg = ambientes_config()
+    usadas: dict[str, int] = {}
+    orden = 0
+    for sec in sp.secciones:
+        if sec.ambiente_clave:
+            m = re.search(r"-(\d+)$", sec.ambiente_clave)
+            base = re.sub(r"-\d+$", "", sec.ambiente_clave)
+            usadas[base] = max(usadas.get(base, 0), int(m.group(1)) if m else 1)
+            orden = max(orden, int(sec.ambiente_orden or 0))
+    por_lineas: dict[tuple, "Section"] = {}  # renglones → primera sección que los trae (sus opciones comparten ambiente)
+    cuantos: dict[tuple, int] = {}
+    for sec in sp.secciones:
+        if sec.ambiente_clave:
+            continue
+        llave = tuple(sorted(sec.lineas))
+        previa = por_lineas.get(llave) if llave else None
+        if previa is not None:
+            sec.ambiente_clave, sec.ambiente_etiqueta = previa.ambiente_clave, previa.ambiente_etiqueta
+            sec.ambiente_orden, sec.ambiente_pieza = previa.ambiente_orden, previa.ambiente_pieza
+            sec.orden_material = cuantos[llave]
+            cuantos[llave] += 1
+            continue
+        base, palabra = _ambiente_de_seccion(sp, sec)
+        n = usadas.get(base, 0) + 1
+        usadas[base] = n
+        etiqueta = (cfg.get(base) or {}).get("etiqueta") or base.title()
+        orden += 1
+        sec.ambiente_clave = base if n == 1 else f"{base}-{n}"
+        sec.ambiente_etiqueta = etiqueta if n == 1 else f"{etiqueta} {n}"
+        sec.ambiente_orden = orden
+        sec.ambiente_pieza = palabra.strip().capitalize() if palabra else ""
+        sec.orden_material = 0
+        if llave:
+            por_lineas[llave] = sec
+            cuantos[llave] = 1
+    return sp
+
+
+def parece_pedido(text: str) -> bool:
+    """El texto trae medidas o nombra un material: es un pedido, no una charla («hola», «cambiá el cliente»)."""
+    return bool(_CON_MEDIDAS.search(text or "")) or bool(material_mentions(text or ""))
+
+
+def split_unico(text: str) -> "Split | None":
+    """Un pedido de un solo ambiente / un solo material (o que no se pudo partir con certeza): UNA sección con todo el
+    brief, para que también tenga `bd.ambiente`. None si el texto no parece un pedido. Función pura."""
+    if not parece_pedido(text):
+        return None
+    lines = number_lines(text)
+    chips = chip_line_indexes(lines)
+    cuerpo = [i for i, l in enumerate(lines) if i not in chips and l.strip()]
+    if not cuerpo:
+        return None
+    menciones = {m for _i, _f, m in _menciones("\n".join(lines[i] for i in cuerpo))}
+    material = next(iter(menciones)) if len(menciones) == 1 else ""
+    sec = Section(nombre="", material=material, lineas=cuerpo)
+    sp = Split(lineas=lines, chips=chips, comun=[], secciones=[sec], textos=[(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()])
+    asignar_ambientes(sp)
+    sec.nombre = sec.ambiente_etiqueta
+    return sp
+
+
 async def split_brief(text: str, llm=_call_llm) -> Split | None:
+    """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad.
+
+    Con la pantalla por ambiente activa, cada sección sale con su ambiente (`asignar_ambientes`)."""
+    from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa
+
+    sp = await _split_brief(text, llm)
+    return asignar_ambientes(sp) if vista_por_ambientes_activa() else sp
+
+
+async def _split_brief(text: str, llm) -> Split | None:
     """Separa el brief por material, o None si es de un solo material / no se pudo separar con seguridad."""
     if not might_have_several_materials(text) and not any(_cantidad_de_opciones(l)[0] >= 2 for l in number_lines(text)):
         return None
@@ -719,3 +835,17 @@ async def split_brief(text: str, llm=_call_llm) -> Split | None:
         logger.warning("[brief-splitter] la IA no pudo agrupar: %s", e)
         return None
     return build_split(lines, data)
+
+
+async def split_pedido(text: str, llm=_call_llm) -> Split | None:
+    """El reparto de un pedido nuevo: por material/ambiente si se puede, y si no UNA sección con todo el brief.
+
+    Con la pantalla por ambiente activa (la llave de la config) un pedido nuevo nunca queda sin ambiente: un solo
+    material, la IA que falla o un renglón que no se puede partir con certeza dan un solo ambiente con lo que haya.
+    None si la llave está apagada y no hay nada que separar, o si el texto no parece un pedido."""
+    from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa
+
+    sp = await split_brief(text, llm)
+    if sp is None and vista_por_ambientes_activa():
+        sp = split_unico(text)
+    return sp

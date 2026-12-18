@@ -853,11 +853,13 @@
     }
   },
   "contexto_por_ambiente": {
-    "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (solo la usan los pedidos creados con el splitter por ambiente). obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. conectores_ambiente: signos y palabras que separan un ambiente del siguiente en un pedido escrito de corrido («cocina …, isla … y vanitory …»). frases_mismo_material: «isla igual», «lo mismo»: el renglón sin material hereda el de arriba. frases_referencia: «mismo material que la cocina»: el renglón va con el ambiente que nombra. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón. borde_efectos: qué marca del cálculo (frentin/regrueso) activa cada opción de borde.",
-    "vista_por_ambientes": false,
+    "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (activada: todo pedido nuevo se crea con su ambiente; los que ya existen sin ambiente siguen con la de siempre). ambiente_por_defecto: ambiente de un pedido que no nombra ninguno. obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. conectores_ambiente: signos y palabras que separan un ambiente del siguiente en un pedido escrito de corrido («cocina …, isla … y vanitory …»). frases_mismo_material: «isla igual», «lo mismo»: el renglón sin material hereda el de arriba. conectores_finales_material: palabras que no pueden quedar al final del nombre de un material («granito negro boreal y»). frases_referencia: «mismo material que la cocina»: el renglón va con el ambiente que nombra. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón. borde_efectos: qué marca del cálculo (frentin/regrueso) activa cada opción de borde.",
+    "vista_por_ambientes": true,
+    "ambiente_por_defecto": "cocina",
     "obra_por_defecto": "{cliente} - {localidad}",
     "numeros_opciones": {"dos": 2, "2": 2, "tres": 3, "3": 3, "cuatro": 4, "4": 4},
     "conectores_ambiente": [",", ";", ".", "y", "e"],
+    "conectores_finales_material": ["y", "e", "o", "en", "de", "con"],
     "frases_referencia": ["mismo material", "mismo color", "lo mismo", "igual", "idéntico", "idéntica", "identico", "identica"],
     "frases_mismo_material": ["mismo material", "mismo color", "el mismo", "lo mismo", "igual", "idéntico", "idéntica", "identico", "identica"],
     "dudas": {
