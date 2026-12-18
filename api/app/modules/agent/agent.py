@@ -8517,6 +8517,9 @@ class AgentService:
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
+                        # Lo que el Paso 2 guardó del pedido (ambiente, plazo, zócalo…): el cálculo no lo produce y no lo pisa.
+                        from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+                        preservar_claves_pedido(_merged_bd, old_quote.quote_breakdown)
 
                     # PR #434 — modo products_only: `material_name = ""`
                     # en el calc_result, pero el listado del dashboard

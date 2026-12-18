@@ -1325,6 +1325,10 @@ async def patch_quote_options(
     for k in _OPTIONS_KEEP_KEYS:
         if k in bd and k not in new_bd:
             new_bd[k] = bd[k]
+    from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+    preservar_claves_pedido(new_bd, bd)  # ambiente, plazo, zócalo…: datos del pedido que el recálculo no produce
+    if "pileta_qty_cero" in new_bd and "pileta" in changes:
+        new_bd["pileta_qty_cero"] = not result.get("pileta")  # el operador cambió la pileta: no queda la marca vieja
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(

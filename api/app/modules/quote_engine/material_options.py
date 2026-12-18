@@ -158,6 +158,8 @@ async def create_option_quotes(
         for k in _HEREDADAS:
             if k in base_breakdown and k not in bd:
                 bd[k] = copy.deepcopy(base_breakdown[k])
+        from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+        preservar_claves_pedido(bd, base_breakdown)  # la opción nace con el plazo, zócalo… del pedido
         if amb_base:
             bd["ambiente"] = {**{k: v for k, v in amb_base.items() if k != "elegir_material"}, "orden_material": siguiente}
             siguiente += 1
@@ -210,6 +212,8 @@ async def resync_option_quotes(
                 bd[k] = copy.deepcopy(base_breakdown[k])
         if isinstance(hbd.get("ambiente"), dict):
             bd["ambiente"] = hbd["ambiente"]  # la opción conserva SU lugar dentro del ambiente (no el de la base)
+        from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+        preservar_claves_pedido(bd, hbd)  # y lo que ya tenía de su pedido (plazo, zócalo…)
         h.quote_breakdown = bd
         h.total_ars = res.get("total_ars")
         h.total_usd = res.get("total_usd")
