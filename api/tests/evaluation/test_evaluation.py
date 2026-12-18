@@ -35,6 +35,44 @@ def load_cases():
 ALL_CASES = load_cases()
 
 
+# ── Guardas de la suite ──────────────────────────────────────────────────────
+
+EXPECTED_CASE_IDS = [f"quote-{n:03d}" for n in range(1, 35)]
+
+
+def test_all_34_cases_are_loaded():
+    """Un caso que desaparece (o se agrega) debe ser una decisión consciente."""
+    assert [c["id"] for c in ALL_CASES] == EXPECTED_CASE_IDS
+
+
+def test_known_issues_are_well_formed():
+    """Todo known_issue lleva test, motivo y condición de retiro."""
+    for c in ALL_CASES:
+        for ki in c.get("known_issues", []):
+            for key in ("test", "reason", "retire_when"):
+                assert ki.get(key), f'{c["id"]}: known_issue sin "{key}": {ki}'
+
+
+@pytest.fixture(autouse=True)
+def _apply_known_issues(request):
+    """xfail estricto solo para el test y el caso declarados en known_issues.
+
+    strict=True: si el defecto se arregla, el test pasa a XPASS y falla hasta
+    que se retire el known_issue. raises=AssertionError: una falla distinta
+    (por ejemplo un error de cálculo) no queda escondida.
+    """
+    callspec = getattr(request.node, "callspec", None)
+    case = callspec.params.get("case") if callspec else None
+    if not isinstance(case, dict):
+        return
+    for ki in case.get("known_issues", []):
+        if ki["test"] == request.node.originalname:
+            request.applymarker(pytest.mark.xfail(
+                strict=True, raises=AssertionError,
+                reason=f'{ki["reason"]} Retiro: {ki["retire_when"]}',
+            ))
+
+
 # ── Parametrize by case ID ───────────────────────────────────────────────────
 
 @pytest.fixture(params=ALL_CASES, ids=[c["id"] for c in ALL_CASES])
@@ -76,8 +114,8 @@ class TestQuoteExecution:
 
     def test_currency_matches(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
         assert result["material_currency"] == case["expected"]["material_currency"], \
             f'{case["id"]}: currency={result["material_currency"]}, expected={case["expected"]["material_currency"]}'
 
@@ -93,8 +131,8 @@ class TestMOItems:
 
     def test_required_mo_items_present(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         mo_descs = [m["description"].lower() for m in result.get("mo_items", [])]
         mo_text = " ".join(mo_descs)
@@ -106,8 +144,8 @@ class TestMOItems:
 
     def test_forbidden_mo_items_absent(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         mo_descs = [m["description"].lower() for m in result.get("mo_items", [])]
 
@@ -128,8 +166,8 @@ class TestTotals:
 
     def test_total_usd_in_range(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         min_usd = case["expected"].get("total_usd_gt", 0)
         if min_usd > 0:
@@ -138,8 +176,8 @@ class TestTotals:
 
     def test_total_ars_in_range(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         min_ars = case["expected"].get("total_ars_gt", 0)
         if min_ars > 0:
@@ -158,8 +196,8 @@ class TestStructuralIntegrity:
 
     def test_has_required_fields(self, case):
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         required = [
             "material_m2", "material_price_unit", "material_currency",
@@ -172,8 +210,8 @@ class TestStructuralIntegrity:
     def test_mo_items_have_base_price(self, case):
         """BUG-045: every MO item must include base_price for IVA traceability."""
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         for item in result.get("mo_items", []):
             assert "base_price" in item, \
@@ -182,8 +220,8 @@ class TestStructuralIntegrity:
     def test_mo_items_have_total(self, case):
         """Verify each MO item has a numeric total (prevents $NaN in frontend)."""
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         for item in result.get("mo_items", []):
             assert "total" in item and isinstance(item["total"], (int, float)), \
@@ -192,15 +230,18 @@ class TestStructuralIntegrity:
     def test_colocacion_matches_m2(self, case):
         """Colocación quantity must equal material_m2 (single source of truth)."""
         result = calculate_quote(case["input"])
-        if not result.get("ok"):
-            pytest.skip(f"quote failed: {result.get('error')}")
-
-        if not case["input"].get("colocacion", True):
-            pytest.skip("no colocación in this case")
+        assert result.get("ok") is True, \
+            f'{case["id"]}: calculate_quote failed: {result.get("error")}'
 
         coloc = [m for m in result.get("mo_items", []) if "colocación" in m["description"].lower()]
-        if not coloc:
-            pytest.skip("no colocación MO item found")
+
+        if not case["input"].get("colocacion", True):
+            # Sin colocación (edificios, obras sin colocar): no se debe cobrar.
+            assert not coloc, \
+                f'{case["id"]}: colocacion=false pero hay MO de colocación: {coloc}'
+            return
+
+        assert coloc, f'{case["id"]}: colocacion=true pero no hay MO de colocación'
 
         expected_qty = max(result["material_m2"], 1.0)
         assert coloc[0]["quantity"] == expected_qty, \

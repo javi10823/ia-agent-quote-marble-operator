@@ -40,7 +40,8 @@
     "colocacion": true,
     "pileta": "empotrada_johnson",
     "anafe": true,
-    "plazo": "30 días"
+    "plazo": "30 días",
+    "pileta_sku": "PILENKEL"
   },
   "expected": {
     "material_m2_approx": 2.93,

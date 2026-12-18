@@ -47,5 +47,5 @@ jobs:
       - name: Run unit + regression tests
         run: python -m pytest tests/ --ignore=tests/evaluation -v --tb=short -x
 
-      - name: Run evaluation suite (non-blocking)
-        run: python -m pytest tests/evaluation/ -v --tb=short || true
+      - name: Run evaluation suite (blocking)
+        run: python -m pytest tests/evaluation/ -v --tb=short
