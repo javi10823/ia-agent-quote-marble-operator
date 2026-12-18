@@ -1,0 +1,294 @@
+{
+ "id": "quote-028",
+ "fuente": {
+  "archivo": "api/examples/quote-028-scalona-terrazo-white.md",
+  "lineas": "L6-L57"
+ },
+ "fecha": "23/03/2026",
+ "perfiles": [
+  "descuento_arquitecta",
+  "anafe",
+  "stock_no_expresable"
+ ],
+ "entrada": {
+  "client_name": "Scalona Arquitectura",
+  "project": "Veramujica 1222",
+  "material": "Terrazo White",
+  "pieces": [
+   {
+    "description": "Baño PB",
+    "largo": 0.91,
+    "prof": 0.46
+   },
+   {
+    "description": "Lavadero",
+    "largo": 1.47,
+    "prof": 0.6
+   },
+   {
+    "description": "Cocina A",
+    "largo": 2.29,
+    "prof": 0.6
+   },
+   {
+    "description": "Cocina B",
+    "largo": 2.24,
+    "prof": 0.6
+   },
+   {
+    "description": "Barra",
+    "largo": 1.6,
+    "prof": 0.67
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_cliente",
+  "anafe": true,
+  "plazo": "30 a 40 días",
+  "discount_pct": 5,
+  "pileta_qty": 2,
+  "pileta_apoyo_extra": 1,
+  "date": "23.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "23.03.2026",
+   "cita": "L9: - **Fecha:** 23/03/2026"
+  },
+  {
+   "campo": "pileta_qty",
+   "valor": 2,
+   "cita": "L51: | Agujero y pegado de pileta x u | PEGADOPILETA | 2 | $59.768 | $119.536 |"
+  },
+  {
+   "campo": "pileta_apoyo_extra",
+   "valor": 1,
+   "cita": "L50: | Agujero pileta de apoyo x u | AGUJEROAPOYO | 1 | $39.539 | $39.539 |"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-purastone",
+   "item": {
+    "sku": "PURATERRAZO",
+    "name": "PURASTONE TERRAZO WHITE",
+    "material_type": "purastone",
+    "category": "cuarzo",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 337.17
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "AGUJEROAPOYO",
+    "name": "AGUJEROAPOYO",
+    "task": "AGUJEROAPOYO",
+    "price_ars": 39539,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 59768,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "ANAFE",
+    "name": "ANAFE",
+    "task": "ANAFE",
+    "price_ars": 39539,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 55170,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": [
+   {
+    "name": "SCALONA ARQUITECTURA",
+    "firm": "Scalona Arquitectura",
+    "discount": true,
+    "discount_percentage": null,
+    "match_tokens": [
+     "scalona arquitectura"
+    ],
+    "notes": "Arquitecta"
+   }
+  ]
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "apoyo",
+   "sku": "AGUJEROAPOYO",
+   "descripcion": "Agujero pileta de apoyo x u",
+   "cantidad": 1,
+   "unitario": 39539,
+   "total": 39539
+  },
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta x u",
+   "cantidad": 2,
+   "unitario": 59768,
+   "total": 119536
+  },
+  {
+   "tipo": "mo",
+   "clave": "anafe",
+   "sku": "ANAFE",
+   "descripcion": "Agujero anafe x u",
+   "cantidad": 1,
+   "unitario": 39539,
+   "total": 39539
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación x m²",
+   "cantidad": 5.09,
+   "unitario": 55170,
+   "total": 280816
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete + toma de medidas Rosario x u",
+   "cantidad": 1,
+   "unitario": 52000,
+   "total": 52000
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 5.09,
+  "unitario": 407,
+  "total": 1970,
+  "sobrante": null,
+  "descuento": {
+   "pct": 5,
+   "monto": 102
+  }
+ },
+ "total_ars": 531430,
+ "total_usd": 1970,
+ "excepciones": [
+  {
+   "concepto": "material",
+   "campo": "m2",
+   "aprobado": 5.09,
+   "calculado": 5.08,
+   "delta": -0.01,
+   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
+   "derivacion": "0,4186→0,42; 0,882→0,88; 1,374→1,37; 1,344→1,34; 1,072→1,07; suma 5,08",
+   "derivacion_expr": "round2(0.4186)+round2(0.882)+round2(1.374)+round2(1.344)+round2(1.072)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "cantidad",
+   "aprobado": 5.09,
+   "calculado": 5.08,
+   "delta": -0.01,
+   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
+   "derivacion": "misma suma",
+   "derivacion_expr": "round2(0.4186)+round2(0.882)+round2(1.374)+round2(1.344)+round2(1.072)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "total",
+   "aprobado": 280816,
+   "calculado": 280264,
+   "delta": -552,
+   "causa": "redondeo del m² por pieza SIN decidir: el taller informa 5,09 (suma sin redondear 5,0888); el calculador redondea cada pieza (0,42+0,88+1,37+1,34+1,07) = 5,08",
+   "derivacion": "5,08 × 55.170 = 280.263,6 → 280.264",
+   "derivacion_expr": "redondeo(5.08*55170)"
+  },
+  {
+   "concepto": "sobrante",
+   "campo": "m2",
+   "aprobado": 0,
+   "calculado": 1.66,
+   "delta": 1.66,
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20)",
+   "derivacion": "(2 × 4,20 − 5,08) / 2 = 1,66",
+   "derivacion_expr": "round((2*4.20-5.08)*0.5,2)"
+  },
+  {
+   "concepto": "sobrante",
+   "campo": "total",
+   "aprobado": 0,
+   "calculado": 676,
+   "delta": 676,
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20)",
+   "derivacion": "1,66 × 407 = 675,62 → 676",
+   "derivacion_expr": "redondeo(1.66*407)"
+  },
+  {
+   "concepto": "descuento",
+   "campo": "monto",
+   "aprobado": 102,
+   "calculado": 103,
+   "delta": 1,
+   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material y m² 5,08",
+   "derivacion": "407 × 5,08 = 2.067,56 → 2.068; × 5 % = 103,4 → 103",
+   "derivacion_expr": "redondeo(redondeo(407*5.08)*0.05)"
+  },
+  {
+   "concepto": "material",
+   "campo": "total",
+   "aprobado": 1970,
+   "calculado": 1965,
+   "delta": -5,
+   "causa": "método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material y m² 5,08",
+   "derivacion": "2.068 − 103 = 1.965",
+   "derivacion_expr": "redondeo(407*5.08)-redondeo(redondeo(407*5.08)*0.05)"
+  },
+  {
+   "concepto": "total_ars",
+   "campo": "total",
+   "aprobado": 531430,
+   "calculado": 530878,
+   "delta": -552,
+   "causa": "colocación con 5,08 m²",
+   "derivacion": "39.539 + 119.536 + 39.539 + 280.264 + 52.000 = 530.878",
+   "derivacion_expr": "39539+119536+39539+redondeo(5.08*55170)+52000"
+  },
+  {
+   "concepto": "total_usd",
+   "campo": "total",
+   "aprobado": 1970,
+   "calculado": 2641,
+   "delta": 671,
+   "causa": "stock sin merma NO expresable: las piezas 1 y 2 salen de retazos del taller (sin merma) pero el calculador no tiene entrada para eso y aplica merma a los 5,08 m² (2 placas de 4,20); método del descuento de arquitecta SIN decidir: el taller descuenta sobre el unitario (407 → 387 = 407×0,95 redondeado) y el calculador descuenta 5 % sobre el total del material",
+   "derivacion": "material 1.965 + sobrante 676 = 2.641",
+   "derivacion_expr": "redondeo(407*5.08)-redondeo(redondeo(407*5.08)*0.05)+redondeo(1.66*407)"
+  }
+ ],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

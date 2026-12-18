@@ -1,0 +1,233 @@
+{
+ "id": "quote-021",
+ "fuente": {
+  "archivo": "api/examples/quote-021-zara-gomez.md",
+  "lineas": "L6-L67"
+ },
+ "fecha": "14/03/2026",
+ "perfiles": [
+  "natural",
+  "sin_merma"
+ ],
+ "entrada": {
+  "client_name": "Zara Gomez",
+  "project": "Cocina",
+  "material": "BOREAL",
+  "pieces": [
+   {
+    "description": "Tramo 1 L",
+    "largo": 1.53,
+    "prof": 0.56
+   },
+   {
+    "description": "Tramo 2 L",
+    "largo": 1.315,
+    "prof": 0.6
+   },
+   {
+    "description": "Mesada recta",
+    "largo": 1.885,
+    "prof": 0.6
+   },
+   {
+    "description": "Zócalo lateral",
+    "largo": 1.53,
+    "alto": 0.05
+   },
+   {
+    "description": "Zócalo trasero",
+    "largo": 1.86,
+    "alto": 0.05
+   },
+   {
+    "description": "Zócalo recta",
+    "largo": 1.885,
+    "alto": 0.05
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_cliente",
+  "anafe": false,
+  "plazo": "A convenir",
+  "pileta_qty": 2,
+  "pulido": true,
+  "pulido_ml": 5.56,
+  "date": "14.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "14.03.2026",
+   "cita": "L9: - **Fecha:** 14/03/2026"
+  },
+  {
+   "campo": "material",
+   "valor": "BOREAL",
+   "cita": "L16: - SKU: BOREAL (por SKU: la búsqueda por nombre del calculador ignora price_includes_vat)"
+  },
+  {
+   "campo": "pileta_qty",
+   "valor": 2,
+   "cita": "L61: | Agujero y pegado de pileta | PEGADOPILETA | 2 | $59.768 | $119.536 |"
+  },
+  {
+   "campo": "pulido_ml",
+   "valor": 5.56,
+   "cita": "L56: | **TOTAL PUL** | | **5.56 ml** |"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-granito-nacional",
+   "item": {
+    "sku": "BOREAL",
+    "name": "GRANITO NEGRO BOREAL EXTRA 2ESP",
+    "material_type": "granito",
+    "category": "piedra_natural",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": true,
+    "price_ars": 260409
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 59768,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "PUL",
+    "name": "PUL",
+    "task": "PUL",
+    "price_ars": 5977,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 55170,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta",
+   "cantidad": 2,
+   "unitario": 59768,
+   "total": 119536
+  },
+  {
+   "tipo": "mo",
+   "clave": "pulido",
+   "sku": "PUL",
+   "descripcion": "Pulido de cantos",
+   "cantidad": 5.56,
+   "unitario": 5977,
+   "total": 33232
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación",
+   "cantidad": 2.78,
+   "unitario": 55170,
+   "total": 153196
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete + toma de medidas Rosario",
+   "cantidad": 1,
+   "unitario": 52000,
+   "total": 52000
+  }
+ ],
+ "material": {
+  "moneda": "ARS",
+  "m2": 3.0406,
+  "unitario": 260409,
+  "total": 791800,
+  "sobrante": null,
+  "descuento": null
+ },
+ "total_ars": 1149764,
+ "total_usd": 0,
+ "excepciones": [
+  {
+   "concepto": "colocación",
+   "campo": "cantidad",
+   "aprobado": 2.78,
+   "calculado": 3.04,
+   "delta": 0.26,
+   "causa": "base de la colocación SIN decidir: el taller cobró solo las mesadas (2,7768 m² → 2,78); el calculador usa el m² total con zócalos (3,04)",
+   "derivacion": "m² total por pieza (0,86+0,79+1,13+0,08+0,09+0,09) = 3,04",
+   "derivacion_expr": "round2(0.8568)+round2(0.789)+round2(1.131)+round2(0.0765)+round2(0.093)+round2(0.09425)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "total",
+   "aprobado": 153196,
+   "calculado": 167717,
+   "delta": 14521,
+   "causa": "base de la colocación SIN decidir: el taller cobró solo las mesadas (2,7768 m² → 2,78); el calculador usa el m² total con zócalos (3,04)",
+   "derivacion": "3,04 × 55.170 = 167.716,8 → 167.717",
+   "derivacion_expr": "redondeo(3.04*55170)"
+  },
+  {
+   "concepto": "material",
+   "campo": "m2",
+   "aprobado": 3.0406,
+   "calculado": 3.04,
+   "delta": -0.0006,
+   "causa": "redondeo del m² por pieza SIN decidir: el taller sumó sin redondear (3,0406); el calculador redondea cada pieza a 2 decimales y suma 3,04",
+   "derivacion": "0,8568→0,86; 0,789→0,79; 1,131→1,13; 0,0765→0,08; 0,093→0,09; 0,09425→0,09; suma 3,04",
+   "derivacion_expr": "round2(0.8568)+round2(0.789)+round2(1.131)+round2(0.0765)+round2(0.093)+round2(0.09425)"
+  },
+  {
+   "concepto": "material",
+   "campo": "total",
+   "aprobado": 791800,
+   "calculado": 791643,
+   "delta": -157,
+   "causa": "redondeo del m² por pieza SIN decidir: el taller sumó sin redondear (3,0406); el calculador redondea cada pieza a 2 decimales y suma 3,04",
+   "derivacion": "260.409 × 3,04 = 791.643,36 → 791.643",
+   "derivacion_expr": "redondeo(260409*3.04)"
+  },
+  {
+   "concepto": "total_ars",
+   "campo": "total",
+   "aprobado": 1149764,
+   "calculado": 1164128,
+   "delta": 14364,
+   "causa": "suma de la colocación (3,04 m²) y del material (3,04 m²)",
+   "derivacion": "791.643 + 119.536 + 33.232 + 167.717 + 52.000 = 1.164.128",
+   "derivacion_expr": "redondeo(260409*3.04)+119536+33232+redondeo(3.04*55170)+52000"
+  }
+ ],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}
