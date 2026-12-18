@@ -13,7 +13,7 @@ def _pedido(quotes=None):
 
 def test_seis_ambientes_en_el_riel_con_la_isla_aparte():
     p = _pedido()
-    assert p["vista"] == "nueva" and p["llave"] is False and p["raiz_id"] == "raiz"
+    assert p["vista"] == "nueva" and p["llave"] is True and p["raiz_id"] == "raiz"
     assert [(a["clave"], a["etiqueta"], a["orden"]) for a in p["ambientes"]] == [
         ("cocina", "Cocina", 1), ("isla", "Isla", 2), ("bano", "Baño", 3), ("bano-2", "Baño 2", 4),
         ("lavadero", "Lavadero", 5), ("quincho", "Quincho", 6)]

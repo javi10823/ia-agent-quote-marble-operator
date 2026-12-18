@@ -1899,6 +1899,9 @@ def _extract_quote_info_raw(user_message: str) -> dict:
                 r"(?i)\s+(?:mesadas?|isla|alzada|pileta|bacha|anafe|z[oó]calos?|frent[ií]n|regrueso|tramo|pata|patas|"
                 r"tomas?|ba[ñn]os?|cocina|lavadero|quincho|vanitory)\b.*$", "", _mat_raw,
             ).strip() or _mat_raw
+            # «granito negro boreal y» (la pieza que sigue ya se cortó): los conectores finales no son del nombre.
+            from app.modules.quote_engine.brief_splitter import quitar_conectores_finales
+            _mat_raw = quitar_conectores_finales(_mat_raw) or _mat_raw
             info["material"] = _clean_material(_mat_raw) or _mat_raw
             break
 
@@ -3389,12 +3392,14 @@ class AgentService:
                 _mm_split = None
                 _mm_original = user_message
                 try:
-                    from app.modules.quote_engine.brief_splitter import split_brief
-                    _mm_split = await split_brief(user_message)
+                    from app.modules.quote_engine.brief_splitter import split_pedido
+                    # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
+                    _mm_split = await split_pedido(user_message)
                 except Exception as _e_split:  # noqa: BLE001
                     logging.warning(f"[brief-splitter] no se pudo evaluar: {_e_split}")
                 if _mm_split is not None:
                     user_message = _mm_split.section_text(0)
+                if _mm_split is not None and len(_mm_split.secciones) > 1:
                     yield {
                         "type": "action",
                         "content": f"🧩 El pedido tiene {len(_mm_split.secciones)} materiales: armo un presupuesto por cada uno...",
@@ -3408,6 +3413,10 @@ class AgentService:
                         # la sección ni el chip «Ambiente» del Paso 1. Se resuelve al guardar, con la localidad leída.
                         if not _obra_explicita_tp:
                             _info_hint.pop("project", None)
+                        # El material de la sección ya viene resuelto contra el catálogo: manda sobre lo que la
+                        # extracción por texto saque del renglón («granito negro boreal y» con la «y» pegada).
+                        if _mm_split.secciones[0].material:
+                            _info_hint["material"] = _mm_split.secciones[0].material
                     # Una «Obra:» / «Proyecto:» escrita por el operador no se pisa con el título del sector.
                     elif _mm_split is not None and _mm_split.secciones[0].nombre and not _obra_explicita_tp:
                         _info_hint["project"] = _mm_split.secciones[0].nombre
@@ -3471,7 +3480,7 @@ class AgentService:
                     # El primer ambiente del brief no trae medidas («vanitory, después te paso la medida»): no se pierde.
                     from app.modules.agent.material_siblings import card_sin_medidas
                     _text_card = card_sin_medidas(_mm_split.secciones[0])
-                if _text_card and _mm_split is not None:
+                if _text_card and _mm_split is not None and len(_mm_split.secciones) > 1:
                     try:
                         from app.modules.agent.material_siblings import create_material_siblings
                         from app.modules.quote_engine.context_analyzer import build_context_analysis as _bca
@@ -3633,6 +3642,14 @@ class AgentService:
                                          "localidad": getattr(_tp_quote, "localidad", None)},
                                         _context_tp,
                                     )
+                                    # Una obra que ya tenía el presupuesto (la puso el operador) no se pisa con la
+                                    # del pedido: ahora TODO pedido nuevo pasa por acá, también el de un solo ambiente.
+                                    _obra_previa = (_tp_quote.project or "").strip()
+                                    if _obra_previa and _tp_bd.get("project_source") != "inferred":
+                                        from app.modules.agent.material_siblings import poner_obra_en_contexto
+                                        _persist_update["project"] = _obra_previa
+                                        _persist_bd.pop("project_source", None)
+                                        poner_obra_en_contexto(_context_tp, _obra_previa)
                                 _persist_update["quote_breakdown"] = _persist_bd
                                 # PR #379 — JSON real en content para que el
                                 # chat reconstruya la card al reabrir.

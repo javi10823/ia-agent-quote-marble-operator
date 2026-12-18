@@ -2969,7 +2969,9 @@ async def confirm_context(
 
         quote.quote_breakdown = bd  # los clones heredan el despiece y el contexto ya guardados
         quote.material = cols.get("material", quote.material)
-        creados = await clonar_para_materiales(db, quote, extras)
+        from app.modules.quote_engine.pedido import ambiente_de
+
+        creados = await clonar_para_materiales(db, quote, extras, ambiente=ambiente_de(quote))
     await propagar_a_hermanos(db, quote, cols, bd)
     await log_event(
         db, event_type="quote.context_confirmed", source="router",

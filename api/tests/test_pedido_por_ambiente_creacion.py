@@ -90,9 +90,9 @@ def test_los_sinonimos_de_ambiente_salen_de_la_config():
     assert ambientes_en_linea("sin ambiente") == []
 
 
-def test_config_nueva_con_la_llave_apagada():
+def test_config_nueva_con_la_llave_prendida():
     cfg = contexto_por_ambiente_config()
-    assert cfg["vista_por_ambientes"] is False
+    assert cfg["vista_por_ambientes"] is True
     assert cfg["obra_por_defecto"] == "{cliente} - {localidad}"
     assert numeros_opciones()["dos"] == 2
     assert set(cfg["dudas"]) == {"pileta", "zocalo", "anafe", "borde"}

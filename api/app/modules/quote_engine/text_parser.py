@@ -561,6 +561,12 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
             }
             if p.get("ambiente"):
                 tramo["_ambiente"] = str(p["ambiente"]).strip()
+                # La pieza que se llama como un ambiente aparte («Mesada isla») es de ESE ambiente, aunque la IA la
+                # haya marcado como cocina: así la isla tiene sus propias preguntas en el Paso 2.
+                from app.modules.quote_engine.context_requirements import ambiente_extra_en
+                _extra = ambiente_extra_en(descripcion)
+                if _extra:
+                    tramo["_ambiente"] = _extra
             # Si hay zócalos pendientes sin tramo previo, asignarlos al primer tramo
             if pending_zocalos and not tramos:
                 tramo["zocalos"].extend(pending_zocalos)

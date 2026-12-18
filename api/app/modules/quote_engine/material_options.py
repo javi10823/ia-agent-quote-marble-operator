@@ -27,7 +27,7 @@ _OPCION = re.compile(r"(?i)opci[oó]n\s*(?:n[°º.]?\s*)?\d+\s*[:\-–]\s*")
 _HEREDADAS = (
     "dual_read_result", "verified_measurements", "verified_context", "verified_context_analysis",
     "context_analysis_pending", "brief_analysis", "brief_original", "dual_read_planilla_m2",
-    "dual_read_crop_label", "project_source",
+    "dual_read_crop_label", "project_source", "ambiente",
 )
 
 
@@ -129,6 +129,14 @@ async def create_option_quotes(
     gid = base.comparison_group_id or base.id
     ya = (await db.execute(select(Quote.material).where(Quote.comparison_group_id == gid))).scalars().all()
     seen |= {_norm(m) for m in ya if m}
+    # Cada opción es un material más del MISMO ambiente: sigue a los que ya hay (para que la letra sea la que sigue).
+    amb_base = base_breakdown.get("ambiente") if isinstance(base_breakdown.get("ambiente"), dict) else None
+    siguiente = 0
+    if amb_base:
+        hermanos = (await db.execute(select(Quote.quote_breakdown).where(Quote.comparison_group_id == gid))).scalars().all()
+        siguiente = max([int((amb_base or {}).get("orden_material") or 0)] + [
+            int(((b or {}).get("ambiente") or {}).get("orden_material") or 0)
+            for b in hermanos if isinstance(b, dict) and ((b.get("ambiente") or {}).get("clave") == amb_base.get("clave"))]) + 1
     for name in options:
         if _norm(name) in seen:
             continue
@@ -150,6 +158,9 @@ async def create_option_quotes(
         for k in _HEREDADAS:
             if k in base_breakdown and k not in bd:
                 bd[k] = copy.deepcopy(base_breakdown[k])
+        if amb_base:
+            bd["ambiente"] = {**{k: v for k, v in amb_base.items() if k != "elegir_material"}, "orden_material": siguiente}
+            siguiente += 1
         qid = str(uuid.uuid4())
         db.add(Quote(
             id=qid, client_name=base.client_name, project=base.project, material=mat,
@@ -197,6 +208,8 @@ async def resync_option_quotes(
         for k in _HEREDADAS:
             if k in base_breakdown and k not in bd:
                 bd[k] = copy.deepcopy(base_breakdown[k])
+        if isinstance(hbd.get("ambiente"), dict):
+            bd["ambiente"] = hbd["ambiente"]  # la opción conserva SU lugar dentro del ambiente (no el de la base)
         h.quote_breakdown = bd
         h.total_ars = res.get("total_ars")
         h.total_usd = res.get("total_usd")
