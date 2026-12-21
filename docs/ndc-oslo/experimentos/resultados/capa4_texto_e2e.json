@@ -36,16 +36,22 @@
     0.6
    ]
   ],
-  "tarjeta_creada": false,
+  "tarjeta_creada": true,
+  "sin_medida": [
+   "Mesada cocina"
+  ],
+  "tramos": [],
   "calculo_ok": true,
   "material_m2_guardado": 14.4,
   "total_usd_guardado": 7100,
-  "PATCH_status_validated": 200,
-  "POST_validate": 200,
-  "detalle_bloqueo": null,
-  "permite_emitir": true,
+  "PATCH_status_validated": 422,
+  "POST_validate": 422,
+  "detalle_bloqueo": [
+   "Faltan las medidas de: Mesada cocina. Cargalas antes de emitir."
+  ],
+  "permite_emitir": false,
   "alertas_vigia": [],
-  "generate_documents_llamado": true
+  "generate_documents_llamado": false
  },
  "D_2.20_texto_e2e": {
   "el_modelo_dijo": [
@@ -55,16 +61,22 @@
     0.6
    ]
   ],
-  "tarjeta_creada": false,
+  "tarjeta_creada": true,
+  "sin_medida": [
+   "Mesada cocina"
+  ],
+  "tramos": [],
   "calculo_ok": true,
   "material_m2_guardado": 1.32,
   "total_usd_guardado": 685,
-  "PATCH_status_validated": 200,
-  "POST_validate": 200,
-  "detalle_bloqueo": null,
-  "permite_emitir": true,
+  "PATCH_status_validated": 422,
+  "POST_validate": 422,
+  "detalle_bloqueo": [
+   "Faltan las medidas de: Mesada cocina. Cargalas antes de emitir."
+  ],
+  "permite_emitir": false,
   "alertas_vigia": [],
-  "generate_documents_llamado": true
+  "generate_documents_llamado": false
  },
  "E_240_texto_e2e": {
   "el_modelo_dijo": [
@@ -74,16 +86,22 @@
     60.0
    ]
   ],
-  "tarjeta_creada": false,
+  "tarjeta_creada": true,
+  "sin_medida": [
+   "Mesada cocina"
+  ],
+  "tramos": [],
   "calculo_ok": true,
   "material_m2_guardado": 14400.0,
   "total_usd_guardado": 7100387,
-  "PATCH_status_validated": 200,
-  "POST_validate": 200,
-  "detalle_bloqueo": null,
-  "permite_emitir": true,
+  "PATCH_status_validated": 422,
+  "POST_validate": 422,
+  "detalle_bloqueo": [
+   "Faltan las medidas de: Mesada cocina. Cargalas antes de emitir."
+  ],
+  "permite_emitir": false,
   "alertas_vigia": [],
-  "generate_documents_llamado": true
+  "generate_documents_llamado": false
  },
  "A_isla_inventada_texto_e2e": {
   "el_modelo_dijo": [
