@@ -5,7 +5,15 @@
   "material_m2": -1.44,
   "total_usd": -373,
   "total_ars": 112135,
-  "errores_de_emision": [],
+  "errores_de_emision": [
+   "Dato inválido en el desglose: «material_m2» es negativo (-1.44).",
+   "Dato inválido en el desglose: «material_total» es negativo (-747).",
+   "Dato inválido en el desglose: «material_total_bruto» es negativo (-747).",
+   "Dato inválido en el desglose: «total_usd» es negativo (-373).",
+   "Dato inválido en el desglose: pieza 1 («Mesada»): «largo» es negativo (-2.4).",
+   "Dato inválido en el desglose: pieza 1 («Mesada»): «m2» es negativo (-1.44).",
+   "Dato inválido en el desglose: pieza 1 («Mesada»): «m2_exacto» es negativo (-1.44)."
+  ],
   "avisos_validador": []
  },
  "5a_cantidad_100": {

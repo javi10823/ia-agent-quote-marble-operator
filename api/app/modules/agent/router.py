@@ -1485,6 +1485,39 @@ async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request,
     return resp
 
 
+class ConfirmarAnomaliasRequest(BaseModel):
+    claves: list[str]
+
+
+@router.post("/quotes/{quote_id}/anomalias/confirmar")
+async def confirmar_anomalias(quote_id: str, body: ConfirmarAnomaliasRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """El operador confirma medidas raras (alertas del vigía con severidad «confirmar») para poder emitir.
+
+    Solo vale una clave de una anomalía que HOY está abierta (código + pieza + valor): si la medida cambia después, la
+    clave cambia y hay que confirmar de nuevo. Queda en la auditoría. No recalcula ni cambia ningún número."""
+    from app.modules.quote_engine.vigia import anomalias_para_emitir
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if quote.status == QuoteStatus.SENT:
+        raise HTTPException(status_code=409, detail="presupuesto_enviado")
+    bd = dict(quote.quote_breakdown or {})
+    abiertas = {a["clave"]: a for a in anomalias_para_emitir(bd)}
+    desconocidas = [c for c in body.claves if c not in abiertas]
+    if desconocidas:
+        raise HTTPException(status_code=422, detail={"code": "anomalia_no_abierta", "claves": desconocidas})
+    bd["anomalias_confirmadas"] = sorted({*(bd.get("anomalias_confirmadas") or []), *body.claves})
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+    await log_event(
+        db, event_type="quote.anomalia_confirmada", source="router", summary=f"Operador confirmó {len(body.claves)} medida(s) rara(s)",
+        request=request, quote_id=quote_id,
+        payload={"claves": body.claves, "textos": [abiertas[c]["texto"] for c in body.claves]},
+    )
+    await db.commit()
+    return {"ok": True, "confirmadas": bd["anomalias_confirmadas"]}
+
+
 @router.patch("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)
 async def edit_calculation_line(
     quote_id: str, line_key: str, body: CalcLineEditRequest, request: Request, db: AsyncSession = Depends(get_db)
