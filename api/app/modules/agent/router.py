@@ -2344,6 +2344,9 @@ async def validate_quote(
     doc_data.setdefault("discount_pct", 0)
     doc_data.setdefault("sectors", [])
     doc_data.setdefault("mo_items", [])
+    # Igual que /generate y /regenerate: las notas del operador + la aclaración del flete en los hermanos.
+    # Sin esto, el PDF de un presupuesto hermano emitido por /validate salía sin la nota «el flete va en el principal».
+    doc_data["notes"] = notes_for_pdf(quote.notes, bd)
 
     doc_result = await generate_documents(quote_id, doc_data)
     pdf_url = doc_result.get("pdf_url") if doc_result.get("ok") else None
