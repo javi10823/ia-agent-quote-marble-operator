@@ -3399,9 +3399,18 @@ class AgentService:
                 _plazo_operador = None
                 _sibs: list = []
                 try:
-                    from app.modules.quote_engine.brief_splitter import split_pedido
+                    from app.modules.quote_engine.brief_splitter import RepartoInvalido, split_pedido
                     # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
                     _mm_split = await split_pedido(user_message)
+                except RepartoInvalido:
+                    # El modelo no pudo repartir los renglones por material: no se cotiza NADA (el baño no puede salir con el
+                    # material de la cocina). El operador aclara y vuelve a mandar.
+                    yield {"type": "text", "content": (
+                        "No pude separar el pedido por material con seguridad, así que no cotizo nada todavía. "
+                        "Escribime qué renglones van con cada material (por ejemplo «cocina en Silestone Blanco Norte, "
+                        "baño en Granito Negro Brasil») y lo armo.")}
+                    yield {"type": "done", "content": ""}
+                    return
                 except Exception as _e_split:  # noqa: BLE001
                     logging.warning(f"[brief-splitter] no se pudo evaluar: {_e_split}")
                 if _mm_split is not None:
@@ -7546,7 +7555,20 @@ class AgentService:
                 # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
                 _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
-                    aplicar_servicios_a_inputs(inputs, servicios_para_calculo(_spa), _spa)
+                    try:
+                        _servicios = servicios_para_calculo(_spa)
+                    except Exception as _e_serv:  # noqa: BLE001
+                        # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin
+                        # pileta, anafe o borde) y parece bueno: se corta con un error en vez de calcular igual.
+                        logging.error(f"[servicios-por-ambiente] servicios_para_calculo falló: {_e_serv}", exc_info=True)
+                        return {
+                            "ok": False,
+                            "error": ("⛔ No pude leer los servicios que el operador contestó en el Paso 2 (pileta, anafe, borde): "
+                                      "no calculo con datos incompletos. Avisale al operador que revise el Paso 2 y reintente."),
+                        }
+                    # Si falla `aplicar_servicios_a_inputs` se sigue como siempre: el control de emisión compara el
+                    # borrador con lo calculado y bloquea (tests/test_emision_bloqueada.py::test_x12_perdido_bloquea).
+                    aplicar_servicios_a_inputs(inputs, _servicios, _spa)
             except Exception as _e_spa:  # noqa: BLE001
                 logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
@@ -7722,6 +7744,7 @@ class AgentService:
                     ((_mm_q.quote_breakdown or {}).get("dual_read_result") if _mm_q else None),
                     (_mm_q.material if _mm_q else None),
                     _card_pieces,
+                    bd=(_mm_q.quote_breakdown if _mm_q else None),
                 )
                 if _mm_notes:
                     logging.warning(f"[brief-guard-multi-material] {save_to_qid}: " + " | ".join(_mm_notes))

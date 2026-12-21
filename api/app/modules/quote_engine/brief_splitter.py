@@ -511,6 +511,28 @@ def chip_line_indexes(lines: list[str]) -> list[int]:
     return []
 
 
+class RepartoInvalido(Exception):
+    """El modelo contestó, pero su reparto del pedido no cierra (renglón que no existe, renglón sin grupo, JSON roto).
+
+    Cotizar igual con «un solo ambiente con todo el brief» mete todos los renglones (el baño también) en el material de
+    la primera sección. Con la pantalla por ambiente se pide una aclaración y no se cotiza nada (`split_pedido`)."""
+
+
+def reparto_invalido(lines: list[str], data: object) -> bool:
+    """¿La respuesta del modelo NO sirve? (distinto de «una sola sección con todo», que es un pedido de un material)."""
+    if not isinstance(data, dict) or not isinstance(data.get("secciones"), list) or not data["secciones"]:
+        return True
+    n = len(lines)
+    chips = chip_line_indexes(lines)
+    asignadas = set(chips) | {i for i, l in enumerate(lines) if not l.strip()}
+    for campo in [data.get("comun"), *[x.get("lineas") if isinstance(x, dict) else None for x in data["secciones"]]]:
+        for i in campo if isinstance(campo, list) else []:
+            if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < n:
+                return True          # un renglón que no existe
+            asignadas.add(i)
+    return any(i not in asignadas for i in range(n))   # un renglón con texto quedó sin grupo
+
+
 def build_split(lines: list[str], data: object) -> Split | None:
     """Valida lo que devolvió la IA. None si algo no cierra (nada se separa)."""
     if not isinstance(data, dict):
@@ -845,7 +867,23 @@ async def split_pedido(text: str, llm=_call_llm) -> Split | None:
     None si la llave está apagada y no hay nada que separar, o si el texto no parece un pedido."""
     from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa
 
-    sp = await split_brief(text, llm)
+    # Se anota qué contestó el modelo: si contestó un reparto que no cierra (o JSON roto), `RepartoInvalido` sube hasta el
+    # agente, que pide una aclaración: `split_unico` cotizaría todos los renglones (el baño también) con el material de la
+    # primera sección. Si el modelo no contestó (red, tope), sigue como antes: un solo ambiente.
+    visto: dict = {}
+
+    async def _llm_anotado(numbered: str) -> object:
+        try:
+            visto["data"] = await llm(numbered)
+        except ValueError as e:  # JSONDecodeError: contestó algo ilegible
+            visto["ilegible"] = str(e)
+            raise
+        return visto["data"]
+
+    sp = await split_brief(text, _llm_anotado)
     if sp is None and vista_por_ambientes_activa():
+        if "ilegible" in visto or ("data" in visto and reparto_invalido(number_lines(text), visto["data"])):
+            logger.warning("[brief-splitter] el reparto de la IA no sirve: %r", visto)
+            raise RepartoInvalido("reparto que no cierra")
         sp = split_unico(text)
     return sp

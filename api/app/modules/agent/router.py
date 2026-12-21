@@ -1713,7 +1713,17 @@ async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request:
 
     reales = {q.id: q for q in familia}
     letras = {p["id"]: p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"]}
+    from app.modules.agent.card_editor import is_paso2_confirmed
+
     for pq in ordenar([p for p in prop if ambiente_de(p) and p.id not in congelados]):
+        real = reales[pq.id]
+        # Un hermano ya confirmado y calculado, sin ningún cambio propuesto, queda como está: reaplicarle el contexto le
+        # reescribiría el desglose (pileta «apoyo» → «De apoyo», `context_defaults` vacío) sin que nada haya cambiado.
+        if (is_paso2_confirmed(real.quote_breakdown or {}) and not (real.quote_breakdown or {}).get("calculo_desactualizado")
+                and (real.quote_breakdown or {}).get("mo_items") and pq.quote_breakdown == (real.quote_breakdown or {})
+                and all(getattr(pq, k, None) == getattr(real, k, None)
+                        for k in ("client_name", "project", "material", "localidad", "anafe", "client_phone", "client_email"))):
+            continue
         ctx, res = contextos[pq.id]
         cols, bd, _defectos = _aplicar_contexto(reales[pq.id], ctx, res, bd_base=pq.quote_breakdown)
         aplicar_borde(bd, ctx.get("_ambientes") or [], ctx.get("servicios_por_ambiente") or {})
