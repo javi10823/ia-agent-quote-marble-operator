@@ -27,7 +27,7 @@ BASES = [entrada_base(),
 
 def _mutar(rng: random.Random, bd: dict) -> tuple[dict, str, bool]:
     """(desglose mutado, descripción, debe_ser_invalido)."""
-    tipo = rng.choice(["top", "mo", "pieza", "fila_no_dict", "pieza_duplicada", "cero", "ausente"])
+    tipo = rng.choice(["top", "mo", "pieza", "fila_no_dict", "pieza_duplicada", "cero", "estructura", "ausente"])
     if tipo == "top":
         campo = rng.choice(CAMPOS_TOP)
         nombre, valor = rng.choice(INVALIDOS)
@@ -57,6 +57,15 @@ def _mutar(rng: random.Random, bd: dict) -> tuple[dict, str, bool]:
         campo = rng.choice(["material_m2", "material_price_unit"])
         bd[campo] = 0
         return bd, f"cero:{campo}", True
+    if tipo == "estructura":
+        # un campo con la forma equivocada: los chequeos que lo leen se rompen (no se pueden tragar como advertencia)
+        campo, valor = rng.choice([("merma", "sin merma"), ("merma", [1]), ("material_name", 5), ("material_type", 7),
+                                   ("sectors", "Cocina"), ("dual_read_result", "x")])
+        if campo in ("merma", "material_name", "material_type"):
+            bd[campo] = valor
+            return bd, f"estructura:{campo}", True
+        bd[campo] = valor
+        return bd, f"estructura:{campo}", False        # estos campos los lee otro código, no el validador: solo Q1
     # ausente: sacar un campo (no es inválido por sí solo: solo Q1)
     bd.pop(rng.choice(CAMPOS_TOP + ["mo_items", "piece_details", "merma"]), None)
     return bd, "ausente", False
