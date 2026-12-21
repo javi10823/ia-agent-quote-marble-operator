@@ -54,3 +54,21 @@ async def test_generate_validate_y_regenerate_emiten_el_mismo_contenido(client, 
     for via in ("validate", "regenerate"):
         assert contenido[via][0] == contenido["generate"][0], f"el PDF de /{via} difiere del de /generate"
         assert contenido[via][1] == contenido["generate"][1], f"el Excel de /{via} difiere del de /generate"
+
+
+async def test_g7_los_archivos_de_las_dos_opciones_llevan_su_material_y_su_flete(client, golden, mundo, monkeypatch, documentos):
+    from tests.golden.test_caso7 import correr_caso7
+
+    _raiz, ids, _ped = await correr_caso7(client, golden, mundo, monkeypatch)
+    emitidos = await _emitir(client, ids, documentos)
+    for letra in "AB":
+        pdf, xl = emitidos[letra]
+        V.verificar_contra_calculo(await F.calculo(client, ids[letra]), pdf, xl)
+        # cada opción cobra SU flete (52.000) y no lleva la nota «el flete va en el principal»
+        assert "Flete + toma medidas Rosario" in pdf and 52000 in F.numeros_ar(pdf), letra
+        assert "una sola vez" not in pdf and not any("una sola vez" in str(v) for _c, v in xl), letra
+    # anclas a mano (esperados/caso7.py): 254.055 $ en las dos; 810 USD (Silestone) y 429 USD (Negro Brasil)
+    assert "PRESUPUESTO TOTAL: $254.055,00 mano de obra + USD 810 material" in emitidos["A"][0]
+    assert "PRESUPUESTO TOTAL: $254.055,00 mano de obra + USD 429 material" in emitidos["B"][0]
+    V.sin_materiales_ajenos(*emitidos["A"], ["NEGRO BRASIL"])
+    V.sin_materiales_ajenos(*emitidos["B"], ["SILESTONE"])
