@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete as sql_delete, select, update
 from pydantic import BaseModel
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 import copy
 import json
 import logging
@@ -1134,6 +1134,15 @@ async def _marca_vigia(db, quote_id, alertas) -> None:
     await refrescar_marca(db, str(quote_id), alertas)
 
 
+def _marcar_confirmadas(alertas: list[dict], bd: dict) -> list[dict]:
+    """Cada alerta lleva `confirmada`: True si el operador ya confirmó ESA anomalía (misma clave: código + pieza + valor).
+    Las informativas nunca figuran confirmadas. Así la pantalla no muestra como pendiente lo que ya se confirmó."""
+    hechas = set(bd.get("anomalias_confirmadas") or [])
+    for a in alertas:
+        a["confirmada"] = a.get("severidad") == "confirmar" and a.get("clave") in hechas
+    return alertas
+
+
 def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
     """Avisos de medidas raras del despiece (vigía). Solo avisan: ante cualquier error, no devuelven nada."""
     try:
@@ -1141,7 +1150,7 @@ def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
 
         bd = breakdown if isinstance(breakdown, dict) else {}
         es_edificio = bool(getattr(quote, "is_building", False)) or str(bd.get("tipo_obra") or "").lower() == "edificio"
-        return alertas_despiece(dual_read, quote.material, es_edificio)
+        return _marcar_confirmadas(alertas_despiece(dual_read, quote.material, es_edificio), bd)
     except Exception:
         logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)
         return []
@@ -1508,11 +1517,18 @@ async def confirmar_anomalias(quote_id: str, body: ConfirmarAnomaliasRequest, re
     if desconocidas:
         raise HTTPException(status_code=422, detail={"code": "anomalia_no_abierta", "claves": desconocidas})
     bd["anomalias_confirmadas"] = sorted({*(bd.get("anomalias_confirmadas") or []), *body.claves})
+    ahora = datetime.now(timezone.utc).isoformat()
+    detalle = dict(bd.get("anomalias_confirmadas_detalle") or {})
+    for c in body.claves:  # qué se confirmó y cuándo (el sistema no identifica al operador: no hay usuario en esta vía)
+        a = abiertas[c]
+        detalle[c] = {"fecha": ahora, "codigo": a["codigo"], "pieza_id": a.get("pieza_id"), "valor": a.get("valor"), "texto": a["texto"]}
+    bd["anomalias_confirmadas_detalle"] = detalle
     await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
     await log_event(
         db, event_type="quote.anomalia_confirmada", source="router", summary=f"Operador confirmó {len(body.claves)} medida(s) rara(s)",
         request=request, quote_id=quote_id,
-        payload={"claves": body.claves, "textos": [abiertas[c]["texto"] for c in body.claves]},
+        payload={"claves": body.claves, "textos": [abiertas[c]["texto"] for c in body.claves],
+                 "detalle": [{"codigo": abiertas[c]["codigo"], "pieza_id": abiertas[c].get("pieza_id"), "valor": abiertas[c].get("valor")} for c in body.claves]},
     )
     await db.commit()
     return {"ok": True, "confirmadas": bd["anomalias_confirmadas"]}
