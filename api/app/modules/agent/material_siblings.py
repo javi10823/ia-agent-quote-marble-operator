@@ -38,6 +38,19 @@ def ambiente_bd(section) -> dict | None:
     return out
 
 
+def ambiente_de_plano(dual_result: dict | None) -> dict | None:
+    """`bd["ambiente"]` de un pedido que entra con PLANO: un solo ambiente, el del primer sector que lee el plano.
+
+    Sin esto `GET /pedido` lo mandaba a la vista «vieja» (solo los pedidos de texto escribían `ambiente`). Los demás
+    sectores del plano quedan como sub-ambientes del mismo presupuesto (isla, lavadero…), igual que en los de texto."""
+    from app.modules.quote_engine.context_requirements import ambientes_del_quote
+
+    primero = next(iter(ambientes_del_quote({"dual_read_result": dual_result or {}})), None)
+    if not primero or not primero.get("clave"):
+        return None
+    return {"clave": primero["clave"], "etiqueta": primero.get("etiqueta") or primero["clave"].title(), "orden": 1, "orden_material": 0}
+
+
 def card_sin_medidas(section) -> dict | None:
     """Tarjeta de un ambiente que el brief nombra SIN medidas («vanitory, después te paso la medida»).
 

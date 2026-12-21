@@ -748,6 +748,12 @@ async def _run_dual_read(
                     _bd2["dual_read_planilla_m2"] = planilla_m2
                     _bd2["dual_read_crop_label"] = crop_label
                     _bd2["context_analysis_pending"] = _context
+                    # Un pedido con plano también va a la pantalla por ambiente (antes caía en la vista vieja).
+                    if not _bd2.get("ambiente"):
+                        from app.modules.agent.material_siblings import ambiente_de_plano
+                        _amb_plano = ambiente_de_plano(_dual_result)
+                        if _amb_plano:
+                            _bd2["ambiente"] = _amb_plano
                     # PR #374 — Persistir análisis crudo del brief para que
                     # el handler DUAL_READ_CONFIRMED arme commercial_attrs
                     # con precedencia brief > dual_read (sin re-correr
