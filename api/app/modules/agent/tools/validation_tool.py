@@ -71,14 +71,20 @@ def validate_despiece(qdata: dict) -> ValidationResult:
         _check_piezas_sin_medida,
         _check_servicios_confirmados,
         _check_calculo_desactualizado,
+        _check_datos_validos,  # un número que no es número (NaN, texto, negativo) o una pieza que no es pieza: no se emite
     ):
         try:
             errors, warnings = check(qdata)
             all_errors.extend(errors)
             all_warnings.extend(warnings)
         except Exception as exc:
+            # Decisión del dueño (PR 7): un chequeo que no puede leer el desglose NO se traga como advertencia:
+            # el desglose tiene un dato inválido y no se emite hasta corregirlo.
             logging.warning(f"Validation check {check.__name__} crashed: {exc}")
-            all_warnings.append(f"Check {check.__name__} no pudo ejecutarse: {exc}")
+            all_errors.append(
+                f"El desglose tiene datos inválidos: no se pudo verificar ({check.__name__}: {type(exc).__name__}). "
+                "Recalculá el presupuesto antes de emitir."
+            )
 
     return ValidationResult(
         ok=len(all_errors) == 0,
@@ -88,6 +94,53 @@ def validate_despiece(qdata: dict) -> ValidationResult:
 
 
 # ── Sub-validators ──────────────────────────────────────────────────────────
+
+# Campos numéricos del desglose que nunca pueden ser NaN, infinitos, texto ni negativos (los importes con descuento
+# se guardan en positivo y se restan: calculator.py `discount_amount`, `mo_discount_amount`).
+_CAMPOS_NUMERICOS = (
+    "material_m2", "material_total", "material_total_bruto", "material_price_unit", "material_price_base",
+    "total_ars", "total_usd", "total_mo_ars", "discount_pct", "discount_amount", "mo_discount_pct", "mo_discount_amount",
+    "sobrante_m2", "sobrante_total", "regrueso_ml", "frentin_ml", "pileta_qty", "anafe_qty",
+)
+_CAMPOS_MO = ("quantity", "unit_price", "base_price", "total")
+_CAMPOS_PIEZA = ("largo", "dim2", "m2", "m2_exacto", "quantity")
+
+
+def _numero_invalido(v) -> str | None:
+    """Por qué `v` no sirve como número del desglose, o None si sirve (None = campo ausente: lo ven otros chequeos)."""
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return f"no es un número ({v!r})"
+    if not math.isfinite(v):
+        return f"no es un número finito ({v!r})"
+    if v < 0:
+        return f"es negativo ({v!r})"
+    return None
+
+
+def _check_datos_validos(qdata: dict) -> tuple[list[str], list[str]]:
+    """Los números del desglose son números (no NaN/infinito/texto/negativos) y cada fila es un dict. Bloquea la emisión."""
+    errors: list[str] = []
+    for campo in _CAMPOS_NUMERICOS:
+        if campo in qdata and (motivo := _numero_invalido(qdata[campo])):
+            errors.append(f"Dato inválido en el desglose: «{campo}» {motivo}.")
+    for lista, campos, nombre in (("mo_items", _CAMPOS_MO, "mano de obra"), ("piece_details", _CAMPOS_PIEZA, "pieza"),
+                                  ("sinks", ("quantity", "unit_price", "total"), "pileta")):
+        filas = qdata.get(lista)
+        if filas is None:
+            continue
+        if not isinstance(filas, list):
+            errors.append(f"Dato inválido en el desglose: «{lista}» no es una lista.")
+            continue
+        for i, fila in enumerate(filas, 1):
+            if not isinstance(fila, dict):
+                errors.append(f"Dato inválido en el desglose: la fila {i} de {nombre} no es una fila válida.")
+                continue
+            for campo in campos:
+                if campo in fila and (motivo := _numero_invalido(fila[campo])):
+                    errors.append(f"Dato inválido en el desglose: {nombre} {i} («{fila.get('description', '?')}»): «{campo}» {motivo}.")
+    return errors, []
 
 
 def _check_ml_sin_respaldo(qdata: dict) -> tuple[list[str], list[str]]:
