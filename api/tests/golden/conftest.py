@@ -60,3 +60,19 @@ def leer_sse(texto: str) -> list[dict]:
         if linea.startswith("data: "):
             out.append(json.loads(linea[6:]))
     return out
+
+
+@pytest.fixture
+def documentos(monkeypatch, tmp_path):
+    """Los archivos se escriben en una carpeta temporal y Drive queda cerrado (devuelve ok falso). Devuelve la carpeta."""
+    from app.modules.agent.tools import document_tool, drive_tool
+
+    monkeypatch.setattr("app.core.static.OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(document_tool, "OUTPUT_DIR", tmp_path)
+
+    async def _sin_drive(*a, **k):
+        return {"ok": False, "error": "Drive cerrado en los tests"}
+
+    for nombre in ("upload_single_file_to_drive", "upload_to_drive", "delete_drive_file"):
+        monkeypatch.setattr(drive_tool, nombre, _sin_drive)
+    return tmp_path
