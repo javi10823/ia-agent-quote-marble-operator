@@ -239,3 +239,12 @@ def test_infra_da_exit_2(sp):
     redir = httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": "https://x"}))
     assert sp.main([], env=env, transport=redir) == 2
     assert _correr(sp, Servidor(health={"status": "unhealthy"})) == 2
+
+
+def test_el_proxy_del_entorno_no_se_usa(sp, monkeypatch):
+    # un proxy del entorno vería el token: el cliente real (sin transporte falso) no debe montarlo
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.example:3128")
+    c = sp.ClienteSoloLectura(f"https://{sp.HOST_PERMITIDO}", TOKEN)
+    assert c._mounts == {} and c.trust_env is False and c.follow_redirects is False
+    c.close()
