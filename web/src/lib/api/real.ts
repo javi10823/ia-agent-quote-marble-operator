@@ -947,6 +947,11 @@ async function _readErrorBody(response: Response): Promise<string> {
   try {
     const data = await response.json();
     if (typeof data?.detail === "string") return data.detail;
+    // El backend corta la emisión con 422 y una LISTA de motivos (errores comerciales críticos): se muestran todos.
+    if (Array.isArray(data?.detail)) {
+      const motivos = data.detail.filter((x: unknown): x is string => typeof x === "string" && x.trim() !== "");
+      if (motivos.length > 0) return motivos.join(" · ");
+    }
     if (typeof data?.error === "string") return data.error;
   } catch {
     /* response no es JSON · cae al statusText */
