@@ -62,7 +62,7 @@ Cada test nuevo lleva su mutante: romper el código, ver que falla, restaurar y 
 
 ## Hallazgo: dos GET que escriben
 
-- `GET /api/quotes/{id}` (`agent/router.py`, ~968–998) hace `await db.commit()`: completa `client_name`, teléfono y mail de forma diferida. Por eso el smoke no lo pide y la lista blanca lo rechaza.
+- `GET /api/quotes/{id}` (`agent/router.py:961`, commit en la línea 1001) hace `await db.commit()`: completa `client_name`, teléfono y mail de forma diferida. Por eso el smoke no lo pide y la lista blanca lo rechaza.
 - `GET /api/quotes/{id}/calculation` llama a `refrescar_marca` (`quote_engine/vigia.py:246`), que hace `UPDATE quotes SET vigia=…` y `commit`. Por eso el smoke solo lo pide con `--incluir-calculo`.
 - `/health` y `/api/quotes/{id}/pedido` solo leen (`_familia_del_pedido` y `armar_pedido` no escriben).
 
