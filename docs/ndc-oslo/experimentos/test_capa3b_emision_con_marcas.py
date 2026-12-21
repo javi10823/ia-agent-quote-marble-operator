@@ -57,11 +57,11 @@ async def _sembrar_y_calcular(db_session, largo, status, conf, extra_dual=None):
     return await AgentService()._execute_tool("calculate_quote", entrada, quote_id="raiz", db=db_session)
 
 
-@pytest.mark.parametrize("nombre,largo,status,conf,extra", [
-    ("C_24m_UNANCHORED_requires_human_review", 24.0, "UNANCHORED", 0.3, {"requires_human_review": True}),
-    ("G_2.40_DUDOSO_conf_0.3", 2.40, "DUDOSO", 0.3, {}),
+@pytest.mark.parametrize("nombre,largo,status,conf,extra,esperado", [
+    ("C_24m_UNANCHORED_requires_human_review", 24.0, "UNANCHORED", 0.3, {"requires_human_review": True}, 422),  # DESPUÉS: el vigía pide confirmación
+    ("G_2.40_DUDOSO_conf_0.3", 2.40, "DUDOSO", 0.3, {}, 200),   # la confianza baja SIGUE siendo informativa (decisión: no hay fatiga que justifique bloquear)
 ])
-async def test_marcas_no_frenan_la_emision(client, db_session, db_engine, emisiones, mundo, nombre, largo, status, conf, extra):
+async def test_marcas_y_emision(client, db_session, db_engine, emisiones, mundo, nombre, largo, status, conf, extra, esperado):
     res = await _sembrar_y_calcular(db_session, largo, status, conf, extra)
     pz = await client.get("/api/quotes/raiz/pieces")
     r = await client.patch("/api/quotes/raiz/status", json={"status": "validated"})
@@ -70,4 +70,4 @@ async def test_marcas_no_frenan_la_emision(client, db_session, db_engine, emisio
                     "marcas_visibles_en_pieces": [{k: p.get(k) for k in ("label", "needs_review", "review_reason", "status") if k in p}
                                                   for p in pj.get("pieces", [])][:3],
                     "PATCH_status_validated": r.status_code}
-    assert r.status_code == 200, "HOY: la marca de revisión no bloquea la emisión"
+    assert r.status_code == esperado

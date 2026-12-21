@@ -75,7 +75,7 @@ async def _alertas(client):
     return r.json().get("alertas") or []
 
 
-async def test_C_24m_en_despiece_y_calculo_avisa_pero_emite(client, db_session, db_engine, emisiones, mundo):
+async def test_C_24m_en_despiece_y_calculo_pide_confirmacion_y_no_emite(client, db_session, db_engine, emisiones, mundo):
     """Despiece guardado = 24 m y el modelo calcula con 24 m (todo coherente)."""
     await _borrador(db_session, [24.0, 1.8])
     res = await _calcular(db_session, [24.0, 1.8])
@@ -91,10 +91,16 @@ async def test_C_24m_en_despiece_y_calculo_avisa_pero_emite(client, db_session, 
         "vigia_marca_en_la_lista": q.vigia,
         "PATCH_status_validated": r_val.status_code, "POST_validate": r_gen.status_code,
         "generate_documents_llamado": "generate_documents" in emisiones,
+        "severidades": {a["codigo"]: a["severidad"] for a in alertas},
     }
     assert alertas, "el vigía avisa (medida rara)"
     assert {"LARGO_PIEZA", "PLACA", "AMBIENTE_M2"} <= {a["codigo"] for a in alertas}
-    assert r_val.status_code == 200, "HOY el aviso del vigía NO frena la emisión"
+    # DESPUÉS de la rama feat/emision-anomalias-confirmar: LARGO_PIEZA/PLACA son «confirmar» → no se emite sin confirmación
+    assert r_val.status_code == 422 and r_gen.status_code == 422 and "generate_documents" not in emisiones
+    claves = [a["clave"] for a in alertas if a["severidad"] == "confirmar"]
+    assert sorted(a["codigo"] for a in alertas if a["severidad"] == "confirmar") == ["LARGO_PIEZA", "PLACA"]
+    assert (await client.post("/api/quotes/raiz/anomalias/confirmar", json={"claves": claves})).status_code == 200
+    assert (await client.patch("/api/quotes/raiz/status", json={"status": "validated"})).status_code == 200
 
 
 async def test_C2_24m_en_la_entrada_del_modelo_pero_despiece_confirmado_2_40(client, db_session, db_engine, emisiones, mundo):
@@ -135,10 +141,10 @@ async def test_D_220_en_vez_de_240_ni_avisa_ni_frena(client, db_session, db_engi
 
 
 @pytest.mark.parametrize("etiqueta,largo", [("E_240_cm_como_m", 240.0), ("E_2400_mm_como_m", 2400.0)])
-async def test_E_unidades_avisan_pero_emiten(client, db_session, db_engine, emisiones, mundo, etiqueta, largo):
+async def test_E_unidades_piden_confirmacion(client, db_session, db_engine, emisiones, mundo, etiqueta, largo):
     await _borrador(db_session, [largo, 1.8])
     await _calcular(db_session, [largo, 1.8])
     alertas = await _alertas(client)
     r = await client.patch("/api/quotes/raiz/status", json={"status": "validated"})
     _res[etiqueta + "_http"] = {"alertas": [(a["codigo"]) for a in alertas], "PATCH_status_validated": r.status_code}
-    assert r.status_code == 200
+    assert r.status_code == 422  # DESPUÉS: LARGO_PIEZA/PLACA piden confirmación

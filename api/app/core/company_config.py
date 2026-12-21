@@ -209,6 +209,18 @@ def vigia_activo() -> bool:
     return v if isinstance(v, bool) else True
 
 
+_VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar"}   # el resto: informativa
+
+
+def vigia_severidad(codigo: str) -> str:
+    """«info» (solo se muestra) o «confirmar» (el operador la confirma antes de emitir) para un código del vigía
+    (`vigia.severidad.<CODIGO>`). Un valor inválido o ausente vale el de siempre."""
+    v = get("vigia.severidad", None)
+    if isinstance(v, dict) and v.get(codigo) in ("info", "confirmar"):
+        return v[codigo]
+    return _VIGIA_SEVERIDAD.get(codigo, "info")
+
+
 def rango_ambiente(clave: str) -> tuple[float, float, float] | None:
     """(m² mínimo, m² máximo, largo máximo por pieza) del ambiente, o None si ese ambiente no tiene rango.
 
