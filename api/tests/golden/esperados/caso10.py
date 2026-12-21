@@ -1,6 +1,6 @@
 """Esperados del caso 10 (G10: «en el mismo material que la cocina»), escritos a mano desde el brief y las reglas.
 
-Brief: cocina en Silestone; la isla «en el mismo material que la cocina» y el lavadero «igual que la cocina» viajan con la
+Brief: cocina en Silestone; la isla «en el mismo material que la cocina» y el lavadero «igual» viajan con la
 cocina (UN presupuesto A con tres ambientes); el baño en Negro Brasil es el presupuesto B.
 
 Cuentas (precios congelados de tests/golden/entorno.py, IVA ×1,21; mismas fuentes que esperados/caso8.py):
@@ -15,7 +15,7 @@ Cuentas (precios congelados de tests/golden/entorno.py, IVA ×1,21; mismas fuent
 BRIEF = ("Cliente: Cliente Prueba · Plazo: 30 días\n"
          "cocina 2,60 x 0,60 en silestone blanco norte\n"
          "isla 2 x 1 en el mismo material que la cocina\n"
-         "lavadero 1,20 x 0,60 igual que la cocina\n"
+         "lavadero 1,20 x 0,60 igual\n"
          "baño 1,20 x 0,50 en granito negro brasil, en rosario")
 PASO2 = [{"clave": "cocina", "respuestas": {"pileta": "Empotrada", "zocalo": "No lleva", "anafe": "Sí", "borde": "No lleva"}},
          {"clave": "isla", "respuestas": {"pileta": "No lleva", "anafe": "No", "borde": "No lleva"}},

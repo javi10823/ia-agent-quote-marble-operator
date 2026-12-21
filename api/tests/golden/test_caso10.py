@@ -1,4 +1,4 @@
-"""Caso 10 (G10): isla «en el mismo material que la cocina» y lavadero «igual que la cocina»; baño en otro material.
+"""Caso 10 (G10): isla «en el mismo material que la cocina» y lavadero «igual»; baño en otro material.
 
 Un solo presupuesto A con tres ambientes (cocina, isla, lavadero) y otro B con el baño. Los servicios se cuentan por ambiente
 (Paso 2): 2 piletas empotradas (cocina y lavadero) y 1 anafe en A; 1 agujero de apoyo en B. Esperados en esperados/caso10.py."""
