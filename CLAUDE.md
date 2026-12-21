@@ -11,7 +11,7 @@ Agente de presupuestos "Valentina" para D'Angelo Marmolería. Herramienta intern
 | Backend | FastAPI + Python 3.12 |
 | ORM | SQLAlchemy 2.0 async |
 | DB | PostgreSQL (Docker Compose dev) |
-| PDF | WeasyPrint |
+| PDF | fpdf2 |
 | Excel | openpyxl |
 | Planos | Pillow + pdf2image |
 | Streaming | SSE (Server-Sent Events) |
@@ -43,7 +43,7 @@ ia-agent-quote-marble-operator/
 │   │       │   └── tools/
 │   │       │       ├── catalog_tool.py   → catalog_lookup, check_stock
 │   │       │       ├── plan_tool.py      → rasteriza planos a 300 DPI con Pillow
-│   │       │       ├── document_tool.py  → genera PDF (WeasyPrint) + Excel (openpyxl)
+│   │       │       ├── document_tool.py  → genera PDF (fpdf2) + Excel (openpyxl)
 │   │       │       ├── drive_tool.py     → sube archivos a Google Drive
 │   │       │       └── calculate_tool.py → helpers de cálculo (IVA, merma, descuentos)
 │   │       └── catalog/
@@ -144,7 +144,7 @@ Tools disponibles:
   catalog_lookup    → busca precio en catalog/*.json con IVA aplicado
   check_stock       → verifica retazos disponibles
   read_plan         → rasteriza plano a 300 DPI, crop por mesada
-  generate_documents → PDF (WeasyPrint) + Excel (openpyxl)
+  generate_documents → PDF (fpdf2) + Excel (openpyxl)
   upload_to_drive   → sube a Drive en carpeta Presupuestos/YYYY/MM-Mes/
          ↓
 Una vez generados: links de descarga en chat + header
