@@ -195,6 +195,10 @@ export async function saveContextAmbientes(
   _ambientes: Array<{ clave: string; pileta?: string; zocalo?: string; anafe?: boolean }>,
 ): Promise<void> {}
 
+export async function confirmarAnomalias(_quoteId: string, _claves: string[]): Promise<void> {
+  await delay(150);
+}
+
 export async function reopenContext(_quoteId: string): Promise<void> {
   await delay(100);
 }

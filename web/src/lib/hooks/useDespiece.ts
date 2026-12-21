@@ -194,6 +194,7 @@ export function useDespiece(quoteId: string) {
     status,
     warnings,
     alertas,
+    refreshAlertas,
     summary,
     answerQuestions,
     state,

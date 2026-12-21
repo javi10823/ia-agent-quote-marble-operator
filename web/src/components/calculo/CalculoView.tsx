@@ -121,8 +121,8 @@ export function CalculoView({ quoteId }: Props) {
 
         <IaAuditBanner quoteId={quoteId} />
 
-        {/* Avisos del vigía: solo informan. En Cálculo no hay fila de pieza a la que ir, así que van como texto. */}
-        <VigiaAlertas alertas={data.alertas ?? []} />
+        {/* Avisos del vigía: los amarillos informan; los rojos se corrigen o se confirman acá. En Cálculo no hay fila de pieza a la que ir, así que van como texto. */}
+        <VigiaAlertas alertas={data.alertas ?? []} quoteId={quoteId} onRefresh={refresh} />
 
         {isPatchError && data.patchError ? (
           <PatchErrorBanner
