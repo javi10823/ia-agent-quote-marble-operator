@@ -91,3 +91,5 @@ async def test_5c_update_quote_status_sent_salta_la_compuerta(client, db_session
     _res["5c_update_quote_status"] = {"PATCH_status_validated_HTTP": por_api.status_code, "detalle": por_api.json().get("detail"),
                                      "tool_update_quote_resultado": por_tool, "estado_final": str(estado)}
     assert por_api.status_code == 422
+    # DESPUÉS (H5 cerrado): la herramienta pasa por la misma compuerta y no cambia el estado
+    assert por_tool["ok"] is False and "validado/enviado" in por_tool["error"] and "DRAFT" in str(estado).upper()

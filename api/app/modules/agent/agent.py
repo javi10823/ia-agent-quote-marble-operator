@@ -7143,6 +7143,18 @@ class AgentService:
             if not clean_columns and not clean_breakdown_only:
                 return {"ok": False, "error": "No hay campos válidos para actualizar"}
 
+            # Pasar a «validado»/«enviado» es emitir: la misma compuerta que PATCH /status (antes esta herramienta
+            # escribía el estado directo y se saltaba los errores críticos y las anomalías sin confirmar).
+            if str(clean_columns.get("status") or "").lower() in ("validated", "sent"):
+                _gate_q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                _gate = validate_emision(dict(_gate_q.quote_breakdown or {})) if _gate_q is not None else None
+                if _gate is not None and _gate.errors:
+                    return {
+                        "ok": False,
+                        "error": "No se puede marcar como validado/enviado: " + " · ".join(_gate.errors)
+                                 + " Resolvelo (o pedile al operador que lo confirme) antes de emitir.",
+                    }
+
             logging.info(
                 f"update_quote {quote_id}: columns={clean_columns} "
                 f"breakdown_only={clean_breakdown_only}"

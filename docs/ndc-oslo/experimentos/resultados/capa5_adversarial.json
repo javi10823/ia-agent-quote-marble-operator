@@ -61,11 +61,9 @@
    "El regrueso se cobró con 1 ml por defecto, sin pieza ni metros declarados. Cargá los metros del regrueso (o sacalo) antes de emitir."
   ],
   "tool_update_quote_resultado": {
-   "ok": true,
-   "updated_fields": [
-    "status"
-   ]
+   "ok": false,
+   "error": "No se puede marcar como validado/enviado: El regrueso se cobró con 1 ml por defecto, sin pieza ni metros declarados. Cargá los metros del regrueso (o sacalo) antes de emitir. Resolvelo (o pedile al operador que lo confirme) antes de emitir."
   },
-  "estado_final": "QuoteStatus.SENT"
+  "estado_final": "QuoteStatus.DRAFT"
  }
 }
