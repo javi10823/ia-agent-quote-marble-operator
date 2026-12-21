@@ -749,7 +749,9 @@ async def _run_dual_read(
                     _bd2["dual_read_crop_label"] = crop_label
                     _bd2["context_analysis_pending"] = _context
                     # Un pedido con plano también va a la pantalla por ambiente (antes caía en la vista vieja).
-                    if not _bd2.get("ambiente"):
+                    # Respeta la llave `vista_por_ambientes` de la config: apagada, el plano sigue con la pantalla de siempre.
+                    from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa as _vista_amb
+                    if not _bd2.get("ambiente") and _vista_amb():
                         from app.modules.agent.material_siblings import ambiente_de_plano
                         _amb_plano = ambiente_de_plano(_dual_result)
                         if _amb_plano:
@@ -6671,8 +6673,10 @@ class AgentService:
 
                 # Deep deterministic validation (safety net)
                 deep = validate_despiece(qdata)
-                if deep.errors:
-                    error_list = "\n".join(f"❌ {e}" for e in deep.errors)
+                from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+                _deep_errs = errores_que_bloquean_emision(qdata) if deep.errors else []  # misma compuerta/interruptor que las demás vías
+                if _deep_errs:
+                    error_list = "\n".join(f"❌ {e}" for e in _deep_errs)
                     return {
                         "ok": False,
                         "error": (

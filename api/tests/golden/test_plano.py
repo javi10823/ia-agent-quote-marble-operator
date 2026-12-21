@@ -65,3 +65,14 @@ async def test_p1_hoy_el_pedido_con_plano_no_trae_el_plazo_y_la_obra_lleva_el_ma
     datos = (await F.pedido(client, qid))["datos"]
     assert datos["plazo"] is None
     assert datos["obra"]["valor"] == "Cliente Prueba - Silestone Blanco Norte"
+
+
+async def test_p1_con_la_vista_por_ambientes_apagada_el_plano_sigue_con_la_pantalla_de_siempre(client, golden, mundo, monkeypatch, db_engine, documentos):
+    """La llave `contexto_por_ambiente.vista_por_ambientes` manda también con plano: apagada, el pedido no nace con ambiente."""
+    from app.modules.quote_engine import context_requirements as cr
+
+    monkeypatch.setattr(cr, "vista_por_ambientes_activa", lambda: False)
+    qid = await _subir_plano(client, golden, monkeypatch)
+    bd = await F.bd_de(db_engine, qid)
+    assert not bd.get("ambiente")
+    assert (await F.pedido(client, qid))["vista"] == "vieja"
