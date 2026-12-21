@@ -45,6 +45,11 @@ jobs:
 
   e2e-tests:
     runs-on: ubuntu-24.04
+    # Dos mitades en paralelo (workers:1 en cada una; los specs comparten el store de mocks, no se sube a workers:2).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,7 +63,7 @@ jobs:
       # MOCK (determinístico, sin backend). Con la var seteada, el feature
       # flag de lib/api activaría el client real → fetch a localhost:8000
       # (inexistente en CI) → dashboard vacío → tests rotos.
-      - run: cd web && npm run test:e2e
+      - run: cd web && npm run test:e2e -- --shard=${{ matrix.shard }}
 
   build:
     runs-on: ubuntu-24.04

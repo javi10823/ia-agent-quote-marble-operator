@@ -51,7 +51,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run unit + regression tests
-        run: python -m pytest tests/ --ignore=tests/evaluation --ignore=tests/golden -v --tb=short -x
+        run: python -m pytest tests/ --ignore=tests/evaluation --ignore=tests/golden -v --tb=short -x --durations=15
 
       - name: Run golden flows (cassettes, sin red ni modelos)
         run: python -m pytest tests/golden --durations=10 -v --tb=short
