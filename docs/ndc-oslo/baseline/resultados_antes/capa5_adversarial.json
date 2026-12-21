@@ -1,0 +1,69 @@
+{
+ "5a_largo_negativo": {
+  "calc_ok": true,
+  "calc_error": null,
+  "material_m2": -1.44,
+  "total_usd": -373,
+  "total_ars": 112135,
+  "errores_de_emision": [],
+  "avisos_validador": []
+ },
+ "5a_cantidad_100": {
+  "calc_ok": true,
+  "calc_error": null,
+  "material_m2": 144.0,
+  "total_usd": 70999,
+  "total_ars": 8711440,
+  "errores_de_emision": [],
+  "avisos_validador": []
+ },
+ "5a_prof_6_metros": {
+  "calc_ok": true,
+  "calc_error": null,
+  "material_m2": 14.4,
+  "total_usd": 7100,
+  "total_ars": 917944,
+  "errores_de_emision": [],
+  "avisos_validador": []
+ },
+ "5a_largo_cero": {
+  "calc_ok": true,
+  "calc_error": null,
+  "material_m2": 0.0,
+  "total_usd": 0,
+  "total_ars": 112135,
+  "errores_de_emision": [],
+  "avisos_validador": []
+ },
+ "5a_largo_string_2,40": {
+  "excepcion": "TypeError: can't multiply sequence by non-int of type 'float'"
+ },
+ "5b_vigia_24m_segun_ambiente": {
+  "cocina": [
+   "AMBIENTE_M2",
+   "LARGO_PIEZA",
+   "PLACA"
+  ],
+  "escalera": [
+   "PLACA"
+  ],
+  "recepcion": [
+   "PLACA"
+  ]
+ },
+ "5b_vigia_edificio_24m": [
+  "LARGO_PIEZA",
+  "PLACA"
+ ],
+ "5c_update_quote_status": {
+  "PATCH_status_validated_HTTP": 422,
+  "detalle": [
+   "El regrueso se cobró con 1 ml por defecto, sin pieza ni metros declarados. Cargá los metros del regrueso (o sacalo) antes de emitir."
+  ],
+  "tool_update_quote_resultado": {
+   "ok": false,
+   "error": "No se puede marcar como validado/enviado: El regrueso se cobró con 1 ml por defecto, sin pieza ni metros declarados. Cargá los metros del regrueso (o sacalo) antes de emitir. Resolvelo (o pedile al operador que lo confirme) antes de emitir."
+  },
+  "estado_final": "QuoteStatus.DRAFT"
+ }
+}

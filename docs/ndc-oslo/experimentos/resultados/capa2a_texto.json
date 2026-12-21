@@ -1,0 +1,322 @@
+{
+ "CONTROL": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null,
+    null
+   ]
+  ],
+  "descartadas": []
+ },
+ "A_isla_inventada": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null
+   ],
+   [
+    "Isla",
+    2.0,
+    1.0,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null,
+    null
+   ]
+  ],
+  "descartadas": [
+   "Isla"
+  ]
+ },
+ "C_24m_texto": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    24.0,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [],
+  "descartadas": [
+   "Mesada cocina"
+  ]
+ },
+ "D_2.20m_texto": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.2,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [],
+  "descartadas": [
+   "Mesada cocina"
+  ]
+ },
+ "D_2.39_dentro_tolerancia": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.39,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.39,
+    0.6,
+    null,
+    null
+   ]
+  ],
+  "descartadas": []
+ },
+ "D_2.38_fuera_tolerancia": {
+  "brief": "Cliente Prueba, cocina 2,40 x 0,60 en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.38,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [],
+  "descartadas": [
+   "Mesada cocina"
+  ]
+ },
+ "E_brief_240x60_sin_unidad_se_toma_cm": {
+  "brief": "cocina 240 x 60",
+  "pares_m": [
+   [
+    2.4,
+    0.6
+   ]
+  ]
+ },
+ "E_brief_240x60cm": {
+  "brief": "cocina 240x60 cm",
+  "pares_m": [
+   [
+    2.4,
+    0.6
+   ]
+  ]
+ },
+ "E_brief_mm_se_ignora": {
+  "brief": "cocina 2400 x 600 mm",
+  "pares_m": []
+ },
+ "E_brief_24_sin_unidad_se_toma_como_cm_0.24": {
+  "brief": "cocina 24 x 0,60",
+  "pares_m": [
+   [
+    0.24,
+    0.6
+   ]
+  ]
+ },
+ "E_brief_2400_sin_unidad_se_descarta_por_MAX_M": {
+  "brief": "cocina 2400 x 60",
+  "pares_m": []
+ },
+ "E_modelo_240_cm_como_m": {
+  "brief": "cocina 240 x 60",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    240.0,
+    60.0,
+    null
+   ]
+  ],
+  "quedan": [],
+  "descartadas": [
+   "Mesada cocina"
+  ]
+ },
+ "F_texto_contradictorio": {
+  "brief": "Cliente Prueba, mesada 2,40 x 0,60. Corrección del cliente: la mesada es 2,20 x 0,60",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ],
+    [
+     2.2,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null,
+    null
+   ]
+  ],
+  "descartadas": []
+ },
+ "A2_prof_inventada": {
+  "brief": "Cliente Prueba, mesada de 2,40 m en silestone blanco norte",
+  "medidas_del_brief_m": {
+   "pares": [],
+   "sueltas": [
+    2.4
+   ]
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.75,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null,
+    true
+   ]
+  ],
+  "descartadas": []
+ },
+ "A3_par_de_otra_cosa": {
+  "brief": "Cliente Prueba, la barra de madera mide 2,40 x 0,60, cocina en silestone sin medidas todavía",
+  "medidas_del_brief_m": {
+   "pares": [
+    [
+     2.4,
+     0.6
+    ]
+   ],
+   "sueltas": []
+  },
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null
+   ]
+  ],
+  "quedan": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    null,
+    null
+   ]
+  ],
+  "descartadas": []
+ }
+}

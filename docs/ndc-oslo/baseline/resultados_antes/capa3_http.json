@@ -1,0 +1,85 @@
+{
+ "C_24m_http": {
+  "calculo_ok": true,
+  "validation_errors": null,
+  "material_m2": 15.48,
+  "total_usd": 7975,
+  "total_ars": 982890,
+  "alertas_vigia": [
+   [
+    "AMBIENTE_M2",
+    "Revisá: la cocina dio 15,48 m²; lo normal es entre 1,50 y 8,00 m²."
+   ],
+   [
+    "LARGO_PIEZA",
+    "Revisá: “Mesada 1” mide 24,00 m de largo; en cocina lo normal es hasta 5,50 m."
+   ],
+   [
+    "PLACA",
+    "Revisá: “Mesada 1” (24,00 × 0,60 m) no entra en una placa de SILESTONE BLANCO NORTE (3,00 × 1,40 m)."
+   ]
+  ],
+  "vigia_marca_en_la_lista": {
+   "n": 3,
+   "textos": [
+    "Revisá: la cocina dio 15,48 m²; lo normal es entre 1,50 y 8,00 m².",
+    "Revisá: “Mesada 1” mide 24,00 m de largo; en cocina lo normal es hasta 5,50 m.",
+    "Revisá: “Mesada 1” (24,00 × 0,60 m) no entra en una placa de SILESTONE BLANCO NORTE (3,00 × 1,40 m)."
+   ],
+   "at": "2026-12-21T13:36:44.808915+00:00"
+  },
+  "PATCH_status_validated": 422,
+  "POST_validate": 422,
+  "generate_documents_llamado": false
+ },
+ "C2_modelo_24_despiece_2.40": {
+  "material_m2": 2.52,
+  "total_usd": 1744,
+  "piezas": [
+   [
+    "Mesada 1",
+    2.4,
+    0.6
+   ],
+   [
+    "Mesada 2",
+    1.8,
+    0.6
+   ]
+  ],
+  "validation_errors": null,
+  "calc_warnings": null
+ },
+ "CONTROL_mesada_unica_FALSO_POSITIVO": {
+  "alertas": [
+   [
+    "AMBIENTE_M2",
+    "Revisá: la cocina dio 1,44 m²; lo normal es entre 1,50 y 8,00 m²."
+   ]
+  ]
+ },
+ "CONTROL_cocina_tipica_2.40+1.80": {
+  "alertas": [],
+  "PATCH_status_validated": 200
+ },
+ "D_2.20_http": {
+  "alertas": [],
+  "PATCH_status_validated": 200
+ },
+ "E_240_cm_como_m_http": {
+  "alertas": [
+   "AMBIENTE_M2",
+   "LARGO_PIEZA",
+   "PLACA"
+  ],
+  "PATCH_status_validated": 422
+ },
+ "E_2400_mm_como_m_http": {
+  "alertas": [
+   "AMBIENTE_M2",
+   "LARGO_PIEZA",
+   "PLACA"
+  ],
+  "PATCH_status_validated": 422
+ }
+}

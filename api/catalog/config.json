@@ -890,6 +890,13 @@
   },
   "vigia": {
     "activo": true,
+    "severidad": {
+      "AMBIENTE_M2": "info",
+      "LARGO_PIEZA": "confirmar",
+      "PROFUNDIDAD": "info",
+      "PLACA": "confirmar",
+      "PRECIO_CATALOGO": "info"
+    },
     "ambientes": {
       "cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5},
       "bano": {"m2_min": 0.2, "m2_max": 2.5, "largo_max": 2.2},

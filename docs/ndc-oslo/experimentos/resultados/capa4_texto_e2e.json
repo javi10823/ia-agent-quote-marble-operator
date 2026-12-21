@@ -1,0 +1,126 @@
+{
+ "CONTROL": {
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6
+   ]
+  ],
+  "tarjeta_creada": true,
+  "sin_medida": [],
+  "tramos": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6
+   ]
+  ],
+  "calculo_ok": true,
+  "material_m2_guardado": 1.44,
+  "total_usd_guardado": 747,
+  "PATCH_status_validated": 200,
+  "POST_validate": 200,
+  "detalle_bloqueo": null,
+  "permite_emitir": true,
+  "alertas_vigia": [
+   "AMBIENTE_M2"
+  ],
+  "generate_documents_llamado": true
+ },
+ "C_24m_texto_e2e": {
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    24.0,
+    0.6
+   ]
+  ],
+  "tarjeta_creada": false,
+  "calculo_ok": true,
+  "material_m2_guardado": 14.4,
+  "total_usd_guardado": 7100,
+  "PATCH_status_validated": 200,
+  "POST_validate": 200,
+  "detalle_bloqueo": null,
+  "permite_emitir": true,
+  "alertas_vigia": [],
+  "generate_documents_llamado": true
+ },
+ "D_2.20_texto_e2e": {
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.2,
+    0.6
+   ]
+  ],
+  "tarjeta_creada": false,
+  "calculo_ok": true,
+  "material_m2_guardado": 1.32,
+  "total_usd_guardado": 685,
+  "PATCH_status_validated": 200,
+  "POST_validate": 200,
+  "detalle_bloqueo": null,
+  "permite_emitir": true,
+  "alertas_vigia": [],
+  "generate_documents_llamado": true
+ },
+ "E_240_texto_e2e": {
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    240.0,
+    60.0
+   ]
+  ],
+  "tarjeta_creada": false,
+  "calculo_ok": true,
+  "material_m2_guardado": 14400.0,
+  "total_usd_guardado": 7100387,
+  "PATCH_status_validated": 200,
+  "POST_validate": 200,
+  "detalle_bloqueo": null,
+  "permite_emitir": true,
+  "alertas_vigia": [],
+  "generate_documents_llamado": true
+ },
+ "A_isla_inventada_texto_e2e": {
+  "el_modelo_dijo": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6
+   ],
+   [
+    "Isla",
+    2.0,
+    1.0
+   ]
+  ],
+  "tarjeta_creada": true,
+  "sin_medida": [
+   "Isla"
+  ],
+  "tramos": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6
+   ]
+  ],
+  "calculo_ok": true,
+  "material_m2_guardado": 1.44,
+  "total_usd_guardado": 747,
+  "PATCH_status_validated": 422,
+  "POST_validate": 422,
+  "detalle_bloqueo": [
+   "Faltan las medidas de: Isla. Cargalas antes de emitir."
+  ],
+  "permite_emitir": false,
+  "alertas_vigia": [
+   "AMBIENTE_M2"
+  ],
+  "generate_documents_llamado": false
+ }
+}

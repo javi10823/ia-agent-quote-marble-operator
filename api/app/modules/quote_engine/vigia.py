@@ -1,4 +1,4 @@
-"""Vigía: avisos de medidas raras. Motor puro (sin base, sin IA): solo avisa, nunca bloquea ni cambia un número.
+"""Vigía: avisos de medidas raras. Motor puro (sin base, sin IA): avisa y nunca cambia un número. Las alertas «info» solo se muestran; las «confirmar» piden la confirmación del operador antes de emitir.
 
 Las reglas viven en la clave `vigia` de la config editable (`company_config`); `cfg` permite inyectarlas en
 los tests. Cada alerta es un dict:
@@ -7,6 +7,7 @@ Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
@@ -67,7 +68,12 @@ def _articulo(etiqueta: str) -> str:
 
 
 def _alerta(codigo, texto, valor, mn, mx, pieza_id=None, ambiente=None) -> dict:
-    return {"codigo": codigo, "pieza_id": pieza_id, "ambiente": ambiente, "texto": texto, "valor": valor, "min": mn, "max": mx}
+    """`severidad`: «info» solo se muestra; «confirmar» pide la confirmación del operador antes de emitir (config
+    `vigia.severidad`). `clave` identifica ESTA anomalía (código + pieza + valor): si la medida cambia, la clave cambia
+    y la confirmación anterior ya no vale."""
+    return {"codigo": codigo, "pieza_id": pieza_id, "ambiente": ambiente, "texto": texto, "valor": valor, "min": mn, "max": mx,
+            "severidad": company_config.vigia_severidad(codigo),
+            "clave": f"{codigo}|{pieza_id or ''}|{json.dumps(valor)}"}
 
 
 # ── Métricas ──
@@ -231,6 +237,20 @@ def alertas_calculo(breakdown: dict | None, precio_catalogo: float | None, cfg: 
 
 
 logger = logging.getLogger(__name__)
+
+
+def anomalias_para_emitir(bd: dict | None) -> list[dict]:
+    """Anomalías del despiece guardado que piden confirmación humana y todavía no se confirmaron (`[]` si el vigía está
+    apagado). Es la misma regla para todos los caminos de emisión (ver validation_tool.errores_que_bloquean_emision). Las informativas
+    no entran: solo se muestran. Las confirmaciones viven en `bd["anomalias_confirmadas"]` (lista de claves)."""
+    bd = bd if isinstance(bd, dict) else {}
+    dual = bd.get("dual_read_result")
+    if not dual:
+        return []
+    es_edificio = bool(bd.get("is_edificio")) or str(bd.get("tipo_obra") or "").lower() == "edificio"
+    confirmadas = set(bd.get("anomalias_confirmadas") or [])
+    return [a for a in alertas_despiece(dual, bd.get("material_name"), es_edificio)
+            if a["severidad"] == "confirmar" and a["clave"] not in confirmadas]
 
 
 def marca_de_alertas(alertas: list[dict] | None) -> dict:

@@ -1,0 +1,185 @@
+/Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [  1%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+.............................................................ssssss..... [ 33%]
+...............................................sssssssssssssssssssssssss [ 35%]
+ssssssssssssssssssssss............sssssssssssss......................... [ 36%]
+........................ssssssss..sssssss............................... [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+....................................................ss.........ss.sss.s. [ 47%]
+.......sss.............................................................. [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+.........................sssssssssss.................................... [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+.s...................................................................... [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+.........                                                                [100%]
+=============================== warnings summary ===============================
+../../../../Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/pydantic/_internal/_config.py:295
+../../../../Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/pydantic/_internal/_config.py:295
+  /Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/pydantic/_internal/_config.py:295: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+tests/test_ambientes_servicios.py: 2 warnings
+tests/test_archivos_generados.py: 6 warnings
+tests/test_audit_log_endpoint.py: 15 warnings
+tests/test_auth.py: 20 warnings
+tests/test_backup_restore.py: 7 warnings
+tests/test_banco_g_fixes.py: 1 warning
+tests/test_business_rules_overview.py: 1 warning
+tests/test_calc_edit.py: 27 warnings
+tests/test_calculation_endpoint.py: 4 warnings
+tests/test_calculo_conserva_pedido.py: 4 warnings
+tests/test_casos_export.py: 9 warnings
+tests/test_casos_ia.py: 21 warnings
+tests/test_catalog_endpoints.py: 5 warnings
+tests/test_client_match_endpoints.py: 13 warnings
+tests/test_compare_project.py: 1 warning
+tests/test_condiciones_tool.py: 3 warnings
+tests/test_config_avanzado.py: 2 warnings
+tests/test_config_campos.py: 13 warnings
+tests/test_config_endpoint.py: 7 warnings
+tests/test_config_lectura_viva.py: 1 warning
+tests/test_config_paso2.py: 1 warning
+tests/test_config_repaso.py: 2 warnings
+tests/test_config_skus_mo.py: 2 warnings
+tests/test_context_confirm_endpoint.py: 5 warnings
+tests/test_contexto_incompleto_en_despiece.py: 2 warnings
+tests/test_correction_feedback.py: 5 warnings
+tests/test_delete_quote_keep_drive.py: 4 warnings
+tests/test_derive_material.py: 39 warnings
+tests/test_dux_encoding.py: 1 warning
+tests/test_email_draft.py: 7 warnings
+tests/test_emision_bloqueada.py: 23 warnings
+tests/test_estado_guardado_pedido.py: 9 warnings
+tests/test_files_drive_fallback.py: 3 warnings
+tests/test_flujo_brief_dos_materiales.py: 3 warnings
+tests/test_global_debug.py: 17 warnings
+tests/test_gmail_connect.py: 12 warnings
+tests/test_gmail_inbox.py: 20 warnings
+tests/test_guardar_ambientes.py: 5 warnings
+tests/test_guardar_lectura_ia.py: 1 warning
+tests/test_help_chat.py: 1 warning
+tests/test_ia_metricas.py: 1 warning
+tests/test_import_endpoints.py: 12 warnings
+tests/test_is_building_exposure.py: 4 warnings
+tests/test_lista_materiales.py: 10 warnings
+tests/test_localidad_inferida_corrido.py: 6 warnings
+tests/test_material_atributos.py: 1 warning
+tests/test_material_options.py: 1 warning
+tests/test_observability.py: 5 warnings
+tests/test_observability_quotes_endpoint.py: 11 warnings
+tests/test_patch_deja_pdf_viejo.py: 4 warnings
+tests/test_patch_quote_delivery_days.py: 7 warnings
+tests/test_patch_quote_project_source.py: 4 warnings
+tests/test_patch_quote_sync_breakdown.py: 10 warnings
+tests/test_pedido_borde_materializa.py: 23 warnings
+tests/test_pedido_confirmar.py: 22 warnings
+tests/test_pedido_congela_enviados.py: 20 warnings
+tests/test_pedido_corrido_flujo.py: 5 warnings
+tests/test_pedido_escrituras.py: 34 warnings
+tests/test_pedido_get.py: 6 warnings
+tests/test_pedido_obra_ciudad.py: 6 warnings
+tests/test_pending_answers_endpoint.py: 5 warnings
+tests/test_piece_edit_endpoints.py: 12 warnings
+tests/test_piece_review.py: 1 warning
+tests/test_pieces_endpoint.py: 13 warnings
+tests/test_plans_vectorality.py: 3 warnings
+tests/test_plazo_chip_corrido.py: 3 warnings
+tests/test_quote_client_denormalize.py: 6 warnings
+tests/test_quote_options_endpoint.py: 9 warnings
+tests/test_quote_persistence.py: 14 warnings
+tests/test_registro_costo_ia.py: 4 warnings
+tests/test_resumen_obra_endpoint.py: 19 warnings
+tests/test_router.py: 180 warnings
+tests/test_sink_type.py: 26 warnings
+tests/test_text_parser_respalda_piezas.py: 1 warning
+tests/test_un_ambiente_reconfirma_zocalo.py: 4 warnings
+tests/test_vigia_calculo_endpoint.py: 10 warnings
+tests/test_vigia_calibracion.py: 4 warnings
+tests/test_vigia_despiece_endpoint.py: 5 warnings
+tests/test_vigia_marca_lista.py: 8 warnings
+tests/test_web_api_upload_gate.py: 7 warnings
+tests/test_web_input_persistence.py: 3 warnings
+  /Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/jose/jwt.py:311: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = timegm(datetime.utcnow().utctimetuple())
+
+tests/test_auth.py::TestAuthHeaderFallback::test_cookie_precedence_over_header
+tests/test_auth.py::TestAuthHeaderFallback::test_cookie_precedence_over_header
+  /Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/httpx/_client.py:1770: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return await self.request(
+
+tests/test_condiciones_tool.py::test_generate_condiciones_persists_record
+  /private/tmp/wt-ndc/api/tests/test_condiciones_tool.py:51: RuntimeWarning: coroutine 'upload_single_file_to_drive' was never awaited
+    record = await generate_condiciones_pdf(db_session, qid)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_help_chat.py: 1 warning
+tests/test_observability.py: 1 warning
+tests/test_registro_costo_ia.py: 6 warnings
+tests/test_sync_no_pisa_config.py: 96 warnings
+  /Users/javierolivieri/projects/ia-agent-quote-marble-operator/api/venv/lib/python3.13/site-packages/aiosqlite/core.py:115: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    result = function()
+
+tests/test_observability.py::TestLogEvent::test_fail_safe_db_error_does_not_raise
+  /private/tmp/wt-ndc/api/app/modules/observability/helper.py:245: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    debug_active = await _is_global_debug_active(db)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_observability.py::TestLogEvent::test_fail_safe_db_error_does_not_raise
+  /private/tmp/wt-ndc/api/app/modules/observability/helper.py:292: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    db.add(event)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /private/tmp/wt-ndc/docs/ndc-oslo/baseline/suite_principal.xml -
+4009 passed, 104 skipped, 964 warnings in 58.37s

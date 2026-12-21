@@ -37,6 +37,18 @@ class ValidationResult:
 # ── Public entry point ──────────────────────────────────────────────────────
 
 
+def _anomalias_sin_confirmar(qdata: dict) -> list[str]:
+    """Anomalías del vigía con severidad «confirmar» que el operador todavía no confirmó (ver vigia.anomalias_para_emitir).
+    Si el vigía se cae, no inventa un bloqueo."""
+    try:
+        from app.modules.quote_engine.vigia import anomalias_para_emitir
+
+        return [f"{a['texto']} Confirmá la medida antes de emitir." for a in anomalias_para_emitir(qdata)]
+    except Exception as exc:  # noqa: BLE001
+        logging.warning(f"vigia: no se pudo evaluar para emitir: {exc}")
+        return []
+
+
 def errores_que_bloquean_emision(qdata: dict | None) -> list[str]:
     """Errores comerciales críticos que impiden emitir. LA compuerta: la usan todas las vías (validar, generar,
     regenerar, enviar, y la herramienta del chat). Con `emision.bloqueo_por_errores_activo` apagado no bloquea:
@@ -44,6 +56,7 @@ def errores_que_bloquean_emision(qdata: dict | None) -> list[str]:
     if not qdata:
         return []
     errores = list(validate_despiece(dict(qdata)).errors)
+    errores += _anomalias_sin_confirmar(qdata)
     if errores and not _cfg("emision.bloqueo_por_errores_activo", True):
         logging.warning("[emision-sombra] bloqueo apagado en la config; se habría frenado por: %s", errores)
         return []

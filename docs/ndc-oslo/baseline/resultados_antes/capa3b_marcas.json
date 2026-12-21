@@ -1,0 +1,36 @@
+{
+ "C_24m_UNANCHORED_requires_human_review": {
+  "calculo_ok": true,
+  "pieces_endpoint": 200,
+  "marcas_visibles_en_pieces": [
+   {
+    "label": "Mesada 1",
+    "needs_review": true,
+    "review_reason": "La medida no figura en las cotas del plano"
+   },
+   {
+    "label": "Mesada 2",
+    "needs_review": false,
+    "review_reason": null
+   }
+  ],
+  "PATCH_status_validated": 422
+ },
+ "G_2.40_DUDOSO_conf_0.3": {
+  "calculo_ok": true,
+  "pieces_endpoint": 200,
+  "marcas_visibles_en_pieces": [
+   {
+    "label": "Mesada 1",
+    "needs_review": true,
+    "review_reason": "La IA no estaba segura de esta medida"
+   },
+   {
+    "label": "Mesada 2",
+    "needs_review": false,
+    "review_reason": null
+   }
+  ],
+  "PATCH_status_validated": 200
+ }
+}

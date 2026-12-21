@@ -1,0 +1,17 @@
+{
+ "llamadas": 31,
+ "llamadas_con_alerta": 3,
+ "alertas_por_codigo": {
+  "AMBIENTE_M2": 3
+ },
+ "tests_distintos_por_codigo": {
+  "AMBIENTE_M2": 3
+ },
+ "ejemplos": {
+  "AMBIENTE_M2": [
+   "tests/golden/test_caso5.py::test_5a_doce_mesadas_son_doce_unidades_doce_piletas_y_doce_anafes",
+   "tests/golden/test_caso5.py::test_5b_una_sola_mesada_es_una_pileta_y_un_anafe",
+   "tests/golden/test_caso5.py::test_5c_hoy_la_palabra_edificio_en_un_brief_de_texto_no_activa_el_modo_edificio"
+  ]
+ }
+}

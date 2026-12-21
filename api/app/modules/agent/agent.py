@@ -6674,7 +6674,7 @@ class AgentService:
                 # Deep deterministic validation (safety net)
                 deep = validate_despiece(qdata)
                 from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
-                _deep_errs = errores_que_bloquean_emision(qdata) if deep.errors else []  # misma compuerta/interruptor que las demás vías
+                _deep_errs = errores_que_bloquean_emision(qdata)  # misma compuerta/interruptor que las demás vías (incluye anomalías sin confirmar)
                 if _deep_errs:
                     error_list = "\n".join(f"❌ {e}" for e in _deep_errs)
                     return {
@@ -7142,6 +7142,20 @@ class AgentService:
             }
             if not clean_columns and not clean_breakdown_only:
                 return {"ok": False, "error": "No hay campos válidos para actualizar"}
+
+            # Pasar a «validado»/«enviado» es emitir: la misma compuerta que PATCH /status (antes esta herramienta
+            # escribía el estado directo y se saltaba los errores críticos y las anomalías sin confirmar).
+            if str(clean_columns.get("status") or "").lower() in ("validated", "sent"):
+                _gate_q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+                _gate_errores = errores_que_bloquean_emision(dict(_gate_q.quote_breakdown or {})) if _gate_q is not None else []
+                if _gate_errores:
+                    return {
+                        "ok": False,
+                        "error": "No se puede marcar como validado/enviado: " + " · ".join(_gate_errores)
+                                 + " Resolvelo (o pedile al operador que lo confirme) antes de emitir.",
+                    }
 
             logging.info(
                 f"update_quote {quote_id}: columns={clean_columns} "
