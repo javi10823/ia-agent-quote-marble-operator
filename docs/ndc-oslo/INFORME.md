@@ -296,3 +296,13 @@ docs/ndc-oslo/correr.sh                       # los xfail(strict) que se arregle
 - `resultados/*.json` se regeneran con cada corrida: compararlos con los de esta etapa (en git) muestra el cambio de comportamiento (¿emite? ¿qué alertas?).
 - Falta (necesita autorización de gasto): repetir A–G con el runner real (`api/tests/real/`) y planos sintéticos dibujados, para medir **la tasa** de error de lectura, que es el dato que hoy no tengo.
 - Agregar: pruebas de la puerta `update_quote`, del fail-open con un modelo real, y un set de "errores plausibles" (±5 % sobre cada cota) para medir cuánto del impacto económico de D escapa a todos los controles.
+
+---
+
+## 9. Anexo: intento de corrida con modelo real (21/12/2026) — NO válido
+
+- Se autorizó una corrida con tope (`--casos C2,B2 --presupuesto 1.5`, ejecutada por Javi). **Todas las llamadas terminaron en `Connection error`**: el reporte muestra 0 tokens de entrada/salida y 0 filas de uso.
+- Por eso las "fallas" del reporte (ambientes vacíos, medidas `None`, `IndexError` en metamórficas) son consecuencia de no haber recibido respuesta, **no** comportamiento del modelo. No se usan como hallazgos.
+- Gasto: el guardia anotó USD 1,48 (cuenta la reserva entera ante un error de tipo desconocido). El gasto real es probablemente cercano a cero [INFERIDO; verificar en el panel de Anthropic]. El archivo mensual quedó con USD 1,48; no se tocó.
+- Causa no diagnosticada. Desde la sesión de investigación `https://api.anthropic.com/v1/messages` respondía (HTTP 405 sin clave). Pendiente: prueba de una sola llamada (`--casos C2 --sin-metamorficas --presupuesto 0.1`).
+- **Conclusión: la tasa de error del modelo real sigue sin medirse.** Todo el informe sigue siendo simulado.
