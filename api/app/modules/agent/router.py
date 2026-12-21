@@ -79,6 +79,13 @@ VALID_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
+def _errores_para_emitir(bd: dict | None) -> list[str]:
+    """Errores comerciales críticos del desglose guardado. Con alguno, no se emite (el borrador sigue guardado)."""
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+    return errores_que_bloquean_emision(bd)
+
+
 # ── AUTHENTICATED FILE SERVING ───────────────────────────────────────────────
 # Separate router mounted at /files (not /api/files) to match existing URLs in DB
 
@@ -1649,7 +1656,16 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
                         base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
     except PedidoError as e:
         raise _pedido_http(e)
+    anteriores = {q.id: (q.quote_breakdown or {}) for q in familia}
     for qid, bd in cambios_bd.items():
+        ant = anteriores.get(qid) or {}
+        # Si ya tenía cálculo y cambió una respuesta que cobra (servicios, borde) o la localidad (flete), el importe
+        # guardado quedó viejo: se marca y no se emite hasta recalcular (la marca se borra sola al recalcular).
+        if ant.get("material_name") and ant.get("mo_items") and (
+            (bd.get("servicios_por_ambiente") or {}) != (ant.get("servicios_por_ambiente") or {})
+            or bd.get("localidad") != ant.get("localidad")
+        ):
+            bd["calculo_desactualizado"] = True
         await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd, **cambios_cols.get(qid, {})))
     await db.commit()
     return await _pedido_actual(db, quote_id)
@@ -1846,6 +1862,7 @@ async def cargar_medida_pedido(quote_id: str, clave: str, body: PedidoMedidaIn, 
     except PedidoError as e:
         raise _pedido_http(e)
     for qid, bd in cambios.items():
+        bd["calculo_desactualizado"] = True  # una medida nueva cambia el importe: hay que recalcular antes de emitir
         await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd))
     await db.commit()
     return await _pedido_actual(db, quote_id)
@@ -1926,6 +1943,12 @@ async def update_status(
     allowed = VALID_TRANSITIONS.get(current, set())
     if target not in allowed:
         raise HTTPException(status_code=400, detail=f"Transición inválida: {current} → {target}")
+
+    # Emitir (validar / marcar enviado) con un error comercial crítico abierto no se puede; bajar a borrador sí.
+    if target in ("validated", "sent") and current in ("draft", "pending", "validated"):
+        _errs = _errores_para_emitir(quote.quote_breakdown)
+        if _errs:
+            raise HTTPException(status_code=422, detail=_errs)
 
     await db.execute(
         update(Quote)
@@ -2291,6 +2314,10 @@ async def validate_quote(
     if not bd:
         raise HTTPException(status_code=400, detail="El presupuesto no tiene desglose calculado")
 
+    _errs = _errores_para_emitir(bd)
+    if _errs:
+        raise HTTPException(status_code=422, detail=_errs)
+
     from app.modules.agent.tools.document_tool import generate_documents
     from app.modules.agent.tools.drive_tool import upload_to_drive
 
@@ -2471,6 +2498,10 @@ async def regenerate_quote_docs(
     from app.modules.agent.tools.drive_tool import upload_to_drive, delete_drive_file
 
     doc_data = _build_regenerate_doc_data(quote, bd)
+
+    _errs = _errores_para_emitir(doc_data)
+    if _errs:
+        raise HTTPException(status_code=422, detail=_errs)
 
     doc_result = await generate_documents(quote_id, doc_data)
     if not doc_result.get("ok"):
@@ -3250,13 +3281,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # Mismas guardas que el camino del chat: un presupuesto con errores de validación
     # (m² que no cierran, totales inconsistentes) no se genera. Antes este botón no validaba
     # y salía un PDF con un error abierto (revisión Opus 01/12).
-    from app.modules.agent.tools.validation_tool import validate_despiece
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    _deep = validate_despiece(doc_data)
-    if _deep.errors:
+    _deep_errores = errores_que_bloquean_emision(doc_data)
+    if _deep_errores:
         raise HTTPException(
             status_code=422,
-            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep.errors),
+            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep_errores),
         )
 
     # Generate PDF + Excel

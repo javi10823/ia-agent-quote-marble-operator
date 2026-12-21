@@ -227,6 +227,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Palabras separadas por coma. «granito negro boreal y» se lee como «granito negro boreal»."),
     Campo("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", SI_NO, False,
           "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
+    Campo("emision_bloqueo_activo", "emision.bloqueo_por_errores_activo", "paso2", "Frenar la emisión si hay errores graves", SI_NO, True,
+          "Activado: no se valida, genera ni envía un presupuesto con un error grave (m² que no cierran, totales inconsistentes, 1 ml por defecto, pieza sin medida, servicio confirmado sin cobrar, cálculo desactualizado); el borrador queda guardado. Desactivado: se puede emitir igual y el error solo queda en el registro. Apagalo solo si frena un presupuesto que está bien."),
     Campo("ctx_vista_por_ambientes", "contexto_por_ambiente.vista_por_ambientes", "paso2", "Pantalla del Paso 2 por ambiente", SI_NO, True,
           "Activado: todo pedido nuevo usa la pantalla con la lista de ambientes a la izquierda. Desactivado: los pedidos nuevos usan la pantalla de siempre. Los pedidos que ya existen siguen con la que tenían."),
     Campo("ctx_ambiente_por_defecto", "contexto_por_ambiente.ambiente_por_defecto", "paso2", "Ambiente cuando el pedido no dice ninguno", TEXTO, "cocina",

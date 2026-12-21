@@ -29,7 +29,8 @@
     "colocacion": true,
     "pileta": "empotrada_johnson",
     "anafe": true,
-    "plazo": "20/30 días"
+    "plazo": "20/30 días",
+    "pileta_sku": "LUXORMINI"
   },
   "expected": {
     "material_m2_approx": 2.03,

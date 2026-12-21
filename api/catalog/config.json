@@ -37,6 +37,8 @@
   },
   "materials": {
     "_comment": "Clasificacion de materiales por familia",
+    "fuzzy_min_similitud_por_palabra": 70,
+    "fuzzy_min_similitud_por_palabra_comment": "Cada palabra del material pedido (sin familia, espesor ni relleno) debe parecerse al menos a este puntaje (0-100) a alguna palabra del material encontrado; si no, no se cotiza y se pide confirmar. Evita que 'Ivory Desert' se resuelva como 'Desert Cream'.",
     "sinteticos": [
       "silestone",
       "dekton",
@@ -852,6 +854,10 @@
       ]
     }
   },
+  "emision": {
+    "_comment": "Emisión (validar, generar, regenerar, enviar). bloqueo_por_errores_activo: activado, un error grave del cálculo guardado (m² que no cierran, totales inconsistentes, 1 ml por defecto, pieza sin medida, servicio confirmado sin cobrar, cálculo desactualizado) impide emitir y el borrador queda guardado. Desactivado: solo lo registra en el log y deja emitir.",
+    "bloqueo_por_errores_activo": true
+  },
   "contexto_por_ambiente": {
     "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (activada: todo pedido nuevo se crea con su ambiente; los que ya existen sin ambiente siguen con la de siempre). ambiente_por_defecto: ambiente de un pedido que no nombra ninguno. obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. conectores_ambiente: signos y palabras que separan un ambiente del siguiente en un pedido escrito de corrido («cocina …, isla … y vanitory …»). frases_mismo_material: «isla igual», «lo mismo»: el renglón sin material hereda el de arriba. conectores_finales_material: palabras que no pueden quedar al final del nombre de un material («granito negro boreal y»). frases_referencia: «mismo material que la cocina»: el renglón va con el ambiente que nombra. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón. borde_efectos: qué marca del cálculo (frentin/regrueso) activa cada opción de borde.",
     "vista_por_ambientes": true,
@@ -872,7 +878,7 @@
     "borde_en": ["cocina", "isla"],
     "borde_efectos": {"Frentín": "frentin", "Faldón": "frentin", "Regrueso": "regrueso"},
     "max_materiales_por_ambiente": 6,
-    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente"]
+    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente", "borde_paso2_marcas"]
   },
   "flete": {
     "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",

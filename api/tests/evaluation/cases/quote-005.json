@@ -40,7 +40,8 @@
     "colocacion": true,
     "pileta": "empotrada_johnson",
     "anafe": true,
-    "plazo": "30 días"
+    "plazo": "30 días",
+    "pileta_sku": "PILENKEL"
   },
   "expected": {
     "material_m2_approx": 2.93,
@@ -53,6 +54,14 @@
     ],
     "mo_items_must_not_have": [],
     "total_usd_gt": 1500,
-    "total_ars_gt": 600000
+    "total_ars_gt": 600000,
+    "requires_clarification": {
+      "reason": "material_no_en_catalogo",
+      "material_pedido": "Ivory Desert",
+      "no_cotizar_como": [
+        "MARMOL DESERT CREAM",
+        "PURASTONE PRIMA DESERT BLACK MATE 12MM"
+      ]
+    }
   }
 }
