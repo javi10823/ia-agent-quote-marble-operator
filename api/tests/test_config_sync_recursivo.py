@@ -93,3 +93,35 @@ async def test_el_arranque_agrega_la_clave_vigia_a_una_config_ya_cargada(db_engi
     cfg = json.loads(row[0]) if isinstance(row[0], str) else row[0]
     assert cfg["vigia"] == archivo["vigia"] and cfg["vigia"]["ambientes"]["cocina"]["m2_max"] == 8.0
     assert cfg["iva"]["multiplier"] == 1.21   # lo de la base no se pisa
+
+
+def test_la_lista_de_claves_que_sobreviven_se_completa_en_la_base():
+    """En producción la base ya tiene la lista vieja: una clave nueva del archivo tiene que llegar igual."""
+    db = {"contexto_por_ambiente": {"claves_que_sobreviven_al_calculo": ["plazo", "ambiente"]}}
+    archivo = {"contexto_por_ambiente": {"claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "borde_paso2_marcas"]}}
+    nuevas = agregar_claves_nuevas(db, archivo)
+    assert db["contexto_por_ambiente"]["claves_que_sobreviven_al_calculo"] == ["plazo", "ambiente", "borde_paso2_marcas"]
+    assert nuevas == ["contexto_por_ambiente.claves_que_sobreviven_al_calculo (+1)"]
+
+
+def test_completar_la_lista_no_saca_ni_duplica_nada():
+    db = {"contexto_por_ambiente": {"claves_que_sobreviven_al_calculo": ["ambiente", "propia_del_taller"]}}
+    archivo = {"contexto_por_ambiente": {"claves_que_sobreviven_al_calculo": ["ambiente", "plazo"]}}
+    agregar_claves_nuevas(db, archivo)
+    assert db["contexto_por_ambiente"]["claves_que_sobreviven_al_calculo"] == ["ambiente", "propia_del_taller", "plazo"]
+    assert agregar_claves_nuevas(db, archivo) == []  # idempotente
+
+
+def test_la_config_real_declara_la_lista_que_se_completa():
+    """Si alguien renombra la lista en config.json, la protección dejaría de aplicar sin avisar."""
+    import json
+    from pathlib import Path
+
+    from app.core.config_merge import LISTAS_QUE_SE_COMPLETAN
+
+    cfg = json.loads((Path(__file__).resolve().parents[1] / "catalog" / "config.json").read_text(encoding="utf-8"))
+    for ruta in LISTAS_QUE_SE_COMPLETAN:
+        nodo = cfg
+        for parte in ruta.split("."):
+            nodo = nodo[parte]
+        assert isinstance(nodo, list) and "borde_paso2_marcas" in nodo
