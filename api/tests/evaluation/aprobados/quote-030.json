@@ -1,0 +1,192 @@
+{
+ "id": "quote-030",
+ "fuente": {
+  "archivo": "api/examples/quote-030-juan-carlos-negro-brasil.md",
+  "lineas": "L6-L71"
+ },
+ "fecha": "23/03/2026",
+ "perfiles": [
+  "natural",
+  "sin_merma",
+  "anafe"
+ ],
+ "entrada": {
+  "client_name": "Juan Carlos",
+  "project": "Cocina",
+  "material": "Negro Brasil Extra",
+  "pieces": [
+   {
+    "description": "Mesada 1",
+    "largo": 2.41,
+    "prof": 0.6
+   },
+   {
+    "description": "Mesada 2",
+    "largo": 3.25,
+    "prof": 0.6
+   },
+   {
+    "description": "Regrueso M1",
+    "largo": 2.41,
+    "alto": 0.05
+   },
+   {
+    "description": "Regrueso costado M1",
+    "largo": 0.36,
+    "alto": 0.05
+   },
+   {
+    "description": "Regrueso M2",
+    "largo": 3.25,
+    "alto": 0.05
+   },
+   {
+    "description": "Regrueso costado M2",
+    "largo": 0.25,
+    "alto": 0.05
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_cliente",
+  "anafe": true,
+  "plazo": "30 días",
+  "regrueso": true,
+  "date": "23.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "23.03.2026",
+   "cita": "L9: - **Fecha:** 23/03/2026"
+  },
+  {
+   "campo": "regrueso",
+   "valor": true,
+   "cita": "L35: - Regrueso 5cm de alto — indicado en plano"
+  },
+  {
+   "campo": "pieces[2..5].description",
+   "valor": "Frentin→Regrueso",
+   "cita": "L35: - Regrueso 5cm de alto — indicado en plano | L77: 3. **Regrueso MO** → SKU REGRUESO × ml total — NUNCA FALDON ni CORTE45"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-granito-importado",
+   "item": {
+    "sku": "GRANITONEGROBRASIL",
+    "name": "GRANITO NEGRO BRASIL EXTRA",
+    "material_type": "granito",
+    "category": "piedra_natural",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 228
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 59768,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "ANAFE",
+    "name": "ANAFE",
+    "task": "ANAFE",
+    "price_ars": 39539,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "REGRUESO",
+    "name": "REGRUESO",
+    "task": "REGRUESO",
+    "price_ars": 15331,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 55170,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta x u",
+   "cantidad": 1,
+   "unitario": 59768,
+   "total": 59768
+  },
+  {
+   "tipo": "mo",
+   "clave": "anafe",
+   "sku": "ANAFE",
+   "descripcion": "Agujero anafe x u",
+   "cantidad": 1,
+   "unitario": 39539,
+   "total": 39539
+  },
+  {
+   "tipo": "mo",
+   "clave": "regrueso",
+   "sku": "REGRUESO",
+   "descripcion": "Mano de obra regrueso x ml",
+   "cantidad": 6.27,
+   "unitario": 15331,
+   "total": 96125
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación x m²",
+   "cantidad": 3.71,
+   "unitario": 55170,
+   "total": 204681
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete + toma de medidas Rosario x u",
+   "cantidad": 1,
+   "unitario": 52000,
+   "total": 52000
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 3.71,
+  "unitario": 275,
+  "total": 1020,
+  "sobrante": null,
+  "descuento": null
+ },
+ "total_ars": 452113,
+ "total_usd": 1020,
+ "excepciones": [],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

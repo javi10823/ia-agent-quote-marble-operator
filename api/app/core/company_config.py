@@ -117,6 +117,30 @@ def _numero(ruta: str, defecto: float, minimo: float, maximo: float) -> float:
         return defecto
 
 
+def divisor_descuento_edificio() -> float:
+    """Descuento de edificio: el unitario se DIVIDE por este número (1 + `discount.building_percentage`/100 → 1,18)."""
+    return 1 + _numero("discount.building_percentage", 18, 0.0, 90.0) / 100
+
+
+def precio_unitario_edificio(precio_unitario: float, currency: str) -> int:
+    """Unitario por m² con el descuento de edificio: precio c/IVA ÷ 1,18 (como los emitidos 019, 020, 023).
+
+    USD se trunca (floor) y ARS se redondea, igual que el precio c/IVA del catálogo. Se hace con Decimal para
+    que un entero exacto (118 ÷ 1,18 = 100) no caiga a 99 por el error del float."""
+    from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+
+    cociente = Decimal(str(precio_unitario)) / Decimal(str(divisor_descuento_edificio()))
+    modo = ROUND_FLOOR if (currency or "").upper() == "USD" else ROUND_HALF_UP
+    return int(cociente.quantize(Decimal("1"), rounding=modo))
+
+
+def fletes_edificio_por_defecto() -> int:
+    """Edificio: cantidad de viajes de flete por defecto (`building.fletes_por_defecto`, 4), sin depender de las piezas.
+
+    Decisión del dueño 18/12/2026: «conservador, 4 siempre; después el operador edita o agrega más»."""
+    return int(_numero("building.fletes_por_defecto", 4, 1, 50))
+
+
 def divisor_mano_de_obra_edificio() -> float:
     """Edificios: la mano de obra (menos el flete) se divide por este número (`building.divisor_mano_de_obra`, 1.05)."""
     return _numero("building.divisor_mano_de_obra", 1.05, 1.0, 1.5)

@@ -120,7 +120,7 @@ def sum_regrueso_pieces_m2(piece_details: list[dict] | None) -> float:
         if not is_regrueso_piece(p):
             continue
         try:
-            m2 = float(p.get("m2") or 0)
+            m2 = float(p.get("m2_exacto") if p.get("m2_exacto") is not None else (p.get("m2") or 0))
             qty = int(p.get("quantity") or 1)
             total += m2 * qty
         except (TypeError, ValueError):

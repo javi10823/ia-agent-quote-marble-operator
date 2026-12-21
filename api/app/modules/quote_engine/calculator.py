@@ -46,6 +46,8 @@ def _round_half_up(value: float, decimals: int = 2) -> float:
     """
     if value is None:
         return 0.0
+    if isinstance(value, Decimal):
+        return float(value.quantize(Decimal("1").scaleb(-decimals), rounding=ROUND_HALF_UP))
     quant = Decimal("1").scaleb(-decimals)  # ej: 0.01 para decimals=2
     return float(Decimal(str(value)).quantize(quant, rounding=ROUND_HALF_UP))
 
@@ -910,12 +912,15 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
     zócalo/frente y D'Angelo cotiza sin recalcular. El detail entry conserva
     `override=True` para que el renderer del PDF marque la fila con *.
 
-    Rounding policy (BUG-045):
-    - Per piece: NO rounding (sum raw values)
-    - Total: round to 2 decimals
-    - Display per piece: 4 decimals (for traceability only)
+    Política de redondeo (decisión del dueño, 18/12/2026):
+    - Por pieza: NO se redondea para cobrar. El total es la suma EXACTA de largo × prof × cantidad.
+    - Total: se redondea UNA vez a `redondeo.m2_total_decimales` decimales (config, 2), mitad hacia
+      arriba (Decimal ROUND_HALF_UP sobre la suma exacta; no el redondeo al par de Python):
+      39,475 → 39,48 como el taller.
+    - El m² por pieza de `piece_details["m2"]` va redondeado SOLO para mostrar; el valor exacto está en
+      `m2_exacto`. Material, colocación, merma y sobrante usan el total, nunca la suma de lo mostrado.
     """
-    total = 0.0
+    total = Decimal(0)  # suma exacta (Decimal sobre la repr del float: 1.31 × 0.5 = 0.655 justo)
     raw_details = []
     for p in pieces:
         largo = p.get("largo", 0)
@@ -951,20 +956,23 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
             or _desc_head.startswith("frentín")
             or _desc_head.startswith("frentin")
         )
-        # m² por pieza con half-up a 2 decimales (lo que el operador ve en la
-        # columna m²). Sumamos al total el valor ya redondeado para que el
-        # total coincida con la suma visual — antes total_m2 usaba los raw
-        # floats (1.5749...), generando inconsistencias entre display (5.34)
-        # y precio calculado (5.33 × USD → cobraba menos de lo mostrado).
+        # m² por pieza: el detalle muestra half-up a 2 decimales (solo display); el TOTAL suma el valor
+        # exacto. Decisión del dueño 18/12/2026 (antes se sumaba lo redondeado por pieza y el total
+        # se corría 0,01 m² respecto de los presupuestos emitidos).
         _cuenta_m2 = (not is_frentin_piece) or _faldon_suma_material()
         m2_piece_2d = _round_half_up(raw_m2, 2) if _cuenta_m2 else 0
+        if used_override:
+            _exacto = Decimal(str(raw_m2))
+        else:
+            _exacto = Decimal(str(largo)) * Decimal(str(dim2))
         if _cuenta_m2:
-            total += m2_piece_2d * qty_in  # respect input quantity
+            total += _exacto * qty_in  # respect input quantity
         raw_details.append({
             "description": p.get("description", ""),
             "largo": largo,
             "dim2": dim2,
-            "m2": m2_piece_2d,
+            "m2": m2_piece_2d,         # solo para mostrar (half-up a 2 decimales)
+            "m2_exacto": float(_exacto) if _cuenta_m2 else 0,
             "quantity": qty_in,        # preserve explicit qty
             "override": used_override, # renderer uses this to add '*' mark
             "_is_frentin": is_frentin_piece,
@@ -985,7 +993,8 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
         else:
             seen[key] = dict(d)
             details.append(seen[key])
-    return round(total, 2), details
+    _dec = int(cfg("redondeo.m2_total_decimales", 2))
+    return _round_half_up(total, _dec), details
 
 
 def list_pieces(pieces: list, is_edificio: bool = False) -> dict:
@@ -1121,8 +1130,15 @@ def build_deterministic_paso1(
     return "\n".join(lines)
 
 
-def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False) -> dict:
+def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False,
+                    familia: str | None = None) -> dict:
     """Calculate merma for synthetic materials.
+
+    `familia` es el `material_type` del catálogo de origen (p. ej. "purastone"). Si viene, manda sobre
+    el nombre: hay ítems del catálogo cuyo nombre no contiene la familia ("PURASTINE CREMA PISA",
+    "PURA STONE BLANCO CANA") y por nombre se trataban como piedra natural. Las familias sintéticas y
+    las de media placa / placa entera salen de la config (materials.*). Sin `familia` se decide por
+    nombre, como antes.
 
     Edificios NEVER apply merma — the operator handles piece cutting
     per tipología manually. Only residential quotes have merma logic.
@@ -1138,14 +1154,16 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Negro Brasil — nunca merma"}
 
     # Natural stone: no merma
-    is_synthetic = any(s in mat_lower for s in sinteticos())
+    fam = (familia or "").lower().strip()
+    clave = fam or mat_lower
+    is_synthetic = (fam in sinteticos()) if fam else any(s in mat_lower for s in sinteticos())
     if not is_synthetic:
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Piedra natural — sin merma"}
 
     # Get reference size
     _media = merma_media_placa()
     _placas = plate_sizes()
-    if mat_lower in _media or any(s in mat_lower for s in _media):
+    if clave in _media or any(s in clave for s in _media):
         plate_m2 = _placas.get("silestone", 4.20)
         m2_ref = plate_m2 / 2  # media placa
         ref_label = f"media placa ({m2_ref} m²)"
@@ -1156,7 +1174,7 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         # Find plate size for this material type
         plate_m2 = 4.20  # default
         for key, size in _placas.items():
-            if key in mat_lower:
+            if key in clave:
                 plate_m2 = size
                 break
         m2_ref = plate_m2  # placa entera
@@ -1652,7 +1670,8 @@ def calculate_quote(input_data: dict) -> dict:
         # del validator (ruidoso, no acá).
 
     # 3. Merma
-    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio)
+    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio,
+                            familia=mat_result.get("material_type"))
 
     # 4. Auto-apply architect discount if detected
     if input_data.get("_auto_architect_discount") and not discount_pct:
@@ -1674,15 +1693,32 @@ def calculate_quote(input_data: dict) -> dict:
         except (TypeError, ValueError):
             _otros_m2 = 0.0
         edificio_total_m2 = round(total_m2 + _otros_m2, 2)
-    if is_edificio and not discount_pct:
+    # Descuento de edificio (decisión del dueño 18/12/2026): se DIVIDE el unitario por 1,18 (como los
+    # presupuestos emitidos 019, 020 y 023), no se resta 18 % del total. Un `discount_pct` explícito igual al
+    # porcentaje de edificio, en una obra de edificio, es ese mismo descuento.
+    edificio_descuento = None
+    _bpct = cfg("discount.building_percentage", 18)
+    if is_edificio and discount_pct and float(discount_pct) == float(_bpct):
+        discount_pct = 0
+        edificio_total_m2 = edificio_total_m2 if edificio_total_m2 is not None else total_m2
+        _aplica_edificio = True
+    elif is_edificio and not discount_pct:
         _bmin = cfg("discount.building_min_m2_threshold", 15)
-        _bpct = cfg("discount.building_percentage", 18)
-        if edificio_total_m2 > _bmin:
-            discount_pct = _bpct
+        _aplica_edificio = edificio_total_m2 > _bmin
+        if _aplica_edificio:
             logging.info(
-                f"Applied auto edificio discount: {discount_pct}% "
+                f"Applied auto edificio discount: unitario ÷ {company_config.divisor_descuento_edificio()} "
                 f"(total de la obra {edificio_total_m2} m² > {_bmin})"
             )
+    else:
+        _aplica_edificio = False
+    if _aplica_edificio:
+        _unit_sin = price_unit
+        price_unit = company_config.precio_unitario_edificio(price_unit, currency)
+        edificio_descuento = {
+            "pct": _bpct, "divisor": company_config.divisor_descuento_edificio(),
+            "unitario_sin_descuento": _unit_sin, "unitario_con_descuento": price_unit,
+        }
 
     # 4c. Auto-apply cantidad discount (sub-PR 22.W · Regla 14 master).
     #
@@ -1692,7 +1728,7 @@ def calculate_quote(input_data: dict) -> dict:
     # > min_m2_threshold (default 6). USD → imported_percentage (5%),
     # ARS → national_percentage (8%). Mismo scope que arquitecto: solo
     # sobre material (NO mo, NO flete). Decisión Agos OPCIÓN A 12.06.
-    if not discount_pct:
+    if not discount_pct and not edificio_descuento:
         _qmin = cfg("discount.min_m2_threshold", 6)
         if total_m2 > _qmin:
             _qpct = (
@@ -1897,25 +1933,10 @@ def calculate_quote(input_data: dict) -> dict:
                 flete_qty = int(_operator_flete_qty)
                 logging.info(f"Flete override by operator: {flete_qty} fletes (no auto-calc)")
             elif is_edificio:
-                # Sum quantity per piece, not just len() — a DC-04 × 8 is 8 physical pieces, not 1.
-                # Also exclude zócalos (they travel with mesadas, not as separate pieces).
-                physical_pieces = [
-                    p for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
-                    if not any(kw in (p.get("description") or "").lower()
-                               for kw in ["faldón", "faldon", "frentín", "frentin", "zócalo", "zocalo"])
-                ]
-                num_pieces = sum(int(p.get("quantity", 1) or 1) for p in physical_pieces)
-                _per_trip = cfg("building.flete_mesadas_per_trip", 6)
-                flete_qty = math.ceil(num_pieces / _per_trip)
-                flete_qty = max(1, flete_qty)
-                # Sanity cap: very high values are usually a bug (double counting).
-                # Log a warning but don't silently correct — operator must see it.
-                if flete_qty > 20:
-                    logging.warning(
-                        f"[flete-sanity] Unusually high flete_qty={flete_qty} for {num_pieces} pieces. "
-                        f"Verify the input doesn't double-count quantities."
-                    )
-                logging.info(f"Edificio flete: {num_pieces} piezas físicas ÷ {_per_trip} = {flete_qty} fletes")
+                # Edificio: SIEMPRE los viajes por defecto de la config (4), no ceil(piezas/6). Es el piso
+                # conservador que decidió el dueño (18/12/2026); el operador lo edita con `flete_qty`.
+                flete_qty = company_config.fletes_edificio_por_defecto()
+                logging.info(f"Edificio flete: {flete_qty} viajes por defecto (config building.fletes_por_defecto)")
             else:
                 flete_qty = 1
             # PR #415 — propagar el flag price_includes_vat del catálogo
@@ -2083,7 +2104,7 @@ def calculate_quote(input_data: dict) -> dict:
     raw_labels = []
     has_m2_override = False
     for pd in piece_details:
-        if pd["m2"] > 0:
+        if pd.get("m2_exacto", pd["m2"]) > 0:
             desc_lower = (pd["description"] or "").lower().lstrip()
             # Pure zócalo pieces have descriptions that START with "zócalo"
             # (e.g. "Zócalo 1.50 × 0.05"). Pieces like "Mesada recta c/zócalo
@@ -2190,6 +2211,7 @@ def calculate_quote(input_data: dict) -> dict:
         "discount_pct": discount_pct,
         "discount_amount": discount_amount,
         **({"edificio_total_m2": edificio_total_m2} if edificio_total_m2 is not None else {}),
+        **({"edificio_descuento": edificio_descuento} if edificio_descuento else {}),
         "mo_discount_pct": mo_discount_pct,
         "mo_discount_amount": mo_discount_amount,
         "merma": merma,
@@ -2240,7 +2262,7 @@ def calculate_quote(input_data: dict) -> dict:
             "flete_qty": next((m["quantity"] for m in mo_items if "flete" in m["description"].lower()), 0),
             "flete_calculo": f"{next((m['quantity'] for m in mo_items if 'flete' in m['description'].lower()), 0)} fletes",
             "mo_dividido_1_05": True,
-            "descuento_18": discount_pct == 18,
+            "descuento_18": bool(edificio_descuento),
             "total_m2": total_m2,
             "pileta_qty": pileta_qty if pileta else 0,
             "frentin_ml": frentin_ml if frentin else 0,

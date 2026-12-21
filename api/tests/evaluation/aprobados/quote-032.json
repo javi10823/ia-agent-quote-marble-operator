@@ -1,0 +1,181 @@
+{
+ "id": "quote-032",
+ "fuente": {
+  "archivo": "api/examples/quote-032-grupo-madero-purastone-crema-pisa.md",
+  "lineas": "L6-L78"
+ },
+ "fecha": "25/03/2026",
+ "perfiles": [
+  "sintetico_con_merma",
+  "nombre_sin_familia"
+ ],
+ "entrada": {
+  "client_name": "Grupo Madero",
+  "project": "Baño",
+  "material": "Crema Pisa",
+  "pieces": [
+   {
+    "description": "Mesada",
+    "largo": 2.3,
+    "prof": 0.55
+   },
+   {
+    "description": "Zócalo trasero",
+    "largo": 2.3,
+    "alto": 0.1
+   },
+   {
+    "description": "Frentin frente",
+    "largo": 2.3,
+    "alto": 0.15
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_cliente",
+  "anafe": false,
+  "plazo": "20 a 30 días",
+  "pileta_qty": 3,
+  "inglete": true,
+  "date": "25.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "25.03.2026",
+   "cita": "L9: - **Fecha:** 25/03/2026"
+  },
+  {
+   "campo": "pileta_qty",
+   "valor": 3,
+   "cita": "L23: 1 mesada corrida con 3 piletas empotradas (rectángulos en planta = PEGADOPILETA × 3)"
+  },
+  {
+   "campo": "inglete",
+   "valor": true,
+   "cita": "L85: 5. **Frentin con corte 45** → FALDON × ml + CORTE45 × ml×2"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-purastone",
+   "item": {
+    "sku": "PURAPISA",
+    "name": "PURASTINE CREMA PISA",
+    "material_type": "purastone",
+    "category": "cuarzo",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 379.85
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 65147,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "FALDON",
+    "name": "FALDON",
+    "task": "FALDON",
+    "price_ars": 18558,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "CORTE45",
+    "name": "CORTE45",
+    "task": "CORTE45",
+    "price_ars": 7423,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 60135,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta x u",
+   "cantidad": 3,
+   "unitario": 65147,
+   "total": 195441
+  },
+  {
+   "tipo": "mo",
+   "clave": "armado frentín",
+   "sku": "FALDON",
+   "descripcion": "Mano de obra faldón recto x ml",
+   "cantidad": 2.3,
+   "unitario": 18558,
+   "total": 42683
+  },
+  {
+   "tipo": "mo",
+   "clave": "corte 45",
+   "sku": "CORTE45",
+   "descripcion": "Corte a 45 x ml",
+   "cantidad": 4.6,
+   "unitario": 7423,
+   "total": 34146
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación x m²",
+   "cantidad": 1.84,
+   "unitario": 60135,
+   "total": 110648
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete + toma de medidas Rosario x u",
+   "cantidad": 1,
+   "unitario": 52000,
+   "total": 52000
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 1.84,
+  "unitario": 459,
+  "total": 845,
+  "sobrante": {
+   "m2": 1.18,
+   "unitario": 459,
+   "total": 542
+  },
+  "descuento": null
+ },
+ "total_ars": 434918,
+ "total_usd": 1387,
+ "excepciones": [],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

@@ -1,0 +1,914 @@
+{
+  "iva": {
+    "multiplier": 1.21,
+    "percentage": 21
+  },
+  "delivery_days": {
+    "_comment": "Plazo de entrega desde toma de medidas. Se elige por tier según m² total.",
+    "default": 30,
+    "range_enabled": false,
+    "display": "30 dias desde la toma de medidas",
+    "tiers": [
+      {
+        "max_m2": 3,
+        "days": 20,
+        "display": "20 dias desde la toma de medidas"
+      },
+      {
+        "max_m2": 6,
+        "days": 30,
+        "display": "30 dias desde la toma de medidas"
+      },
+      {
+        "max_m2": 999,
+        "days": 40,
+        "display": "40 dias desde la toma de medidas"
+      }
+    ]
+  },
+  "discount": {
+    "imported_percentage": 5,
+    "national_percentage": 8,
+    "min_m2_threshold": 6,
+    "building_percentage": 18,
+    "building_min_m2_threshold": 15,
+    "operador_min_pct": 1,
+    "operador_max_pct": 50
+  },
+  "materials": {
+    "_comment": "Clasificacion de materiales por familia",
+    "fuzzy_min_similitud_por_palabra": 70,
+    "fuzzy_min_similitud_por_palabra_comment": "Cada palabra del material pedido (sin familia, espesor ni relleno) debe parecerse al menos a este puntaje (0-100) a alguna palabra del material encontrado; si no, no se cotiza y se pide confirmar. Evita que 'Ivory Desert' se resuelva como 'Desert Cream'.",
+    "sinteticos": [
+      "silestone",
+      "dekton",
+      "neolith",
+      "puraprima",
+      "purastone",
+      "laminatto"
+    ],
+    "sinterizados": [
+      "dekton",
+      "neolith",
+      "puraprima",
+      "laminatto"
+    ],
+    "merma_media_placa": [
+      "silestone"
+    ],
+    "merma_placa_entera": [
+      "purastone",
+      "puraprima",
+      "dekton",
+      "neolith",
+      "laminatto"
+    ],
+    "plate_material_map": {
+      "silestone": "estandar",
+      "purastone": "estandar",
+      "dekton": "especial",
+      "neolith": "especial",
+      "puraprima": "especial",
+      "laminatto": "especial"
+    }
+  },
+  "despiece_summary": {
+    "_comment": "Resumen del despiece (panel). severidad: bloqueante | revisar. preguntas_recomendadas: id -> valor recomendado. max_preguntas/max_dudas: tope visible. preguntas.<id>.modo: preguntar | asumir (no se pregunta, se usa la regla del taller y se lista en 'Asumí', texto en 'asumo') | contexto (dato del Paso 2: nunca se pregunta en el despiece; si falta, el Paso 2 no deja seguir). Editable desde /configuracion.",
+    "severidad": {
+      "medida_faltante": "bloqueante",
+      "descartado": "bloqueante",
+      "alto_por_defecto": "revisar",
+      "verificar": "revisar",
+      "ambiguedad": "revisar"
+    },
+    "preguntas_recomendadas": {
+      "isla_profundidad": "0.60"
+    },
+    "max_preguntas": 3,
+    "max_dudas": 3,
+    "preguntas": {
+      "isla_profundidad": {
+        "modo": "preguntar"
+      },
+      "isla_patas": {
+        "modo": "preguntar"
+      },
+      "material": {
+        "modo": "contexto"
+      },
+      "localidad": {
+        "modo": "contexto"
+      },
+      "anafe_count": {
+        "modo": "contexto"
+      },
+      "isla_presence": {
+        "modo": "preguntar"
+      },
+      "zocalos": {
+        "modo": "asumir",
+        "asumo": "zócalo solo donde el plano lo marca"
+      },
+      "alzada": {
+        "modo": "asumir",
+        "asumo": "sin alzada"
+      },
+      "frentin": {
+        "modo": "asumir",
+        "asumo": "sin frentín"
+      },
+      "regrueso": {
+        "modo": "asumir",
+        "asumo": "sin regrueso"
+      },
+      "colocacion": {
+        "modo": "contexto"
+      },
+      "isla_patas_alto": {
+        "modo": "asumir",
+        "asumo": "patas de 90 cm"
+      },
+      "pileta_simple_doble": {
+        "modo": "contexto"
+      }
+    }
+  },
+  "measurements": {
+    "default_depth": 0.6,
+    "default_zocalo_height": 0.05,
+    "default_alzada_height": 0.6,
+    "default_faldon_height": 0.05,
+    "default_pata_height": 0.9,
+    "regrueso_alto_m": 0.05,
+    "dos_tramos_desde_m": 3.0
+  },
+  "defaults": {
+    "_comment": "Defaults operativos editables desde /configuracion (sub-PR 22.2.a). Consumidos por context_analyzer + agent cuando el brief no especifica.",
+    "colocacion_particulares": true,
+    "forma_pago": "Contado",
+    "sin_pileta_cobra_agujero": true,
+    "localidad_por_defecto": "rosario"
+  },
+  "colocacion": {
+    "min_quantity": 1.0
+  },
+  "merma": {
+    "small_piece_threshold_m2": 1.0,
+    "fraccion_sobrante": 0.5
+  },
+  "plate_sizes": {
+    "estandar": {
+      "largo": 3.0,
+      "ancho": 1.4,
+      "m2": 4.2
+    },
+    "especial": {
+      "largo": 3.2,
+      "ancho": 1.6,
+      "m2": 5.12
+    }
+  },
+  "flete_frases": {
+    "_comment": "Frases del pedido que sacan el flete. Se editan en Configuración.",
+    "sin_flete": ["sin flete", "no necesita flete", "sin el flete", "sacar flete", "quitar flete", "remover flete", "eliminar flete", "sacar el flete", "quitar el flete", "ya no lleva flete"],
+    "retira_cliente": ["lo retiro", "retiro yo", "voy a buscar", "lo busco", "retira en fábrica", "retira en fabrica", "retiro en fábrica", "retiro en fabrica", "retiro en taller", "retiro en el taller", "retiro en la fábrica", "retiro en la fabrica", "retiro en marmolería", "retiro en marmoleria"]
+  },
+  "labor_skus": {
+    "_comment": "Códigos (SKU) de labor.json que usa el cálculo de mano de obra. «sinterizado» es el que se usa con Dekton/Neolith/Puraprima/Laminatto. Se editan en Configuración.",
+    "pegadopileta": {"normal": "PEGADOPILETA", "sinterizado": "PILETADEKTON/NEOLITH"},
+    "pileta_apoyo": {"normal": "AGUJEROAPOYO", "sinterizado": "PILETAAPOYODEKTON/NEO"},
+    "anafe": {"normal": "ANAFE", "sinterizado": "ANAFEDEKTON/NEOLITH"},
+    "colocacion": {"normal": "COLOCACION", "sinterizado": "COLOCACIONDEKTON/NEOLITH"},
+    "faldon": {"normal": "FALDON", "sinterizado": "FALDONDEKTON/NEOLITH"},
+    "corte45": {"normal": "CORTE45", "sinterizado": "CORTE45DEKTON/NEOLITH"},
+    "tomas": {"normal": "TOMAS", "sinterizado": "TOMASDEKTON/NEO"},
+    "pulido": {"normal": "PUL", "sinterizado": "PUL2"},
+    "regrueso": {"normal": "REGRUESO"},
+    "buna": {"normal": "MOLBUÑA"}
+  },
+  "redondeo": {
+    "_comment": "Redondeo del m². Decisión del dueño 18/12/2026: se suma el m² EXACTO de las piezas y se redondea solo el TOTAL, mitad hacia arriba (39,475 → 39,48). El m² por pieza que se ve en pantalla va redondeado solo para mostrar.",
+    "m2_total_decimales": 2
+  },
+  "building": {
+    "_comment": "Reglas para obras de edificio. fletes_por_defecto: viajes de flete que se cobran SIEMPRE en un edificio (decisión del dueño 18/12/2026: conservador, 4); el operador edita la cantidad o agrega fletes.",
+    "fletes_por_defecto": 4,
+    "divisor_mano_de_obra": 1.05
+  },
+  "company": {
+    "name": "D'ANGELO",
+    "subtitle": "MARMOLERIA",
+    "address": "SAN NICOLAS 1160",
+    "phone": "341-3082996",
+    "email": "marmoleriadangelo@gmail.com"
+  },
+  "conditions": {
+    "general": "*PRESUPUESTO SUJETO A VARIACION DE PRECIO\n*MATERIALES IMPORTADOS SEGUN COTIZACION DOLAR VENTA BANCO NACION AL MOMENTO DE LA CONFIRMACION\n*LA TOMA DE MEDIDAS NO PODRA SUPERAR LOS 30 DIAS DESDE LA CONFIRMACION, CASO CONTRARIO EL 20% RESTANTE SE ACTUALIZARA SEGUN INDICE LA CONSTRUCCION\n*PRESUPUESTO DEFINITIVO SEGUN MEDIDAS TOMADAS EN OBRA\n*LOS PRECIOS INCLUYEN IVA",
+    "payment": "*Materiales Importados: 80% seña, 20% restante contra entrega (cotizacion dolar venta BCO NACION).\n*Materiales Nacionales: 80% seña, 20% restante contra entrega.\nPago contado / transferencia / debito / credito / cheques 15 dias para importados y 30 dias para nacionales\nTARJETAS DE CREDITO CONSULTAR PLANES"
+  },
+  "ai_engine": {
+    "use_opus_for_plans": true,
+    "rotate_plan_images": false,
+    "max_examples": 1,
+    "dual_read_enabled": true,
+    "multi_crop_enabled": true,
+    "plan_rasterization_dpi": 300,
+    "use_opus_after_despiece": true,
+    "taller_rules_mode": "off",
+    "operator_negation_mode": "off"
+  },
+  "zone_aliases": {
+    "_comment": "sku: SKU en delivery-zones.json. pulido_extra: true si hay colocación cobra pulido de cantos (= flete/2). Zonas cercanas a Rosario: false.",
+    "rosario": {
+      "sku": "ENVIOROS",
+      "pulido_extra": false
+    },
+    "funes": {
+      "sku": "ENVFUNES",
+      "pulido_extra": false
+    },
+    "roldan": {
+      "sku": "FLETEROLD",
+      "pulido_extra": false
+    },
+    "perez": {
+      "sku": "ENVPEREZ",
+      "pulido_extra": true
+    },
+    "san lorenzo": {
+      "sku": "ENVSANLORENZO",
+      "pulido_extra": true
+    },
+    "villa gobernador galvez": {
+      "sku": "ENVVILLA",
+      "pulido_extra": true
+    },
+    "ibarlucea": {
+      "sku": "ENVIBAR",
+      "pulido_extra": true
+    },
+    "soldini": {
+      "sku": "ENVSOLDINI",
+      "pulido_extra": true
+    },
+    "ricardone": {
+      "sku": "ENVRICARDONE",
+      "pulido_extra": true
+    },
+    "san nicolas": {
+      "sku": "ENVSANNICO",
+      "pulido_extra": true
+    },
+    "alvear": {
+      "sku": "ENVALVEAR",
+      "pulido_extra": true
+    },
+    "arroyo seco": {
+      "sku": "ENVARROYO",
+      "pulido_extra": true
+    },
+    "galvez": {
+      "sku": "FLEGALVEZ",
+      "pulido_extra": true
+    },
+    "carcarana": {
+      "sku": "FLECARRERAS",
+      "pulido_extra": true
+    },
+    "andino": {
+      "sku": "FLETEAND",
+      "pulido_extra": true
+    },
+    "victoria": {
+      "sku": "ENVVICTORIA",
+      "pulido_extra": true
+    },
+    "san martin": {
+      "sku": "ENVSANMARTIN",
+      "pulido_extra": true
+    },
+    "puerto san martin": {
+      "sku": "ENVSANMARTIN",
+      "pulido_extra": true
+    },
+    "puerto gral san martin": {
+      "sku": "ENVSANMARTIN",
+      "pulido_extra": true
+    },
+    "pto san martin": {
+      "sku": "ENVSANMARTIN",
+      "pulido_extra": true
+    },
+    "general lagos": {
+      "sku": "ENVGRAL",
+      "pulido_extra": true
+    },
+    "hudsson": {
+      "sku": "ENVHUD",
+      "pulido_extra": true
+    },
+    "las parejas": {
+      "sku": "ENVLASPAREJAS",
+      "pulido_extra": true
+    },
+    "maciel": {
+      "sku": "ENVMACIEL",
+      "pulido_extra": true
+    },
+    "carmen": {
+      "sku": "ENVCARMEN",
+      "pulido_extra": true
+    },
+    "baigorria": {
+      "sku": "ENVBAI",
+      "pulido_extra": true
+    },
+    "bermudez": {
+      "sku": "ENVBER",
+      "pulido_extra": true
+    },
+    "salto grande": {
+      "sku": "ENVSALTOGDE",
+      "pulido_extra": true
+    },
+    "esther": {
+      "sku": "ENVESTHER",
+      "pulido_extra": true
+    },
+    "aldao": {
+      "sku": "ENVALDAO",
+      "pulido_extra": true
+    },
+    "piñero": {
+      "sku": "ENVPIÑERO",
+      "pulido_extra": true
+    },
+    "pinero": {
+      "sku": "ENVPIÑERO",
+      "pulido_extra": true
+    },
+    "cañada de gomez": {
+      "sku": "FLETE CAÑADA",
+      "pulido_extra": true
+    },
+    "cañada": {
+      "sku": "FLETE CAÑADA",
+      "pulido_extra": true
+    },
+    "canada de gomez": {
+      "sku": "FLETE CAÑADA",
+      "pulido_extra": true
+    }
+  },
+  "material_aliases": {
+    "granito new beige": "Marmol Sahara",
+    "new beige": "Marmol Sahara",
+    "cuarzo blanco norte": "Silestone Blanco Norte",
+    "blanco norte": "Silestone Blanco Norte",
+    "granito blanco ceara": "Granito Ceara",
+    "blanco ceara": "Granito Ceara",
+    "ceara": "Granito Ceara"
+  },
+  "condiciones_edificio": {
+    "_comment": "Template de Condiciones de Contratación que se genera como PDF aparte para cada presupuesto de edificio. Variables: {cliente}, {obra}, {fecha}, {plazo}. Editable desde el panel de Configuración.",
+    "title": "CONDICIONES CONTRATACIÓN MARMOLERIA",
+    "header_line": "Cliente: {cliente} - {obra} - {fecha}",
+    "items": [
+      "El presupuesto enviado es estimativo según medidas de planos. El presupuesto definitivo se ajustará según medidas relevadas en obra.",
+      "Plazo de entrega estimado {plazo}. Se realizan entregas parciales cada 15/20 días por certificación.",
+      "Por ser el granito un material de la naturaleza las partidas pueden venir con vetas, tonalidades o variaciones propias del material.",
+      "En cada una de las entregas se deberá firmar un remito con detalle de dicha entrega. Este será controlado por parte del cliente y una vez firmado conformidad no se aceptarán reclamos de piezas faltantes o rotura de material.",
+      "Condiciones de pago material y mano de obra: El presupuesto se seña con el 80% de acopio, pago contado o cheques 0-15-30. El 20% contra certificación de entrega 0-15-30.",
+      "Material presupuestado calidad EXTRA - 20MM ESPESOR.",
+      "LAS MESADAS SE DEJAN EN PIE DE OBRA.",
+      "NO INCLUYE COLOCACIÓN DE MESADAS.",
+      "NO INCLUYE PILETAS."
+    ],
+    "default_plazo": "60 DIAS HÁBILES DESDE LA TOMA DE MEDIDAS EN OBRA"
+  },
+  "contexto": {
+    "_comment": "Datos del Paso 2 (contexto) que el presupuesto necesita. obligatorio=true bloquea el paso hasta completarlo; si no es obligatorio y tiene default/default_clave, cuenta como completo y se muestra como 'regla del taller'. validar: catalogo (material) | zona_flete (localidad). Editable desde /configuracion. bloqueo_activo: si es true, el chat también rechaza [CONTEXT_CONFIRMED] sin todos los datos (se activa cuando el formulario ya muestra los faltantes).",
+    "campos": {
+      "client_name": {
+        "etiqueta": "Cliente",
+        "obligatorio": true
+      },
+      "project": {
+        "etiqueta": "Obra",
+        "obligatorio": true
+      },
+      "material": {
+        "etiqueta": "Material",
+        "obligatorio": true,
+        "validar": "catalogo"
+      },
+      "localidad": {
+        "etiqueta": "Localidad",
+        "obligatorio": true,
+        "validar": "zona_flete"
+      },
+      "anafe": {
+        "etiqueta": "Anafe",
+        "obligatorio": true
+      },
+      "pileta": {
+        "etiqueta": "Pileta",
+        "obligatorio": true
+      },
+      "zocalo": {
+        "etiqueta": "Zócalo",
+        "obligatorio": true
+      },
+      "colocacion": {
+        "etiqueta": "Colocación",
+        "obligatorio": false,
+        "default_clave": "defaults.colocacion_particulares"
+      },
+      "plazo": {
+        "etiqueta": "Plazo de entrega",
+        "obligatorio": false,
+        "default_clave": "delivery_days.display"
+      },
+      "forma_pago": {
+        "etiqueta": "Forma de pago",
+        "obligatorio": false,
+        "default_clave": "defaults.forma_pago"
+      },
+      "tipo_obra": {
+        "etiqueta": "Tipo de obra",
+        "obligatorio": false,
+        "default": "particular"
+      }
+    },
+    "bloqueo_activo": false,
+    "ambientes": {
+      "cocina": {
+        "etiqueta": "Cocina",
+        "sinonimos": [
+          "cocina",
+          "isla",
+          "barra",
+          "desayunador"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo",
+          "anafe"
+        ]
+      },
+      "bano": {
+        "etiqueta": "Baño",
+        "sinonimos": [
+          "baño",
+          "bano",
+          "vanitory",
+          "toilette",
+          "toilet"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      },
+      "lavadero": {
+        "etiqueta": "Lavadero",
+        "sinonimos": [
+          "lavadero"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      },
+      "quincho": {
+        "etiqueta": "Quincho",
+        "sinonimos": [
+          "quincho",
+          "parrilla",
+          "asador"
+        ],
+        "servicios": [
+          "pileta",
+          "zocalo",
+          "anafe"
+        ]
+      },
+      "_otro": {
+        "etiqueta": "Otro",
+        "servicios": [
+          "pileta",
+          "zocalo"
+        ]
+      }
+    },
+    "por_ambiente_desde": 2,
+    "zocalo_excluye_piezas": [
+      "isla",
+      "pata"
+    ],
+    "borde_excluye_piezas": [
+      "pata",
+      "patas"
+    ],
+    "parser_pares_no_pieza": [
+      "bacha",
+      "pileta",
+      "johnson",
+      "anafe",
+      "hornalla"
+    ],
+    "parser_recorte_max_m": 0.9,
+    "pileta_qty_max": 4
+  },
+  "material_vocabulario": {
+    "_nota": "Palabras que se leen del nombre del material (y del pedido del operador) para deducir color y textura. Editable.",
+    "colores": {
+      "blanco": [
+        "blanco",
+        "blanca",
+        "blancos",
+        "blancas",
+        "bianco",
+        "white",
+        "artic",
+        "arctic",
+        "nube",
+        "cana",
+        "paloma",
+        "statuario",
+        "statuarietto",
+        "estatuario",
+        "estaturio",
+        "carrara",
+        "calacatta",
+        "onix white",
+        "alphinus white",
+        "luxe",
+        "norte",
+        "arabescato"
+      ],
+      "negro": [
+        "negro",
+        "negra",
+        "negros",
+        "negras",
+        "nero",
+        "black",
+        "absolute",
+        "absoluto",
+        "ebony",
+        "preto",
+        "marquina",
+        "cosmik",
+        "cosmic",
+        "extreme",
+        "basaltina",
+        "betun"
+      ],
+      "gris": [
+        "gris",
+        "grises",
+        "grey",
+        "gray",
+        "grigio",
+        "graphito",
+        "grafito",
+        "cemento",
+        "cement",
+        "concrete",
+        "expo",
+        "marengo",
+        "perla",
+        "topo",
+        "fosil",
+        "greyge",
+        "charcoal",
+        "basalt",
+        "iron grey",
+        "pietra di piombo",
+        "zen",
+        "ash",
+        "antracite",
+        "silver"
+      ],
+      "beige": [
+        "beige",
+        "crema",
+        "cream",
+        "marfil",
+        "sand",
+        "limestone",
+        "lime stone",
+        "arena",
+        "desert",
+        "palomino",
+        "sahara",
+        "taj",
+        "botticcino",
+        "travertino",
+        "pietra di osso",
+        "osso",
+        "ariena"
+      ],
+      "marron": [
+        "marron",
+        "brown",
+        "cofee",
+        "coffee",
+        "coco",
+        "bosque",
+        "emperador",
+        "bronze",
+        "barro",
+        "tabaco",
+        "olive brown"
+      ],
+      "verde": [
+        "verde",
+        "green",
+        "ubatuba",
+        "emerald",
+        "selva",
+        "oriental"
+      ],
+      "azul": [
+        "azul",
+        "blue",
+        "labrador",
+        "labradorita",
+        "roma blue",
+        "volga"
+      ],
+      "rosa": [
+        "rosa",
+        "lilas",
+        "rose"
+      ],
+      "rojo": [
+        "rojo",
+        "rosso",
+        "flame",
+        "bohemia"
+      ],
+      "amarillo": [
+        "amarillo",
+        "giallo",
+        "gold",
+        "dorado",
+        "ora",
+        "oragold",
+        "amber"
+      ]
+    },
+    "texturas": {
+      "liso": [
+        "liso",
+        "lisa",
+        "lisos",
+        "lisas",
+        "uniforme",
+        "unicolor",
+        "sin veta",
+        "sin vetas",
+        "plano"
+      ],
+      "veteado": [
+        "veteado",
+        "veteada",
+        "veteados",
+        "veteadas",
+        "veta",
+        "vetas",
+        "vena",
+        "marmolado",
+        "marmolada",
+        "venatino",
+        "calacatta",
+        "carrara",
+        "statuario",
+        "statuarietto",
+        "estatuario",
+        "estaturio",
+        "arabescato",
+        "marquina",
+        "travertino",
+        "onix",
+        "brescia",
+        "imperiale",
+        "perlado",
+        "macchia",
+        "himalaya",
+        "deep river",
+        "camouflage",
+        "emperador",
+        "vein"
+      ],
+      "granulado": [
+        "granulado",
+        "granulada",
+        "moteado",
+        "moteada",
+        "puntitos",
+        "brillitos",
+        "punteado",
+        "glitter",
+        "cosmik",
+        "cosmic",
+        "terrazo",
+        "terrazzo"
+      ]
+    },
+    "familias_granulado": [
+      "granito"
+    ],
+    "familias_lisas_si_nombre_simple": [
+      "silestone",
+      "purastone",
+      "puraprima",
+      "neolith",
+      "dekton",
+      "laminatto"
+    ],
+    "descripcion": {
+      "_nota": "Palabras con las que el operador DESCRIBE un material sin nombrarlo («dos blancos lisos»). Más acotado que `colores`/`texturas`, que sirven para deducir del nombre.",
+      "colores": {
+        "blanco": [
+          "blanco",
+          "blanca",
+          "blancos",
+          "blancas",
+          "bianco",
+          "white"
+        ],
+        "negro": [
+          "negro",
+          "negra",
+          "negros",
+          "negras",
+          "nero",
+          "black"
+        ],
+        "gris": [
+          "gris",
+          "grises",
+          "grey",
+          "gray",
+          "grigio"
+        ],
+        "beige": [
+          "beige",
+          "crema",
+          "cream"
+        ],
+        "marron": [
+          "marron",
+          "marrones",
+          "brown"
+        ],
+        "verde": [
+          "verde",
+          "verdes",
+          "green"
+        ],
+        "azul": [
+          "azul",
+          "azules",
+          "blue"
+        ],
+        "rosa": [
+          "rosa",
+          "rosas"
+        ],
+        "rojo": [
+          "rojo",
+          "rojos"
+        ],
+        "amarillo": [
+          "amarillo",
+          "amarillos",
+          "dorado",
+          "dorados"
+        ]
+      },
+      "texturas": {
+        "liso": [
+          "liso",
+          "lisa",
+          "lisos",
+          "lisas",
+          "uniforme",
+          "unicolor"
+        ],
+        "veteado": [
+          "veteado",
+          "veteada",
+          "veteados",
+          "veteadas",
+          "veta",
+          "vetas",
+          "vena",
+          "marmolado",
+          "marmolada"
+        ],
+        "granulado": [
+          "granulado",
+          "granulada",
+          "moteado",
+          "moteada",
+          "punteado",
+          "puntitos",
+          "brillitos"
+        ]
+      },
+      "ignorar": [
+        "dos",
+        "tres",
+        "cuatro",
+        "uno",
+        "una",
+        "otro",
+        "otra",
+        "otros",
+        "otras",
+        "algun",
+        "alguno",
+        "alguna",
+        "cuarzo",
+        "piedra",
+        "color",
+        "colores",
+        "tipo",
+        "material",
+        "materiales",
+        "mas",
+        "distinto",
+        "distintos"
+      ]
+    }
+  },
+  "ambientes_extra": {
+    "isla": {
+      "etiqueta": "Isla",
+      "sinonimos": [
+        "isla"
+      ],
+      "servicios": [
+        "pileta",
+        "anafe"
+      ]
+    }
+  },
+  "contexto_por_ambiente": {
+    "_comment": "Paso 2 por ambiente. vista_por_ambientes: llave de la pantalla nueva (activada: todo pedido nuevo se crea con su ambiente; los que ya existen sin ambiente siguen con la de siempre). ambiente_por_defecto: ambiente de un pedido que no nombra ninguno. obra_por_defecto: plantilla cuando el brief no trae «Obra:». numeros_opciones: «dos opciones de mármol» → cuántos presupuestos. conectores_ambiente: signos y palabras que separan un ambiente del siguiente en un pedido escrito de corrido («cocina …, isla … y vanitory …»). frases_mismo_material: «isla igual», «lo mismo»: el renglón sin material hereda el de arriba. conectores_finales_material: palabras que no pueden quedar al final del nombre de un material («granito negro boreal y»). frases_referencia: «mismo material que la cocina»: el renglón va con el ambiente que nombra. dudas: etiqueta y opciones de cada pregunta. opciones_por_ambiente: opciones que se quitan en un ambiente. borde_en: ambientes donde se pregunta frentín/regrueso/faldón. borde_efectos: qué marca del cálculo (frentin/regrueso) activa cada opción de borde.",
+    "vista_por_ambientes": true,
+    "ambiente_por_defecto": "cocina",
+    "obra_por_defecto": "{cliente} - {localidad}",
+    "numeros_opciones": {"dos": 2, "2": 2, "tres": 3, "3": 3, "cuatro": 4, "4": 4},
+    "conectores_ambiente": [",", ";", ".", "y", "e"],
+    "conectores_finales_material": ["y", "e", "o", "en", "de", "con"],
+    "frases_referencia": ["mismo material", "mismo color", "lo mismo", "igual", "idéntico", "idéntica", "identico", "identica"],
+    "frases_mismo_material": ["mismo material", "mismo color", "el mismo", "lo mismo", "igual", "idéntico", "idéntica", "identico", "identica"],
+    "dudas": {
+      "pileta": {"etiqueta": "Pileta", "opciones": ["Empotrada", "De apoyo", "Integrada", "No lleva"]},
+      "zocalo": {"etiqueta": "Zócalo", "opciones": ["No lleva", "Sí, 5 cm", "Sí, 7 cm", "Sí, 10 cm"]},
+      "anafe": {"etiqueta": "Anafe", "opciones": ["Sí", "No"]},
+      "borde": {"etiqueta": "Borde", "opciones": ["No lleva", "Frentín", "Regrueso", "Faldón"]}
+    },
+    "opciones_por_ambiente": {},
+    "borde_en": ["cocina", "isla"],
+    "borde_efectos": {"Frentín": "frentin", "Faldón": "frentin", "Regrueso": "regrueso"},
+    "max_materiales_por_ambiente": 6,
+    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente", "borde_paso2_marcas"]
+  },
+  "flete": {
+    "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",
+    "fraccion_pulido_extra": 0.5
+  },
+  "vigia": {
+    "activo": true,
+    "ambientes": {
+      "cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5},
+      "bano": {"m2_min": 0.2, "m2_max": 2.5, "largo_max": 2.2},
+      "lavadero": {"m2_min": 0.3, "m2_max": 2.5, "largo_max": 2.5},
+      "quincho": {"m2_min": 0.5, "m2_max": 6.0, "largo_max": 4.5},
+      "isla": {"m2_min": 0.8, "m2_max": 4.0, "largo_max": 3.5}
+    },
+    "profundidad_min": 0.2,
+    "profundidad_max": 1.4,
+    "sin_control_profundidad": ["alzada", "frentin", "frentín", "faldon", "faldón", "pata", "zocalo", "zócalo", "regrueso"],
+    "placa_natural_largo": 2.9,
+    "placa_natural_ancho": 1.7,
+    "tolerancia_precio_pct": 15
+  },
+  "datos_ia": {
+    "min_libre_mb": 500
+  },
+  "modelo_propio": {
+    "casos_minimos": 400,
+    "meses_estancado": 3,
+    "mejora_minima_pp": 2,
+    "casos_min_por_mes": 20,
+    "costo_hosting_mensual_usd": 300,
+    "factor_costo": 1.5
+  }
+}

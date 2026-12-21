@@ -1,0 +1,151 @@
+{
+ "id": "quote-023",
+ "fuente": {
+  "archivo": "api/examples/quote-023-werk34-blanco-paloma-edificio.md",
+  "lineas": "L6-L51"
+ },
+ "fecha": "14/03/2026",
+ "perfiles": [
+  "edificio",
+  "sintetico_sin_merma"
+ ],
+ "entrada": {
+  "client_name": "WERK",
+  "project": "Werk 34 Baños",
+  "material": "Blanco Paloma",
+  "pieces": [
+   {
+    "description": "MB1 mesada",
+    "largo": 1.31,
+    "prof": 0.5,
+    "quantity": 24
+   },
+   {
+    "description": "MB1 zócalo",
+    "largo": 1.31,
+    "alto": 0.14,
+    "quantity": 24
+   },
+   {
+    "description": "MB2 mesada",
+    "largo": 1.26,
+    "prof": 0.5,
+    "quantity": 24
+   },
+   {
+    "description": "MB2 zócalo",
+    "largo": 1.26,
+    "alto": 0.14,
+    "quantity": 24
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": false,
+  "pileta": "empotrada_cliente",
+  "anafe": false,
+  "plazo": "A convenir",
+  "is_edificio": true,
+  "pileta_qty": 48,
+  "flete_qty": 5,
+  "date": "14.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "14.03.2026",
+   "cita": "L9: - **Fecha:** 14/03/2026"
+  },
+  {
+   "campo": "is_edificio",
+   "valor": true,
+   "cita": "L4: **EDIFICIO** — baños, Purastone Blanco Paloma USD, pileta bajo mesada Ferrum Cadria (trae cliente), zócalos solo atrás"
+  },
+  {
+   "campo": "pieces",
+   "valor": "MB1/MB2 mesada y zócalo ×24",
+   "cita": "L31: | MB1 mesada | 1.31×0.50 | ×24 | 15.72 | | L39: | MB2 zócalo atrás | 1.26×0.14 | ×24 | 4.2336 |"
+  },
+  {
+   "campo": "pileta_qty",
+   "valor": 48,
+   "cita": "L47: | Agujero y pegado de pileta | PEGADOPILETA | 48 | $56.922 | $2.732.256 |"
+  },
+  {
+   "campo": "flete_qty",
+   "valor": 5,
+   "cita": "L55: - ceil(48/6) = 8 viajes teóricos → operador ajustó a **5** (entran más por viaje)"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-purastone",
+   "item": {
+    "sku": "PALOMA",
+    "name": "PURASTONE BLANCO PALOMA - 20MM",
+    "material_type": "purastone",
+    "category": "cuarzo",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 337.17
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 59768,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta",
+   "cantidad": 48,
+   "unitario": 56922,
+   "total": 2732256
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete Rosario + toma de medidas",
+   "cantidad": 5,
+   "unitario": 52000,
+   "total": 260000
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 39.48,
+  "unitario": 344,
+  "total": 13581,
+  "sobrante": null,
+  "descuento": null
+ },
+ "total_ars": 2992256,
+ "total_usd": 13581,
+ "excepciones": [],
+ "notas": [
+  "PEGADOPILETA 59.768 (pre ÷1,05) no figura en el .md de 023; se toma del 021, emitido el mismo día (14/03/2026): L61: | Agujero y pegado de pileta | PEGADOPILETA | 2 | $59.768 | $119.536 |"
+ ],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

@@ -176,7 +176,8 @@ class TestBug038NegroBrasilMerma:
 # Estos tests ahora validan la regla invertida.
 
 class TestM2SumOfDisplayedValues:
-    """El total debe coincidir con la suma visual de la columna m² (display)."""
+    """Regla del dueño (18/12/2026): el total es la suma EXACTA redondeada una vez; la columna m² por pieza
+    es solo para mostrar y su suma puede diferir del total en unos centésimos."""
 
     def test_total_equals_sum_of_rounded_pieces(self):
         pieces = [
@@ -186,10 +187,10 @@ class TestM2SumOfDisplayedValues:
             {"description": "Zócalo", "largo": 2.01, "alto": 0.06},
         ]
         m2, details = calculate_m2(pieces)
-        # Cada pieza half-up a 2 dec: 1.86 + 0.70 + 1.21 + 0.12 = 3.89
-        assert m2 == 3.89, f"Expected 3.89 (sum of display values) but got {m2}"
+        # Exacto: 1.86 + 0.696 + 1.2078 + 0.1206 = 3.8844 → 3.88 (no 3.89 sumando lo redondeado)
+        assert m2 == 3.88, f"Expected 3.88 (suma exacta) but got {m2}"
 
-    def test_sum_of_displays_equals_total(self):
+    def test_el_total_no_es_la_suma_de_lo_mostrado(self):
         pieces = [
             {"description": "Mesada principal", "largo": 3.00, "prof": 0.62},
             {"description": "Mesada secundaria", "largo": 1.16, "prof": 0.60},
@@ -198,8 +199,7 @@ class TestM2SumOfDisplayedValues:
         ]
         m2, details = calculate_m2(pieces)
         sum_of_displayed = round(sum(d["m2"] for d in details), 2)
-        assert m2 == sum_of_displayed, \
-            f"Total ({m2}) debe coincidir con la suma de la columna ({sum_of_displayed})"
+        assert sum_of_displayed == 3.89 and m2 == 3.88  # el display redondeado suma 3,89; el cobro sale de 3,88
 
 
 class TestBug045AnafeSinEvidencia:

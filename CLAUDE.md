@@ -162,11 +162,13 @@ El agente lee `CONTEXT.md` y todos los archivos de `rules/` al inicio de cada co
 - **Merma:** solo sintéticos (Silestone, Dekton, Neolith, Puraprima, Purastone, Laminatto)
 - **Johnson:** siempre PEGADOPILETA (empotrada)
 - **PEGADOPILETA:** 1 por pileta, no por mesada
+- **m²:** se suma el m² EXACTO de las piezas y se redondea solo el TOTAL a 2 decimales, mitad hacia arriba (39,475 → 39,48); el m² por pieza mostrado es solo display
+- **Colocación:** sobre el m² TOTAL con zócalos (el 021 emitido cobró solo mesadas: excepción documentada)
 - **Zócalos:** ml real de cada lado, default 5cm
 - **TOTAL USD/ARS:** misma fila que primera pieza del primer sector
 - **Forma de pago:** siempre "Contado"
 - **Descuento arquitecta:** 5% sobre material importado
-- **Edificios:** sin colocación, MO ÷1.05, flete ceil(piezas/6)
+- **Edificios:** sin colocación, MO ÷1.05, flete 4 por defecto (config `building.fletes_por_defecto`; el operador edita), descuento = precio ÷1,18 por m² si total >15 m²
 
 Ver `api/CONTEXT.md` y `api/rules/` para el detalle completo.
 

@@ -149,8 +149,8 @@ class TestCantidadPrecedencia:
         q["colocacion"] = False  # guardrail edificio fuerza esto
         result = calculate_quote(q)
         assert result.get("ok") is True
-        assert result["discount_pct"] == 18, (
-            f"Edificio 20m² debe dar 18%, got {result['discount_pct']}"
+        assert bool(result.get("edificio_descuento")), (
+            f"Edificio 20m² debe llevar el descuento de edificio (÷1,18), got {result.get('edificio_descuento')}"
         )
 
     def test_cantidad_pierde_vs_manual(self):
