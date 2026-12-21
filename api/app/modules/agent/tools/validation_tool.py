@@ -37,6 +37,19 @@ class ValidationResult:
 # ── Public entry point ──────────────────────────────────────────────────────
 
 
+def errores_que_bloquean_emision(qdata: dict | None) -> list[str]:
+    """Errores comerciales críticos que impiden emitir. LA compuerta: la usan todas las vías (validar, generar,
+    regenerar, enviar, y la herramienta del chat). Con `emision.bloqueo_por_errores_activo` apagado no bloquea:
+    registra los errores en el log (`[emision-sombra]`) y devuelve vacío."""
+    if not qdata:
+        return []
+    errores = list(validate_despiece(dict(qdata)).errors)
+    if errores and not _cfg("emision.bloqueo_por_errores_activo", True):
+        logging.warning("[emision-sombra] bloqueo apagado en la config; se habría frenado por: %s", errores)
+        return []
+    return errores
+
+
 def validate_despiece(qdata: dict) -> ValidationResult:
     """Run all sub-validators on a calculate_quote result dict."""
     all_errors: list[str] = []

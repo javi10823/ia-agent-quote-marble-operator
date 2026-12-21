@@ -26,7 +26,7 @@ def _config_viva(monkeypatch, cfg):
 def test_los_campos_del_paso2_tienen_su_seccion_y_el_valor_de_siempre(monkeypatch):
     _config_viva(monkeypatch, {})   # sin config: lo que lee el Paso 2 es el respaldo
     nuevos = [c for c in CAMPOS if c.seccion == "paso2"]
-    assert len(nuevos) == 26 and "paso2" in {s.id for s in SECCIONES}
+    assert len(nuevos) == 27 and "paso2" in {s.id for s in SECCIONES}
     assert cr.por_ambiente_desde() == POR_RUTA["contexto.por_ambiente_desde"].defecto == 2
     assert cr.zocalo_excluye_piezas() == POR_RUTA["contexto.zocalo_excluye_piezas"].defecto == ["isla", "pata"]
     for campo in ("anafe", "pileta", "zocalo"):

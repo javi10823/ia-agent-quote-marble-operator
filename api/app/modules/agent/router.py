@@ -81,11 +81,9 @@ VALID_TRANSITIONS: dict[str, set[str]] = {
 
 def _errores_para_emitir(bd: dict | None) -> list[str]:
     """Errores comerciales críticos del desglose guardado. Con alguno, no se emite (el borrador sigue guardado)."""
-    if not bd:
-        return []
-    from app.modules.agent.tools.validation_tool import validate_despiece
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    return list(validate_despiece(dict(bd)).errors)
+    return errores_que_bloquean_emision(bd)
 
 
 # ── AUTHENTICATED FILE SERVING ───────────────────────────────────────────────
@@ -3283,13 +3281,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # Mismas guardas que el camino del chat: un presupuesto con errores de validación
     # (m² que no cierran, totales inconsistentes) no se genera. Antes este botón no validaba
     # y salía un PDF con un error abierto (revisión Opus 01/12).
-    from app.modules.agent.tools.validation_tool import validate_despiece
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    _deep = validate_despiece(doc_data)
-    if _deep.errors:
+    _deep_errores = errores_que_bloquean_emision(doc_data)
+    if _deep_errores:
         raise HTTPException(
             status_code=422,
-            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep.errors),
+            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep_errores),
         )
 
     # Generate PDF + Excel

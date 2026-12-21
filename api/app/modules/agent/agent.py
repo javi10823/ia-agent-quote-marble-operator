@@ -6724,9 +6724,11 @@ class AgentService:
                         # PR 2 — la emisión se valida contra lo GUARDADO, no contra lo que mandó el modelo:
                         # un error comercial crítico (1 ml por defecto, pieza sin medida, servicio perdido,
                         # cálculo viejo) impide emitir; el borrador queda guardado igual.
-                        _crit = validate_despiece(db_bd)
-                        if _crit.errors:
-                            _lista = "\n".join(f"❌ {e}" for e in _crit.errors)
+                        from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+                        _crit_errores = errores_que_bloquean_emision(db_bd)
+                        if _crit_errores:
+                            _lista = "\n".join(f"❌ {e}" for e in _crit_errores)
                             return {
                                 "ok": False,
                                 "error": (
