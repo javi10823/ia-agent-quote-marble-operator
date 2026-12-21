@@ -743,11 +743,41 @@ async def parse_brief_to_card(notes: str, material: str, project: str = "") -> d
     # lo que el texto respalda; lo demás queda como «falta la medida».
     parsed = respaldar_piezas(parsed, notes)
     if not parsed["pieces"]:
-        return None
+        # H6: el texto trae medidas pero el respaldo descartó TODAS las piezas del modelo. Devolver None dejaba seguir «sin
+        # tarjeta» (el agente clásico calculaba con la lectura del modelo, sin anclar a nada). Ahora queda una tarjeta sin
+        # tramos con esas piezas en «falta la medida»: el Paso 2 las pide y el validador frena la emisión.
+        # Solo si el texto trae una medida de PIEZA (un par «A x B» o un largo suelto): un texto con apenas «zócalo de 10 cm»
+        # o un recorte de bacha no tiene medida de mesada y sigue como antes (None).
+        return _card_sin_respaldo(parsed.get("_sin_respaldo") or []) if _texto_trae_medida_de_pieza(notes) else None
     card = parsed_pieces_to_card(parsed, material)
     if card:
         _pedir_medida_de(card, parsed.get("_sin_respaldo") or [])
     return card
+
+
+def _texto_trae_medida_de_pieza(notes: str) -> bool:
+    """¿El texto trae una medida de pieza: un par «A x B», o un largo suelto de al menos `contexto.parser_largo_min_pieza_m`
+    (0,5 m por defecto; un alto de zócalo o el lado de un recorte son menores)?"""
+    from app.modules.quote_engine.brief_measures import brief_medidas
+
+    pares, sueltas = brief_medidas(notes, _excluye_contexto(), _recorte_max_m())
+    minimo = _cfg("contexto.parser_largo_min_pieza_m", 0.5)
+    minimo = float(minimo) if isinstance(minimo, (int, float)) and not isinstance(minimo, bool) and minimo > 0 else 0.5
+    return bool(pares) or any(x >= minimo for x in sueltas)
+
+
+def _card_sin_respaldo(nombres: list[str]) -> dict | None:
+    """Tarjeta sin medidas para piezas que el modelo leyó y el texto no respalda (`None` si no hubo ninguna)."""
+    if not nombres:
+        return None
+    card = {
+        "source": "TEXT", "view_type": "texto", "sectores": [], "sin_medida": [], "ambiguedades": [],
+        "m2_warning": "No se pudo respaldar la medida con lo que escribiste: " + ", ".join(nombres) + ". Cargala en el Paso 2.",
+        "requires_human_review": False, "otros_materiales": [], "material_principal": None, "conflict_fields": [], "_retry": True,
+    }
+    _pedir_medida_de(card, nombres)
+    card["sin_medida"] = list(dict.fromkeys(nombres))
+    return card if card["sectores"] else None
 
 
 def _pedir_medida_de(card: dict, nombres: list[str]) -> None:

@@ -98,24 +98,23 @@ async def test_control_modelo_lee_bien(client, db_session, db_engine, mundo, mon
     assert o["tarjeta_creada"] and o["permite_emitir"]
 
 
+# H6 CERRADO (fix/h6-sin-tarjeta): el respaldo que descarta todo ahora deja una tarjeta «falta la medida» y la emisión se frena.
+# Texto histórico del hallazgo:
 FAIL_OPEN = ("FAIL-OPEN: el respaldo contra el texto descarta la lectura mala, no queda tarjeta de despiece, el flujo cae al agente "
              "clásico y el calculate_quote de ese segundo llamado al modelo (aquí simulado con el MISMO error: peor caso correlacionado) "
              "no se ancla a nada. Mientras exista este camino, el test XFAIL; cuando se cierre pasará a XPASS(strict) y avisará.")
 
 
-@pytest.mark.xfail(strict=True, reason=FAIL_OPEN)
 async def test_C_24m(client, db_session, db_engine, mundo, monkeypatch):
     o = await _correr("C_24m_texto_e2e", db_session, db_engine, client, monkeypatch, [{"description": "Mesada cocina", "largo": 24.0, "prof": 0.60}])
     assert not o["permite_emitir"], o
 
 
-@pytest.mark.xfail(strict=True, reason=FAIL_OPEN)
 async def test_D_220(client, db_session, db_engine, mundo, monkeypatch):
     o = await _correr("D_2.20_texto_e2e", db_session, db_engine, client, monkeypatch, [{"description": "Mesada cocina", "largo": 2.20, "prof": 0.60}])
     assert not o["permite_emitir"], o
 
 
-@pytest.mark.xfail(strict=True, reason=FAIL_OPEN)
 async def test_E_240_como_metros(client, db_session, db_engine, mundo, monkeypatch):
     o = await _correr("E_240_texto_e2e", db_session, db_engine, client, monkeypatch, [{"description": "Mesada cocina", "largo": 240.0, "prof": 60.0}])
     assert not o["permite_emitir"], o
