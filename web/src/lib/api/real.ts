@@ -1701,6 +1701,27 @@ export async function reopenContext(quoteId: string): Promise<void> {
   throw new ApiError("REOPEN_CONTEXT_FAILED", detail, response.status);
 }
 
+/* ─── confirmarAnomalias · el operador confirma medidas raras del vigía (POST /anomalias/confirmar) ───
+   422 anomalia_no_abierta → la medida cambió y la alerta ya no es esa (hay que recargar). 409 → presupuesto enviado. */
+export async function confirmarAnomalias(quoteId: string, claves: string[]): Promise<void> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/anomalias/confirmar`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claves }) },
+    30_000,
+  );
+  if (response.ok) return;
+  let detail: unknown = null;
+  try {
+    detail = (await response.json())?.detail;
+  } catch {
+    /* sin cuerpo */
+  }
+  if (response.status === 409) throw new ApiError("PRESUPUESTO_ENVIADO", "presupuesto_enviado", 409);
+  if (response.status === 422 && detail && typeof detail === "object" && (detail as { code?: string }).code === "anomalia_no_abierta")
+    throw new ApiError("ANOMALIA_NO_ABIERTA", "anomalia_no_abierta", 422);
+  throw new ApiError("CONFIRMAR_ANOMALIAS_FAILED", typeof detail === "string" ? detail : `HTTP ${response.status}`, response.status);
+}
+
 /* ─── confirmContext · Paso 2 ─────────────────────────────────────────
    POST /api/quotes/{id}/context/confirm. 422 contexto_incompleto → ContextIncompleteError
    con la lista de faltantes (el backend no guarda nada a medias). */

@@ -32,6 +32,7 @@ export const getContextForQuote = USE_REAL_API ? real.getContextForQuote : mocks
 
 /* ─── Siempre en mock (B3 incremental · sin endpoint REST equivalente) ── */
 export const updateContextForQuote = mocks.updateContextForQuote;
+export const confirmarAnomalias = USE_REAL_API ? real.confirmarAnomalias : mocks.confirmarAnomalias;
 export const reopenContext = USE_REAL_API ? real.reopenContext : mocks.reopenContext;
 export const confirmContext = USE_REAL_API ? real.confirmContext : mocks.confirmContext;
 export const saveContextAmbientes = USE_REAL_API

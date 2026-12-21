@@ -157,3 +157,52 @@ async def test_severidad_info_por_config_deja_pasar_el_24(client, db_session, db
     monkeypatch.setattr(cc, "get", lambda k, d=None: {"LARGO_PIEZA": "info", "PLACA": "info"} if k == "vigia.severidad" else real(k, d))
     await _armar(db_session, [24.0, 1.8])
     assert (await _via(client, "status")).status_code == 200
+
+
+# ── cada alerta dice si ya está confirmada (para que la pantalla no la muestre como pendiente) ───────────
+async def test_las_alertas_traen_confirmada_y_cambia_al_confirmar(client, db_session, db_engine, emisiones):
+    await _armar(db_session, [24.0, 1.8])
+    for ruta in ("/api/quotes/raiz/calculation", "/api/quotes/raiz/pieces"):
+        alertas = (await client.get(ruta)).json()["alertas"]
+        conf = [a for a in alertas if a["severidad"] == "confirmar"]
+        assert sorted(a["codigo"] for a in conf) == ["LARGO_PIEZA", "PLACA"], ruta
+        assert all(a["confirmada"] is False for a in alertas), ruta        # nada confirmado todavía
+    claves = [a["clave"] for a in await _abiertas(client)]
+    assert (await client.post("/api/quotes/raiz/anomalias/confirmar", json={"claves": claves})).status_code == 200
+    for ruta in ("/api/quotes/raiz/calculation", "/api/quotes/raiz/pieces"):
+        alertas = (await client.get(ruta)).json()["alertas"]
+        assert {a["codigo"]: a["confirmada"] for a in alertas if a["severidad"] == "confirmar"} == {"LARGO_PIEZA": True, "PLACA": True}, ruta
+
+
+async def test_una_alerta_informativa_nunca_figura_como_confirmada(client, db_session, db_engine, emisiones):
+    await _armar(db_session, [2.4])  # dispara solo AMBIENTE_M2 (info)
+    (a,) = (await client.get("/api/quotes/raiz/calculation")).json()["alertas"]
+    assert (a["severidad"], a["confirmada"]) == ("info", False)
+
+
+async def test_confirmada_vuelve_a_falso_si_cambia_la_medida(client, db_session, db_engine, emisiones):
+    from sqlalchemy import update
+
+    from app.models.quote import Quote
+
+    await _armar(db_session, [24.0, 1.8])
+    claves = [a["clave"] for a in await _abiertas(client)]
+    await client.post("/api/quotes/raiz/anomalias/confirmar", json={"claves": claves})
+    bd = dict((await releer(db_engine, "raiz")).quote_breakdown)
+    dr = {**bd["dual_read_result"]}
+    dr["sectores"] = [{**dr["sectores"][0], "tramos": [{**t, "largo_m": {"valor": 25.0, "status": "CONFIRMADO"}} if t["id"] == "t1" else t
+                                                      for t in dr["sectores"][0]["tramos"]]}]
+    await db_session.execute(update(Quote).where(Quote.id == "raiz").values(quote_breakdown={**bd, "dual_read_result": dr}))
+    await db_session.commit()
+    alertas = (await client.get("/api/quotes/raiz/calculation")).json()["alertas"]
+    assert {a["codigo"]: a["confirmada"] for a in alertas if a["severidad"] == "confirmar"} == {"LARGO_PIEZA": False, "PLACA": False}
+
+
+async def test_confirmar_deja_registro_de_que_se_confirmo_y_cuando(client, db_session, db_engine, emisiones):
+    await _armar(db_session, [24.0, 1.8])
+    claves = [a["clave"] for a in await _abiertas(client)]
+    await client.post("/api/quotes/raiz/anomalias/confirmar", json={"claves": claves})
+    det = (await releer(db_engine, "raiz")).quote_breakdown["anomalias_confirmadas_detalle"]
+    assert sorted(det) == sorted(claves)
+    por_codigo = {v["codigo"]: v for v in det.values()}
+    assert por_codigo["LARGO_PIEZA"]["valor"] == 24.0 and por_codigo["LARGO_PIEZA"]["fecha"] and por_codigo["LARGO_PIEZA"]["pieza_id"]

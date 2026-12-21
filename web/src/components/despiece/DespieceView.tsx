@@ -105,6 +105,7 @@ export function DespieceView({ quoteId }: Props) {
     chatFlagged,
     warnings,
     alertas,
+    refreshAlertas,
     summary,
     answerQuestions,
   } = useDespiece(quoteId);
@@ -731,7 +732,7 @@ export function DespieceView({ quoteId }: Props) {
 
         {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} onAnswer={answerQuestions} busy={confirming || state === "saving"} />}
 
-        <VigiaAlertas alertas={alertas} onGoToPiece={goToPiece} />
+        <VigiaAlertas alertas={alertas} onGoToPiece={goToPiece} quoteId={quoteId} onRefresh={refreshAlertas} />
 
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">
