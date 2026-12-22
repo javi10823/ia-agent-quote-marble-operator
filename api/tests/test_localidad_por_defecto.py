@@ -8,7 +8,9 @@ from sqlalchemy import select
 from app.core import company_config
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import _extract_column_updates_from_analysis
-from app.modules.agent.material_siblings import localidad_del_pedido, localidad_para_completar
+from app.modules.agent.material_siblings import (
+    clonar_para_materiales, localidad_del_pedido, localidad_para_completar, propagar_a_hermanos,
+)
 from app.modules.quote_engine.calc_preserva import claves_que_sobreviven
 from app.modules.quote_engine.pedido import aplicar_datos, armar_pedido
 
@@ -100,3 +102,36 @@ async def test_camino_del_plano_completa_o_pregunta(db_session, monkeypatch, men
     q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
     await db_session.refresh(q)
     assert (q.localidad, q.quote_breakdown.get("localidad_source")) == esperado
+
+
+@pytest.mark.parametrize("texto", [
+    "la pileta es de apoyo", "la mesada es de granito", "entrega a coordinar", "envío a domicilio",
+])
+def test_frases_comunes_no_frenan_la_de_defecto(texto):
+    assert localidad_para_completar(texto) == "Rosario"
+
+
+def test_el_recorte_del_cliente_no_borra_la_localidad_que_sigue():
+    for texto in ("Cliente: Juan Gómez · Localidad: Funes", "Cliente: Juan Gómez - Localidad: Funes"):
+        assert localidad_para_completar(texto) is None, texto
+
+
+@pytest.mark.asyncio
+async def test_el_material_agregado_hereda_la_marca_y_la_localidad_real_la_reemplaza(db_session):
+    bd = {"localidad": "Rosario", "localidad_source": "defecto", "project_source": "inferred",
+          "ambiente": {"clave": "cocina", "etiqueta": "Cocina", "orden": 1, "orden_material": 0}}
+    raiz = Quote(id="raiz", client_name="C", project="C - Rosario", material="A", localidad="Rosario",
+                 status=QuoteStatus.DRAFT, quote_breakdown=bd, messages=[])
+    db_session.add(raiz)
+    await db_session.commit()
+    (nuevo,) = await clonar_para_materiales(db_session, raiz, ["B"], ambiente=bd["ambiente"])
+    await db_session.commit()
+    clon = (await db_session.execute(select(Quote).where(Quote.id == nuevo["id"]))).scalar_one()
+    assert clon.quote_breakdown.get("localidad_source") == "defecto"
+
+    origen = SimpleNamespace(id="raiz", parent_quote_id=None, quote_breakdown=bd)
+    await propagar_a_hermanos(db_session, origen, {"localidad": "Funes"}, {"localidad": "Funes", "ambiente": bd["ambiente"]})
+    await db_session.commit()
+    await db_session.refresh(clon)
+    assert (clon.localidad, clon.project) == ("Funes", "C - Funes")
+    assert "localidad_source" not in clon.quote_breakdown

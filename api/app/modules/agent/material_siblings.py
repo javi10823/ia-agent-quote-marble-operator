@@ -111,16 +111,27 @@ def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
 
 
 # La localidad que puso el sistema (la de Configuración) se marca y vale como «vacía»: cualquier dato real la reemplaza.
-_CLAVES_DE_PERSONA = r"(?i)\b(cliente|contacto|arq\.?|arquitect[oa]|estudio)\s*:\s*[^,;.\n|]*"
+_CLAVES_DE_PERSONA = r"(?i)\b(cliente|contacto|arq\.?|arquitect[oa]|estudio)\s*:\s*[^,;.\n|·•]*?(?=\s[-–—/]\s|[,;.\n|·•]|$)"
 _CALLES = r"(?i)\b(calle|av\.?|avda\.?|avenida|bv\.?|boulevard|pasaje)\s+[^,;.\n|\d]*"
 _FRASES_DE_LUGAR = (
     r"\b(?:localidad|ciudad|zona) (?:de )?(\w+)",
     r"\b(?:obra|colocacion|colocar|instalacion|entrega|flete|envio) (?:es )?(?:en|a|para) (\w+)",
-    r"\b(?:vivo|vive|viven|estoy|somos|soy|es) (?:en|de) (\w+)",
+    r"\b(?:vivo|vive|viven|estoy|somos|soy) (?:en|de) (\w+)",
 )
 _NO_SON_LUGARES = frozenset(
     "el la los las un una su mi tu de del al obra fabrica taller local casa depto departamento edificio cocina bano "
-    "lavadero quincho isla parrilla planta piso fecha cuotas efectivo pesos dolares semanas dias mismo nuestro".split())
+    "lavadero quincho isla parrilla planta piso fecha cuotas efectivo pesos dolares semanas dias mismo nuestro "
+    "coordinar domicilio definir confirmar cargo convenir".split())
+
+
+def _rearmar_obra(q, bd: dict, cols: dict, localidad: str) -> None:
+    """La obra sugerida («{cliente} - {localidad}») sigue a la localidad; la que escribió el operador no se toca."""
+    from app.modules.quote_engine.context_requirements import obra_por_defecto
+
+    if bd.get("project_source") == "inferred":
+        obra = obra_por_defecto(q.client_name, localidad)
+        if obra and (getattr(q, "project", None) or "").endswith(f"- {getattr(q, 'localidad', '')}"):
+            cols["project"] = obra
 
 
 def es_localidad_por_defecto(bd) -> bool:
@@ -395,9 +406,11 @@ async def clonar_para_materiales(db, quote, materiales: list[str], ambiente: dic
         if ambiente is not None:
             bd["ambiente"] = {**{k: v for k, v in ambiente.items() if k != "elegir_material"}, "orden_material": siguiente}
             siguiente += 1
-            for k in ("project_source", "localidad", "plazo", "delivery_days"):
+            for k in ("project_source", "localidad", "localidad_source", "plazo", "delivery_days"):
                 if k in bd0:
                     bd[k] = bd0[k]
+        if es_localidad_por_defecto(bd0):
+            bd["localidad"], bd["localidad_source"] = bd0.get("localidad"), "defecto"
         if isinstance(bd.get("dual_read_result"), dict):
             bd["dual_read_result"]["flete_en_principal"] = False
         ctx = bd0.get("context_analysis_pending") or bd0.get("verified_context_analysis")
@@ -454,6 +467,12 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
             continue
         hbd = dict(h.quote_breakdown or {})
         hcols: dict = {}
+        # La de defecto del hermano cuenta como vacía frente a una localidad real.
+        nueva = cols.get("localidad") or bd.get("localidad")
+        if nueva and es_localidad_por_defecto(hbd) and not es_localidad_por_defecto(bd):
+            hcols["localidad"] = hbd["localidad"] = nueva
+            hbd.pop("localidad_source")
+            _rearmar_obra(h, hbd, hcols, nueva)
         for k in _COMPARTIDOS_COL:
             if k in saltear:
                 continue

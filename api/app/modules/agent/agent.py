@@ -8641,6 +8641,8 @@ class AgentService:
                     _cambia = _era_defecto and old_quote is not None and _loc_calc.lower() != (old_quote.localidad or "").strip().lower()
                     if _cambia:
                         _merged_bd.pop("localidad_source", None)
+                        from app.modules.agent.material_siblings import _rearmar_obra
+                        _rearmar_obra(old_quote, _merged_bd, _values, _loc_calc)
                     if _loc_calc and old_quote is not None and (_cambia or not (old_quote.localidad or "").strip()):
                         _values["localidad"] = _loc_calc[:200]
                     await db.execute(
