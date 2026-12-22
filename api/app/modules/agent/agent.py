@@ -665,13 +665,14 @@ async def _run_dual_read(
             # Cargamos snapshot del quote para que los detectores de campos
             # obligatorios (material, localidad) puedan ver datos ya salvos.
             _quote_snapshot = None
+            from app.modules.agent.material_siblings import localidad_para_completar
             try:
                 _pq_q = await db.execute(select(Quote).where(Quote.id == quote_id))
                 _pq_quote = _pq_q.scalar_one_or_none()
                 if _pq_quote:
                     _quote_snapshot = {
                         "material": _pq_quote.material,
-                        "localidad": _pq_quote.localidad,
+                        "localidad": _pq_quote.localidad or localidad_para_completar(user_message, _pq_quote.client_name),
                         "client_name": _pq_quote.client_name,
                         "project": _pq_quote.project,
                     }
@@ -732,7 +733,8 @@ async def _run_dual_read(
                     "client_name": _ck_quote.client_name if _ck_quote else None,
                     "project": _ck_quote.project if _ck_quote else None,
                     "material": _ck_quote.material if _ck_quote else None,
-                    "localidad": _ck_quote.localidad if _ck_quote else None,
+                    # La de defecto no tapa la que diga este pedido.
+                    "localidad": (_ck_quote.localidad if _ck_quote and _ck_bd.get("localidad_source") != "defecto" else None),
                     "is_building": _ck_quote.is_building if _ck_quote else False,
                 } if _ck_quote else None
                 _context = await build_context_analysis(
@@ -784,9 +786,12 @@ async def _run_dual_read(
                         _brief_raw or {}, _ck_quote,
                     )
                     # Sin localidad en el brief ni en el presupuesto: la de defecto de Configuración, marcada.
-                    if _ck_quote and not _col_updates.get("localidad") and not (_ck_quote.localidad or "").strip():
+                    if _col_updates.get("localidad") and _bd2.get("localidad_source") == "defecto":
+                        _bd2["localidad"] = _col_updates["localidad"]
+                        _bd2.pop("localidad_source")
+                    elif _ck_quote and not _col_updates.get("localidad") and not (_ck_quote.localidad or "").strip():
                         from app.modules.agent.material_siblings import localidad_para_completar
-                        _loc_def = localidad_para_completar(user_message)
+                        _loc_def = localidad_para_completar(user_message, _col_updates.get("client_name") or _ck_quote.client_name)
                         if _loc_def:
                             _col_updates["localidad"] = _loc_def
                             _bd2["localidad"] = _loc_def
@@ -1683,8 +1688,12 @@ def _extract_column_updates_from_analysis(
         ("material", analysis.get("material")),
         ("localidad", analysis.get("localidad")),
     ]
+    _loc_defecto = (getattr(current_quote, "quote_breakdown", None) or {}) if current_quote else {}
+    _loc_defecto = isinstance(_loc_defecto, dict) and _loc_defecto.get("localidad_source") == "defecto"
     for field, raw_value in candidates:
-        if not _is_empty(getattr(current_quote, field, None)):
+        if field == "localidad" and _loc_defecto:
+            pass  # la puso el sistema: la del pedido la reemplaza
+        elif not _is_empty(getattr(current_quote, field, None)):
             # Operador o flujo anterior ya seteó valor — no pisar.
             continue
         cleaned = _clean(raw_value)
@@ -3677,15 +3686,22 @@ class AgentService:
                                 from app.modules.agent.material_siblings import localidad_del_pedido
                                 _loc_pedido = localidad_del_pedido(
                                     getattr(_tp_quote, "localidad", None), _tp_bd, _context_tp, _sibs)
-                                if _por_ambiente and not _loc_pedido:
+                                _loc_es_defecto = False
+                                if not _loc_pedido:
                                     from app.modules.agent.material_siblings import localidad_para_completar
-                                    _loc_pedido = localidad_para_completar(_mm_original)
-                                    if _loc_pedido:
-                                        _persist_bd["localidad_source"] = "defecto"
-                                if _por_ambiente and _loc_pedido:
-                                    if not (getattr(_tp_quote, "localidad", None) or "").strip():
+                                    _loc_pedido = localidad_para_completar(
+                                        _mm_original if _mm_split is not None else user_message,
+                                        _persist_update.get("client_name") or _tp_quote.client_name)
+                                    _loc_es_defecto = bool(_loc_pedido)
+                                if _loc_pedido and (_por_ambiente or _loc_es_defecto):
+                                    _reemplaza = _tp_bd.get("localidad_source") == "defecto"
+                                    if _reemplaza or not (getattr(_tp_quote, "localidad", None) or "").strip():
                                         _persist_update["localidad"] = _loc_pedido
                                     _persist_bd["localidad"] = _loc_pedido
+                                    if _loc_es_defecto:
+                                        _persist_bd["localidad_source"] = "defecto"
+                                    else:
+                                        _persist_bd.pop("localidad_source", None)
                                 if _por_ambiente:
                                     # Pedido por ambiente: la obra es la del pedido (`{cliente} - {localidad}`), igual que en
                                     # sus hermanos. Nunca «cliente - material».
@@ -3729,7 +3745,7 @@ class AgentService:
                                 )
                                 if _por_ambiente and _loc_pedido and _sibs:
                                     from app.modules.agent.material_siblings import guardar_localidad_en_hermanos
-                                    await guardar_localidad_en_hermanos(db, quote_id, _loc_pedido)
+                                    await guardar_localidad_en_hermanos(db, quote_id, _loc_pedido, _loc_es_defecto)
                                 await db.commit()
                                 await _audit(
                                     db=db,
@@ -7318,6 +7334,9 @@ class AgentService:
                 # La localidad confirmada en el Paso 2 (columna) gana sobre la que el modelo relee del brief:
                 # antes el operador corregía la localidad y el cálculo cobraba el flete de la anterior.
                 _loc_col = (getattr(existing_quote, "localidad", None) or "").strip() if existing_quote else ""
+                if (existing_quote and (existing_quote.quote_breakdown or {}).get("localidad_source") == "defecto"
+                        and (inputs.get("localidad") or "").strip()):
+                    _loc_col = ""  # la de defecto no le gana a la que leyó el modelo
                 if _loc_col and (inputs.get("localidad") or "").strip().lower() != _loc_col.lower():
                     logging.info(
                         f"[localidad-wins] calculate_quote · localidad del quote {save_to_qid} "
@@ -8618,7 +8637,11 @@ class AgentService:
                     # La localidad del cálculo (flete) también va a su columna: sin esto el
                     # presupuesto quedaba con localidad vacía aunque el desglose dijera Funes.
                     _loc_calc = str(_merged_bd.get("localidad") or "").strip()
-                    if _loc_calc and old_quote is not None and not (old_quote.localidad or "").strip():
+                    _era_defecto = _merged_bd.get("localidad_source") == "defecto"
+                    _cambia = _era_defecto and old_quote is not None and _loc_calc.lower() != (old_quote.localidad or "").strip().lower()
+                    if _cambia:
+                        _merged_bd.pop("localidad_source", None)
+                    if _loc_calc and old_quote is not None and (_cambia or not (old_quote.localidad or "").strip()):
                         _values["localidad"] = _loc_calc[:200]
                     await db.execute(
                         update(Quote).where(Quote.id == save_to_qid).values(**_values)

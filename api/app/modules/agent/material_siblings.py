@@ -101,6 +101,8 @@ def localidad_de_contexto(context) -> str | None:
 def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
     """La localidad del pedido. La que ya tiene el presupuesto (la escribió el operador) manda siempre; si no, la que
     encontró el análisis del brief (el de este presupuesto o, si no, el de un hermano). Sin ninguna: None (no se inventa)."""
+    if es_localidad_por_defecto(bd):
+        actual, bd = None, None
     for v in (actual, (bd or {}).get("localidad"), localidad_de_contexto(context),
               *[h.get("localidad") for h in hermanos or [] if isinstance(h, dict)]):
         if isinstance(v, str) and v.strip():
@@ -108,11 +110,28 @@ def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
     return None
 
 
-def localidad_para_completar(texto: str | None) -> str | None:
+# La localidad que puso el sistema (la de Configuración) se marca y vale como «vacía»: cualquier dato real la reemplaza.
+_CLAVES_DE_PERSONA = r"(?i)\b(cliente|contacto|arq\.?|arquitect[oa]|estudio)\s*:\s*[^,;.\n|]*"
+_CALLES = r"(?i)\b(calle|av\.?|avda\.?|avenida|bv\.?|boulevard|pasaje)\s+[^,;.\n|\d]*"
+_FRASES_DE_LUGAR = (
+    r"\b(?:localidad|ciudad|zona) (?:de )?(\w+)",
+    r"\b(?:obra|colocacion|colocar|instalacion|entrega|flete|envio) (?:es )?(?:en|a|para) (\w+)",
+    r"\b(?:vivo|vive|viven|estoy|somos|soy|es) (?:en|de) (\w+)",
+)
+_NO_SON_LUGARES = frozenset(
+    "el la los las un una su mi tu de del al obra fabrica taller local casa depto departamento edificio cocina bano "
+    "lavadero quincho isla parrilla planta piso fecha cuotas efectivo pesos dolares semanas dias mismo nuestro".split())
+
+
+def es_localidad_por_defecto(bd) -> bool:
+    return (bd or {}).get("localidad_source") == "defecto"
+
+
+def localidad_para_completar(texto: str | None, cliente: str | None = None) -> str | None:
     """La localidad por defecto de Configuración, para un pedido que no dice ninguna.
 
-    Si el texto nombra OTRA zona de flete («colocación en Funes») y el análisis no la tomó, devuelve None: se
-    pregunta, no se pisa con la de defecto."""
+    Devuelve None (se pregunta, como antes) si el texto nombra OTRA zona de flete o un lugar que no conocemos
+    («obra en Casilda»). El nombre del cliente y las calles no cuentan como lugar."""
     from app.core.company_config import get as cfg, localidad_por_defecto
 
     def _plano(s: str) -> str:
@@ -120,17 +139,26 @@ def localidad_para_completar(texto: str | None) -> str | None:
         return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(c for c in n if unicodedata.category(c) != "Mn")).split()) + " "
 
     defecto = localidad_por_defecto()
-    plano = _plano(texto or "")
-    zonas = cfg("zone_aliases", {}) or {}
-    zonas = {a: z for a, z in zonas.items() if isinstance(z, dict)}  # sin `_comment`
+    limpio = re.sub(_CALLES, " ", re.sub(_CLAVES_DE_PERSONA, " ", texto or ""))
+    plano = _plano(limpio)
+    if (cliente or "").strip():
+        plano = plano.replace(_plano(cliente), " ")
+    zonas = {a: z for a, z in (cfg("zone_aliases", {}) or {}).items() if isinstance(z, dict)}  # sin `_comment`
     propio = zonas.get(defecto, {}).get("sku")
     for alias, zona in zonas.items():
         if zona.get("sku") != propio and _plano(alias) in plano:
             return None
+    conocidas = [_plano(a) for a in [defecto, *zonas]]
+    for frase in _FRASES_DE_LUGAR:
+        for m in re.finditer(frase, plano):
+            resto = " " + plano[m.start(1):]
+            if m.group(1).isdigit() or m.group(1) in _NO_SON_LUGARES or any(resto.startswith(z) for z in conocidas):
+                continue
+            return None
     return defecto.title()
 
 
-async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:
+async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str, por_defecto: bool = False) -> None:
     """La localidad del pedido llega a los presupuestos hermanos que no la tienen (columna y `bd.localidad`). No pisa
     la que ya tienen, y si su obra era la sugerida («{cliente} - {localidad}») la recalcula con la ciudad. No hace commit."""
     from sqlalchemy import select, update
@@ -141,13 +169,19 @@ async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:
     for h in hijos:
         hbd = dict(h.quote_breakdown or {})
         cols: dict = {}
-        if not (h.localidad or "").strip():
+        reemplazable = es_localidad_por_defecto(hbd) and not por_defecto
+        propia = "" if reemplazable else (h.localidad or "").strip()
+        if not propia:
             cols["localidad"] = loc
-        if not str(hbd.get("localidad") or "").strip():
-            hbd["localidad"] = (h.localidad or "").strip() or loc
+        if reemplazable or not str(hbd.get("localidad") or "").strip():
+            hbd["localidad"] = propia or loc
+            if por_defecto and not propia:
+                hbd["localidad_source"] = "defecto"
+            else:
+                hbd.pop("localidad_source", None)
             cols["quote_breakdown"] = hbd
-        if hbd.get("project_source") == "inferred" and not (h.project or "").strip():
-            obra = obra_por_defecto(h.client_name, (h.localidad or "").strip() or loc)
+        if hbd.get("project_source") == "inferred" and (reemplazable or not (h.project or "").strip()):
+            obra = obra_por_defecto(h.client_name, propia or loc)
             if obra:
                 cols["project"] = obra
         if cols:

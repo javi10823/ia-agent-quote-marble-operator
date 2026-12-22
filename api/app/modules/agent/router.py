@@ -2830,6 +2830,9 @@ async def derive_material(
             detail=f"Error al calcular con material '{body.material}': {calc_result.get('error', 'desconocido')}"
         )
 
+    if _bd.get("localidad_source") == "defecto":
+        calc_result["localidad_source"] = "defecto"
+
     # ── Create new quote ──
     new_id = str(_uuid.uuid4())
     new_quote = Quote(
@@ -2952,6 +2955,8 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
         if ctx.get(campo) is not None:
             cols[col] = ctx[campo]
             bd[clave_bd] = ctx[campo]
+            if campo == "localidad":
+                bd.pop("localidad_source", None)
     ambientes = ctx.get("_ambientes") or []
     if modo_por_ambiente(ambientes):
         # Con varios ambientes cada uno lleva su pileta, zócalo y anafe: se guarda todo por ambiente y,
@@ -3163,6 +3168,8 @@ async def patch_quote(
             bd[k] = v
         for k, v in breakdown_mirror_updates.items():
             bd[k] = v
+        if "localidad" in breakdown_mirror_updates:
+            bd.pop("localidad_source", None)  # ya no es la de defecto
         # Editar la obra a mano la saca del estado "sugerida": el
         # operador la confirmó/cambió, ya no es una inferencia (#517).
         # Se marca "edited" para que /contexto muestre EDITADO, no BRIEF.
@@ -3176,6 +3183,8 @@ async def patch_quote(
                 **breakdown_only_updates,
                 **breakdown_mirror_updates,
             }
+            if "localidad" in breakdown_mirror_updates:
+                updates["quote_breakdown"].pop("localidad_source", None)
         else:
             updates["quote_breakdown"] = bd
 
