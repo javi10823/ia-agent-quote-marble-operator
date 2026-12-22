@@ -135,3 +135,24 @@ async def test_el_material_agregado_hereda_la_marca_y_la_localidad_real_la_reemp
     await db_session.refresh(clon)
     assert (clon.localidad, clon.project) == ("Funes", "C - Funes")
     assert "localidad_source" not in clon.quote_breakdown
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("estado", [QuoteStatus.DRAFT, QuoteStatus.VALIDATED, QuoteStatus.SENT])
+async def test_hermano_ya_calculado_queda_para_recalcular_y_el_emitido_no_se_toca(db_session, estado):
+    ambiente = {"clave": "cocina", "etiqueta": "Cocina", "orden": 1, "orden_material": 1}
+    bd = {"localidad": "Rosario", "localidad_source": "defecto", "mo_items": [{"description": "Flete Rosario"}], "ambiente": ambiente}
+    db_session.add(Quote(id="h", parent_quote_id="raiz", quote_kind="obra_material", client_name="C", project="P",
+                         material="B", localidad="Rosario", status=estado, quote_breakdown=bd, messages=[]))
+    await db_session.commit()
+    origen = SimpleNamespace(id="raiz", parent_quote_id=None, quote_breakdown={"ambiente": ambiente})
+
+    await propagar_a_hermanos(db_session, origen, {"localidad": "Funes"}, {"localidad": "Funes", "ambiente": ambiente})
+    await db_session.commit()
+    h = (await db_session.execute(select(Quote).where(Quote.id == "h"))).scalar_one()
+    await db_session.refresh(h)
+
+    if estado == QuoteStatus.DRAFT:
+        assert h.localidad == "Funes" and h.quote_breakdown["calculo_desactualizado"] is True
+    else:
+        assert h.localidad == "Rosario" and "calculo_desactualizado" not in h.quote_breakdown

@@ -134,6 +134,18 @@ def _rearmar_obra(q, bd: dict, cols: dict, localidad: str) -> None:
             cols["project"] = obra
 
 
+def _se_puede_reemplazar(q, bd: dict) -> bool:
+    """La de defecto se pisa solo en un presupuesto sin generar ni enviar; uno ya emitido no se toca."""
+    from app.modules.quote_engine.pedido import congelado
+
+    return es_localidad_por_defecto(bd) and not congelado(q)
+
+
+def _marcar_flete_viejo(bd: dict) -> None:
+    if bd.get("mo_items"):  # el flete calculado es el de la localidad anterior: no se emite sin recalcular
+        bd["calculo_desactualizado"] = True
+
+
 def es_localidad_por_defecto(bd) -> bool:
     return (bd or {}).get("localidad_source") == "defecto"
 
@@ -180,7 +192,9 @@ async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str, por_defecto:
     for h in hijos:
         hbd = dict(h.quote_breakdown or {})
         cols: dict = {}
-        reemplazable = es_localidad_por_defecto(hbd) and not por_defecto
+        reemplazable = _se_puede_reemplazar(h, hbd) and not por_defecto
+        if reemplazable and loc.strip().lower() != str(hbd.get("localidad") or "").strip().lower():
+            _marcar_flete_viejo(hbd)
         propia = "" if reemplazable else (h.localidad or "").strip()
         if not propia:
             cols["localidad"] = loc
@@ -469,7 +483,9 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
         hcols: dict = {}
         # La de defecto del hermano cuenta como vacía frente a una localidad real.
         nueva = cols.get("localidad") or bd.get("localidad")
-        if nueva and es_localidad_por_defecto(hbd) and not es_localidad_por_defecto(bd):
+        if nueva and _se_puede_reemplazar(h, hbd) and not es_localidad_por_defecto(bd):
+            if nueva.strip().lower() != str(hbd.get("localidad") or "").strip().lower():
+                _marcar_flete_viejo(hbd)
             hcols["localidad"] = hbd["localidad"] = nueva
             hbd.pop("localidad_source")
             _rearmar_obra(h, hbd, hcols, nueva)
