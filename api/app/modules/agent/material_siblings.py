@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from typing import Awaitable, Callable
 
@@ -105,6 +106,28 @@ def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
         if isinstance(v, str) and v.strip():
             return v.strip()
     return None
+
+
+def localidad_para_completar(texto: str | None) -> str | None:
+    """La localidad por defecto de Configuración, para un pedido que no dice ninguna.
+
+    Si el texto nombra OTRA zona de flete («colocación en Funes») y el análisis no la tomó, devuelve None: se
+    pregunta, no se pisa con la de defecto."""
+    from app.core.company_config import get as cfg, localidad_por_defecto
+
+    def _plano(s: str) -> str:
+        n = unicodedata.normalize("NFD", (s or "").lower())
+        return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(c for c in n if unicodedata.category(c) != "Mn")).split()) + " "
+
+    defecto = localidad_por_defecto()
+    plano = _plano(texto or "")
+    zonas = cfg("zone_aliases", {}) or {}
+    zonas = {a: z for a, z in zonas.items() if isinstance(z, dict)}  # sin `_comment`
+    propio = zonas.get(defecto, {}).get("sku")
+    for alias, zona in zonas.items():
+        if zona.get("sku") != propio and _plano(alias) in plano:
+            return None
+    return defecto.title()
 
 
 async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:

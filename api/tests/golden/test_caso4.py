@@ -25,22 +25,21 @@ async def test_4a_el_chip_de_ambiente_no_es_la_obra(client, golden, mundo, monke
     assert ped["datos"]["obra"]["valor"] == "Cliente Prueba - Rosario" and ped["datos"]["pendientes"] == []
 
 
-async def test_4b_sin_localidad_la_obra_queda_vacia_con_el_pendiente_y_se_completa_al_cargar_la_localidad(client, golden, mundo, monkeypatch, db_engine):
+async def test_4b_sin_localidad_usa_la_de_configuracion_marcada_y_se_puede_cambiar(client, golden, mundo, monkeypatch, db_engine):
     golden("lectura4b")
     F.zona_con_flete(monkeypatch)
     raiz = await F.crear_con_brief(client, E.BRIEF_SIN_LOCALIDAD)
     ped, ids, obras = await _obras(client, db_engine, raiz)
     assert sorted(ids) == ["A", "B"]
-    for letra, (obra, localidad) in obras.items():
-        assert not obra, f"{letra}: la obra quedó «{obra}» (nunca el material ni el ambiente)"
-        assert not localidad
-    assert not ped["datos"]["obra"]["valor"]
-    assert "localidad" in ped["datos"]["pendientes"], ped["datos"]
+    assert obras == {"A": ("Cliente Prueba - Rosario", "Rosario"), "B": ("Cliente Prueba - Rosario", "Rosario")}
+    assert ped["datos"]["localidad_por_defecto"] is True
+    assert "localidad" not in ped["datos"]["pendientes"], ped["datos"]
 
     r = await client.patch(f"/api/quotes/{raiz}/pedido", json={"datos": {"localidad": "Funes"}})
     assert r.status_code == 200, r.text
-    _ped, _ids, obras = await _obras(client, db_engine, raiz)
+    ped, _ids, obras = await _obras(client, db_engine, raiz)
     assert obras == {"A": ("Cliente Prueba - Funes", "Funes"), "B": ("Cliente Prueba - Funes", "Funes")}
+    assert ped["datos"]["localidad_por_defecto"] is False
 
 
 async def test_4c_la_obra_escrita_por_el_operador_se_mantiene(client, golden, mundo, monkeypatch, db_engine):

@@ -1063,6 +1063,8 @@ export interface PedidoApiDatos {
   plazo?: string | null;
   obra?: { valor: string; origen: PedidoObraOrigen };
   obra_plantilla?: string;
+  /** La localidad la completó el sistema con la de Configuración. */
+  localidad_por_defecto?: boolean;
   pendientes?: string[];
 }
 export interface PedidoApi {

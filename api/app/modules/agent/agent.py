@@ -783,6 +783,14 @@ async def _run_dual_read(
                     _col_updates = _extract_column_updates_from_analysis(
                         _brief_raw or {}, _ck_quote,
                     )
+                    # Sin localidad en el brief ni en el presupuesto: la de defecto de Configuración, marcada.
+                    if _ck_quote and not _col_updates.get("localidad") and not (_ck_quote.localidad or "").strip():
+                        from app.modules.agent.material_siblings import localidad_para_completar
+                        _loc_def = localidad_para_completar(user_message)
+                        if _loc_def:
+                            _col_updates["localidad"] = _loc_def
+                            _bd2["localidad"] = _loc_def
+                            _bd2["localidad_source"] = "defecto"
                     # Project sugerido (cliente + material, o tipo de trabajo)
                     # si ni el brief ni el quote lo traen. Marcado "inferred".
                     from app.modules.quote_engine.project_inference import (
@@ -3669,6 +3677,11 @@ class AgentService:
                                 from app.modules.agent.material_siblings import localidad_del_pedido
                                 _loc_pedido = localidad_del_pedido(
                                     getattr(_tp_quote, "localidad", None), _tp_bd, _context_tp, _sibs)
+                                if _por_ambiente and not _loc_pedido:
+                                    from app.modules.agent.material_siblings import localidad_para_completar
+                                    _loc_pedido = localidad_para_completar(_mm_original)
+                                    if _loc_pedido:
+                                        _persist_bd["localidad_source"] = "defecto"
                                 if _por_ambiente and _loc_pedido:
                                     if not (getattr(_tp_quote, "localidad", None) or "").strip():
                                         _persist_update["localidad"] = _loc_pedido
