@@ -235,7 +235,10 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
                     valor = _valor_duda(srv, ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).get(s["clave"], {}).get(srv))
                     if valor is not None:
                         break
+                leido = next((o for q in qs if (o := ((q.quote_breakdown or {}).get("servicios_origen") or {}).get(f"{s['clave']}.{srv}"))
+                              and _valor_duda(srv, o.get("valor")) == valor), None)  # si el operador la cambió, ya no es «leída»
                 dudas.append({
+                    **({"origen": leido["de"], "aviso": leido.get("aviso")} if leido else {}),
                     "id": f"{clave}.{srv}", "sub_ambiente": s["clave"], "sub_etiqueta": s["etiqueta"], "servicio": srv,
                     "etiqueta": ((cfg.get("dudas") or {}).get(srv) or {}).get("etiqueta") or srv.title(),
                     "opciones": _opciones_de(srv, s["clave"]), "valor": valor,
