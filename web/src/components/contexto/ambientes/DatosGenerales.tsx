@@ -92,7 +92,7 @@ export function DatosGenerales({ datos, guardarDatos }: Props) {
             if (c) guardar({ ...(c.client_phone ? { telefono: c.client_phone } : {}), ...(c.client_email ? { email: c.client_email } : {}) });
           }}
         />
-        <Campo etiqueta="Localidad" testid="localidad" valor={datos.localidad} onGuardar={(t) => guardar({ localidad: t })} />
+        <Campo etiqueta="Localidad" testid="localidad" valor={datos.localidad} nota={datos.localidadPorDefecto ? "por defecto: revisala" : undefined} onGuardar={(t) => guardar({ localidad: t })} />
         <Campo etiqueta="Plazo" testid="plazo" valor={datos.plazo} onGuardar={(t) => guardar({ plazo: t })} />
         <Campo
           etiqueta="Obra (título del PDF)"

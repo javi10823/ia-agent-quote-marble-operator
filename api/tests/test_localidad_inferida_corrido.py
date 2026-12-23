@@ -41,7 +41,7 @@ async def test_la_localidad_del_analisis_se_guarda_en_todos_y_la_obra_sigue_igua
 
 
 @pytest.mark.asyncio
-async def test_sin_ciudad_en_el_analisis_no_se_inventa(client, db_session, monkeypatch):
+async def test_sin_ciudad_en_el_pedido_va_la_de_configuracion_marcada(client, db_session, monkeypatch):
     _patch_pipeline(monkeypatch, {})
     _modelo(monkeypatch, None)
     qid = await _new_quote(db_session)
@@ -49,9 +49,9 @@ async def test_sin_ciudad_en_el_analisis_no_se_inventa(client, db_session, monke
     fam = await _familia(db_session, qid)
     assert len(fam) == 2
     for q in fam:
-        assert not q.localidad and not q.quote_breakdown.get("localidad")
-        assert q.project == ""
-        assert (await client.get(f"/api/quotes/{q.id}/pedido")).json()["datos"]["localidad"] in (None, "")
+        assert q.localidad == "Rosario" and q.quote_breakdown.get("localidad") == "Rosario"
+        assert q.project.endswith("- Rosario")
+        assert (await client.get(f"/api/quotes/{q.id}/pedido")).json()["datos"]["localidad"] == "Rosario"
 
 
 @pytest.mark.asyncio

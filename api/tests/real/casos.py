@@ -312,8 +312,8 @@ async def caso_c4(ctx: Ctx) -> None:
     ctx.paso = "4b"
     raiz = await F.crear_con_brief(ctx.client, E4.BRIEF_SIN_LOCALIDAD)
     ped, obras = await _obras(ctx, raiz)
-    ctx.chk("C4b.obra_vacia", "sin localidad la obra y la localidad quedan vacías", [("", "")] * 2, obras)
-    ctx.chk("C4b.pendiente", "«localidad» figura entre los pendientes", True, "localidad" in ped["datos"]["pendientes"])
+    ctx.chk("C4b.por_defecto", "sin localidad va la de Configuración", [("Cliente Prueba - Rosario", "Rosario")] * 2, obras)
+    ctx.chk("C4b.marcada", "la localidad figura como puesta por defecto", True, ped["datos"].get("localidad_por_defecto"))
     r = await ctx.client.patch(f"/api/quotes/{raiz}/pedido", json={"datos": {"localidad": "Funes"}})
     ctx.chk("C4b.patch", "cargar la localidad devuelve 200", 200, r.status_code)
     _ped, obras = await _obras(ctx, raiz)

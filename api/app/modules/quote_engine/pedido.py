@@ -261,6 +261,7 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
         contacto = " · ".join(x for x in (getattr(p0, "client_phone", None), getattr(p0, "client_email", None)) if x) or None
         datos = {
             "cliente": getattr(p0, "client_name", None) or None, "contacto": contacto, "localidad": loc or None,
+            "localidad_por_defecto": bool(loc) and bd.get("localidad_source") == "defecto",
             "plazo": bd.get("plazo") or bd.get("delivery_days") or None,
             "obra": {"valor": proyecto, "origen": _origen_obra(p0, proyecto, loc)},
             "obra_plantilla": str(cfg.get("obra_por_defecto") or ""),
@@ -395,6 +396,7 @@ def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
             loc = str(datos["localidad"]).strip()
             cols["localidad"] = loc or None
             bd["localidad"] = loc
+            bd.pop("localidad_source", None)
         if datos.get("plazo") is not None:
             bd["plazo"] = str(datos["plazo"]).strip()
             if bd.get("delivery_days"):

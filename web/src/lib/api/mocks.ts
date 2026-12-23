@@ -1732,7 +1732,7 @@ const _camposDefaults: ConfigCampos = {
     _c("ia_max_ejemplos", "ai_engine.max_examples", "avanzado", "Ejemplos validados que se le muestran a la IA", "numero", 1, "Cuántos presupuestos de ejemplo se agregan al pedido (más ejemplos = más caro).", 0, 5, 1),
     _c("ia_reglas_taller", "ai_engine.taller_rules_mode", "avanzado", "Reglas del taller para zócalos y alzadas", "texto", "off", "off = apagado (como siempre) · shadow = solo calcula y registra qué cambiaría · enforce = lo aplica. Se prende primero en shadow."),
     _c("ia_negacion_operador", "ai_engine.operator_negation_mode", "avanzado", "Respetar «sin pileta» que escribe el operador", "texto", "off", "off = apagado (como siempre) · shadow = solo registra · enforce = una pileta negada por el operador no se agrega sola."),
-    _c("localidad_por_defecto", "defaults.localidad_por_defecto", "operativos", "Localidad por defecto (flete)", "texto", "rosario", "Zona de flete cuando el pedido no dice la localidad. Tiene que ser una de las localidades cargadas."),
+    _c("localidad_por_defecto", "defaults.localidad_por_defecto", "operativos", "Localidad por defecto", "texto", "rosario", "Se completa sola en un pedido que no dice la localidad (se ve marcada «por defecto») y es la zona de flete de respaldo. Tiene que ser una de las localidades cargadas."),
     _c("empresa_nombre", "company.name", "pdf", "Empresa: nombre", "texto", "D'ANGELO", ""),
     _c("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", "texto", "MARMOLERIA", ""),
     _c("empresa_direccion", "company.address", "pdf", "Empresa: dirección", "texto", "SAN NICOLAS 1160", ""),

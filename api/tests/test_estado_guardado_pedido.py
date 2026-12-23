@@ -159,3 +159,28 @@ async def test_regrueso_sin_metros_se_marca_sin_respaldo_y_el_recalculo_no_lo_bl
     assert bd["regrueso_ml"] == 1 and bd["regrueso_ml_sin_respaldo"] is True
     entrada = rebuild_input(bd, _extract_calc_pieces_from_dual_read(bd["dual_read_result"]))
     assert entrada["regrueso_ml_sin_respaldo"] is True  # un recálculo no convierte el 1 por defecto en dato declarado
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("por_defecto", [True, False])
+async def test_el_flete_sale_de_la_localidad_real_y_no_de_la_de_defecto(client, db_session, db_engine, por_defecto):
+    """La puso el sistema → manda la que lee el cálculo (Funes). La cargó el operador → manda la suya (Rosario)."""
+    await _cocina_sola(db_session)
+    await _confirmar(client)
+    q = await releer(db_engine, "raiz")
+    bd = {**q.quote_breakdown, "localidad": "Rosario", **({"localidad_source": "defecto"} if por_defecto else {})}
+    from sqlalchemy import update
+
+    from app.models.quote import Quote
+
+    await db_session.execute(update(Quote).where(Quote.id == "raiz").values(localidad="Rosario", quote_breakdown=bd))
+    await db_session.commit()
+
+    res = await _calcular(db_session, localidad="Funes")
+
+    esperada = "Funes" if por_defecto else "Rosario"
+    (flete,) = [m for m in res["mo_items"] if "flete" in m["description"].lower()]
+    assert esperada.lower() in flete["description"].lower(), flete
+    q = await releer(db_engine, "raiz")
+    assert q.localidad == esperada
+    assert q.quote_breakdown.get("localidad_source") != "defecto"

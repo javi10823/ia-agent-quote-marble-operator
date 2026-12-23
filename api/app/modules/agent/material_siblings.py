@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from typing import Awaitable, Callable
 
@@ -100,6 +101,8 @@ def localidad_de_contexto(context) -> str | None:
 def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
     """La localidad del pedido. La que ya tiene el presupuesto (la escribió el operador) manda siempre; si no, la que
     encontró el análisis del brief (el de este presupuesto o, si no, el de un hermano). Sin ninguna: None (no se inventa)."""
+    if es_localidad_por_defecto(bd):
+        actual, bd = None, None
     for v in (actual, (bd or {}).get("localidad"), localidad_de_contexto(context),
               *[h.get("localidad") for h in hermanos or [] if isinstance(h, dict)]):
         if isinstance(v, str) and v.strip():
@@ -107,7 +110,78 @@ def localidad_del_pedido(actual, bd, context, hermanos=()) -> str | None:
     return None
 
 
-async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:
+# La localidad que puso el sistema (la de Configuración) se marca y vale como «vacía»: cualquier dato real la reemplaza.
+_CLAVES_DE_PERSONA = r"(?i)\b(cliente|contacto|arq\.?|arquitect[oa]|estudio)\s*:\s*[^,;.\n|·•]*?(?=\s[-–—/]\s|[,;.\n|·•]|$)"
+_CALLES = r"(?i)\b(calle|av\.?|avda\.?|avenida|bv\.?|boulevard|pasaje)\s+[^,;.\n|\d]*"
+_FRASES_DE_LUGAR = (
+    r"\b(?:localidad|ciudad|zona) (?:de )?(\w+)",
+    r"\b(?:obra|colocacion|colocar|instalacion|entrega|flete|envio) (?:es )?(?:en|a|para) (\w+)",
+    r"\b(?:vivo|vive|viven|estoy|somos|soy) (?:en|de) (\w+)",
+)
+_NO_SON_LUGARES = frozenset(
+    "el la los las un una su mi tu de del al obra fabrica taller local casa depto departamento edificio cocina bano "
+    "lavadero quincho isla parrilla planta piso fecha cuotas efectivo pesos dolares semanas dias mismo nuestro "
+    "coordinar domicilio definir confirmar cargo convenir".split())
+
+
+def _rearmar_obra(q, bd: dict, cols: dict, localidad: str) -> None:
+    """La obra sugerida («{cliente} - {localidad}») sigue a la localidad; la que escribió el operador no se toca."""
+    from app.modules.quote_engine.context_requirements import obra_por_defecto
+
+    if bd.get("project_source") == "inferred":
+        obra = obra_por_defecto(q.client_name, localidad)
+        if obra and (getattr(q, "project", None) or "").endswith(f"- {getattr(q, 'localidad', '')}"):
+            cols["project"] = obra
+
+
+def _se_puede_reemplazar(q, bd: dict) -> bool:
+    """La de defecto se pisa solo en un presupuesto sin generar ni enviar; uno ya emitido no se toca."""
+    from app.modules.quote_engine.pedido import congelado
+
+    return es_localidad_por_defecto(bd) and not congelado(q)
+
+
+def _marcar_flete_viejo(bd: dict) -> None:
+    if bd.get("mo_items"):  # el flete calculado es el de la localidad anterior: no se emite sin recalcular
+        bd["calculo_desactualizado"] = True
+
+
+def es_localidad_por_defecto(bd) -> bool:
+    return (bd or {}).get("localidad_source") == "defecto"
+
+
+def localidad_para_completar(texto: str | None, cliente: str | None = None) -> str | None:
+    """La localidad por defecto de Configuración, para un pedido que no dice ninguna.
+
+    Devuelve None (se pregunta, como antes) si el texto nombra OTRA zona de flete o un lugar que no conocemos
+    («obra en Casilda»). El nombre del cliente y las calles no cuentan como lugar."""
+    from app.core.company_config import get as cfg, localidad_por_defecto
+
+    def _plano(s: str) -> str:
+        n = unicodedata.normalize("NFD", (s or "").lower())
+        return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(c for c in n if unicodedata.category(c) != "Mn")).split()) + " "
+
+    defecto = localidad_por_defecto()
+    limpio = re.sub(_CALLES, " ", re.sub(_CLAVES_DE_PERSONA, " ", texto or ""))
+    plano = _plano(limpio)
+    if (cliente or "").strip():
+        plano = plano.replace(_plano(cliente), " ")
+    zonas = {a: z for a, z in (cfg("zone_aliases", {}) or {}).items() if isinstance(z, dict)}  # sin `_comment`
+    propio = zonas.get(defecto, {}).get("sku")
+    for alias, zona in zonas.items():
+        if zona.get("sku") != propio and _plano(alias) in plano:
+            return None
+    conocidas = [_plano(a) for a in [defecto, *zonas]]
+    for frase in _FRASES_DE_LUGAR:
+        for m in re.finditer(frase, plano):
+            resto = " " + plano[m.start(1):]
+            if m.group(1).isdigit() or m.group(1) in _NO_SON_LUGARES or any(resto.startswith(z) for z in conocidas):
+                continue
+            return None
+    return defecto.title()
+
+
+async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str, por_defecto: bool = False) -> None:
     """La localidad del pedido llega a los presupuestos hermanos que no la tienen (columna y `bd.localidad`). No pisa
     la que ya tienen, y si su obra era la sugerida («{cliente} - {localidad}») la recalcula con la ciudad. No hace commit."""
     from sqlalchemy import select, update
@@ -118,13 +192,21 @@ async def guardar_localidad_en_hermanos(db, raiz_id: str, loc: str) -> None:
     for h in hijos:
         hbd = dict(h.quote_breakdown or {})
         cols: dict = {}
-        if not (h.localidad or "").strip():
+        reemplazable = _se_puede_reemplazar(h, hbd) and not por_defecto
+        if reemplazable and loc.strip().lower() != str(hbd.get("localidad") or "").strip().lower():
+            _marcar_flete_viejo(hbd)
+        propia = "" if reemplazable else (h.localidad or "").strip()
+        if not propia:
             cols["localidad"] = loc
-        if not str(hbd.get("localidad") or "").strip():
-            hbd["localidad"] = (h.localidad or "").strip() or loc
+        if reemplazable or not str(hbd.get("localidad") or "").strip():
+            hbd["localidad"] = propia or loc
+            if por_defecto and not propia:
+                hbd["localidad_source"] = "defecto"
+            else:
+                hbd.pop("localidad_source", None)
             cols["quote_breakdown"] = hbd
-        if hbd.get("project_source") == "inferred" and not (h.project or "").strip():
-            obra = obra_por_defecto(h.client_name, (h.localidad or "").strip() or loc)
+        if hbd.get("project_source") == "inferred" and (reemplazable or not (h.project or "").strip()):
+            obra = obra_por_defecto(h.client_name, propia or loc)
             if obra:
                 cols["project"] = obra
         if cols:
@@ -338,9 +420,11 @@ async def clonar_para_materiales(db, quote, materiales: list[str], ambiente: dic
         if ambiente is not None:
             bd["ambiente"] = {**{k: v for k, v in ambiente.items() if k != "elegir_material"}, "orden_material": siguiente}
             siguiente += 1
-            for k in ("project_source", "localidad", "plazo", "delivery_days"):
+            for k in ("project_source", "localidad", "localidad_source", "plazo", "delivery_days"):
                 if k in bd0:
                     bd[k] = bd0[k]
+        if es_localidad_por_defecto(bd0):
+            bd["localidad"], bd["localidad_source"] = bd0.get("localidad"), "defecto"
         if isinstance(bd.get("dual_read_result"), dict):
             bd["dual_read_result"]["flete_en_principal"] = False
         ctx = bd0.get("context_analysis_pending") or bd0.get("verified_context_analysis")
@@ -397,6 +481,14 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
             continue
         hbd = dict(h.quote_breakdown or {})
         hcols: dict = {}
+        # La de defecto del hermano cuenta como vacía frente a una localidad real.
+        nueva = cols.get("localidad") or bd.get("localidad")
+        if nueva and _se_puede_reemplazar(h, hbd) and not es_localidad_por_defecto(bd):
+            if nueva.strip().lower() != str(hbd.get("localidad") or "").strip().lower():
+                _marcar_flete_viejo(hbd)
+            hcols["localidad"] = hbd["localidad"] = nueva
+            hbd.pop("localidad_source")
+            _rearmar_obra(h, hbd, hcols, nueva)
         for k in _COMPARTIDOS_COL:
             if k in saltear:
                 continue
