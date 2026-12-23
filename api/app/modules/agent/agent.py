@@ -800,7 +800,12 @@ async def _run_dual_read(
                     if _bd2.get("ambiente"):
                         try:
                             from app.modules.quote_engine.precarga_plano import precargar
-                            precargar(_bd2, _col_updates, user_message)
+                            _antes = [
+                                m["content"] if isinstance(m.get("content"), str) else
+                                " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
+                                for m in (_ck_quote.messages if _ck_quote else None) or [] if m.get("role") == "user"
+                            ]
+                            precargar(_bd2, _col_updates, [t for t in [*_antes, user_message] if t and not t.startswith("[")])
                         except Exception:  # noqa: BLE001 — sin precarga se pregunta, como antes
                             logging.exception(f"[precarga-plano] {quote_id}")
                     # Project sugerido (cliente + material, o tipo de trabajo)
@@ -7821,9 +7826,9 @@ class AgentService:
                 _ns_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
                 _ns_dual = ((_ns_q.quote_breakdown or {}).get("dual_read_result") if _ns_q else None) or {}
                 _ns = servicios_desde_notas(_ns_dual.get("notas_texto_plano") or _ns_dual.get("notas_del_plano"), _ns_dual)
-                _ns_spa = ((_ns_q.quote_breakdown or {}).get("servicios_por_ambiente") if _ns_q else None) or {}
-                if any(isinstance(r, dict) and r.get("pileta") for r in _ns_spa.values()):
-                    _ns.pop("pileta_apoyo_extra", None)  # la pileta ya está contestada: no se cobra otro agujero
+                from app.modules.quote_engine.notas_servicios import ajustar_apoyo_con_respuestas
+                ajustar_apoyo_con_respuestas(
+                    _ns, inputs, ((_ns_q.quote_breakdown or {}).get("servicios_por_ambiente") if _ns_q else None))
                 if _ns:
                     logging.warning(f"[brief-guard-notas-servicios] {save_to_qid}: {_ns}")
                     for _k, _v in _ns.items():

@@ -53,3 +53,27 @@ def servicios_desde_notas(notas: list[str] | None, dual: dict | None) -> dict:
         n_banos = sum(1 for t in tramos if _es_bano(t.get("descripcion", "")) and "frentin" not in _norm(t.get("descripcion", "")))
         out["pileta_apoyo_extra"] = n_banos or 1
     return out
+
+
+def ajustar_apoyo_con_respuestas(ns: dict, inputs: dict, spa: dict | None) -> None:
+    """La nota «pileta de apoyo en baño» cuenta UN agujero por mesada de baño; lo contestado ya cuenta los suyos.
+
+    Sin respuesta de pileta no cambia nada. Si el baño contestó otra cosa, la nota no cobra. Si contestó «De apoyo»,
+    se completa hasta el número de la nota (ni se suma dos veces ni se pierden baños). Modifica `ns` e `inputs`."""
+    from app.modules.quote_engine.context_requirements import normalizar_ambiente, servicios_para_calculo
+
+    n = ns.get("pileta_apoyo_extra")
+    contestado = {k: v for k, v in (spa or {}).items() if isinstance(v, dict) and v.get("pileta")}
+    if not n or not contestado:
+        return
+    ns.pop("pileta_apoyo_extra")
+    banos = {k: v for k, v in contestado.items() if normalizar_ambiente(k) == "bano"}
+    ya = servicios_para_calculo(banos)
+    apoyo_ya = ya.get("pileta_apoyo_extra", 0) or (ya.get("pileta_qty", 0) if ya.get("pileta") == "apoyo" else 0)
+    if banos and not apoyo_ya:
+        return
+    falta = max(n - apoyo_ya, 0)
+    if inputs.get("pileta") == "apoyo":
+        inputs["pileta_qty"] = int(inputs.get("pileta_qty") or 0) + falta
+    elif falta:
+        ns["pileta_apoyo_extra"] = int(inputs.get("pileta_apoyo_extra") or 0) + falta
