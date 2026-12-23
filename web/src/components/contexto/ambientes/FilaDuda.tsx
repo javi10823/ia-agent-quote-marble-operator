@@ -15,11 +15,13 @@ export function FilaDuda({ duda, onElegir }: Props) {
       <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span>{duda.etiqueta}</span>
         <span className={`pa-sub ${respondida ? "pa-ok" : "pa-warn"}`}>
-          {respondida ? "Respondido" : "Falta responder"}
+          {!respondida ? "Falta responder" : duda.origen ? `Leído del ${duda.origen}` : "Respondido"}
         </span>
+        {duda.aviso && <span className="pa-sub pa-warn" role="note">{duda.aviso}</span>}
       </span>
       <span role="group" aria-label={duda.etiqueta} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {duda.opciones.map((o) => (
+        {/* lo leído puede no estar entre las opciones (Johnson, 8 cm): se muestra igual */}
+        {(respondida && !duda.opciones.includes(duda.valor!) ? [...duda.opciones, duda.valor!] : duda.opciones).map((o) => (
           <button
             key={o}
             type="button"

@@ -1024,6 +1024,9 @@ export interface PedidoApiDuda {
   etiqueta: string;
   opciones: string[];
   valor: string | null;
+  /** Se cargó solo porque ya estaba escrito (hasta que el operador lo cambie). */
+  origen?: "plano" | "pedido";
+  aviso?: string | null;
 }
 export interface PedidoApiFaltante {
   code: string;

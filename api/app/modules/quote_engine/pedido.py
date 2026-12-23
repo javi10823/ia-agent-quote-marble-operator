@@ -235,7 +235,10 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
                     valor = _valor_duda(srv, ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).get(s["clave"], {}).get(srv))
                     if valor is not None:
                         break
+                leido = next((o for q in qs if (o := ((q.quote_breakdown or {}).get("servicios_origen") or {}).get(f"{s['clave']}.{srv}"))
+                              and _valor_duda(srv, o.get("valor")) == valor), None)  # si el operador la cambió, ya no es «leída»
                 dudas.append({
+                    **({"origen": leido["de"], "aviso": leido.get("aviso")} if leido else {}),
                     "id": f"{clave}.{srv}", "sub_ambiente": s["clave"], "sub_etiqueta": s["etiqueta"], "servicio": srv,
                     "etiqueta": ((cfg.get("dudas") or {}).get(srv) or {}).get("etiqueta") or srv.title(),
                     "opciones": _opciones_de(srv, s["clave"]), "valor": valor,
@@ -326,7 +329,8 @@ def validar_respuestas(entrada: dict, respuestas: dict) -> dict:
                 raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v)
             out[srv] = _bool_anafe(v)
             continue
-        ops = {str(o).lower(): o for o in dudas[srv]["opciones"]}
+        # lo leído del plano puede no estar en las opciones (Johnson, 8 cm): repetirlo vale
+        ops = {str(o).lower(): o for o in [*dudas[srv]["opciones"], dudas[srv].get("valor")] if o}
         if str(v).strip().lower() not in ops:
             raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v, opciones=list(ops.values()))
         out[srv] = ops[str(v).strip().lower()]
