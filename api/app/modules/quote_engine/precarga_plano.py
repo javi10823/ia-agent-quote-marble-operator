@@ -21,6 +21,8 @@ _COMAS = re.compile(r"(?<!\d),|,(?!\d)")
 # En la misma oración, esto cambia lo que se dice («sin pileta, la trae el cliente»): no se carga nada de ella.
 _DUDA = re.compile(r"\?|\b(o|pero|salvo|excepto|menos|segun|consultar|opcional|puede)\b|a confirmar|a definir"
                    r"|\b(del|el) cliente\b|\bcliente (provee|trae|pone|coloca)")
+# En cualquier parte del texto, esto puede alcanzar a los renglones de abajo («No incluye:»): no se carga nada.
+_EXCLUYE = re.compile(r"no (se )?inclu|no comprende|\b(excluy\w*|retirar|sacar|quitar|eliminar|anular|cambiar|provist\w*|terceros)\b|:[ \t]*$", re.M)
 _TEMAS = {"pileta": r"pileta|bacha|empotrad|apoyo|johnson|luxor|lavatorio|cuenco", "zocalo": r"zocalo", "anafe": r"anafe"}
 # Formas CERRADAS: la frase entera tiene que ser una de estas. Una palabra de más = se pregunta.
 _ALTO = r"(?:de )?(?:h ?)?(?:(?P<cm>\d{1,2}) ?cm|(?P<m>0[.,]\d\d?)(?: ?m)?)(?: de alto)?"
@@ -55,8 +57,6 @@ def _forma(frase: str) -> tuple[str, str] | None:
         else:
             return None
         return ("zocalo", f"Sí, {round(alto)} cm") if 1 <= alto <= 30 and abs(alto - round(alto)) < 0.01 else None
-    if re.fullmatch(_NO.format(r"(?:pileta|bacha)"), frase):
-        return "pileta", "No lleva"
     for valor, rx in _PILETAS:
         if re.fullmatch(rx, frase):
             return "pileta", valor
@@ -74,18 +74,22 @@ def _sin_ambiente(frase: str, nombrados: list[tuple[str, str]]) -> str:
     return frase
 
 
-def leer_texto(texto: str, partir_comas: bool = True) -> list[tuple[str, str | None, str, set[str]]]:
+def leer_texto(texto: str) -> list[tuple[str, str | None, str, set[str]]]:
     """[(servicio, valor o None si lo nombra sin que se entienda, frase, ambientes que nombra)]."""
     out: list[tuple[str, str | None, str, set[str]]] = []
+    excluye = _EXCLUYE.search(_plano(texto))
     for oracion in _ORACIONES.split(_plano(texto)):
-        dudosa = _DUDA.search(oracion)
-        for frase in (" ".join(f.split()) for f in (_COMAS.split(oracion) if partir_comas else [oracion])):
+        frases = [" ".join(f.split()) for f in _COMAS.split(oracion)]
+        formas = [_forma(_sin_ambiente(f, ambientes_en_linea(f))) if f else None for f in frases]
+        # La oración vale entera o nada: un pedazo que no se entiende («no incluye: grifería, pileta») la anula.
+        dudosa = excluye or _DUDA.search(oracion) or any(f and not h for f, h in zip(frases, formas))
+        for frase, forma in zip(frases, formas):
             temas = [t for t, rx in _TEMAS.items() if re.search(rx, frase)]
             if not temas:
                 continue
             nombres = ambientes_en_linea(frase)
             ambientes = {c for c, _ in nombres}
-            hallado = None if dudosa else _forma(_sin_ambiente(frase, nombres))
+            hallado = None if dudosa else forma
             out.extend((t, hallado[1] if hallado and hallado[0] == t else None, frase, ambientes) for t in temas)
     return out
 
@@ -95,7 +99,10 @@ def _del_texto(texto: str, amb: dict, unico: bool) -> dict[str, tuple[str | None
 
     Una frase que nombra OTRO ambiente no vale. Con varios ambientes, una forma clara tiene que nombrar este."""
     vistos: dict[str, set] = {}
+    # con un solo ambiente leído, si el texto habla además de otro no se sabe de cuál es cada renglón
+    ajeno = unico and any(c != amb["clave"] for linea in texto.splitlines() for c, _ in ambientes_en_linea(linea))
     for srv, valor, frase, nombrados in leer_texto(texto):
+        valor = None if ajeno else valor
         suyo = nombrados == {amb["clave"]} or (unico and not nombrados)
         if suyo or (valor is None and (not nombrados or amb["clave"] in nombrados)):
             vistos.setdefault(srv, set()).add((valor, frase))

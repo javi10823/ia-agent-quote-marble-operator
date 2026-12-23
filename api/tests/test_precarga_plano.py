@@ -27,12 +27,11 @@ def _leido(texto):
 @pytest.mark.parametrize("texto, esperado", [
     ("Pileta de apoyo.", {("pileta", "De apoyo")}),
     ("Bacha Johnson doble", {("pileta", "Johnson")}),
-    ("No lleva pileta", {("pileta", "No lleva")}),
     ("Sin zócalo", {("zocalo", "No lleva")}),
     ("Zócalo no lleva", {("zocalo", "No lleva")}),
     ("Zócalos no", {("zocalo", "No lleva")}),
     ("Anafe no lleva", {("anafe", "No")}),
-    ("cocina en silestone, en rosario, con zócalo de 7 cm", {("zocalo", "Sí, 7 cm")}),
+    ("Cocina con zócalo de 7 cm, sin anafe", {("zocalo", "Sí, 7 cm"), ("anafe", "No")}),
     ("Zócalo de granito 0,10", {("zocalo", "Sí, 10 cm")}),
     ("Lleva zócalo", {("zocalo", "Sí, 5 cm")}),
     ("Anafe a gas", {("anafe", "Sí")}),
@@ -138,6 +137,8 @@ async def test_el_camino_del_plano_guarda_lo_escrito(db_session, monkeypatch):
     "Sacar anafe", "Eliminar zócalo 5 cm", "Excluye pileta de apoyo", "Cambiar pileta de apoyo por empotrada",
     "Sin zócalo contra ventana", "sin zócalo izquierdo", "cotizar con y sin zócalo", "Regrueso 4 cm con zócalo",
     "Zócalo 2 cm de espesor", "Muebles de cocina con zócalo 10 cm", "Pileta empotrada o de apoyo", "Zócalo 7,5 cm",
+    "No lleva pileta", "No incluye: grifería, pileta de apoyo, anafe, zócalo 5 cm", "Cocina sin zócalo, pileta, anafe",
+    "Retirar: anafe, pileta de apoyo", "Provisto por terceros:\nanafe", "No incluye:\nzócalo 5 cm\npileta de apoyo",
 ])
 def test_formas_raras_se_preguntan(texto):
     assert _leido(texto) == set()
@@ -188,3 +189,10 @@ def test_si_lo_ultimo_del_operador_no_se_entiende_se_pregunta(despues):
 def test_repetir_lo_leido_que_no_es_opcion_vale():
     entrada = {"clave": "cocina", "dudas": [{"servicio": "pileta", "opciones": ["Empotrada"], "valor": "Johnson"}]}
     assert validar_respuestas(entrada, {"pileta": "Johnson"}) == {"pileta": "Johnson"}
+
+
+@pytest.mark.parametrize("notas", [["Baño: pileta empotrada, zócalo 10 cm"], ["BAÑO", "Pileta de apoyo"]])
+def test_lo_de_otro_ambiente_no_cae_en_el_unico_leido(notas):
+    bd = _bd(notas)
+    precargar(bd, {}, [])
+    assert not bd.get("servicios_por_ambiente")
