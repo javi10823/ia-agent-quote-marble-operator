@@ -329,7 +329,8 @@ def validar_respuestas(entrada: dict, respuestas: dict) -> dict:
                 raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v)
             out[srv] = _bool_anafe(v)
             continue
-        ops = {str(o).lower(): o for o in dudas[srv]["opciones"]}
+        # lo leído del plano puede no estar en las opciones (Johnson, 8 cm): repetirlo vale
+        ops = {str(o).lower(): o for o in [*dudas[srv]["opciones"], dudas[srv].get("valor")] if o}
         if str(v).strip().lower() not in ops:
             raise PedidoError("respuesta_invalida", 422, campo=srv, valor=v, opciones=list(ops.values()))
         out[srv] = ops[str(v).strip().lower()]

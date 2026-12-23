@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.models.quote import Quote, QuoteStatus
 from app.modules.quote_engine.calc_preserva import claves_que_sobreviven
 from app.modules.quote_engine.notas_servicios import ajustar_apoyo_con_respuestas
-from app.modules.quote_engine.pedido import armar_pedido
+from app.modules.quote_engine.pedido import armar_pedido, validar_respuestas
 from app.modules.quote_engine.precarga_plano import leer_texto, precargar
 
 NOTAS = ["COCINA - Mesada en L - Granito Gris Mara", "Zocalo: 5 cm en el fondo y laterales contra pared. Pileta de apoyo."]
@@ -21,7 +21,7 @@ def _bd(notas, *tipos):
 
 
 def _leido(texto):
-    return {(s, v) for s, v, _ in leer_texto(texto)}
+    return {(s, v) for s, v, _, _ in leer_texto(texto) if v}
 
 
 @pytest.mark.parametrize("texto, esperado", [
@@ -29,6 +29,10 @@ def _leido(texto):
     ("Bacha Johnson doble", {("pileta", "Johnson")}),
     ("No lleva pileta", {("pileta", "No lleva")}),
     ("Sin zócalo", {("zocalo", "No lleva")}),
+    ("Zócalo no lleva", {("zocalo", "No lleva")}),
+    ("Zócalos no", {("zocalo", "No lleva")}),
+    ("Anafe no lleva", {("anafe", "No")}),
+    ("cocina en silestone, en rosario, con zócalo de 7 cm", {("zocalo", "Sí, 7 cm")}),
     ("Zócalo de granito 0,10", {("zocalo", "Sí, 10 cm")}),
     ("Lleva zócalo", {("zocalo", "Sí, 5 cm")}),
     ("Anafe a gas", {("anafe", "Sí")}),
@@ -127,10 +131,13 @@ async def test_el_camino_del_plano_guarda_lo_escrito(db_session, monkeypatch):
 
 
 @pytest.mark.parametrize("texto", [
-    "Zócalo no lleva", "Zócalos no", "Zócalos no se cotizan", "Zócalo por cuenta del cliente", "Zócalo cerámico 7 cm",
+    "Zócalos no se cotizan", "Zócalo por cuenta del cliente", "Zócalo cerámico 7 cm",
     "Zócalo 70 mm", "Zócalo h=7", "Zócalo h 60 cm", "Zocalo", "No hay anafe", "Anafe existente, no perforar",
-    "Anafe no lleva", "No lleva zócalo lateral, solo trasero 5 cm", "sin perforación para pileta de apoyo",
-    "Grifería Johnson", "Pileta (mueble bajo mesada en melamina)", "pileta de natación",
+    "No lleva zócalo lateral, solo trasero 5 cm", "sin perforación para pileta de apoyo",
+    "Grifería Johnson", "Pileta (mueble bajo mesada en melamina)", "pileta de natación", "Sin pileta, la trae el cliente",
+    "Sacar anafe", "Eliminar zócalo 5 cm", "Excluye pileta de apoyo", "Cambiar pileta de apoyo por empotrada",
+    "Sin zócalo contra ventana", "sin zócalo izquierdo", "cotizar con y sin zócalo", "Regrueso 4 cm con zócalo",
+    "Zócalo 2 cm de espesor", "Muebles de cocina con zócalo 10 cm", "Pileta empotrada o de apoyo", "Zócalo 7,5 cm",
 ])
 def test_formas_raras_se_preguntan(texto):
     assert _leido(texto) == set()
@@ -169,3 +176,15 @@ def test_agujeros_de_apoyo_con_respuestas(spa, entrada, esperado):
     ns, inputs = {"pileta_apoyo_extra": 2}, dict(entrada)
     ajustar_apoyo_con_respuestas(ns, inputs, spa)
     assert (ns.get("pileta_apoyo_extra"), inputs.get("pileta_qty")) == esperado
+
+
+@pytest.mark.parametrize("despues", ["al final el zócalo no va", "sacá el zócalo"])
+def test_si_lo_ultimo_del_operador_no_se_entiende_se_pregunta(despues):
+    bd = _bd(NOTAS)
+    precargar(bd, {}, ["cocina con zócalo 5 cm", despues])
+    assert "zocalo" not in bd["servicios_por_ambiente"]["cocina"]
+
+
+def test_repetir_lo_leido_que_no_es_opcion_vale():
+    entrada = {"clave": "cocina", "dudas": [{"servicio": "pileta", "opciones": ["Empotrada"], "valor": "Johnson"}]}
+    assert validar_respuestas(entrada, {"pileta": "Johnson"}) == {"pileta": "Johnson"}

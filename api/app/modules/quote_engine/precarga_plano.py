@@ -16,23 +16,26 @@ from app.modules.quote_engine.context_requirements import (
     ORIGEN_ZOCALO_PASO2, quitar_zocalo_trasero,
 )
 
-_FRASES = re.compile(r"(?<!\d)\.|\.(?!\d)|[;\n|·]")
+_ORACIONES = re.compile(r"(?<!\d)\.|\.(?!\d)|[;\n|·]")
 _COMAS = re.compile(r"(?<!\d),|,(?!\d)")
-_DUDA = re.compile(r"a confirmar|a definir|consultar|opcional|\?|segun|puede ser")
-# Cualquiera de estas palabras en la frase = no se afirma nada (salvo las negaciones claras de abajo).
-_NO_AFIRMA = re.compile(
-    r"\b(no|sin|ni|tampoco|nada|existente|provist[oa]s?|cotiza\w*|ceramic\w*|porcelanato|mdf|melamina|madera|piso)\b"
-    r"|\b(del|el) cliente\b|\bcliente (provee|trae|pone|coloca)|\bya (tiene|hay|esta)")
-# «sin zócalo», «no lleva zócalo», «zócalo: no» — y nada después que lo acote (lateral, atrás, solo…).
-_NEGADO = r"(?:\b(?:sin|no lleva) {0}s?\b|\b{0}s?\s*:\s*no(?: lleva)?\b)(?!\s*(?:lateral|trasero|atras|en\b|de\b|para\b|del\b))"
-_ZOCALO, _PILETA = r"\bzocalos?\b", r"(?:pileta|bacha)"
-_TIPOS = (
-    ("De apoyo", r"\b(?:pileta|bacha|lavatorio|cuenco)s? (?:de |para )?apoyo\b"),
-    ("Johnson", r"\b(?:pileta|bacha)s? (?:\w+ ){0,2}(?:johnson|luxor)\b"),
-    ("Integrada", r"\b(?:pileta|bacha)s? integrada"),
-    ("Empotrada", r"\b(?:pileta|bacha)s? (?:(?:es|va|sera|de \w+) )?(?:empotrada|bajo ?mesada|pegada)"),
+# En la misma oración, esto cambia lo que se dice («sin pileta, la trae el cliente»): no se carga nada de ella.
+_DUDA = re.compile(r"\?|\b(o|pero|salvo|excepto|menos|segun|consultar|opcional|puede)\b|a confirmar|a definir"
+                   r"|\b(del|el) cliente\b|\bcliente (provee|trae|pone|coloca)")
+_TEMAS = {"pileta": r"pileta|bacha|empotrad|apoyo|johnson|luxor|lavatorio|cuenco", "zocalo": r"zocalo", "anafe": r"anafe"}
+# Formas CERRADAS: la frase entera tiene que ser una de estas. Una palabra de más = se pregunta.
+_ALTO = r"(?:de )?(?:h ?)?(?:(?P<cm>\d{1,2}) ?cm|(?P<m>0[.,]\d\d?)(?: ?m)?)(?: de alto)?"
+_ZOCALO = re.compile(
+    r"(?P<lleva>(?:lleva |con ))?zocalos?(?: de (?:granito|marmol|silestone|dekton|neolith|purastone|el mismo material))?"
+    rf"(?: ?:)?(?: {_ALTO})?(?: (?:en (?:el )?(?:fondo|atras)|trasero)(?P<lat> y (?:los )?laterales)?(?: contra (?:la )?pared)?)?")
+_PIEZA = r"(?:(?:lleva|con) )?(?:la |una )?(?:pileta|bacha)(?: (?:es|va|sera))?(?: de)?"
+_PILETAS = (
+    ("De apoyo", rf"{_PIEZA} apoyo"),
+    ("Johnson", rf"{_PIEZA} (?:(?:empotrada|simple|doble) )?(?:johnson|luxor)(?: (?:simple|doble|[a-z]*\d+\w*))?"),
+    ("Integrada", rf"{_PIEZA} integrada"),
+    ("Empotrada", rf"{_PIEZA} (?:empotrada|bajo ?mesada|pegada)(?: (?:simple|doble))?"),
 )
-_TEMAS = {"pileta": r"pileta|bacha|empotrad|apoyo|johnson|luxor|lavatorio", "zocalo": r"zocalo", "anafe": r"anafe"}
+_ANAFE = re.compile(r"(?:(?:lleva|con) )?(?:el |un )?anafe(?: (?:a gas|electrico|de induccion|vitroceramico))?")
+_NO = r"(?:sin|no lleva) {0}s?|{0}s?(?: ?:)? no(?: lleva)?"
 
 
 def _plano(texto: str) -> str:
@@ -40,59 +43,63 @@ def _plano(texto: str) -> str:
     return "".join(c for c in n if unicodedata.category(c) != "Mn")
 
 
-def _zocalo(frase: str) -> str | None:
-    """«Sí, N cm» solo si todos los números de la frase se entienden como UN alto (o no hay y dice lleva/con)."""
-    patron = r"(\d+(?:[.,]\d+)?) ?cm\b|\b(0[.,]\d+)(?: ?m\b|\b)"
-    altos = {round(float(cm.replace(",", ".")) if cm else float(m.replace(",", ".")) * 100)
-             for cm, m in re.findall(patron, frase)}
-    if re.search(r"\d", re.sub(patron, " ", frase)):
-        return None  # hay un número que no se entiende («70 mm», «h=7»)
-    if not altos:
-        if not re.search(r"\b(lleva|con)\b[^,]*zocalo", frase):
+def _forma(frase: str) -> tuple[str, str] | None:
+    """(servicio, valor) si la frase entera es una forma conocida."""
+    if re.fullmatch(_NO.format("zocalo"), frase):
+        return "zocalo", "No lleva"
+    if m := _ZOCALO.fullmatch(frase):
+        if m["cm"] or m["m"]:
+            alto = float(m["cm"]) if m["cm"] else float(m["m"].replace(",", ".")) * 100
+        elif m["lleva"]:
+            alto = float(company_config.get("measurements.default_zocalo_height", 0.05) or 0.05) * 100
+        else:
             return None
-        altos = {round(float(company_config.get("measurements.default_zocalo_height", 0.05) or 0.05) * 100)}
-    return f"Sí, {altos.pop()} cm" if len(altos) == 1 and 0 < next(iter(altos)) <= 30 else None
+        return ("zocalo", f"Sí, {round(alto)} cm") if 1 <= alto <= 30 and abs(alto - round(alto)) < 0.01 else None
+    if re.fullmatch(_NO.format(r"(?:pileta|bacha)"), frase):
+        return "pileta", "No lleva"
+    for valor, rx in _PILETAS:
+        if re.fullmatch(rx, frase):
+            return "pileta", valor
+    if re.fullmatch(_NO.format("anafe"), frase):
+        return "anafe", "No"
+    if _ANAFE.fullmatch(frase):
+        return "anafe", "Sí"
+    return None
 
 
-def leer_texto(texto: str, partir_comas: bool = False) -> list[tuple[str, str, str]]:
-    """[(servicio, valor, frase)] de lo que el texto afirma sin dudas."""
-    out: list[tuple[str, str, str]] = []
-    frases = _FRASES.split(_plano(texto))
-    if partir_comas:
-        frases = [p for f in frases for p in _COMAS.split(f)]
-    for frase in (f.strip() for f in frases):
-        if not frase or _DUDA.search(frase):
-            continue
-        afirma = not _NO_AFIRMA.search(frase)
-        if re.search(_ZOCALO, frase):
-            if re.search(_NEGADO.format("zocalo"), frase):
-                out.append(("zocalo", "No lleva", frase))
-            elif afirma and (v := _zocalo(frase)):
-                out.append(("zocalo", v, frase))
-        if re.search(_NEGADO.format(_PILETA), frase):
-            out.append(("pileta", "No lleva", frase))
-        elif afirma:
-            tipos = [v for v, rx in _TIPOS if re.search(rx, frase)]
-            if len(tipos) == 1:
-                out.append(("pileta", tipos[0], frase))
-        if re.search(r"\banafes?\b", frase):
-            if re.search(_NEGADO.format("anafe"), frase):
-                out.append(("anafe", "No", frase))
-            elif afirma:
-                out.append(("anafe", "Sí", frase))
+def _sin_ambiente(frase: str, nombrados: list[tuple[str, str]]) -> str:
+    """«cocina: pileta johnson» / «en el baño sin zócalo» → sin el nombre del ambiente adelante."""
+    for _, palabra in nombrados:
+        frase = re.sub(rf"^(?:en )?(?:(?:la|el) )?{re.escape(_plano(palabra))}\b\s*[:\-]?\s*", "", frase)
+    return frase
+
+
+def leer_texto(texto: str, partir_comas: bool = True) -> list[tuple[str, str | None, str, set[str]]]:
+    """[(servicio, valor o None si lo nombra sin que se entienda, frase, ambientes que nombra)]."""
+    out: list[tuple[str, str | None, str, set[str]]] = []
+    for oracion in _ORACIONES.split(_plano(texto)):
+        dudosa = _DUDA.search(oracion)
+        for frase in (" ".join(f.split()) for f in (_COMAS.split(oracion) if partir_comas else [oracion])):
+            temas = [t for t, rx in _TEMAS.items() if re.search(rx, frase)]
+            if not temas:
+                continue
+            nombres = ambientes_en_linea(frase)
+            ambientes = {c for c, _ in nombres}
+            hallado = None if dudosa else _forma(_sin_ambiente(frase, nombres))
+            out.extend((t, hallado[1] if hallado and hallado[0] == t else None, frase, ambientes) for t in temas)
     return out
 
 
-def _del_texto(texto: str, amb: dict, unico: bool) -> dict[str, tuple[str, str]]:
-    """{servicio: (valor, frase)} para un ambiente. Dos valores distintos = se pregunta.
+def _del_texto(texto: str, amb: dict, unico: bool) -> dict[str, tuple[str | None, str]]:
+    """{servicio: (valor, frase)} para un ambiente; valor None = lo nombra y no se sabe qué dice.
 
-    Una frase que nombra OTRO ambiente no vale; con varios ambientes, además, tiene que nombrar este."""
+    Una frase que nombra OTRO ambiente no vale. Con varios ambientes, una forma clara tiene que nombrar este."""
     vistos: dict[str, set] = {}
-    for srv, valor, frase in leer_texto(texto, partir_comas=not unico):
-        nombrados = {c for c, _ in ambientes_en_linea(frase)}
-        if nombrados == {amb["clave"]} or (unico and not nombrados):
+    for srv, valor, frase, nombrados in leer_texto(texto):
+        suyo = nombrados == {amb["clave"]} or (unico and not nombrados)
+        if suyo or (valor is None and (not nombrados or amb["clave"] in nombrados)):
             vistos.setdefault(srv, set()).add((valor, frase))
-    return {srv: sorted(v)[0] for srv, v in vistos.items() if len({x[0] for x in v}) == 1}
+    return {srv: (next(iter(v)) if len({x[0] for x in v}) == 1 else (None, "")) for srv, v in vistos.items()}
 
 
 def _dibujados(bd: dict, sector_ids: list) -> set[int]:
@@ -129,13 +136,10 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
         for srv in servicios_de(amb["clave"], amb["servicios"]):
             if srv == "borde" or (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
                 continue
-            dicho = [d[srv] for d in por_texto if srv in d]
-            if dicho:
-                de, (valor, frase) = "pedido", dicho[-1]
-            elif srv in del_plano and not any(re.search(_TEMAS[srv], _plano(t)) for t in pedidos):
-                de, (valor, frase) = "plano", del_plano[srv]
-            else:
-                continue  # el operador lo nombró de una forma que no se entiende: se pregunta
+            dicho = [d[srv] for d in por_texto if srv in d]  # lo ÚLTIMO que dijo el operador manda sobre el plano
+            de, (valor, frase) = ("pedido", dicho[-1]) if dicho else ("plano", del_plano.get(srv, (None, "")))
+            if valor is None:
+                continue  # no está escrito, o está dicho de una forma que no se entiende: se pregunta
             aviso = None
             if srv == "zocalo":
                 altos = _dibujados(bd, amb["sector_ids"])
