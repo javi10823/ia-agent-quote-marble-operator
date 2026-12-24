@@ -1058,9 +1058,10 @@ export interface PedidoApiAmbiente {
   dudas: PedidoApiDuda[];
   presupuestos: PedidoApiPresupuesto[];
 }
-export type PedidoObraOrigen = "brief" | "editado" | "cliente_localidad";
+export type PedidoObraOrigen = "brief" | "editado" | "cliente_localidad" | "plano";
 export interface PedidoApiDatos {
   cliente?: string | null;
+  cliente_del_plano?: boolean;
   contacto?: string | null;
   localidad?: string | null;
   plazo?: string | null;
