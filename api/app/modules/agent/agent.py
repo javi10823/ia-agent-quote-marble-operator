@@ -312,6 +312,10 @@ def _validate_plan_pieces(pieces: list[dict]) -> list[str]:
     return errors
 
 
+REPARTO_YA_TRABAJADO = ("Este pedido ya tiene presupuestos confirmados o emitidos, uno por material: no lo vuelvo a "
+                        "leer para no pisarlos. Para un plano nuevo, empezá un presupuesto nuevo.")
+
+
 async def _run_dual_read(
     db,
     quote_id: str,
@@ -734,6 +738,16 @@ async def _run_dual_read(
         except Exception as _e_ctx_q:
             logging.warning(f"[context-analysis] quote lookup failed: {_e_ctx_q}")
 
+        if _ck_quote:
+            try:
+                from app.modules.agent.material_siblings import reparto_tocado
+                if await reparto_tocado(db, _ck_quote):
+                    chunks.append({"type": "text", "content": REPARTO_YA_TRABAJADO})
+                    chunks.append({"type": "done", "content": ""})
+                    return (True, chunks)
+            except Exception:  # noqa: BLE001
+                logging.exception(f"[reparto-plano] {quote_id}")
+
         if not _context_already_confirmed:
             # Construir y emitir context_analysis
             try:
@@ -831,6 +845,18 @@ async def _run_dual_read(
                                            _brief_raw if isinstance(_brief_raw, dict) else None)
                     except Exception:  # noqa: BLE001
                         logging.exception(f"[precarga-rotulo] {quote_id}")
+                    from app.modules.quote_engine import plano_ambientes as _pa
+                    if _bd2.get("ambiente") and _pa.activo() and _ck_quote:
+                        try:  # lo que el operador contestó sobre una lectura anterior no se pierde al releer
+                            from app.modules.agent.material_siblings import respuestas_del_reparto
+                            _previas = await respuestas_del_reparto(db, _ck_quote)
+                            if _previas:
+                                _spa = {k: dict(v) for k, v in (_bd2.get("servicios_por_ambiente") or {}).items()}
+                                for _k, _v in _previas.items():
+                                    _spa.setdefault(_k, {}).update(_v)
+                                _bd2["servicios_por_ambiente"] = _spa
+                        except Exception:  # noqa: BLE001
+                            logging.exception(f"[reparto-plano] {quote_id}")
                     if _bd2.get("ambiente"):
                         try:
                             from app.modules.quote_engine.precarga_plano import precargar
@@ -860,6 +886,29 @@ async def _run_dual_read(
                         _col_updates["project"] = _pj_res[0]
                         if _pj_res[1] == "inferred":
                             _bd2["project_source"] = "inferred"
+                    # Materiales distintos por ambiente en el plano: un presupuesto por material.
+                    if _ck_quote and _pa.activo() and _bd2.get("ambiente"):
+                        try:
+                            from app.modules.agent.material_siblings import crear_hermanos_de_plano
+                            from app.modules.quote_engine.pending_questions import detect_pending_questions as _dpq
+
+                            def _preguntas(card, material, _q=_ck_quote, _c=_col_updates):
+                                return _dpq(user_message or "", card, quote={
+                                    "material": material, "localidad": _c.get("localidad") or _q.localidad,
+                                    "client_name": _c.get("client_name") or _q.client_name,
+                                    "project": _c.get("project") or _q.project,
+                                })
+
+                            _bd2, _col_updates, _context, _n_presu = await crear_hermanos_de_plano(
+                                db, _ck_quote, _bd2, _col_updates, _context, _dichos,
+                                build_context=build_context_analysis, detect_questions=_preguntas, cfg=_cfg_defaults,
+                            )
+                            _dual_result = _bd2["dual_read_result"]
+                            if _n_presu > 1:
+                                chunks.append({"type": "action", "content":
+                                               f"🧩 El plano tiene {_n_presu} materiales: armo un presupuesto por cada uno"})
+                        except Exception:  # noqa: BLE001 — sin repartir queda un presupuesto, como antes
+                            logging.exception(f"[reparto-plano] {quote_id}")
                     if _col_updates:
                         await db.execute(
                             update(Quote)

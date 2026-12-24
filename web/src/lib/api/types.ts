@@ -1056,6 +1056,8 @@ export interface PedidoApiAmbiente {
   orden: number;
   grupo_orden: number;
   comparte_con: { clave: string; etiqueta: string } | null;
+  /** Pedido repartido desde un plano (un presupuesto por material): no se agregan materiales. */
+  sin_agregar_material?: boolean;
   pendientes: number;
   piezas: PedidoApiPieza[];
   dudas: PedidoApiDuda[];

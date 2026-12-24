@@ -36,6 +36,7 @@ export interface AmbienteVM {
   /** Posición en el riel (1, 2, 3…). */
   num: number;
   comparteCon: { clave: string; etiqueta: string } | null;
+  sinAgregarMaterial?: boolean;
   piezas: PiezaVM[];
   dudas: PedidoApiDuda[];
   presupuestos: PedidoApiPresupuesto[];
@@ -151,6 +152,7 @@ export function ambienteVM(a: PedidoApiAmbiente, num: number): AmbienteVM {
     etiqueta: a.etiqueta,
     num,
     comparteCon: a.comparte_con,
+    sinAgregarMaterial: a.sin_agregar_material,
     piezas,
     dudas: a.dudas,
     presupuestos: a.presupuestos,

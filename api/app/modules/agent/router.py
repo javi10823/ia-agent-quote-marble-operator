@@ -1818,6 +1818,9 @@ async def agregar_materiales_pedido(quote_id: str, clave: str, body: PedidoMater
     pedido = armar_pedido(familia, raiz)
     try:
         ent = entrada_de(pedido, clave)
+        if ent.get("sin_agregar_material"):
+            raise PedidoError("pedido_de_plano", 409, mensaje="En un pedido repartido desde el plano no se agregan "
+                              "materiales: usá «Recotizar con otro material».")
         propios = quotes_del_grupo(familia, ent["grupo"])
         if body.material:
             r = resolver_material(body.material)
@@ -4031,6 +4034,9 @@ async def dual_read_retry(
         raise HTTPException(status_code=404, detail="Quote not found")
 
     bd = quote.quote_breakdown or {}
+    if bd.get("reparto_plano"):  # releer juntaría otra vez todos los ambientes en un presupuesto
+        raise HTTPException(status_code=409, detail="Este pedido está repartido por material: no se relee. "
+                                                    "Corregí las medidas en el despiece.")
     prev_result = bd.get("dual_read_result")
     if not prev_result:
         raise HTTPException(status_code=400, detail="No prior dual read result found")
@@ -4173,6 +4179,12 @@ async def chat(
 
     validated_files: list[tuple[bytes, str]] = []  # (bytes, filename)
     errors: list[str] = []
+
+    if plan_files and any(pf.filename for pf in plan_files):
+        from app.modules.agent.agent import REPARTO_YA_TRABAJADO
+        from app.modules.agent.material_siblings import reparto_tocado
+        if await reparto_tocado(db, quote):  # antes de borrar la lectura anterior
+            raise HTTPException(status_code=409, detail=REPARTO_YA_TRABAJADO)
 
     if len(plan_files) > MAX_FILES:
         raise HTTPException(status_code=400, detail=f"Máximo {MAX_FILES} archivos por mensaje")

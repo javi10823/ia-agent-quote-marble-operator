@@ -845,13 +845,15 @@ async def build_context_analysis(
     quote: dict | None,
     dual_result: dict,
     config_defaults: dict | None = None,
+    analysis: dict | None = None,  # ya analizado (otro presupuesto del mismo brief): no vuelve a llamar al modelo
 ) -> dict:
     """Construye la card de contexto. Llamada async — usa Haiku para
     parsear el brief robustamente. Siempre devuelve un shape estable
     incluso si el LLM falla.
     """
     config_defaults = config_defaults or {}
-    analysis = await analyze_brief(brief or "")
+    if analysis is None:
+        analysis = await analyze_brief(brief or "")
 
     data = _build_data_known(analysis, quote, dual_result)
     assumptions = _build_assumptions(analysis, quote, dual_result, config_defaults)
