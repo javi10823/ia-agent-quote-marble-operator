@@ -14,7 +14,7 @@ from app.modules.quote_engine.material_resolver import resolver_material
 _FAMILIAS = r"granito|marmol|silestone|dekton|neolith|purastone|puraprima|laminatto|cuarzo|cuarcita"
 _MATERIAL = re.compile(rf"(?:material ?: ?)?((?:{_FAMILIAS})(?: [a-z0-9]+){{1,4}})")
 # El renglón habla de otra cosa o de alternativas: su material no es «el de la mesada».
-_OTRO = re.compile(r"zocalo|revestimiento|piso|mueble|frente|alzada|\b(o|no|sin|opcion\w*|alternativa\w*|cotizar)\b|\?|a definir|a confirmar")
+_OTRO = re.compile(r"zocalo|revestimiento|piso|mueble|frente|alzada|umbral\w*|solia\w*|escalon\w*|antepecho\w*|\b(o|no|sin|opcion\w*|alternativa\w*|cotizar)\b|\?|a definir|a confirmar")
 _CAMPOS = {"client_name": "cliente", "project": "obra"}
 _VACIO = {"client_name": "", "project": "", "material": None}
 
@@ -24,33 +24,55 @@ def _plano(texto: str) -> str:
     return "".join(c for c in n if unicodedata.category(c) != "Mn")
 
 
+def _otro_material(parte: str) -> bool:
+    """«Blanco Norte», «Carrara»: un material nombrado sin la familia."""
+    r = resolver_material(parte)
+    return r["confiable"] or any(c["score"] >= 0.9 for c in r["candidatos"])
+
+
+def _material_de(llano: str) -> str | None:
+    """Material de catálogo que el texto nombra ENTERO; None si sobra o falta algo (espesor, color que no existe)."""
+    m = _MATERIAL.fullmatch(llano)
+    if not m or re.search(r"\d ?(cm|mm)\b", llano):
+        return None
+    r = resolver_material(m[1])
+    if not r.get("confiable") or not set(m[1].split()) <= set(_plano(r["nombre"]).split()):
+        return None
+    return r["nombre"]
+
+
 def leer_rotulo(lineas: list[str] | None) -> dict:
     """{client_name?, project?, material?} que el texto del plano dice sin dudas."""
     vistos: dict[str, set[str]] = {"client_name": set(), "project": set()}
     materiales: list[str | None] = []
-    for linea in (p for t in lineas or [] for p in str(t).splitlines()):
-        partes = [p.strip() for p in re.split(r"\||·| [-–—] ", linea) if p.strip()]
-        for parte in partes:
-            for campo, rotulo in _CAMPOS.items():
-                if m := re.fullmatch(rf"(?i){rotulo}\s*:\s*(.{{2,80}})", parte):
-                    vistos[campo].add(m[1].strip())
-            llano = " ".join(_plano(parte).split())
-            if not re.search(rf"\b(?:{_FAMILIAS})\b", llano):
+    renglones = [p for t in lineas or [] for p in str(t).splitlines()]
+    ofrece = any(re.search(r"\b(opcion\w*|alternativa\w*|cotizar)\b", _plano(r)) for r in renglones)
+    for linea in renglones:
+        for celda in (c.strip() for c in re.split(r"\||·|;", linea) if c.strip()):
+            rotulado = re.fullmatch(r"(?i)(cliente|obra)\s*:\s*(.{2,80})", celda)
+            if rotulado:
+                valor = rotulado[2].strip()
+                # otro «algo:» pegado = celdas unidas por el PDF: no se sabe dónde termina
+                if ":" not in valor and not re.search(r"a definir|a confirmar|\?", _plano(valor)):
+                    vistos["client_name" if rotulado[1].lower() == "cliente" else "project"].add(valor)
                 continue
-            if _OTRO.search(_plano(linea)):
-                if re.search(r"\b(o|opcion\w*|alternativa\w*|cotizar)\b", _plano(linea)):
-                    materiales.append(None)  # ofrece opciones: no se elige ninguno
-                continue
-            m = _MATERIAL.fullmatch(llano)
-            r = resolver_material(m[1]) if m else {}
-            materiales.append(r.get("nombre") if r.get("confiable") else None)
+            for parte in (p.strip() for p in re.split(r" [-–—/] ", celda) if p.strip()):
+                llano = " ".join(_plano(parte).split())
+                if not re.search(rf"\b(?:{_FAMILIAS})\b", llano):
+                    if ":" not in llano and _otro_material(llano):
+                        materiales.append(None)
+                elif _OTRO.search(_plano(linea)):
+                    if re.search(r"\bo\b", _plano(linea)):
+                        materiales.append(None)
+                else:
+                    materiales.append(_material_de(llano))
     out = {k: next(iter(v)) for k, v in vistos.items() if len(v) == 1}
-    if len(set(materiales)) == 1 and materiales[0]:
+    if not ofrece and len(set(materiales)) == 1 and materiales[0]:
         out["material"] = materiales[0]
     return out
 
 
-def aplicar_rotulo(bd: dict, cols: dict, quote, rotulo: dict | None, pedidos: list[str]) -> None:
+def aplicar_rotulo(bd: dict, cols: dict, quote, rotulo: dict | None, pedidos: list[str], analisis: dict | None = None) -> None:
     """Completa en `cols` lo que nadie dijo todavía y anota `bd["datos_origen"]`. Modifica en el lugar.
 
     Lo leído de un plano anterior (y no cambiado a mano) se vuelve a leer."""
@@ -65,7 +87,12 @@ def aplicar_rotulo(bd: dict, cols: dict, quote, rotulo: dict | None, pedidos: li
         sistema = campo == "project" and bd.get("project_source") == "inferred"
         if campo in cols or not (not actual or leido_antes or sistema):
             continue
-        if valor := rotulo.get(campo):
+        dicho = str((analisis or {}).get(campo) or "").strip() if leido_antes else ""
+        if dicho:  # lo del plano anterior cede ante lo que ahora dice el pedido
+            cols[campo] = dicho
+            if campo == "project":
+                bd.pop("project_source", None)
+        elif valor := rotulo.get(campo):
             cols[campo] = origen[campo] = valor
             if campo == "project":
                 bd["project_source"] = "plano"

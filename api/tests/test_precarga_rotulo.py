@@ -24,6 +24,9 @@ def test_lee_el_rotulo():
     "Opcion 1: Granito Gris Mara\nOpcion 2: Silestone Blanco Norte", "Granito Gris Mara o Silestone Blanco Norte",
     "Granito Gris Mara\nSilestone Blanco Norte", "Zocalo de granito gris mara", "Revestimiento - Neolith Calacatta",
     "Granito a definir", "Granito", "No usar granito gris mara", "Granito Gris Mara\nMarmol Carrara",
+    "COTIZAR EN:\nGranito Gris Mara\nBlanco Paloma", "Granito Gris Mara - Blanco Norte",
+    "COCINA - Granito Gris Mara\nBAÑO - Carrara", "Granito Gris Mara 3 cm", "Silestone Miami White",
+    "Umbral - Granito Gris Mara",
 ])
 def test_ante_la_duda_no_elige_material(texto):
     assert "material" not in leer_rotulo([texto])
@@ -74,3 +77,18 @@ async def test_el_camino_del_plano_guarda_y_la_pantalla_lo_marca(db_session, mon
     ped = armar_pedido([q], q.id)
     assert ped["datos"]["cliente_del_plano"] and ped["datos"]["obra"] == {"valor": "Casa demo", "origen": "plano"}
     assert ped["ambientes"][0]["presupuestos"][0]["nota"] == "Leído del plano"
+
+
+def test_celdas_unidas_y_a_definir_no_se_cargan():
+    assert leer_rotulo(["Cliente: Juan Perez Obra: Casa Funes Escala: 1:50"]) == {}
+    assert leer_rotulo(["Cliente: a definir"]) == {}
+    assert leer_rotulo(["Obra: Pasco 1200 - Depto 3B"]) == {"project": "Pasco 1200 - Depto 3B"}
+
+
+def test_plano_nuevo_cede_ante_lo_que_dice_el_pedido():
+    q = _q(client_name="PRUEBA", project="Casa demo", material="GRANITO GRIS MARA EXTRA 2 ESP")
+    bd, cols = {"datos_origen": dict(TODO)}, {}
+    aplicar_rotulo(bd, cols, q, leer_rotulo([PLANO]), ["en silestone blanco norte, cliente Ana"],
+                   {"client_name": "Ana", "material": "Silestone Blanco Norte"})
+    assert cols == {"client_name": "Ana", "project": "Casa demo", "material": "Silestone Blanco Norte"}
+    assert bd["datos_origen"] == {"project": "Casa demo"}
