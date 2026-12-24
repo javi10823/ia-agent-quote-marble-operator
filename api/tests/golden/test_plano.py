@@ -57,13 +57,12 @@ async def test_p1_un_pedido_con_plano_va_a_la_pantalla_nueva(client, golden, mun
     assert r.status_code == 200, r.text
 
 
-async def test_p1_hoy_el_pedido_con_plano_no_trae_el_plazo_y_la_obra_lleva_el_material(client, golden, mundo, monkeypatch, db_engine, documentos):
-    """MIDE LO QUE PASA HOY (no se arregla acá: es otra parte del camino del plano). El brief dice «Plazo: 30 días» y
-    «en rosario»; en la pantalla nueva el plazo queda vacío y la obra sale «cliente - material», no «cliente - localidad»
-    como en un pedido de texto (compará con caso1). Cuando se arregle, este test cambia a propósito."""
+async def test_p1_el_pedido_con_plano_trae_el_plazo_y_hoy_la_obra_lleva_el_material(client, golden, mundo, monkeypatch, db_engine, documentos):
+    """El plazo que escribe el operador («Plazo: 30 días») llega al Paso 2 también con plano. La obra MIDE LO QUE PASA HOY:
+    sale «cliente - material», no «cliente - localidad» como en un pedido de texto (compará con caso1)."""
     qid = await _subir_plano(client, golden, monkeypatch)
     datos = (await F.pedido(client, qid))["datos"]
-    assert datos["plazo"] is None
+    assert datos["plazo"] == "30 días"
     assert datos["obra"]["valor"] == "Cliente Prueba - Silestone Blanco Norte"
 
 

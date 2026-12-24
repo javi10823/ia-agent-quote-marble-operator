@@ -8,6 +8,7 @@ sobre un brief de un solo material.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import re
@@ -471,6 +472,9 @@ async def propagar_a_hermanos(db, quote, cols: dict, bd: dict) -> list[str]:
     saltear = {"pileta", "pileta_qty_cero", "zocalo"} if spa_origen else set()
     if spa_origen and any("anafe" in (r or {}) for r in spa_origen.values()):
         saltear.add("anafe")
+    de_plano = bool((quote.quote_breakdown or {}).get("reparto_plano") or bd.get("reparto_plano"))
+    if de_plano:  # cada presupuesto tiene ambientes distintos: nada de pileta/zócalo/anafe «globales»
+        saltear = {"pileta", "pileta_qty_cero", "zocalo", "anafe"}
     mi_ambiente = (bd.get("ambiente") or (quote.quote_breakdown or {}).get("ambiente") or {}).get("clave")
     for h in hermanos:
         if getattr(h, "quote_kind", None) not in (None, "obra_material", "standard") and h.id != raiz:
@@ -576,9 +580,180 @@ async def hermano_para_material(db, quote, material: str | None):
     )).scalars().all()
     if len(grupo) < 2 or not (material or "").strip():
         return quote, False
+    # primero el nombre exacto («Zeus» y «Zeus Suede» son dos presupuestos)
+    exactos = [h for h in [quote, *grupo] if (h.material or "").strip().lower() == material.strip().lower()]
+    if exactos:
+        return exactos[0], True
     if _same_material(quote.material, material):
         return quote, True
     for h in grupo:
         if h.id != quote.id and _same_material(h.material, material):
             return h, True
     return None, True
+
+
+# ═══ Plano con materiales por ambiente: un presupuesto por material ═══
+
+_GRUPO_PLANO = {"clave": "plano", "etiqueta": "Plano", "orden": 1}
+_NO_SE_COPIAN = ("files_v2", "dual_read_ai_original", "dual_read_ai_original_hash", "dual_read_ai_original_origen",
+                 "ambiente", "reparto_plano", "datos_origen")
+
+
+async def hijos_del_plano(db, quote_id: str) -> list:
+    from sqlalchemy import select
+
+    hijos = (await db.execute(select(Quote).where(Quote.parent_quote_id == quote_id))).scalars().all()
+    return [h for h in hijos if (h.quote_breakdown or {}).get("reparto_plano")]
+
+
+def _tocado(q) -> bool:
+    """Ya confirmado, calculado, medido o emitido: releer el plano no lo puede pisar."""
+    bd = q.quote_breakdown or {}
+    estado = str(getattr(q.status, "value", q.status))
+    return estado != "draft" or bool(q.pdf_url or q.excel_url) or any(
+        bd.get(k) for k in ("verified_context_analysis", "verified_context", "verified_measurements",
+                            "measurements_confirmed", "mo_items"))
+
+
+REPARTO_EN_HIJO = ("Este presupuesto es una de las opciones de un plano repartido por material. Para volver a leer el "
+                   "plano, subilo en el presupuesto principal del pedido.")
+
+
+async def reparto_tocado(db, quote) -> str | None:
+    """Por qué no se puede volver a leer un plano acá (None = se puede)."""
+    from app.modules.agent.agent import REPARTO_YA_TRABAJADO
+    from app.modules.quote_engine.reparto_plano import mismo_material
+
+    propio = (quote.quote_breakdown or {}).get("reparto_plano")
+    if propio and quote.parent_quote_id:
+        return REPARTO_EN_HIJO
+    hijos = await hijos_del_plano(db, quote.id)
+    if not hijos and not propio:
+        return None
+    familia = [quote, *hijos]
+    if any(_tocado(q) for q in familia):
+        return REPARTO_YA_TRABAJADO
+    # un material cambiado o un presupuesto quitado a mano es una decisión del operador: releer la pisaría
+    repartos = [(q, (q.quote_breakdown or {}).get("reparto_plano") or {}) for q in familia]
+    esperados = (propio or repartos[-1][1]).get("materiales") or []
+    cambiado = any(r.get("material") and not mismo_material(q.material, r["material"]) for q, r in repartos)
+    if cambiado or (esperados and len(esperados) != len(familia)):
+        return REPARTO_YA_TRABAJADO
+    return None
+
+
+async def respuestas_del_reparto(db, quote) -> dict:
+    """Lo que el operador contestó (no lo leído del plano) en los presupuestos de una lectura anterior."""
+    out: dict = {}
+    hijos = await hijos_del_plano(db, quote.id)
+    for q in [quote, *hijos] if hijos else []:
+        bd = q.quote_breakdown or {}
+        origen = bd.get("servicios_origen") or {}
+        for sub, r in (bd.get("servicios_por_ambiente") or {}).items():
+            for srv, v in r.items():
+                if (origen.get(f"{sub}.{srv}") or {}).get("valor") != v:
+                    out.setdefault(sub, {})[srv] = v
+    return out
+
+
+async def crear_hermanos_de_plano(
+    db, quote, bd: dict, cols: dict, context: dict, pedidos: list[str], *, build_context, detect_questions, cfg: dict,
+) -> tuple[dict, dict, dict, int]:
+    """El presupuesto actual queda con el primer material; los demás se crean (o actualizan) como hijos.
+
+    Devuelve (bd, cols, context, cantidad de presupuestos) del actual. Todo se arma antes de tocar la base: si algo
+    falla, quien llama guarda la lectura sin repartir. No hace commit."""
+    from sqlalchemy import select
+
+    from app.modules.quote_engine.reparto_plano import (
+        AVISO, mismo_material, recortar_lectura, recortar_servicios, repartir,
+    )
+
+    # candado sobre la raíz: un doble envío no duplica hijos
+    await db.execute(select(Quote.id).where(Quote.id == quote.id).with_for_update())
+    previos = await hijos_del_plano(db, quote.id)
+    otros = (await db.execute(select(Quote.id).where(Quote.parent_quote_id == quote.id))).scalars().all()
+    ajeno = bool(quote.parent_quote_id) or len(otros) > len(previos)  # ya es parte de otro pedido
+    elegido = cols.get("material") or ("material" not in cols and quote.material)
+    de_plano = (quote.quote_breakdown or {}).get("datos_origen") or {}
+    elegido = elegido and elegido != (bd.get("datos_origen") or {}).get("material") and elegido != de_plano.get("material")
+    dual = bd["dual_read_result"]
+    grupos, avisar = ([], False) if ajeno or elegido else repartir(dual, pedidos)
+
+    bd, cols = dict(bd), dict(cols)
+    bd.pop("reparto_plano", None)
+    if (bd.get("ambiente") or {}).get("clave") == "plano":
+        bd.pop("ambiente")
+        amb = ambiente_de_plano(dual)
+        if amb:
+            bd["ambiente"] = amb
+    if avisar and dual.get("sectores"):
+        dual = dict(dual)
+        dual["sectores"] = [dict(s) for s in dual["sectores"]]
+        dual["sectores"][0]["ambiguedades"] = [*(dual["sectores"][0].get("ambiguedades") or []),
+                                               {"tipo": "REVISION", "texto": AVISO}]
+        bd["dual_read_result"] = dual
+    if len(grupos) == 1:  # un solo material en todos los ambientes: un presupuesto, como siempre
+        cols["material"] = grupos[0][0]
+        bd["datos_origen"] = {**(bd.get("datos_origen") or {}), "material": grupos[0][0]}
+    if len(grupos) < 2:
+        for h in previos:
+            await db.delete(h)
+        return bd, cols, context, 1
+
+    orden = [str(s.get("tipo")) for s in dual["sectores"]]
+    raiz_claves = set(grupos[0][1])
+    analysis = context.get("_brief_analysis_raw") if isinstance(context, dict) else None
+    armados: list[tuple[str, dict, dict, dict]] = []
+    for i, (material, claves) in enumerate(grupos):
+        qbd = {k: copy.deepcopy(v) for k, v in bd.items() if i == 0 or k not in _NO_SE_COPIAN}
+        qcols = dict(cols)
+        card = recortar_lectura(dual, claves)
+        qbd["dual_read_result"] = card
+        recortar_servicios(qbd, qcols, claves)
+        qcols["material"] = material
+        qbd["datos_origen"] = {**(bd.get("datos_origen") or {} if i == 0 else {}), "material": material}
+        qbd["ambiente"] = {**_GRUPO_PLANO, "orden_material": i}
+        qbd["reparto_plano"] = {"ambientes": orden, "material": material, "materiales": [g[0] for g in grupos]}
+        # True = este no cobra flete. La raíz y sus alternativas (comparten ambiente) llevan el suyo;
+        # el que solo suma ambientes lo cobra en la raíz.
+        card["flete_en_principal"] = bool(i) and not (raiz_claves & set(claves))
+        preguntas = detect_questions(card, material)
+        card.pop("pending_questions", None)
+        if preguntas:
+            card["pending_questions"] = preguntas
+        ctx_quote = {
+            "client_name": qcols.get("client_name") or quote.client_name, "project": qcols.get("project") or quote.project,
+            "material": material, "localidad": qcols.get("localidad") or quote.localidad, "is_building": quote.is_building,
+        }
+        if analysis is not None:
+            qcontext = await build_context("", ctx_quote, card, cfg, analysis=analysis)
+        else:
+            qcontext = _contexto_con_material(context, material)
+        qbd["context_analysis_pending"] = qcontext
+        armados.append((material, qbd, qcols, qcontext))
+
+    libres = list(previos)
+    for material, qbd, qcols, qcontext in armados[1:]:
+        qbd.setdefault("brief_original", "\n".join(pedidos))
+        valores = dict(
+            client_name=qcols.get("client_name") or quote.client_name or "", project=qcols.get("project") or quote.project or "",
+            material=material, localidad=qcols.get("localidad") or quote.localidad, pileta=qcols.get("pileta"),
+            anafe=bool(qcols.get("anafe")), client_phone=quote.client_phone, client_email=quote.client_email,
+            is_building=quote.is_building, quote_breakdown=qbd,
+            messages=[{"role": "user", "content": [{"type": "text", "text": qbd["brief_original"]}]},
+                      {"role": "assistant",
+                       "content": f"__CONTEXT_ANALYSIS__{json.dumps(qcontext, ensure_ascii=False)}"}],
+        )
+        previo = next((h for h in libres if mismo_material(h.material, material)), None)
+        if previo:
+            libres.remove(previo)
+            for k, v in valores.items():
+                setattr(previo, k, v)
+        else:
+            db.add(Quote(id=str(uuid.uuid4()), status=QuoteStatus.DRAFT, source=quote.source or "operator",
+                         parent_quote_id=quote.id, quote_kind="obra_material", **valores))
+    for h in libres:
+        await db.delete(h)
+    _m, rbd, rcols, rcontext = armados[0]
+    return rbd, rcols, rcontext, len(armados)

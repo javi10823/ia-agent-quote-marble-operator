@@ -176,6 +176,26 @@ def _origen_obra(q: Any, valor: str, localidad: str | None) -> str:
     return "brief"  # el brief trae «Obra:»
 
 
+def _reparto(q: Any) -> dict | None:
+    """`bd["reparto_plano"]`: presupuestos de un plano, uno por material, cada uno con SUS ambientes."""
+    return (getattr(q, "quote_breakdown", None) or {}).get("reparto_plano")
+
+
+def _claves_de(q: Any) -> list[str]:
+    return [a["clave"] for a in ambientes_del_quote(getattr(q, "quote_breakdown", None) or {})]
+
+
+def _pasos_del_reparto(qs: list[Any]) -> list[tuple]:
+    """[(clave, etiqueta, ambiente, presupuestos que lo tienen)]: un paso por ambiente del plano, en su orden."""
+    vistos: dict[str, dict] = {}
+    for q in qs:
+        for a in ambientes_del_quote(q.quote_breakdown or {}):
+            vistos.setdefault(a["clave"], a)
+    orden = (_reparto(qs[0]) or {}).get("ambientes") or []
+    return [(c, vistos[c]["etiqueta"], vistos[c], [q for q in qs if c in _claves_de(q)])
+            for c in sorted(vistos, key=lambda c: orden.index(c) if c in orden else len(orden))]
+
+
 def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
     """GET /quotes/{id}/pedido de un pedido con `bd["ambiente"]`. `quotes` = todos los presupuestos del pedido."""
     con = ordenar([q for q in quotes if ambiente_de(q)])
@@ -215,31 +235,41 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
     for gclave, qs in sorted(grupos.items(), key=lambda kv: _clave_orden(kv[1][0])):
         primero = qs[0]
         gamb = ambiente_de(primero)
-        bd0 = primero.quote_breakdown or {}
-        subs = ambientes_del_quote(bd0)
-        if not subs:
-            subs = [{"clave": _base(gclave), "etiqueta": gamb.get("etiqueta") or gclave.title(), "servicios": ["pileta", "zocalo"],
-                     "sector_ids": [], "piezas": []}]
-        principal = next((s for s in subs if s["clave"] == _base(gclave)), subs[0])
-        subs = [principal] + [s for s in subs if s is not principal]
-        for s in subs:
-            es_principal = s is principal
-            clave = gclave if es_principal else f"{s['clave']}{_sufijo(gclave)}"
-            n = 2
-            while clave in usadas:
-                clave = f"{s['clave']}{_sufijo(gclave)}-{n}"
-                n += 1
-            usadas.add(clave)
-            etiqueta = (gamb.get("etiqueta") if es_principal and gamb.get("etiqueta") else s["etiqueta"])
-            piezas = _piezas_de(bd0, s["sector_ids"])
+        de_plano = bool(_reparto(primero))
+        pasos: list[tuple] = []  # (clave, etiqueta, ambiente, presupuestos, comparte_con, cuenta material)
+        if de_plano:
+            pasos = [(c, e, s, qs_s, None, True) for c, e, s, qs_s in _pasos_del_reparto(qs)]
+            usadas.update(p[0] for p in pasos)
+        else:
+            subs = ambientes_del_quote(primero.quote_breakdown or {})
+            if not subs:
+                subs = [{"clave": _base(gclave), "etiqueta": gamb.get("etiqueta") or gclave.title(),
+                         "servicios": ["pileta", "zocalo"], "sector_ids": [], "piezas": []}]
+            principal = next((s for s in subs if s["clave"] == _base(gclave)), subs[0])
+            for s in [principal] + [s for s in subs if s is not principal]:
+                es_principal = s is principal
+                clave = gclave if es_principal else f"{s['clave']}{_sufijo(gclave)}"
+                n = 2
+                while clave in usadas:
+                    clave = f"{s['clave']}{_sufijo(gclave)}-{n}"
+                    n += 1
+                usadas.add(clave)
+                etiqueta = (gamb.get("etiqueta") if es_principal and gamb.get("etiqueta") else s["etiqueta"])
+                comparte = None if es_principal else {"clave": gclave, "etiqueta": principal["etiqueta"]}
+                pasos.append((clave, etiqueta, s, qs, comparte, es_principal))
+        contados: set[str] = set()  # cada material sin elegir se cuenta una sola vez
+        for clave, etiqueta, s, qs_paso, comparte, cuenta in pasos:
+            bd0 = qs_paso[0].quote_breakdown or {}
+            ids = next((a["sector_ids"] for a in ambientes_del_quote(bd0) if a["clave"] == s["clave"]), s["sector_ids"])
+            piezas = _piezas_de(bd0, ids)
             dudas = []
             for srv in servicios_de(s["clave"], s["servicios"]):
                 valor = None
-                for q in qs:  # el primero que lo contestó
+                for q in qs_paso:  # el primero que lo contestó
                     valor = _valor_duda(srv, ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).get(s["clave"], {}).get(srv))
                     if valor is not None:
                         break
-                leido = next((o for q in qs if (o := ((q.quote_breakdown or {}).get("servicios_origen") or {}).get(f"{s['clave']}.{srv}"))
+                leido = next((o for q in qs_paso if (o := ((q.quote_breakdown or {}).get("servicios_origen") or {}).get(f"{s['clave']}.{srv}"))
                               and _valor_duda(srv, o.get("valor")) == valor), None)  # si el operador la cambió, ya no es «leída»
                 dudas.append({
                     **({"origen": leido["de"], "aviso": leido.get("aviso")} if leido else {}),
@@ -247,13 +277,15 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
                     "etiqueta": ((cfg.get("dudas") or {}).get(srv) or {}).get("etiqueta") or srv.title(),
                     "opciones": _opciones_de(srv, s["clave"]), "valor": valor,
                 })
-            pres = [info_q[q.id] for q in qs]
+            pres = [info_q[q.id] for q in qs_paso]
+            sin_material = [p["id"] for p in pres if cuenta and p["material_estado"] != "ok" and p["id"] not in contados]
+            contados.update(sin_material)
             pend = (sum(1 for d in dudas if d["valor"] is None) + sum(1 for p in piezas if p["falta_medida"])
-                    + (sum(1 for p in pres if p["material_estado"] != "ok") if es_principal else 0))
+                    + len(sin_material))
             entradas.append({
                 "clave": clave, "grupo": gclave, "sub_ambiente": s["clave"], "etiqueta": etiqueta,
                 "orden": len(entradas) + 1, "grupo_orden": int(gamb.get("orden") or 0),
-                "comparte_con": None if es_principal else {"clave": gclave, "etiqueta": principal["etiqueta"]},
+                "comparte_con": comparte, **({"sin_agregar_material": True} if de_plano else {}),
                 "pendientes": pend, "piezas": piezas, "dudas": dudas, "presupuestos": pres,
             })
 
@@ -363,6 +395,8 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
     cambios: dict[str, dict] = {}
     bloqueados: list[str] = []
     for q in quotes_del_grupo(quotes, entrada["grupo"]):
+        if _reparto(q) and sub not in _claves_de(q):
+            continue
         bd = dict(q.quote_breakdown or {})
         spa = {k: dict(v) for k, v in (bd.get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}
         actual = spa.setdefault(sub, {})
@@ -474,6 +508,10 @@ def puede_borrarse(quotes: list[Any], qid: str) -> Any:
         raise PedidoError("presupuesto_generado", 409)
     if len(quotes_del_grupo(quotes, amb["clave"])) <= 1:
         raise PedidoError("ultimo_del_ambiente", 409, ambiente=amb["clave"])
+    if _reparto(q):
+        for c in _claves_de(q):
+            if not any(x.id != qid and c in _claves_de(x) for x in quotes_del_grupo(quotes, amb["clave"])):
+                raise PedidoError("ultimo_del_ambiente", 409, ambiente=c)
     return q
 
 
@@ -542,7 +580,14 @@ def aviso_del_pedido(q: Any, familia: list[Any]) -> str:
             return ""
         return " ".join(w.capitalize() if w.isalpha() else w for w in m.split()) if m.isupper() else m
 
-    nombres = " + ".join(a["etiqueta"] for a in ambientes_del_quote(q.quote_breakdown or {})) or amb.get("etiqueta") or amb["clave"]
+    def _nombres(x: Any) -> str:
+        return " + ".join(a["etiqueta"] for a in ambientes_del_quote(x.quote_breakdown or {}))
+
+    nombres = _nombres(q) or amb.get("etiqueta") or amb["clave"]
+    if _reparto(q):
+        resto = [f"{_nombres(x)} en {_mat(x)}" for x in con if x.id != q.id and _reparto(x)]
+        base = f"{nombres} en {_mat(q)}" if _mat(q) else nombres
+        return ". ".join([base] + (["Otros presupuestos del pedido: " + ", ".join(resto)] if resto else [])) + "."
     partes = [f"{nombres} en {_mat(q)}" if _mat(q) else nombres]
     otras = [m for x in con if x.id != q.id and (ambiente_de(x) or {})["clave"] == amb["clave"] and (m := _mat(x))]
     if otras:

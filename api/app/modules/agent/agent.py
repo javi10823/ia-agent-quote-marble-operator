@@ -312,6 +312,10 @@ def _validate_plan_pieces(pieces: list[dict]) -> list[str]:
     return errors
 
 
+REPARTO_YA_TRABAJADO = ("Este pedido ya tiene presupuestos confirmados o emitidos, uno por material: no lo vuelvo a "
+                        "leer para no pisarlos. Para un plano nuevo, empezá un presupuesto nuevo.")
+
+
 async def _run_dual_read(
     db,
     quote_id: str,
@@ -327,6 +331,7 @@ async def _run_dual_read(
     plan_hash: str | None = None,
     plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
     plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
+    plan_pagina: dict | None = None,  # texto por recuadro (`plano_ambientes.leer_pagina`); None en fotos y escaneos
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -599,6 +604,15 @@ async def _run_dual_read(
         if _dual_result.get("error"):
             logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
             return (False, chunks)
+        try:
+            from app.modules.quote_engine import plano_ambientes
+            if plano_ambientes.activo():
+                from app.modules.quote_engine.notas_servicios import decodificar_cid
+                # un PDF con texto trae sus notas en `plan_notas`; una foto, en `_plan_notas`
+                _sueltos = [decodificar_cid(str(n)) for n in [*(plan_notas or []), *_plan_notas]]
+                plano_ambientes.separar_sectores(_dual_result, plan_pagina, _sueltos, [user_message or ""])
+        except Exception:  # noqa: BLE001 — sin separar queda como antes
+            logging.exception(f"[plano-ambientes] {quote_id}")
         # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
         try:
             _sects = _dual_result.get("sectores") or []
@@ -621,6 +635,9 @@ async def _run_dual_read(
         try:
             from app.modules.quote_engine.precarga_rotulo import leer_rotulo
             _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
+            if plan_pagina:  # celda por celda: «Cliente: … Obra: …» en un mismo renglón salen separados
+                _celdas = leer_rotulo(plan_pagina.get("renglones"))
+                _rotulo.update({k: v for k, v in _celdas.items() if k in ("client_name", "project")})
             if _rotulo:
                 _dual_result["rotulo_plano"] = _rotulo
         except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
@@ -724,6 +741,16 @@ async def _run_dual_read(
         except Exception as _e_ctx_q:
             logging.warning(f"[context-analysis] quote lookup failed: {_e_ctx_q}")
 
+        if _ck_quote:
+            try:
+                from app.modules.agent.material_siblings import reparto_tocado
+                if _no_releer := await reparto_tocado(db, _ck_quote):
+                    chunks.append({"type": "text", "content": _no_releer})
+                    chunks.append({"type": "done", "content": ""})
+                    return (True, chunks)
+            except Exception:  # noqa: BLE001
+                logging.exception(f"[reparto-plano] {quote_id}")
+
         if not _context_already_confirmed:
             # Construir y emitir context_analysis
             try:
@@ -821,6 +848,25 @@ async def _run_dual_read(
                                            _brief_raw if isinstance(_brief_raw, dict) else None)
                     except Exception:  # noqa: BLE001
                         logging.exception(f"[precarga-rotulo] {quote_id}")
+                    # El plazo del chip (o «Plazo:») también vale cuando el pedido entra con plano.
+                    _pz_nuevo = _extract_quote_info(user_message or "").get("plazo")
+                    _pz = _pz_nuevo or (None if _bd2.get("plazo") else next(
+                        (p for t in reversed(_dichos) if (p := _extract_quote_info(t).get("plazo"))), None))
+                    if _pz:
+                        from app.modules.agent.material_siblings import poner_plazo_del_operador
+                        poner_plazo_del_operador(_bd2, _pz)
+                    from app.modules.quote_engine import plano_ambientes as _pa
+                    if _bd2.get("ambiente") and _pa.activo() and _ck_quote:
+                        try:  # lo que el operador contestó sobre una lectura anterior no se pierde al releer
+                            from app.modules.agent.material_siblings import respuestas_del_reparto
+                            _previas = await respuestas_del_reparto(db, _ck_quote)
+                            if _previas:
+                                _spa = {k: dict(v) for k, v in (_bd2.get("servicios_por_ambiente") or {}).items()}
+                                for _k, _v in _previas.items():
+                                    _spa.setdefault(_k, {}).update(_v)
+                                _bd2["servicios_por_ambiente"] = _spa
+                        except Exception:  # noqa: BLE001
+                            logging.exception(f"[reparto-plano] {quote_id}")
                     if _bd2.get("ambiente"):
                         try:
                             from app.modules.quote_engine.precarga_plano import precargar
@@ -850,6 +896,29 @@ async def _run_dual_read(
                         _col_updates["project"] = _pj_res[0]
                         if _pj_res[1] == "inferred":
                             _bd2["project_source"] = "inferred"
+                    # Materiales distintos por ambiente en el plano: un presupuesto por material.
+                    if _ck_quote and _pa.activo() and _bd2.get("ambiente"):
+                        try:
+                            from app.modules.agent.material_siblings import crear_hermanos_de_plano
+                            from app.modules.quote_engine.pending_questions import detect_pending_questions as _dpq
+
+                            def _preguntas(card, material, _q=_ck_quote, _c=_col_updates):
+                                return _dpq(user_message or "", card, quote={
+                                    "material": material, "localidad": _c.get("localidad") or _q.localidad,
+                                    "client_name": _c.get("client_name") or _q.client_name,
+                                    "project": _c.get("project") or _q.project,
+                                })
+
+                            _bd2, _col_updates, _context, _n_presu = await crear_hermanos_de_plano(
+                                db, _ck_quote, _bd2, _col_updates, _context, _dichos,
+                                build_context=build_context_analysis, detect_questions=_preguntas, cfg=_cfg_defaults,
+                            )
+                            _dual_result = _bd2["dual_read_result"]
+                            if _n_presu > 1:
+                                chunks.append({"type": "action", "content":
+                                               f"🧩 El plano tiene {_n_presu} materiales: armo un presupuesto por cada uno"})
+                        except Exception:  # noqa: BLE001 — sin repartir queda un presupuesto, como antes
+                            logging.exception(f"[reparto-plano] {quote_id}")
                     if _col_updates:
                         await db.execute(
                             update(Quote)
@@ -5063,6 +5132,7 @@ class AgentService:
                                 _cotas_nopl_values: list[float] = []
                                 _notas_nopl: list[str] = []
                                 _texto_nopl = ""
+                                _pagina_nopl = None
                                 try:
                                     import pdfplumber as _pp_nopl
                                     from app.modules.quote_engine.cotas_extractor import (
@@ -5082,6 +5152,12 @@ class AgentService:
                                             _notas_nopl = extract_specs_from_table(_page_nopl, table_x0=_page_w)
                                             from app.modules.quote_engine.notas_servicios import decodificar_cid as _cid_nopl
                                             _texto_nopl = _cid_nopl(_page_nopl.extract_text() or "")
+                                            from app.modules.quote_engine import plano_ambientes
+                                            if plano_ambientes.activo():
+                                                try:
+                                                    _pagina_nopl = plano_ambientes.leer_pagina(_page_nopl)
+                                                except Exception:  # noqa: BLE001 — sin recuadros se lee como antes
+                                                    logging.exception(f"[plano-ambientes] {quote_id}")
                                             if _cotas_nopl:
                                                 _cotas_nopl_text = format_cotas_for_prompt(_cotas_nopl)
                                                 _cotas_nopl_values = [c.value for c in _cotas_nopl]
@@ -5106,6 +5182,7 @@ class AgentService:
                                     plan_hash=_raw_plan_hash,
                                     plan_notas=_notas_nopl,
                                     plan_texto=_texto_nopl,
+                                    plan_pagina=_pagina_nopl,
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc

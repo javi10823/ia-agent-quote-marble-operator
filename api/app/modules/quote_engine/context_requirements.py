@@ -408,6 +408,8 @@ def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | No
     for sector in ((bd.get("dual_read_result") or {}).get("sectores")) or []:
         if sector_ids is not None and sector.get("id") not in sector_ids:
             continue
+        if sector.get("zocalos_del_plano"):  # ya están los que pide el plano, ni uno más
+            continue
         agregado = 0.0
         for tramo in sector.get("tramos") or []:
             desc = str(tramo.get("descripcion") or "").lower()
@@ -426,6 +428,29 @@ def aplicar_zocalo_trasero(bd: dict, alto_m: float | None, sector_ids: list | No
         tot = sector.get("m2_total")
         if agregado and isinstance(tot, dict) and isinstance(tot.get("valor"), (int, float)):
             tot["valor"] = round(tot["valor"] + agregado, 2)
+
+
+def ajustar_zocalos_del_plano(bd: dict, lleva: bool, alto_m: float | None, sector_ids: list) -> None:
+    """La respuesta del operador manda sobre los zócalos verificados del plano: «No lleva» los saca (se guardan por si
+    vuelve a «Sí») y otro alto los cambia. Los que editó a mano no se tocan."""
+    for sector in ((bd.get("dual_read_result") or {}).get("sectores")) or []:
+        if sector.get("id") not in sector_ids or not sector.get("zocalos_del_plano"):
+            continue
+        for tramo in sector.get("tramos") or []:
+            guardados = tramo.pop("zocalos_guardados", [])
+            todos = list(tramo.get("zocalos") or []) + guardados
+            propios = [z for z in todos if not z.get("_manual") and z.get("tipo") != "alzada"]
+            resto = [z for z in todos if z not in propios]
+            if not lleva:
+                tramo["zocalos"] = resto
+                if propios:
+                    tramo["zocalos_guardados"] = propios
+                continue
+            for z in propios:
+                if alto_m and z.get("alto_m") != round(alto_m, 3):
+                    z["alto_m"] = round(alto_m, 3)
+                    z["m2"] = round(float(z.get("ml") or 0) * alto_m * int(z.get("quantity") or 1), 2)
+            tramo["zocalos"] = resto + propios
 
 
 def servicios_del_quote(spa: dict | None, bd: dict | None) -> dict:
@@ -553,6 +578,7 @@ def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: l
         lleva, alto = zocalo_lleva(r["zocalo"])
         textos.append(f"{a['etiqueta']}: " + ("Sí" + (f", {round(alto * 100)} cm" if alto else "") if lleva else "No lleva"))
         quitar_zocalo_trasero(bd, sector_ids=a["sector_ids"])  # cambiar la respuesta no deja el zócalo viejo
+        ajustar_zocalos_del_plano(bd, lleva, alto, a["sector_ids"])
         if lleva:
             aplicar_zocalo_trasero(bd, alto, sector_ids=a["sector_ids"])
     if textos:

@@ -348,6 +348,8 @@ class PieceSchema(BaseModel):
     edited: bool = False
     needs_review: bool = False
     review_reason: Optional[str] = None
+    ambiente: Optional[str] = None  # sector del despiece; con varios, la tabla va en secciones
+    ambiente_etiqueta: Optional[str] = None
 
 
 class PieceEditRequest(BaseModel):
@@ -365,6 +367,7 @@ class PieceAddRequest(BaseModel):
     width_mm: float = Field(..., gt=0, le=20000)
     depth_mm: Optional[float] = Field(None, gt=0, le=20000)
     quantity: int = Field(1, ge=1, le=999)
+    ambiente: Optional[str] = Field(None, max_length=80)
 
 
 class PendingAnswerItem(BaseModel):

@@ -99,6 +99,10 @@ def add_piece(dr: dict, piece: dict) -> tuple[str | None, str | None]:
     if not sectores:
         return None, "sin_sectores"
     sector = sectores[0]
+    if piece.get("ambiente"):
+        sector = next((s for s in sectores if str(s.get("id")) == str(piece["ambiente"])), None)
+        if sector is None:
+            return None, "sin_sectores"
     tramos = sector.setdefault("tramos", [])
     ptype = piece.get("type") or "encimera"
     try:
@@ -112,7 +116,11 @@ def add_piece(dr: dict, piece: dict) -> tuple[str | None, str | None]:
     label = str(piece.get("label") or "").strip()
 
     if ptype == "encimera":
-        new_id = f"manual_{len(tramos) + 1}"
+        usados = {str(t.get("id")) for s in sectores for t in s.get("tramos") or []}
+        n = len(tramos) + 1
+        while f"manual_{n}" in usados:
+            n += 1
+        new_id = f"manual_{n}"
         ancho = segundo or DEFAULT_ANCHO_M
         tramos.append({
             "id": new_id,

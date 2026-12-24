@@ -36,6 +36,7 @@ export interface AmbienteVM {
   /** Posición en el riel (1, 2, 3…). */
   num: number;
   comparteCon: { clave: string; etiqueta: string } | null;
+  sinAgregarMaterial?: boolean;
   piezas: PiezaVM[];
   dudas: PedidoApiDuda[];
   presupuestos: PedidoApiPresupuesto[];
@@ -151,6 +152,7 @@ export function ambienteVM(a: PedidoApiAmbiente, num: number): AmbienteVM {
     etiqueta: a.etiqueta,
     num,
     comparteCon: a.comparte_con,
+    sinAgregarMaterial: a.sin_agregar_material,
     piezas,
     dudas: a.dudas,
     presupuestos: a.presupuestos,
@@ -210,18 +212,19 @@ export function filasRevision(p: PedidoVM): FilaRevision[] {
   const vistos = new Set<string>();
   for (const a of p.ambientes) {
     if (a.comparteCon) continue;
-    const grupo = p.ambientes.filter((x) => x.grupo === a.grupo);
-    const pend = grupo.find((x) => x.pendientes > 0);
-    const piezas = grupo.reduce((s, x) => s + x.piezas.length, 0);
     for (const pr of a.presupuestos) {
       if (vistos.has(pr.id)) continue;
       vistos.add(pr.id);
+      // Un presupuesto puede llevar varios ambientes (un material, cocina y baño): se nombran todos.
+      const grupos = new Set(p.ambientes.filter((x) => x.presupuestos.some((o) => o.id === pr.id)).map((x) => x.grupo));
+      const suyos = p.ambientes.filter((x) => grupos.has(x.grupo));
+      const pend = suyos.find((x) => x.pendientes > 0);
       filas.push({
         id: pr.id,
         letra: pr.letra,
         material: pr.material,
-        ambienteEtiqueta: a.etiqueta,
-        piezas,
+        ambienteEtiqueta: suyos.filter((x) => !x.comparteCon).map((x) => x.etiqueta).join(" + "),
+        piezas: suyos.reduce((s, x) => s + x.piezas.length, 0),
         falta: !!pend,
         irA: (pend ?? a).clave,
       });

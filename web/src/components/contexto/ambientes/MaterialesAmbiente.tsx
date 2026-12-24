@@ -78,7 +78,11 @@ export function MaterialesAmbiente({ ambiente, anterior, agregarMaterial, elegir
     <section className="pa-card" data-testid="materiales" aria-label="Materiales">
       <div className="pa-head">
         <h3>Materiales</h3>
-        <span className="pa-sub">cada material es un presupuesto aparte, con estas piezas</span>
+        <span className="pa-sub">
+          {ambiente.sinAgregarMaterial
+            ? "un presupuesto por material, según el plano"
+            : "cada material es un presupuesto aparte, con estas piezas"}
+        </span>
       </div>
 
       {ambiente.presupuestos.map((p) => {
@@ -130,30 +134,32 @@ export function MaterialesAmbiente({ ambiente, anterior, agregarMaterial, elegir
         );
       })}
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {agregando ? (
-          <>
-            <BuscadorMaterial etiqueta="Material a agregar" placeholder="Escribí el material…" onElegir={agregar} />
-            <button type="button" className="pa-btn" onClick={() => setAgregando(false)}>
-              Cancelar
+      {!ambiente.sinAgregarMaterial && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {agregando ? (
+            <>
+              <BuscadorMaterial etiqueta="Material a agregar" placeholder="Escribí el material…" onElegir={agregar} />
+              <button type="button" className="pa-btn" onClick={() => setAgregando(false)}>
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <button type="button" className="pa-btn is-dashed" data-testid="agregar-material" onClick={() => setAgregando(true)}>
+              + Agregar material
             </button>
-          </>
-        ) : (
-          <button type="button" className="pa-btn is-dashed" data-testid="agregar-material" onClick={() => setAgregando(true)}>
-            + Agregar material
-          </button>
-        )}
-        {anterior && (
-          <button
-            type="button"
-            className="pa-btn"
-            data-testid="usar-anterior"
-            onClick={async () => tratar(await agregarMaterial(ambiente.clave, { copiar_de: anterior.clave }), null)}
-          >
-            Usar los de {anterior.etiqueta}
-          </button>
-        )}
-      </div>
+          )}
+          {anterior && (
+            <button
+              type="button"
+              className="pa-btn"
+              data-testid="usar-anterior"
+              onClick={async () => tratar(await agregarMaterial(ambiente.clave, { copiar_de: anterior.clave }), null)}
+            >
+              Usar los de {anterior.etiqueta}
+            </button>
+          )}
+        </div>
+      )}
       {aviso && aviso.para === null && <AvisoMaterial aviso={aviso} onElegir={agregar} />}
     </section>
   );
