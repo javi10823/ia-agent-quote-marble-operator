@@ -18,6 +18,7 @@ misma infra.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from app.core.company_config import get as _cfg
@@ -243,6 +244,79 @@ def _detect_isla_profundidad_question(
     }
 
 
+# ── Patas escritas ──────────────────────────────────────────────────
+# «pata» también es el brazo de una mesada en L o U: eso no es una pata de isla.
+_PATA_DE_L = re.compile(r"\bpatas?\s+(?:(?:de|en)\s+)?(?:la\s+|una\s+)?[lu]\b|\bpatas?\s+(?:corta|larga)\b")
+_SIN_PATAS = re.compile(r"\b(?:sin|no\s+(?:lleva|van?|tiene|quiere))\s+(?:las\s+)?patas?\b(?!\s+(?:frontal|lateral))"
+                        r"|\bpatas?\s*:\s*no\b")
+_CORTE = re.compile(r"[\n;]|\.(?!\d)|,(?!\d)(?!\s*(?:y\b|e\b|ambos|lateral|frontal))")
+_FORMAS_PATAS = (
+    ("frontal_y_ambos_laterales",
+     re.compile(r"\bpatas?\s+(?:frontal(?:es)?\s+y\s+(?:ambos\s+|dos\s+)?laterales|laterales\s+y\s+frontal(?:es)?)\b")),
+    ("solo_laterales", re.compile(r"\bpatas\s+laterales\b")),
+    ("solo_frontal", re.compile(r"\bpata\s+frontal\b")),
+)
+_DUDA_PATAS = re.compile(r"\?|\b(?:sin|no|si|o|opcional|consultar|confirmar|ver|quizas?|puede|izq\w*|der\w*)\b")
+_MEDIDA = r"(\d+(?:[.,]\d+)?)\s*(?:cm\b|m\b)?"
+_ALTO_TRAS_PATAS = re.compile(r"^\s*(?:de\s+(?:la\s+)?isla\s*)?(?:(?:de\s+)?(?:h\b|alto\b|altura\b)\s*[=:.]?|de)\s*" + _MEDIDA)
+_SOLO_ALTO = re.compile(r"\b(?:alto|altura)\s+(?:de\s+)?(?:las\s+)?patas?\s*[=:]?\s*" + _MEDIDA)
+
+
+def _menciones_de_patas(brief: str | list, dual_result: dict | None) -> list[str]:
+    """Los renglones que hablan de patas. Manda lo último que escribió el operador; si no dijo nada, el plano
+    (notas y recuadro de la isla)."""
+    dr = dual_result or {}
+    plano = [*(dr.get("notas_texto_plano") or []), *(dr.get("notas_del_plano") or []),
+             *((dr.get("textos_por_ambiente") or {}).get("isla") or [])]
+    operador = [brief] if isinstance(brief, str) else list(brief or [])
+    for textos in [*([t] for t in reversed(operador)), plano]:
+        out: list[str] = []
+        for texto in textos:
+            sin_tildes = unicodedata.normalize("NFKD", str(texto or "").lower()).encode("ascii", "ignore").decode()
+            out += [r.strip() for r in _CORTE.split(sin_tildes)
+                    if re.search(r"\bpatas?\b", _PATA_DE_L.sub(" ", r))]
+        if out:
+            return out
+    return []
+
+
+def patas_nombradas(brief: str | list, dual_result: dict | None) -> bool:
+    """¿El operador o el plano piden patas? «sin patas» no cuenta."""
+    return any(not _SIN_PATAS.search(r) for r in _menciones_de_patas(brief, dual_result))
+
+
+def patas_escritas(brief: str | list, dual_result: dict | None) -> tuple[str, float | None] | None:
+    """(respuesta de `isla_patas`, alto o None) solo si lo escrito es una forma cerrada; ante la duda, None."""
+    formas: set[str] = set()
+    altos: set[float] = set()
+
+    def _alto(txt: str) -> None:
+        v = float(txt.replace(",", "."))
+        altos.add(round(v / 100 if v > 3 else v, 2))
+
+    for renglon in _menciones_de_patas(brief, dual_result):
+        renglon = renglon.replace(":", " ")
+        if solo := _SOLO_ALTO.search(renglon):
+            _alto(solo.group(1))
+            continue
+        if _DUDA_PATAS.search(renglon):
+            return None
+        for valor, patron in _FORMAS_PATAS:
+            if m := patron.search(renglon):
+                resto = renglon[m.end():]
+                if re.search(r"lateral|frontal|\bpatas?\b", renglon[:m.start()] + resto):
+                    return None
+                formas.add(valor)
+                if alto := _ALTO_TRAS_PATAS.search(resto):
+                    _alto(alto.group(1))
+                break
+        else:
+            return None
+    if len(formas) != 1 or len(altos) > 1 or any(not 0.3 <= a <= 1.2 for a in altos):
+        return None
+    return formas.pop(), (altos.pop() if altos else None)
+
+
 def _detect_isla_patas_question(
     brief: str, dual_result: dict, *, force: bool = False,
 ) -> dict | None:
@@ -258,6 +332,7 @@ def _detect_isla_patas_question(
         return None
     return {
         "id": "isla_patas",
+        "nombrada": patas_nombradas(brief, dual_result),
         "label": "Patas de la isla",
         "question": (
             "¿La isla lleva patas (frente y/o laterales)? El alto suele ser del "

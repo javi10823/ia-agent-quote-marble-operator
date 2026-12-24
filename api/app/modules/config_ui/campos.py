@@ -103,6 +103,9 @@ CAMPOS: tuple[Campo, ...] = (
           "\"Sin pileta\" sigue cobrando el agujero", SI_NO, True,
           "Sí: \"sin pileta\" significa que el cliente la trae (se cobra el agujero y pegado). "
           "No: no hay pileta y no se cobra nada de pileta."),
+    Campo("patas_solo_escritas", "despiece_summary.preguntas.isla_patas.solo_si_estan_escritas", "operativos",
+          "Patas de la isla: preguntar solo si se nombran", SI_NO, True,
+          "Sí: solo se pregunta si el plano o el pedido hablan de patas. No: se pregunta en todo pedido con isla."),
     # ─── Descuentos ───────────────────────────────────────────────────
     Campo("discount_imported_percentage", "discount.imported_percentage", "descuentos", "Descuento material importado %",
           PORCENTAJE, 5, _DESC_AYUDA, 0, 50, 0.5),

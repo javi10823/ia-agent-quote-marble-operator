@@ -91,7 +91,8 @@
         "modo": "preguntar"
       },
       "isla_patas": {
-        "modo": "preguntar"
+        "modo": "preguntar",
+        "solo_si_estan_escritas": true
       },
       "material": {
         "modo": "contexto"

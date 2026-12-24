@@ -862,7 +862,7 @@ class TestBuildDerivedIslaPiecesBernardi:
                 {"id": "isla_patas", "value": "solo_laterales"},
                 {"id": "isla_patas_alto", "value": "0.90"},
             ],
-            verified_measurements=_bernardi_measurements(),
+            verified_measurements={"sectores": [{"tipo": "isla", "tramos": [{"largo_m": {"valor": 2.03}}]}]},
         )
         assert pieces_miss == []
         assert len(warns_miss) == 1

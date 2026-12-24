@@ -665,6 +665,7 @@ async def crear_hermanos_de_plano(
     falla, quien llama guarda la lectura sin repartir. No hace commit."""
     from sqlalchemy import select
 
+    from app.modules.quote_engine.despiece_summary import cargar_patas_escritas
     from app.modules.quote_engine.reparto_plano import (
         AVISO, mismo_material, recortar_lectura, recortar_servicios, repartir,
     )
@@ -722,6 +723,7 @@ async def crear_hermanos_de_plano(
         card.pop("pending_questions", None)
         if preguntas:
             card["pending_questions"] = preguntas
+        cargar_patas_escritas(card, pedidos)
         ctx_quote = {
             "client_name": qcols.get("client_name") or quote.client_name, "project": qcols.get("project") or quote.project,
             "material": material, "localidad": qcols.get("localidad") or quote.localidad, "is_building": quote.is_building,
