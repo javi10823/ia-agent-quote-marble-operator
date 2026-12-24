@@ -45,6 +45,10 @@ _PREGUNTAS_RESPALDO = {
 }
 _MAX_RESPALDO = 3
 _REGION_RE = re.compile(r"Regi[oó]n\s+(\w+)", re.IGNORECASE)
+# Avisos del lector de piezas (`scanned_plan_pieces`) que repiten una fila del despiece.
+_NOTA_LEIDO_RE = re.compile(
+    r"(?P<desc>.+): (?P<tipo>zocalo|alzada) (?P<ml>\d+\.\d\d) × (?P<alto>\d+\.\d\d) m leído del plano")
+_NOTA_SUMA_RE = re.compile(r"(?P<desc>.+): medida armada sumando cotas del plano")
 
 
 def _politica(qid: str) -> dict:
@@ -199,6 +203,21 @@ def _sin_las_dibujadas(piezas: list[dict], dual_read: dict) -> list[dict]:
     return out
 
 
+def _repite_una_fila(texto: str, sectores: list) -> bool:
+    """El aviso suelto del lector sobre una pieza que ya es una fila (con su propia marca si hace falta): no suma otra
+    duda. El de un faldón, o el de un zócalo con alto por defecto, es la única marca que tiene: se deja."""
+    tramos = [t for s in sectores for t in s.get("tramos") or []]
+    if m := _NOTA_SUMA_RE.fullmatch(texto):
+        return any(str(t.get("descripcion")) == m["desc"] for t in tramos)
+    if not (m := _NOTA_LEIDO_RE.fullmatch(texto)):
+        return False
+    return any(
+        str(t.get("descripcion")) == m["desc"] and z.get("tipo") == m["tipo"] and not z.get("alto_por_defecto")
+        and (ml := _num(z.get("ml"))) is not None and f"{ml:.2f}" == m["ml"]
+        and (alto := _num(z.get("alto_m"))) is not None and f"{alto:.2f}" == m["alto"]
+        for t in tramos for z in t.get("zocalos") or [])
+
+
 def _agrupar_dudas(gaps: list[dict]) -> list[dict]:
     """Junta las dudas por tipo: 1 línea «N medidas por confirmar» en vez de N filas repetidas.
     El texto técnico queda en `detail`, que el panel muestra colapsado."""
@@ -293,6 +312,8 @@ def build_despiece_summary(dual_read: dict | None, context: dict | None = None) 
         if m and m.group(1) in con_aviso:
             continue
         if anafe_resuelto and "anafe" in texto.lower():
+            continue
+        if _repite_una_fila(texto, sectores):
             continue
         gaps.append(_gap("ambiguedad", m.group(1) if m else None, texto))
 
