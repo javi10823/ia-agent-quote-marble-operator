@@ -137,6 +137,8 @@ def _completar_zocalos(bd: dict, sector_ids: list, m: re.Match) -> str | None:
 
     Devuelve un aviso si no cierran; si cierran, marca el sector para que no se agreguen zócalos de más."""
     sectores = [s for s in ((bd.get("dual_read_result") or {}).get("sectores")) or [] if s.get("id") in sector_ids]
+    if sectores and all(s.get("zocalos_del_plano") for s in sectores):
+        return None  # ya verificados (si el operador los sacó, están guardados aparte: no se dibujan de nuevo)
     tramos = [t for s in sectores for t in s.get("tramos") or []]
     n_lat = 0 if not m["lados"] else 2 if m["lados"].endswith("laterales") else 1
 
