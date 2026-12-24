@@ -216,14 +216,14 @@ export function filasRevision(p: PedidoVM): FilaRevision[] {
       if (vistos.has(pr.id)) continue;
       vistos.add(pr.id);
       // Un presupuesto puede llevar varios ambientes (un material, cocina y baño): se nombran todos.
-      const grupos = new Set(p.ambientes.filter((x) => x.presupuestos.some((o) => o.id === pr.id)).map((x) => x.grupo));
-      const suyos = p.ambientes.filter((x) => grupos.has(x.grupo));
+      // Se mira quién lista este presupuesto, no el `grupo`: con un plano repartido todos comparten grupo.
+      const suyos = p.ambientes.filter((x) => x.presupuestos.some((o) => o.id === pr.id));
       const pend = suyos.find((x) => x.pendientes > 0);
       filas.push({
         id: pr.id,
         letra: pr.letra,
         material: pr.material,
-        ambienteEtiqueta: suyos.filter((x) => !x.comparteCon).map((x) => x.etiqueta).join(" + "),
+        ambienteEtiqueta: suyos.map((x) => x.etiqueta).join(" + "),
         piezas: suyos.reduce((s, x) => s + x.piezas.length, 0),
         falta: !!pend,
         irA: (pend ?? a).clave,

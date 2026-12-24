@@ -156,6 +156,20 @@ describe("un material en dos ambientes", () => {
   });
 });
 
+describe("plano repartido por material (forma real: todos en el mismo grupo)", () => {
+  it("cada presupuesto nombra solo sus ambientes y cuenta solo sus piezas", () => {
+    const cocina = amb({ presupuestos: [pres("a", "A"), pres("b", "B")] });
+    const isla = amb({ clave: "isla", etiqueta: "Isla", presupuestos: [pres("b", "B"), pres("c", "C")] });
+    const bano = amb({ clave: "bano", etiqueta: "Baño", presupuestos: [pres("a", "A"), pres("c", "C")] });
+    const filas = filasRevision(pedidoFromApi(pedido([cocina, isla, bano])));
+    expect(filas.map((f) => [f.letra, f.ambienteEtiqueta, f.piezas])).toEqual([
+      ["A", "Cocina + Baño", 2],
+      ["B", "Cocina + Isla", 2],
+      ["C", "Isla + Baño", 2],
+    ]);
+  });
+});
+
 describe("obra según su origen", () => {
   const plantilla = "{cliente} - {localidad}";
 
