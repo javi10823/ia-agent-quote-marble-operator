@@ -125,13 +125,14 @@ def test_alto_escrito_se_respeta():
     assert _patas(_leer("isla con pata frontal h = 80 cm")) == [(1.8, 0.8)]
 
 
-def test_patas_ya_leidas_como_lateral_no_se_duplican():
+@pytest.mark.parametrize("dibujados, se_agregan", [(1, [(0.9, 0.9)]), (2, [])])
+def test_patas_ya_leidas_como_lateral_no_se_duplican(dibujados, se_agregan):
     dr = _isla(notas_texto_plano=["patas laterales"])
-    dr["sectores"][0]["tramos"][0]["frentin"] = [{"lado": "lateral", "ml": 0.9, "alto_m": 0.9}]
+    dr["sectores"][0]["tramos"][0]["frentin"] = [{"lado": "lateral", "ml": 0.9, "alto_m": 0.9}] * dibujados
     dr["pending_questions"] = detect_pending_questions("", dr)
     ds.cargar_patas_escritas(dr, [])
     r = ds.build_despiece_summary(dr)
-    assert _patas(dr) == [] and "isla_patas" not in [q["id"] for q in r["questions"]]
+    assert _patas(dr) == se_agregan and "isla_patas" not in [q["id"] for q in r["questions"]]
     assert "isla sin patas" not in r["assumed"]
 
 
@@ -145,6 +146,47 @@ def test_solo_laterales_con_la_profundidad_del_plano():
 def test_si_no_se_pueden_armar_la_respuesta_da_error(status):
     dr = _leer("la isla lleva patas", status=status)
     assert ds.apply_pending_answers(dr, [{"id": "isla_patas", "value": "solo_laterales"}]) == "patas_sin_piezas"
+
+
+def _dibujada(brief, frentin=None, descripcion="Isla"):
+    dr = _isla()
+    dr["sectores"][0]["tramos"][0].update(descripcion=descripcion, frentin=frentin or [])
+    dr["pending_questions"] = detect_pending_questions(brief, dr)
+    ds.cargar_patas_escritas(dr, [brief])
+    return dr
+
+
+@pytest.mark.parametrize("lateral", [{"lado": "izq", "ml": 0.9}, {"lado": "lateral", "ml": 0.9}, {"ml": 0.9}])
+def test_pata_de_otro_lado_que_la_dibujada_se_cobra(lateral):
+    dr = _dibujada("isla con pata frontal", [{**lateral, "alto_m": 0.9}])
+    assert _patas(dr) == [(1.8, 0.9)]
+
+
+def test_se_agregan_solo_los_lados_que_faltan():
+    dr = _dibujada("isla con patas frontal y ambos laterales", [{"lado": "lateral", "ml": 0.9, "alto_m": 0.9}])
+    assert _patas(dr) == [(1.8, 0.9), (0.9, 0.9)]
+
+
+def test_la_mesada_que_nombra_patas_no_es_una_pata():
+    dr = _dibujada("patas frontal y ambos laterales", descripcion="Isla con patas laterales")
+    assert _patas(dr) == [(1.8, 0.9), (0.9, 0.9), (0.9, 0.9)]
+
+
+def test_pata_dibujada_sin_lado_conocido_se_pregunta():
+    dr = _dibujada("isla con pata frontal", [{"ml": 0.5, "alto_m": 0.9}])
+    assert _patas(dr) == [] and "isla_patas" in _pregunta(dr)
+
+
+def test_contestar_no_duplica_la_dibujada():
+    dr = _dibujada("la isla lleva patas", [{"lado": "lateral", "ml": 0.9, "alto_m": 0.9}])
+    assert "isla_patas" in _pregunta(dr)
+    assert ds.apply_pending_answers(dr, [{"id": "isla_patas", "value": "solo_laterales"}]) is None
+    assert _patas(dr) == [(0.9, 0.9)]
+
+
+@pytest.mark.parametrize("brief", ["pata frontal, alto 1.10", "pata frontal, h=1.10", "pata frontal isla h 1.10"])
+def test_alto_escrito_despues_de_una_coma_o_de_la_palabra_isla(brief):
+    assert patas_escritas(brief, {}) == ("solo_frontal", 1.1)
 
 
 @pytest.mark.asyncio

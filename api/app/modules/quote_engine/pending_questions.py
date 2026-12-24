@@ -249,7 +249,7 @@ def _detect_isla_profundidad_question(
 _PATA_DE_L = re.compile(r"\bpatas?\s+(?:(?:de|en)\s+)?(?:la\s+|una\s+)?[lu]\b|\bpatas?\s+(?:corta|larga)\b")
 _SIN_PATAS = re.compile(r"\b(?:sin|no\s+(?:lleva|van?|tiene|quiere))\s+(?:las\s+)?patas?\b(?!\s+(?:frontal|lateral))"
                         r"|\bpatas?\s*:\s*no\b")
-_CORTE = re.compile(r"[\n;]|\.(?!\d)|,(?!\d)(?!\s*(?:y\b|e\b|ambos|lateral|frontal))")
+_CORTE = re.compile(r"[\n;]|\.(?!\d)|,(?!\d)(?!\s*(?:y\b|e\b|ambos|lateral|frontal|h\b|alto\b|altura\b))")
 _FORMAS_PATAS = (
     ("frontal_y_ambos_laterales",
      re.compile(r"\bpatas?\s+(?:frontal(?:es)?\s+y\s+(?:ambos\s+|dos\s+)?laterales|laterales\s+y\s+frontal(?:es)?)\b")),
@@ -258,7 +258,8 @@ _FORMAS_PATAS = (
 )
 _DUDA_PATAS = re.compile(r"\?|\b(?:sin|no|si|o|opcional|consultar|confirmar|ver|quizas?|puede|izq\w*|der\w*)\b")
 _MEDIDA = r"(\d+(?:[.,]\d+)?)\s*(?:cm\b|m\b)?"
-_ALTO_TRAS_PATAS = re.compile(r"^\s*(?:de\s+(?:la\s+)?isla\s*)?(?:(?:de\s+)?(?:h\b|alto\b|altura\b)\s*[=:.]?|de)\s*" + _MEDIDA)
+_ALTO_TRAS_PATAS = re.compile(r"^[\s,]*(?:(?:(?:de|en)\s+)?(?:la\s+)?isla\b[\s,]*)?"
+                              r"(?:(?:de\s+)?(?:h\b|alto\b|altura\b)\s*[=:.]?\s*(?:de\s+)?|de\s+)" + _MEDIDA)
 _SOLO_ALTO = re.compile(r"\b(?:alto|altura)\s+(?:de\s+)?(?:las\s+)?patas?\s*[=:]?\s*" + _MEDIDA)
 
 

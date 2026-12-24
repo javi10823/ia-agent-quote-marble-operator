@@ -117,7 +117,7 @@ def _preguntas(dual_read: dict, context: dict | None = None) -> tuple[list[dict]
             nombrada = q.get("nombrada")
             if nombrada is None:
                 nombrada = patas_nombradas("", dual_read)
-            if not nombrada or dibujadas or altos_patas:
+            if not nombrada or altos_patas:
                 continue
         if modo == "asumir":
             texto = pol.get("asumo")
@@ -152,18 +152,51 @@ def _altos_de_patas(dual_read: dict) -> list[float]:
             if t.get("_derived_kind") == "isla_pata" and (a := _num(t.get("ancho_m")))]
 
 
-def _patas_dibujadas(dual_read: dict) -> bool:
-    """Patas que ya son piezas sin pasar por la pregunta: leídas como lateral de la isla (faldón alto) o cargadas a mano."""
+def _lado_de_pata(texto: str, largo: float | None, isla: tuple[float | None, float | None]) -> str | None:
+    """"frontal", "lateral" o None (no se sabe): lo dice el texto o, si no, la medida contra la de la isla."""
+    if re.search(r"front|frente", texto):
+        return "frontal"
+    if re.search(r"lateral|\bizq|\bder", texto):
+        return "lateral"
+    del_largo, del_ancho = (v is not None and largo is not None and abs(largo - v) <= 0.02 for v in isla)
+    return None if del_largo == del_ancho else ("frontal" if del_largo else "lateral")
+
+
+def _patas_dibujadas(dual_read: dict) -> list[str | None]:
+    """El lado de cada pata que ya es pieza sin pasar por la pregunta: leída como lateral de la isla (faldón alto),
+    leída como pieza «pata» o cargada a mano. Una mesada que solo la nombra («Isla con patas») no es una pata."""
+    lados: list[str | None] = []
     for s in dual_read.get("sectores") or []:
-        isla = str(s.get("tipo") or "").lower() == "isla"
+        es_isla = str(s.get("tipo") or "").lower() == "isla"
+        mesada = next((t for t in s.get("tramos") or [] if not t.get("_derived")), {})
+        medidas = (_num(mesada.get("largo_m")), _num(mesada.get("ancho_m")))
         for t in s.get("tramos") or []:
-            if t.get("_derived") or not (isla or t.get("_manual")):
+            if t.get("_derived") or not (es_isla or t.get("_manual")):
                 continue
-            if re.search(r"\bpatas?\b(?!\s+(?:de\s+(?:la\s+)?)?[lu]\b)", str(t.get("descripcion") or "").lower()):
-                return True
-            if isla and any((_num(f.get("alto_m")) or 0) >= 0.5 for f in t.get("frentin") or []):
-                return True
-    return False
+            texto = str(t.get("descripcion") or "").lower()
+            sin_mencion = re.sub(r"(?:\b(?:con|sin|incluye)|\+)\s+(?:las\s+|sus\s+)?patas?\b.*", "", texto)
+            if re.search(r"\bpatas?\b(?!\s+(?:de\s+(?:la\s+)?)?[lu]\b)", sin_mencion):
+                veces = _cantidad(t.get("quantity")) * (2 if "laterales" in texto else 1)
+                lados += [_lado_de_pata(texto, _num(t.get("largo_m")), medidas)] * veces
+                continue
+            for f in t.get("frentin") or [] if es_isla else []:
+                if (_num(f.get("alto_m")) or 0) >= 0.5:
+                    lado = _lado_de_pata(str(f.get("lado") or "").lower(), _num(f.get("ml")), medidas)
+                    lados += [lado] * _cantidad(f.get("quantity"))
+    return lados
+
+
+def _sin_las_dibujadas(piezas: list[dict], dual_read: dict) -> list[dict]:
+    """De las patas pedidas, las que todavía no están en el despiece: ninguna se cobra dos veces."""
+    quedan = _patas_dibujadas(dual_read)
+    out = []
+    for p in piezas:
+        lado = "frontal" if "frontal" in p["description"].lower() else "lateral"
+        if lado in quedan:
+            quedan.remove(lado)
+        else:
+            out.append(p)
+    return out
 
 
 def _agrupar_dudas(gaps: list[dict]) -> list[dict]:
@@ -333,7 +366,8 @@ def _materializar_patas(dual_read: dict, nuevas: list[dict]) -> list[dict]:
     """Las patas de la isla son piezas del despiece: se arman igual que al confirmar el contexto.
     Si no se preguntó el alto (se asume), se usa el de la configuración (`measurements.default_pata_height`).
 
-    Devuelve las piezas armadas. Sin respuesta de patas, o si no se pueden armar, el despiece queda como estaba."""
+    Devuelve las piezas pedidas; se agregan las que no estén ya dibujadas. Sin respuesta de patas, o si no se pueden
+    armar, el despiece queda como estaba."""
     from app.modules.quote_engine.dual_reader import build_derived_isla_pieces, merge_derived_pieces_into_dual_read
 
     todas = [a for a in (dual_read.get("operator_answers") or []) if isinstance(a, dict)] + list(nuevas)
@@ -347,7 +381,7 @@ def _materializar_patas(dual_read: dict, nuevas: list[dict]) -> list[dict]:
     if not any(str(s.get("tipo") or "").lower() == "isla" for s in dual_read.get("sectores") or []):
         return []
     if piezas or patas.get("value") == "no":
-        fusionado = merge_derived_pieces_into_dual_read(dual_read, piezas)
+        fusionado = merge_derived_pieces_into_dual_read(dual_read, _sin_las_dibujadas(piezas, dual_read))
         dual_read.clear()
         dual_read.update(fusionado)
     return piezas
@@ -362,8 +396,8 @@ def cargar_patas_escritas(dual_read: dict, textos: list[str] | str) -> None:
     for q in pendientes:
         if q.get("id") == "isla_patas":
             q["nombrada"] = patas_nombradas(textos, dual_read)
-    if any(a.get("id") == "isla_patas" for a in dual_read.get("operator_answers") or []) or _patas_dibujadas(dual_read):
-        return
+    if any(a.get("id") == "isla_patas" for a in dual_read.get("operator_answers") or []) or None in _patas_dibujadas(dual_read):
+        return  # ya contestadas, o hay una pata dibujada que no se sabe de qué lado es: se pregunta
     escritas = patas_escritas(textos, dual_read)
     if not escritas:
         return
