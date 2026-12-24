@@ -607,7 +607,7 @@ async def _run_dual_read(
         try:
             from app.modules.quote_engine import plano_ambientes
             if plano_ambientes.activo():
-                plano_ambientes.separar_sectores(_dual_result, plan_pagina)
+                plano_ambientes.separar_sectores(_dual_result, plan_pagina, [*_plan_notas, user_message or ""])
         except Exception:  # noqa: BLE001 — sin separar queda como antes
             logging.exception(f"[plano-ambientes] {quote_id}")
         # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).

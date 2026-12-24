@@ -38,6 +38,8 @@ _PILETAS = (
 )
 _ANAFE = re.compile(r"(?:(?:lleva|con) )?(?:el |un )?anafe(?: (?:a gas|electrico|de induccion|vitroceramico))?")
 _NO = r"(?:sin|no lleva) {0}s?|{0}s?(?: ?:)? no(?: lleva)?"
+# Otras formas de nombrar el anafe: con una de estas no se puede decir que no lleva.
+_QUIZA_ANAFE = re.compile(r"anafe|hornall|quemador|induccion|vitroceram|cocina a gas")
 # Formas que solo valen dentro del recuadro de un ambiente.
 _SIN_PILETA = re.compile(r"(?:sin|no lleva) (?:pileta|bacha)")
 _MEDIDA = r"(?: \((?P<{0}>\d+[.,]\d+)\))?"
@@ -211,8 +213,8 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
         else:
             del_plano = _del_texto(notas, amb, unico)
         por_texto = [_del_texto(t, amb, unico) for t in pedidos]
-        # Recuadro sin anafe escrito ni dibujado: no lleva, no se pregunta.
-        if (amb["clave"] in recuadros and "anafe" not in del_plano and not any("anafe" in _plano(r) for r in recuadros[amb["clave"]])
+        # Sin anafe escrito (ni con otro nombre) ni dibujado: no lleva, no se pregunta.
+        if (amb["clave"] in recuadros and "anafe" not in del_plano and not any(_QUIZA_ANAFE.search(_plano(t)) for t in [*recuadros[amb["clave"]], *pedidos])
                 and (dual.get("circulos_por_ambiente") or {}).get(amb["clave"], 0) < 2):
             del_plano = {**del_plano, "anafe": ("No", "")}
         for srv in servicios_de(amb["clave"], amb["servicios"]):

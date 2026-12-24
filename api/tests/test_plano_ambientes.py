@@ -151,3 +151,25 @@ def test_despiece_por_ambiente_y_agregar_en_el_suyo(pagina):
         assert error is None
         ids.append(nuevo)
     assert len(set(ids)) == 3 and len(dual["sectores"][2]["tramos"]) == 3
+
+
+def test_sin_recuadros_y_con_notas_sueltas_no_se_separa():
+    dual = _lectura()
+    pa.separar_sectores(dual, None, ["Zócalo h=5cm", "Pileta Johnson"])
+    assert [s["id"] for s in dual["sectores"]] == ["sector_cocina"] and not dual["sectores"][0]["ambiguedades"]
+
+
+def test_sin_recuadros_y_texto_que_nombra_el_ambiente_si_se_separa():
+    dual = _lectura()
+    pa.separar_sectores(dual, None, ["baño: pileta integrada"])
+    assert len(dual["sectores"]) == 3
+
+
+@pytest.mark.parametrize("dicho", ["cocina con hornallas", "lleva cocina a gas", "placa de inducción"])
+def test_anafe_con_otro_nombre_se_pregunta(pagina, dicho):
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    dual["textos_por_ambiente"]["isla"].append(dicho)
+    bd = {"dual_read_result": dual}
+    precargar(bd, {}, [])
+    assert "anafe" not in bd["servicios_por_ambiente"]["isla"]

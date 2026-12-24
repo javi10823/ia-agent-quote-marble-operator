@@ -105,8 +105,11 @@ def _medidas_en(tramo: dict, numeros: list) -> bool:
     return not vals or any(v in numeros for v in vals)
 
 
-def separar_sectores(dual: dict, pagina: dict | None) -> None:
-    """Separa el sector único en uno por ambiente y anota los textos de cada recuadro. Modifica `dual`."""
+def separar_sectores(dual: dict, pagina: dict | None, textos_sueltos: list | tuple = ()) -> None:
+    """Separa el sector único en uno por ambiente y anota los textos de cada recuadro. Modifica `dual`.
+
+    `textos_sueltos`: notas del plano y lo que escribió el operador. Si hablan de pileta, zócalo o anafe sin decir de
+    qué ambiente y no hay un recuadro por ambiente, no se separa: separado, eso se perdería y se preguntaría."""
     sectores = dual.get("sectores") or []
     zonas = (pagina or {}).get("zonas") or []
     avisos: list[str] = []
@@ -126,10 +129,13 @@ def separar_sectores(dual: dict, pagina: dict | None) -> None:
         varios = len({c for c in claves if c} | set(por_zona)) >= 2
         mal = repetidos or None in grupos or len(grupos) < 2 or any(
             c in por_zona and not _medidas_en(t, por_zona[c]["numeros"]) for c, ts in grupos.items() for t in ts)
+        from app.modules.quote_engine.precarga_plano import leer_texto
+        se_pierde = any(c not in por_zona for c in grupos) and any(
+            not nombrados for t in textos_sueltos for *_, nombrados in leer_texto(str(t)))
         if varios and mal:
             avisos.append("El plano parece tener varios ambientes y no se pudieron separar con seguridad: "
                           "revisá a qué ambiente va cada pieza.")
-        elif not mal:
+        elif not mal and not se_pierde:
             textos = [str(a.get("texto") or "") for a in unico.get("ambiguedades") or [] if isinstance(a, dict)]
             nuevos = []
             for i, (c, ts) in enumerate(grupos.items()):
