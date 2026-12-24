@@ -64,6 +64,7 @@ function Campo({ etiqueta, testid, valor, vacio, nota, onGuardar }: CampoProps) 
 const ORIGEN_OBRA = {
   brief: "del brief",
   editado: "editada a mano",
+  plano: "leída del plano",
   cliente_localidad: "el brief no la nombra: cliente + localidad",
 } as const;
 
@@ -82,7 +83,7 @@ export function DatosGenerales({ datos, guardarDatos }: Props) {
         <span className="pa-sub">valen para todos los ambientes</span>
       </div>
       <div className="pa-datos">
-        <Campo etiqueta="Cliente" testid="cliente" valor={datos.cliente} onGuardar={(t) => guardar({ cliente: t })} />
+        <Campo etiqueta="Cliente" testid="cliente" valor={datos.cliente} nota={datos.clienteDelPlano ? "leído del plano" : undefined} onGuardar={(t) => guardar({ cliente: t })} />
         <Campo
           etiqueta="Contacto"
           testid="contacto"

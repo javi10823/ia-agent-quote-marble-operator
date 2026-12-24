@@ -55,6 +55,7 @@ export interface DatosVM {
   contacto: string | null;
   localidad: string | null;
   localidadPorDefecto: boolean;
+  clienteDelPlano: boolean;
   plazo: string | null;
   obra: string;
   obraOrigen: PedidoObraOrigen;
@@ -171,6 +172,7 @@ export function pedidoFromApi(raw: PedidoApi): PedidoVM {
     cliente: d.cliente ?? null,
     localidad: d.localidad ?? null,
     localidadPorDefecto: d.localidad_por_defecto === true,
+    clienteDelPlano: d.cliente_del_plano === true,
     obra: d.obra?.valor ?? "",
     obraOrigen: origen,
     obraPlantilla: d.obra_plantilla ?? "",

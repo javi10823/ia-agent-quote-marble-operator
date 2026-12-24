@@ -169,6 +169,8 @@ def _origen_obra(q: Any, valor: str, localidad: str | None) -> str:
     src = bd.get("project_source")
     if src == "edited":
         return "editado"
+    if valor and (bd.get("datos_origen") or {}).get("project") == valor:
+        return "plano"
     if not valor or src == "inferred":  # la armó el sistema (plantilla) o todavía no hay: nunca «del brief»
         return "cliente_localidad"
     return "brief"  # el brief trae «Obra:»
@@ -199,7 +201,9 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
                              "mensaje": f"Falta la medida de {p['descripcion']}"})
         info_q[q.id] = {
             "id": q.id, "letra": letras[q.id], "material": getattr(q, "material", None) or None,
-            "material_estado": mat["estado"], "opciones_material": mat["opciones"], "nota": mat["nota"],
+            "material_estado": mat["estado"], "opciones_material": mat["opciones"],
+            "nota": "Leído del plano" if mat["estado"] == "ok" and q.material == (bd.get("datos_origen") or {}).get("material")
+            and q.material else mat["nota"],
             "estado": "listo" if not falt and mat["estado"] == "ok" else "faltan_datos",
             "confirmado": bool(bd.get("verified_context_analysis")),
             "faltantes": falt,
@@ -268,6 +272,8 @@ def armar_pedido(quotes: list[Any], raiz_id: str) -> dict:
             "plazo": bd.get("plazo") or bd.get("delivery_days") or None,
             "obra": {"valor": proyecto, "origen": _origen_obra(p0, proyecto, loc)},
             "obra_plantilla": str(cfg.get("obra_por_defecto") or ""),
+            "cliente_del_plano": bool((bd.get("datos_origen") or {}).get("client_name"))
+            and bd["datos_origen"]["client_name"] == getattr(p0, "client_name", None),
         }
         codes = {f["code"] for f in faltantes(contexto_efectivo(p0))["faltantes"]}
         for code, nombre in (("falta_client_name", "cliente"), ("falta_project", "obra"),

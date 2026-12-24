@@ -326,6 +326,7 @@ async def _run_dual_read(
     plan_filename: str = "",
     plan_hash: str | None = None,
     plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
+    plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -617,6 +618,13 @@ async def _run_dual_read(
         if not _sin_texto and plan_notas:
             from app.modules.quote_engine.notas_servicios import decodificar_cid
             _dual_result["notas_texto_plano"] = [decodificar_cid(str(n)) for n in plan_notas]
+        try:
+            from app.modules.quote_engine.precarga_rotulo import leer_rotulo
+            _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
+            if _rotulo:
+                _dual_result["rotulo_plano"] = _rotulo
+        except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
+            logging.exception(f"[precarga-rotulo] {quote_id}")
         if _sin_texto:
             # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
             _dual_result["sin_texto_en_plano"] = True
@@ -796,16 +804,23 @@ async def _run_dual_read(
                             _col_updates["localidad"] = _loc_def
                             _bd2["localidad"] = _loc_def
                             _bd2["localidad_source"] = "defecto"
-                    # Lo que ya está escrito en el plano o en el pedido (pileta, zócalo, anafe) se carga solo.
+                    # Lo que ya está escrito en el plano o en el pedido se carga solo.
+                    _antes = [
+                        m["content"] if isinstance(m.get("content"), str) else
+                        " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
+                        for m in (_ck_quote.messages if _ck_quote else None) or [] if m.get("role") == "user"
+                    ]
+                    _dichos = [t for t in [*_antes, user_message] if t and not t.startswith("[")]
+                    try:
+                        from app.modules.quote_engine.precarga_rotulo import aplicar_rotulo
+                        if _ck_quote:
+                            aplicar_rotulo(_bd2, _col_updates, _ck_quote, _dual_result.get("rotulo_plano"), _dichos)
+                    except Exception:  # noqa: BLE001
+                        logging.exception(f"[precarga-rotulo] {quote_id}")
                     if _bd2.get("ambiente"):
                         try:
                             from app.modules.quote_engine.precarga_plano import precargar
-                            _antes = [
-                                m["content"] if isinstance(m.get("content"), str) else
-                                " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
-                                for m in (_ck_quote.messages if _ck_quote else None) or [] if m.get("role") == "user"
-                            ]
-                            precargar(_bd2, _col_updates, [t for t in [*_antes, user_message] if t and not t.startswith("[")])
+                            precargar(_bd2, _col_updates, _dichos)
                         except Exception:  # noqa: BLE001 — sin precarga se pregunta, como antes
                             logging.exception(f"[precarga-plano] {quote_id}")
                     # Project sugerido (cliente + material, o tipo de trabajo)
@@ -5043,6 +5058,7 @@ class AgentService:
                                 _cotas_nopl_text = None
                                 _cotas_nopl_values: list[float] = []
                                 _notas_nopl: list[str] = []
+                                _texto_nopl = ""
                                 try:
                                     import pdfplumber as _pp_nopl
                                     from app.modules.quote_engine.cotas_extractor import (
@@ -5060,6 +5076,8 @@ class AgentService:
                                                 dpi=_plan_dpi_nopl,
                                             )
                                             _notas_nopl = extract_specs_from_table(_page_nopl, table_x0=_page_w)
+                                            from app.modules.quote_engine.notas_servicios import decodificar_cid as _cid_nopl
+                                            _texto_nopl = _cid_nopl(_page_nopl.extract_text() or "")
                                             if _cotas_nopl:
                                                 _cotas_nopl_text = format_cotas_for_prompt(_cotas_nopl)
                                                 _cotas_nopl_values = [c.value for c in _cotas_nopl]
@@ -5083,6 +5101,7 @@ class AgentService:
                                     plan_filename=plan_filename,
                                     plan_hash=_raw_plan_hash,
                                     plan_notas=_notas_nopl,
+                                    plan_texto=_texto_nopl,
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc
