@@ -79,6 +79,15 @@ def leer_rotulo(lineas: list[str] | None) -> dict:
     return out
 
 
+def _cliente_escrito(pedidos: list[str]) -> str:
+    """El nombre de «Cliente: X» que escribió el operador (así llega el campo del Paso 1). Solo con dos puntos y
+    al principio de un renglón: «el cliente trae la pileta» no nombra a nadie."""
+    for texto in reversed(pedidos):
+        if m := re.search(r"(?im)^[ \t]*client[ea][ \t]*:[ \t]*([^·|,\n]{2,80})", texto):
+            return m[1].strip()
+    return ""
+
+
 def aplicar_rotulo(bd: dict, cols: dict, quote, rotulo: dict | None, pedidos: list[str], analisis: dict | None = None) -> None:
     """Completa en `cols` lo que nadie dijo todavía y anota `bd["datos_origen"]`. Modifica en el lugar.
 
@@ -93,6 +102,9 @@ def aplicar_rotulo(bd: dict, cols: dict, quote, rotulo: dict | None, pedidos: li
         leido_antes = campo in antes and actual == antes[campo]
         sistema = campo == "project" and bd.get("project_source") == "inferred"
         if campo in cols or not (not actual or leido_antes or sistema):
+            continue
+        if campo == "client_name" and (tecleado := _cliente_escrito(pedidos)):
+            cols[campo] = tecleado  # el operador lo escribió: gana al rótulo del plano
             continue
         dicho = str((analisis or {}).get(campo) or "").strip() if leido_antes else ""
         if dicho:  # lo del plano anterior cede ante lo que ahora dice el pedido

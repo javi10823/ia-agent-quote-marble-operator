@@ -105,3 +105,18 @@ def test_plano_nuevo_cede_ante_lo_que_dice_el_pedido():
 ])
 def test_rotulo_vacio_o_pegado_no_se_carga(texto):
     assert leer_rotulo([texto]) == {}
+
+
+def test_el_cliente_que_escribio_el_operador_gana_al_del_plano():
+    cols: dict = {}
+    bd: dict = {}
+    aplicar_rotulo(bd, cols, _q(), leer_rotulo([PLANO]),
+                   ["Cliente: PRUEBA LOCAL · Plazo: 30 días\n\nProcesá este brief y armá presupuesto."])
+    assert cols["client_name"] == "PRUEBA LOCAL"
+    assert "client_name" not in bd["datos_origen"]  # no salió del plano
+
+
+def test_hablar_del_cliente_no_es_nombrarlo():
+    cols: dict = {}
+    aplicar_rotulo({}, cols, _q(), leer_rotulo([PLANO]), ["el cliente trae la pileta"])
+    assert cols["client_name"] == "PRUEBA"

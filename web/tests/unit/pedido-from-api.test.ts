@@ -138,6 +138,24 @@ describe("isla que comparte presupuestos con la cocina", () => {
   });
 });
 
+describe("un material en dos ambientes", () => {
+  it("«Revisar y generar» nombra los dos, suma sus piezas y va al que tiene pendientes", () => {
+    const cocina = amb({ presupuestos: [pres("a", "A")] });
+    const bano = amb({
+      clave: "bano",
+      grupo: "bano",
+      sub_ambiente: "bano",
+      etiqueta: "Baño",
+      pendientes: 0,
+      dudas: [{ ...duda("pileta", null), id: "bano.pileta" }],
+      presupuestos: [pres("a", "A")],
+    });
+    const filas = filasRevision(pedidoFromApi(pedido([cocina, bano])));
+    expect(filas).toHaveLength(1);
+    expect(filas[0]).toMatchObject({ ambienteEtiqueta: "Cocina + Baño", piezas: 2, falta: true, irA: "bano" });
+  });
+});
+
 describe("obra según su origen", () => {
   const plantilla = "{cliente} - {localidad}";
 
