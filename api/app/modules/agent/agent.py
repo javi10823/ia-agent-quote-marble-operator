@@ -741,8 +741,8 @@ async def _run_dual_read(
         if _ck_quote:
             try:
                 from app.modules.agent.material_siblings import reparto_tocado
-                if await reparto_tocado(db, _ck_quote):
-                    chunks.append({"type": "text", "content": REPARTO_YA_TRABAJADO})
+                if _no_releer := await reparto_tocado(db, _ck_quote):
+                    chunks.append({"type": "text", "content": _no_releer})
                     chunks.append({"type": "done", "content": ""})
                     return (True, chunks)
             except Exception:  # noqa: BLE001
@@ -845,6 +845,13 @@ async def _run_dual_read(
                                            _brief_raw if isinstance(_brief_raw, dict) else None)
                     except Exception:  # noqa: BLE001
                         logging.exception(f"[precarga-rotulo] {quote_id}")
+                    # El plazo del chip (o «Plazo:») también vale cuando el pedido entra con plano.
+                    _pz_nuevo = _extract_quote_info(user_message or "").get("plazo")
+                    _pz = _pz_nuevo or (None if _bd2.get("plazo") else next(
+                        (p for t in reversed(_dichos) if (p := _extract_quote_info(t).get("plazo"))), None))
+                    if _pz:
+                        from app.modules.agent.material_siblings import poner_plazo_del_operador
+                        poner_plazo_del_operador(_bd2, _pz)
                     from app.modules.quote_engine import plano_ambientes as _pa
                     if _bd2.get("ambiente") and _pa.activo() and _ck_quote:
                         try:  # lo que el operador contestó sobre una lectura anterior no se pierde al releer

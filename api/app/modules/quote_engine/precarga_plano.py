@@ -200,6 +200,7 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
     notas = "\n".join(str(n) for n in dual.get("notas_texto_plano") or dual.get("notas_del_plano") or [])
     origen: dict = {}
     recuadros = dual.get("textos_por_ambiente") or {}
+    marcados = False
     for amb in ambientes:
         unico = len(ambientes) == 1
         lados = None
@@ -213,6 +214,10 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
                 and (dual.get("circulos_por_ambiente") or {}).get(amb["clave"], 0) < 2):
             del_plano = {**del_plano, "anafe": ("No", "")}
         for srv in servicios_de(amb["clave"], amb["servicios"]):
+            if srv == "zocalo" and lados and (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
+                # ya contestado: igual se verifican los lados del plano, para que la respuesta mande sobre ellos
+                _completar_zocalos(bd, amb["sector_ids"], lados)
+                marcados = True
             if srv == "borde" or (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
                 continue
             dicho = [d[srv] for d in por_texto if srv in d]  # lo ÚLTIMO que dijo el operador manda sobre el plano
@@ -235,7 +240,7 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
                 aviso = "En cocina la regla es pileta empotrada, pero dice de apoyo: revisalo."
             spa.setdefault(amb["clave"], {})[srv] = (valor == "Sí") if srv == "anafe" else valor
             origen[f"{amb['clave']}.{srv}"] = {"valor": spa[amb["clave"]][srv], "de": de, **({"aviso": aviso} if aviso else {})}
-    if not origen and not retirados:
+    if not origen and not retirados and not marcados:
         return
     # Lo leído de un plano anterior que ya no está: se borra también lo que dejó para el cálculo.
     if "pileta" in retirados and not any(r.get("pileta") for r in spa.values()):

@@ -68,7 +68,7 @@ def leer_pagina(page) -> dict:
     palabras = page.extract_words(keep_blank_chars=False)
     derechas = page.filter(lambda o: o.get("object_type") != "char" or o.get("upright", True)).extract_words()
     lineas = list(page.lines or [])
-    zonas = []
+    zonas, cajas = [], []
     for x0, top, x1, bottom in _cortar((0, 0, float(page.width), float(page.height)), lineas):
         def _adentro(o, x0=x0, top=top, x1=x1, bottom=bottom):
             return x0 <= (o["x0"] + o["x1"]) / 2 < x1 and top <= (o["top"] + o["bottom"]) / 2 < bottom
@@ -77,6 +77,7 @@ def leer_pagina(page) -> dict:
         titulos = {t for r in renglones if (t := _titulo(r["text"]))}
         if len(titulos) != 1:
             continue
+        cajas.append(_adentro)
         numeros = set()
         for p in (p for p in palabras if _adentro(p)):
             for t in (p["text"], p["text"][::-1]):  # las cotas verticales salen al revés
@@ -87,7 +88,9 @@ def leer_pagina(page) -> dict:
             "renglones": [r["text"] for r in renglones if not _titulo(r["text"]) and not _LEYENDA.search(r["text"])],
             "numeros": sorted(numeros), "circulos": circulos,
         })
-    return {"zonas": zonas, "renglones": [r["text"] for r in _renglones(derechas)]}
+    sueltas = [p for p in derechas if not any(dentro(p) for dentro in cajas)]
+    return {"zonas": zonas, "renglones": [r["text"] for r in _renglones(derechas)],
+            "generales": [r["text"] for r in _renglones(sueltas)]}
 
 
 def _clave_de(tramo: dict) -> str | None:
@@ -149,6 +152,7 @@ def separar_sectores(dual: dict, pagina: dict | None) -> None:
     textos_amb = {z["clave"]: z["renglones"] for z in zonas if z["clave"] in presentes and z["clave"] not in repetidos}
     if textos_amb and len(sectores) >= 2:
         dual["textos_por_ambiente"] = textos_amb
+        dual["textos_generales"] = list((pagina or {}).get("generales") or [])
         dual["circulos_por_ambiente"] = {z["clave"]: z["circulos"] for z in zonas if z["clave"] in textos_amb}
     if avisos and sectores:
         sectores[0].setdefault("ambiguedades", []).extend({"tipo": "REVISION", "texto": a} for a in avisos)

@@ -4181,10 +4181,9 @@ async def chat(
     errors: list[str] = []
 
     if plan_files and any(pf.filename for pf in plan_files):
-        from app.modules.agent.agent import REPARTO_YA_TRABAJADO
         from app.modules.agent.material_siblings import reparto_tocado
-        if await reparto_tocado(db, quote):  # antes de borrar la lectura anterior
-            raise HTTPException(status_code=409, detail=REPARTO_YA_TRABAJADO)
+        if _no_releer := await reparto_tocado(db, quote):  # antes de borrar la lectura anterior
+            raise HTTPException(status_code=409, detail=_no_releer)
 
     if len(plan_files) > MAX_FILES:
         raise HTTPException(status_code=400, detail=f"Máximo {MAX_FILES} archivos por mensaje")

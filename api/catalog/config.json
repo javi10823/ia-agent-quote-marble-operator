@@ -883,7 +883,7 @@
     "borde_en": ["cocina", "isla"],
     "borde_efectos": {"Frentín": "frentin", "Faldón": "frentin", "Regrueso": "regrueso"},
     "max_materiales_por_ambiente": 6,
-    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente", "borde_paso2_marcas", "localidad_source", "servicios_origen", "datos_origen"]
+    "claves_que_sobreviven_al_calculo": ["ambiente", "plazo", "zocalo", "tipo_obra", "forma_pago", "context_defaults", "pileta_qty_cero", "project_source", "servicios_por_ambiente", "borde_paso2_marcas", "localidad_source", "servicios_origen", "datos_origen", "reparto_plano"]
   },
   "flete": {
     "_comment": "Pulido de cantos extra en fletes lejanos con colocación: fracción del flete.",

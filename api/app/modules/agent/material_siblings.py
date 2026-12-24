@@ -580,6 +580,10 @@ async def hermano_para_material(db, quote, material: str | None):
     )).scalars().all()
     if len(grupo) < 2 or not (material or "").strip():
         return quote, False
+    # primero el nombre exacto («Zeus» y «Zeus Suede» son dos presupuestos)
+    exactos = [h for h in [quote, *grupo] if (h.material or "").strip().lower() == material.strip().lower()]
+    if exactos:
+        return exactos[0], True
     if _same_material(quote.material, material):
         return quote, True
     for h in grupo:
@@ -611,11 +615,31 @@ def _tocado(q) -> bool:
                             "measurements_confirmed", "mo_items"))
 
 
-async def reparto_tocado(db, quote) -> bool:
+REPARTO_EN_HIJO = ("Este presupuesto es una de las opciones de un plano repartido por material. Para volver a leer el "
+                   "plano, subilo en el presupuesto principal del pedido.")
+
+
+async def reparto_tocado(db, quote) -> str | None:
+    """Por qué no se puede volver a leer un plano acá (None = se puede)."""
+    from app.modules.agent.agent import REPARTO_YA_TRABAJADO
+    from app.modules.quote_engine.reparto_plano import mismo_material
+
+    propio = (quote.quote_breakdown or {}).get("reparto_plano")
+    if propio and quote.parent_quote_id:
+        return REPARTO_EN_HIJO
     hijos = await hijos_del_plano(db, quote.id)
-    if not hijos and not (quote.quote_breakdown or {}).get("reparto_plano"):
-        return False
-    return any(_tocado(q) for q in [quote, *hijos])
+    if not hijos and not propio:
+        return None
+    familia = [quote, *hijos]
+    if any(_tocado(q) for q in familia):
+        return REPARTO_YA_TRABAJADO
+    # un material cambiado o un presupuesto quitado a mano es una decisión del operador: releer la pisaría
+    repartos = [(q, (q.quote_breakdown or {}).get("reparto_plano") or {}) for q in familia]
+    esperados = (propio or repartos[-1][1]).get("materiales") or []
+    cambiado = any(r.get("material") and not mismo_material(q.material, r["material"]) for q, r in repartos)
+    if cambiado or (esperados and len(esperados) != len(familia)):
+        return REPARTO_YA_TRABAJADO
+    return None
 
 
 async def respuestas_del_reparto(db, quote) -> dict:
@@ -641,8 +665,9 @@ async def crear_hermanos_de_plano(
     falla, quien llama guarda la lectura sin repartir. No hace commit."""
     from sqlalchemy import select
 
-    from app.modules.quote_engine.reparto_plano import AVISO, recortar_lectura, recortar_servicios, repartir
-    from app.modules.quote_engine.text_parser import _same_material
+    from app.modules.quote_engine.reparto_plano import (
+        AVISO, mismo_material, recortar_lectura, recortar_servicios, repartir,
+    )
 
     # candado sobre la raíz: un doble envío no duplica hijos
     await db.execute(select(Quote.id).where(Quote.id == quote.id).with_for_update())
@@ -689,9 +714,10 @@ async def crear_hermanos_de_plano(
         qcols["material"] = material
         qbd["datos_origen"] = {**(bd.get("datos_origen") or {} if i == 0 else {}), "material": material}
         qbd["ambiente"] = {**_GRUPO_PLANO, "orden_material": i}
-        qbd["reparto_plano"] = {"ambientes": orden}
-        # alternativa de la raíz (comparte ambiente): lleva su flete; la que solo suma ambientes, no
-        card["flete_en_principal"] = not (i and raiz_claves & set(claves))
+        qbd["reparto_plano"] = {"ambientes": orden, "material": material, "materiales": [g[0] for g in grupos]}
+        # True = este no cobra flete. La raíz y sus alternativas (comparten ambiente) llevan el suyo;
+        # el que solo suma ambientes lo cobra en la raíz.
+        card["flete_en_principal"] = bool(i) and not (raiz_claves & set(claves))
         preguntas = detect_questions(card, material)
         card.pop("pending_questions", None)
         if preguntas:
@@ -719,7 +745,7 @@ async def crear_hermanos_de_plano(
                       {"role": "assistant",
                        "content": f"__CONTEXT_ANALYSIS__{json.dumps(qcontext, ensure_ascii=False)}"}],
         )
-        previo = next((h for h in libres if h.material and _same_material(h.material, material)), None)
+        previo = next((h for h in libres if mismo_material(h.material, material)), None)
         if previo:
             libres.remove(previo)
             for k, v in valores.items():

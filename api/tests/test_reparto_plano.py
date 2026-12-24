@@ -1,4 +1,5 @@
 """Plano de prueba del 24/12: 3 materiales → 3 presupuestos, cada uno con sus ambientes. No llama al modelo."""
+import copy
 import uuid
 
 import pytest
@@ -6,12 +7,17 @@ from sqlalchemy import select
 
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent import material_siblings as ms
+from app.modules.quote_engine import plano_ambientes as pa
 from app.modules.quote_engine import reparto_plano as rp
+from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
 from app.modules.quote_engine.context_requirements import ambientes_del_quote
 from app.modules.quote_engine.pedido import (
     PedidoError, aplicar_respuestas, armar_pedido, aviso_del_pedido, entrada_de, puede_borrarse,
 )
-from tests.test_plano_ambientes import _bd, pagina  # noqa: F401 (fixture)
+from app.modules.quote_engine.multi_material_guard import enforce_text_card
+from app.modules.quote_engine.pending_questions import detect_pending_questions
+from app.modules.quote_engine.precarga_plano import precargar
+from tests.test_plano_ambientes import _bd, _lectura, _zocalos, pagina  # noqa: F401 (fixture)
 
 MARA, NORTE, PALOMA = "GRANITO GRIS MARA EXTRA 2 ESP", "SILESTONE BLANCO NORTE", "PURASTONE BLANCO PALOMA - 20MM"
 
@@ -111,7 +117,8 @@ def test_material_dudoso(renglones):
 def test_un_ambiente_sin_material_no_reparte_y_avisa():
     sector = lambda t: {"id": t, "tipo": t, "tramos": [{"descripcion": t}]}  # noqa: E731
     dual = {"sectores": [sector("cocina"), sector("bano")],
-            "textos_por_ambiente": {"cocina": ["Material: Granito Gris Mara"], "bano": []}}
+            "textos_por_ambiente": {"cocina": ["Material opcion A: Granito Gris Mara",
+                                               "Material opcion B: Silestone Blanco Norte"], "bano": []}}
     assert rp.repartir(dual, []) == ([], True)
 
 
@@ -132,16 +139,125 @@ async def test_el_camino_del_plano_crea_los_tres(db_session, pagina, monkeypatch
     monkeypatch.setattr(context_analyzer, "build_context_analysis", _ctx)
     db_session.add(Quote(id="q-multi", client_name="PRUEBA QA", project="", status=QuoteStatus.DRAFT, quote_breakdown={}))
     await db_session.commit()
-    ok, chunks = await agent_mod._run_dual_read(db_session, "q-multi", b"plano", user_message="", plan_hash="h",
-                                               plan_pagina=pagina)
+    ok, chunks = await agent_mod._run_dual_read(db_session, "q-multi", b"plano", plan_hash="h", plan_pagina=pagina,
+                                               user_message="Cliente: PRUEBA QA · Plazo: 45 días\n\nProcesá este brief y armá presupuesto.")
     assert ok and any("3 materiales" in str(c.get("content")) for c in chunks)
     familia = (await db_session.execute(select(Quote))).scalars().all()
     for q in familia:
         await db_session.refresh(q)
     assert sorted(q.material for q in familia) == sorted([MARA, NORTE, PALOMA])
     assert {q.project for q in familia} == {"Casa Benitez - Funes"}
+    assert {q.quote_breakdown.get("plazo") for q in familia} == {"45 días"}
     ped = armar_pedido(familia, "q-multi")
     assert [e["etiqueta"] for e in ped["ambientes"]] == ["Cocina", "Isla", "Baño"]
     assert {p["nota"] for e in ped["ambientes"] for p in e["presupuestos"]} == {"Leído del plano"}
     # solo falta el borde (siempre se pregunta) y lo que el plano no dice
     assert {f["code"] for f in faltantes_del_pedido(ped)} <= {"falta_borde", "falta_zocalo", "falta_localidad"}
+
+
+# ── revisión y prueba en pantalla ──
+
+def _sector(t, desc=None):
+    return {"id": t, "tipo": t, "tramos": [{"descripcion": desc or t}]}
+
+
+@pytest.mark.asyncio
+async def test_las_notas_de_otro_ambiente_no_viajan(db_session, pagina):  # noqa: F811
+    _raiz, familia, _n = await _crear(db_session, pagina)
+    dual = copy.deepcopy(familia[0].quote_breakdown["dual_read_result"])
+    dual["textos_por_ambiente"] = {"cocina": ["Cocina con todo"], "isla": [], "bano": ["Vanitory: faldon con buña"]}
+    dual["textos_generales"] = ["Obra: Casa Benitez"]
+    dual["notas_texto_plano"] = ["Cocina con todo Vanitory: faldon con buña", "Bacha de apoyo en baño", "Todo con frentin recto"]
+    norte = rp.recortar_lectura(dual, ["cocina", "isla"])["notas_texto_plano"]
+    assert norte == ["Cocina con todo", "Todo con frentin recto"]
+    mara = rp.recortar_lectura(dual, ["cocina", "bano"])["notas_texto_plano"]
+    assert "Vanitory: faldon con buña" in mara and "Bacha de apoyo en baño" in mara
+
+
+@pytest.mark.asyncio
+async def test_no_se_relee_desde_un_hijo_ni_con_material_cambiado_ni_quitado(db_session, pagina):  # noqa: F811
+    raiz, familia, _n = await _crear(db_session, pagina)
+    hijo = next(q for q in familia if q.id != raiz.id)
+    assert await ms.reparto_tocado(db_session, hijo) == ms.REPARTO_EN_HIJO
+    original = hijo.material
+    hijo.material = "GRANITO NEGRO BRASIL EXTRA 2 ESP"
+    await db_session.commit()
+    assert await ms.reparto_tocado(db_session, raiz)
+    hijo.material = original
+    await db_session.commit()
+    assert not await ms.reparto_tocado(db_session, raiz)
+    await db_session.delete(hijo)
+    await db_session.commit()
+    assert await ms.reparto_tocado(db_session, raiz)
+
+
+def test_dos_acabados_del_mismo_color_son_dos_presupuestos():
+    ops = ["Material opcion A: Silestone Blanco Zeus", "Material opcion B: Silestone Blanco Zeus Suede"]
+    dual = {"sectores": [_sector("cocina"), _sector("bano")], "textos_por_ambiente": {"cocina": ops, "bano": ops}}
+    grupos, aviso = rp.repartir(dual, [])
+    assert [g[0] for g in grupos] == ["SILESTONE BLANCO ZEUS", "SILESTONE BLANCO ZEUS SUEDE"] and not aviso
+
+
+def test_un_solo_material_en_el_plano_no_avisa():
+    dual = {"sectores": [_sector("cocina"), _sector("isla")],
+            "textos_por_ambiente": {"cocina": ["Material: Granito Gris Mara"]}}
+    assert rp.repartir(dual, []) == ([], False)
+
+
+@pytest.mark.asyncio
+async def test_la_raiz_y_las_alternativas_cobran_su_flete(db_session, pagina):  # noqa: F811
+    _raiz, familia, _n = await _crear(db_session, pagina)
+    assert [q.quote_breakdown["dual_read_result"]["flete_en_principal"] for q in familia] == [False] * 3
+
+
+def test_reparto_sobrevive_al_calculo():
+    viejo = {"reparto_plano": {"material": "A"}}
+    assert preservar_claves_pedido({}, viejo)["reparto_plano"] == viejo["reparto_plano"]
+
+
+def test_el_calculo_usa_las_piezas_del_presupuesto_y_no_el_material_de_otro():
+    bd = {"reparto_plano": {"materiales": ["GRIS MARA", "BLANCO NORTE"]}}
+    inputs = {"material": "BLANCO NORTE", "pieces": [{"largo": 9}]}
+    enforce_text_card(inputs, {"source": "SCANNED_PIECES"}, "GRIS MARA", lambda d: [{"largo": 1}], bd=bd)
+    assert inputs == {"material": "GRIS MARA", "pieces": [{"largo": 1}]}
+    inputs = {"material": "GRIS MARA", "pieces": [{"largo": 1}]}  # el borde del Paso 2 también manda
+    enforce_text_card(inputs, {"source": "SCANNED_PIECES", "sectores": [{"borde": "Frentín"}]}, "GRIS MARA",
+                      lambda d: [{"largo": 1}], bd={**bd, "frentin": True, "frentin_ml": 2.0})
+    assert inputs["frentin"] and inputs["frentin_ml"] == 2.0
+    inputs = {"material": "NEGRO BRASIL", "pieces": [{"largo": 1}]}  # el operador pidió otro: manda lo suyo
+    enforce_text_card(inputs, {"source": "SCANNED_PIECES"}, "GRIS MARA", lambda d: [{"largo": 1}], bd=bd)
+    assert inputs["material"] == "NEGRO BRASIL"
+
+
+@pytest.mark.asyncio
+async def test_el_aviso_nombra_a_todos_aunque_ya_esten_calculados(db_session, pagina):  # noqa: F811
+    _raiz, familia, _n = await _crear(db_session, pagina)
+    for q in familia:  # lo que queda guardado después de calcular
+        q.quote_breakdown = preservar_claves_pedido(
+            {"dual_read_result": q.quote_breakdown["dual_read_result"]}, q.quote_breakdown)
+    for q in familia:
+        aviso = aviso_del_pedido(q, familia).lower()
+        assert all(m.lower() in aviso for m in (MARA, NORTE, PALOMA))
+
+
+def test_isla_leida_del_plano_no_pregunta_ni_recomienda():
+    isla = {"id": "i", "tipo": "isla", "tramos": [{"descripcion": "Isla", "largo_m": {"valor": 1.8},
+                                                   "ancho_m": {"valor": 0.9, "status": "CONFIRMADO"}}]}
+    ids = lambda d: {q["id"] for q in detect_pending_questions("", d)}  # noqa: E731
+    assert "isla_profundidad" not in ids({"sectores": [isla], "textos_por_ambiente": {"isla": []}})
+    assert "isla_profundidad" in ids({"sectores": [isla]})
+    sin_isla = {"sectores": [_sector("cocina"), _sector("bano")], "textos_por_ambiente": {"cocina": [], "bano": []}}
+    assert not {i for i in ids(sin_isla) if i.startswith("isla")}
+
+
+@pytest.mark.asyncio
+async def test_no_lleva_sigue_valiendo_al_releer(db_session, pagina):  # noqa: F811
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    bd, cols = {"dual_read_result": dual, "servicios_por_ambiente": {"bano": {"zocalo": "No lleva"}}}, {}
+    precargar(bd, cols, [])
+    assert not _zocalos(bd, "bano")
+    bd["servicios_por_ambiente"]["bano"]["zocalo"] = "10 cm"  # otra altura, y los lados que faltaban
+    precargar(bd, cols, [])
+    assert [z["alto_m"] for z in _zocalos(bd, "bano")] == [0.1] * 3
+

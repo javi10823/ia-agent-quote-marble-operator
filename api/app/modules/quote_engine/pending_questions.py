@@ -192,6 +192,15 @@ def _detect_pileta_question(brief: str, dual_result: dict) -> dict | None:
     }
 
 
+def _isla_con_medida_del_plano(dual_result: dict) -> bool:
+    """Isla separada en su recuadro, con el ancho leído de las cotas (no estimado)."""
+    if not (dual_result or {}).get("textos_por_ambiente"):
+        return False
+    anchos = [t.get("ancho_m") or {} for s in dual_result.get("sectores") or [] if str(s.get("tipo") or "") == "isla"
+              for t in s.get("tramos") or []]
+    return bool(anchos) and all(a.get("valor") and a.get("status") not in ("UNANCHORED", "DUDOSO") for a in anchos)
+
+
 def _detect_isla_profundidad_question(
     brief: str, dual_result: dict, *, force: bool = False,
 ) -> dict | None:
@@ -209,6 +218,8 @@ def _detect_isla_profundidad_question(
     )
     if not has_isla:
         return None
+    if _isla_con_medida_del_plano(dual_result):
+        return None  # el plano la dice: no se pregunta ni se recomienda otra
     if brief:
         if re.search(r"isla\s+(de\s+)?\d+[,.]\d", brief, re.IGNORECASE):
             return None
@@ -376,6 +387,8 @@ def _detect_isla_presence_question(brief: str, dual_result: dict) -> dict | None
     """
     if _has_sector_type(dual_result, "isla"):
         return None  # ya detectada, otras preguntas cubren detalles
+    if (dual_result or {}).get("textos_por_ambiente"):
+        return None  # el plano separa sus ambientes por recuadro: la isla, si hay, está en su presupuesto
     b = brief or ""
     if _ISLA.search(b) and not _ISLA_NO.search(b):
         # Brief la menciona → no preguntar existencia, pero sí detalles

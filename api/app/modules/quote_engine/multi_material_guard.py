@@ -25,9 +25,11 @@ def enforce_text_card(
     (regrueso / frentín) salen del despiece que el operador confirmó, no de lo que el modelo escribió al armar la
     llamada: si omitió el zócalo o el regrueso, o pasó un regrueso que el operador sacó en el Paso 2, manda el despiece."""
     notes: list[str] = []
-    if not isinstance(dual_read, dict) or dual_read.get("source") != "TEXT":
+    # Plano repartido por material: el modelo ve el PDF entero y puede calcular con piezas de otro presupuesto.
+    reparto = (bd or {}).get("reparto_plano")
+    if not isinstance(dual_read, dict) or (dual_read.get("source") != "TEXT" and not reparto):
         return notes
-    por_ambiente = bool((bd or {}).get("ambiente"))
+    por_ambiente = bool(reparto or (bd or {}).get("ambiente"))
     if not dual_read.get("otros_materiales") and not por_ambiente:
         return notes
     pieces = calc_pieces_fn(dual_read)
@@ -47,6 +49,14 @@ def enforce_text_card(
                 notes.append(f"{marca}: {inputs.get(marca)!r}/{inputs.get(f'{marca}_ml')!r} del modelo -> se quita (el Paso 2 dice «No lleva»)")
                 inputs.pop(f"{marca}_ml", None)
                 inputs[marca] = False
+    if reparto:
+        # solo se corrige si usó el material de OTRO presupuesto del plano; si el operador pidió otro, manda lo suyo
+        pedido = str(inputs.get("material") or "").strip().lower()
+        otros = {str(m).strip().lower() for m in reparto.get("materiales") or []}
+        if quote_material and pedido != quote_material.strip().lower() and pedido in otros:
+            notes.append(f"material: {inputs.get('material')!r} es de otro presupuesto del plano -> {quote_material!r}")
+            inputs["material"] = quote_material
+        return notes
     if not dual_read.get("otros_materiales"):
         return notes
     material = dual_read.get("material_principal") or quote_material
