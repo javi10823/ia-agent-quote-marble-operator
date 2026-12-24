@@ -846,6 +846,7 @@
       ]
     }
   },
+  "plano_por_ambiente": true,
   "ambientes_extra": {
     "isla": {
       "etiqueta": "Isla",

@@ -252,6 +252,9 @@ export interface Piece {
   /** La medida no tiene respaldo en el plano: el operador debe verificarla. */
   needs_review?: boolean;
   review_reason?: string | null;
+  /** Sector del despiece. Con más de uno, la tabla se muestra en secciones. */
+  ambiente?: string | null;
+  ambiente_etiqueta?: string | null;
 }
 
 export interface TimelineStep {

@@ -1,0 +1,153 @@
+"""Un plano con cocina, isla y baño: cada pieza y cada texto van a su ambiente (plano de prueba del 24/12).
+
+La lectura de las piezas está congelada como la devolvió producción (un solo sector «cocina»); no llama al modelo.
+"""
+import copy
+from pathlib import Path
+
+import pdfplumber
+import pytest
+
+from app.modules.agent.router import _serialize_dual_read_to_pieces
+from app.modules.quote_engine import plano_ambientes as pa
+from app.modules.quote_engine.context_requirements import aplicar_servicios_por_ambiente, ambientes_del_quote
+from app.modules.quote_engine.piece_edit import add_piece
+from app.modules.quote_engine.precarga_plano import precargar
+from app.modules.quote_engine.precarga_rotulo import leer_rotulo
+
+PDF = Path(__file__).parent / "fixtures" / "plano-prueba-3-ambientes.pdf"
+
+
+def _z(lado, ml, alto):
+    return {"tipo": "zocalo", "lado": lado, "ml": ml, "alto_m": alto, "m2": round(ml * alto, 2), "quantity": 1}
+
+
+def _t(i, desc, largo, ancho, zocalos=()):
+    f = lambda v: {"valor": v, "status": "CONFIRMADO"}  # noqa: E731
+    return {"id": i, "descripcion": desc, "largo_m": f(largo), "ancho_m": f(ancho), "m2": f(round(largo * ancho, 3)),
+            "zocalos": list(zocalos), "frentin": [], "regrueso": []}
+
+
+def _lectura():
+    return {"source": "SCANNED_PIECES", "sectores": [{"id": "sector_cocina", "tipo": "cocina", "ambiguedades": [], "tramos": [
+        _t("t1", "Cocina - Mesada en L — tramo 1 (con pileta)", 2.4, 0.6, [_z("trasero", 2.4, 0.07)]),
+        _t("t2", "Cocina - Mesada en L — tramo 2", 1.2, 0.6, [_z("trasero", 1.8, 0.07)]),
+        _t("t3", "Isla", 1.8, 0.9),
+        _t("t4", "Baño - Vanitory (con pileta)", 1.2, 0.5, [_z("trasero", 1.2, 0.05), _z("cabecera", 0.5, 0.05)]),
+    ]}]}
+
+
+@pytest.fixture(scope="module")
+def pagina():
+    with pdfplumber.open(PDF) as pdf:
+        return pa.leer_pagina(pdf.pages[0])
+
+
+def _bd(pagina, pedidos=()):
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    bd, cols = {"dual_read_result": dual}, {}
+    precargar(bd, cols, list(pedidos))
+    return bd, cols
+
+
+def _zocalos(bd, clave):
+    return [z for s in bd["dual_read_result"]["sectores"] if s["tipo"] == clave for t in s["tramos"] for z in t["zocalos"]]
+
+
+def test_recuadros_y_rotulo(pagina):
+    zonas = {z["clave"]: z for z in pagina["zonas"]}
+    assert sorted(zonas) == ["bano", "cocina", "isla"]
+    assert not any("trazos" in r for r in zonas["cocina"]["renglones"])
+    rot = leer_rotulo(pagina["renglones"])
+    assert (rot["client_name"], rot["project"]) == ("Laura Benitez", "Casa Benitez - Funes")
+    assert "material" not in rot
+
+
+def test_tres_sectores_con_sus_piezas(pagina):
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    assert {s["id"]: [t["id"] for t in s["tramos"]] for s in dual["sectores"]} == {
+        "sector_cocina": ["t1", "t2"], "sector_isla": ["t3"], "sector_bano": ["t4"]}
+
+
+def test_servicios_de_cada_ambiente(pagina):
+    bd, cols = _bd(pagina)
+    spa = bd["servicios_por_ambiente"]
+    assert spa["cocina"] == {"pileta": "Empotrada", "zocalo": "Sí, 7 cm", "anafe": True}
+    assert spa["isla"] == {"pileta": "No lleva", "anafe": False}
+    assert spa["bano"] == {"pileta": "Integrada", "zocalo": "Sí, 5 cm"}
+    assert all(o["de"] == "plano" for o in bd["servicios_origen"].values())
+    assert sorted(z["ml"] for z in _zocalos(bd, "bano")) == [0.5, 0.5, 1.2]
+    assert sorted(z["ml"] for z in _zocalos(bd, "cocina")) == [1.8, 2.4]
+    assert _zocalos(bd, "isla") == []
+
+
+def test_releer_no_duplica_zocalos(pagina):
+    bd, cols = _bd(pagina)
+    precargar(bd, cols, [])
+    assert len(_zocalos(bd, "bano")) == 3
+
+
+def test_la_respuesta_del_operador_manda_sobre_los_zocalos_del_plano(pagina):
+    bd, cols = _bd(pagina)
+    spa = copy.deepcopy(bd["servicios_por_ambiente"])
+    ambientes = ambientes_del_quote(bd)
+    for respuesta, esperados in (("No lleva", []), ("Sí, 10 cm", [0.1, 0.1, 0.1]), ("Sí, 5 cm", [0.05, 0.05, 0.05])):
+        spa["bano"]["zocalo"] = respuesta
+        aplicar_servicios_por_ambiente(bd, cols, spa, ambientes)
+        assert [z["alto_m"] for z in _zocalos(bd, "bano")] == esperados
+
+
+def test_lo_que_escribio_el_operador_gana(pagina):
+    bd, _ = _bd(pagina, ["baño: pileta de apoyo"])
+    assert bd["servicios_por_ambiente"]["bano"]["pileta"] == "De apoyo"
+    assert bd["servicios_origen"]["bano.pileta"]["de"] == "pedido"
+
+
+def test_operador_contradice_el_dibujo_se_pregunta(pagina):
+    bd, _ = _bd(pagina, ["en el baño sin zócalo"])
+    assert "zocalo" not in bd["servicios_por_ambiente"]["bano"]  # el plano lo dibuja: no se elige solo
+
+
+def test_nombres_que_no_dicen_el_ambiente_no_se_separan(pagina):
+    dual = _lectura()
+    dual["sectores"][0]["tramos"][2]["descripcion"] = "Mesada 3"
+    pa.separar_sectores(dual, pagina)
+    assert len(dual["sectores"]) == 1 and "textos_por_ambiente" not in dual
+    assert "no se pudieron separar" in dual["sectores"][0]["ambiguedades"][-1]["texto"]
+
+
+def test_medidas_que_no_estan_en_el_recuadro_no_se_separan(pagina):
+    dual = _lectura()
+    dual["sectores"][0]["tramos"][2] = _t("t3", "Isla", 3.33, 0.77)
+    pa.separar_sectores(dual, pagina)
+    assert len(dual["sectores"]) == 1
+
+
+def test_un_solo_ambiente_queda_igual():
+    dual = _lectura()
+    dual["sectores"][0]["tramos"] = dual["sectores"][0]["tramos"][:2]
+    antes = copy.deepcopy(dual)
+    pa.separar_sectores(dual, None)
+    assert dual == antes
+
+
+def test_foto_sin_recuadros_separa_por_nombre():
+    dual = _lectura()
+    pa.separar_sectores(dual, None)
+    assert [s["tipo"] for s in dual["sectores"]] == ["cocina", "isla", "bano"]
+    assert "textos_por_ambiente" not in dual
+
+
+def test_despiece_por_ambiente_y_agregar_en_el_suyo(pagina):
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    piezas = _serialize_dual_read_to_pieces(dual)
+    assert list(dict.fromkeys(p["ambiente_etiqueta"] for p in piezas)) == ["Cocina", "Isla", "Baño"]
+    ids = []
+    for ambiente in ("sector_bano", "sector_isla", "sector_bano"):
+        nuevo, error = add_piece(dual, {"type": "encimera", "width_mm": 500, "ambiente": ambiente})
+        assert error is None
+        ids.append(nuevo)
+    assert len(set(ids)) == 3 and len(dual["sectores"][2]["tramos"]) == 3

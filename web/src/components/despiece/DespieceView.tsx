@@ -767,9 +767,15 @@ export function DespieceView({ quoteId }: Props) {
               return result;
             }}
             onOpenPieceChat={openPieceChat}
-            onAddPiece={() => {
+            onAddPiece={(ambiente) => {
               if (confirming) return;
-              void addPiece(NewPieceDefaults()).then((created) => {
+              const nueva = NewPieceDefaults();
+              // La fila nueva queda en la sección donde se tocó «agregar».
+              if (ambiente) {
+                nueva.ambiente = ambiente;
+                nueva.ambiente_etiqueta = pieces.find((p) => p.ambiente === ambiente)?.ambiente_etiqueta;
+              }
+              void addPiece(nueva).then((created) => {
                 if (created) setPendingReason({ action: "add", piece: created });
               });
             }}

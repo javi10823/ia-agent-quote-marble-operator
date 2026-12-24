@@ -38,6 +38,12 @@ _PILETAS = (
 )
 _ANAFE = re.compile(r"(?:(?:lleva|con) )?(?:el |un )?anafe(?: (?:a gas|electrico|de induccion|vitroceramico))?")
 _NO = r"(?:sin|no lleva) {0}s?|{0}s?(?: ?:)? no(?: lleva)?"
+# Formas que solo valen dentro del recuadro de un ambiente.
+_SIN_PILETA = re.compile(r"(?:sin|no lleva) (?:pileta|bacha)")
+_MEDIDA = r"(?: \((?P<{0}>\d+[.,]\d+)\))?"
+_ZOCALO_ZONA = re.compile(
+    r"zocalos? ?: ?h ?= ?(?P<cm>\d{1,2}) ?cm en (?:el )?fondo" + _MEDIDA.format("f") +
+    r"(?: y (?P<lados>lateral (?:izquierdo|derecho)|(?:ambos|los) laterales)" + _MEDIDA.format("l") + r")?")
 
 
 def _plano(texto: str) -> str:
@@ -109,6 +115,63 @@ def _del_texto(texto: str, amb: dict, unico: bool) -> dict[str, tuple[str | None
     return {srv: (next(iter(v)) if len({x[0] for x in v}) == 1 else (None, "")) for srv, v in vistos.items()}
 
 
+def _de_recuadro(renglones: list[str], amb: dict) -> tuple[dict, re.Match | None]:
+    """Lo que dicen los textos del recuadro de UN ambiente, y el renglón de zócalo con sus lados si lo hay."""
+    llanos = [" ".join(_plano(r).split()) for r in renglones]
+    zoc = [m for r in llanos if (m := _ZOCALO_ZONA.fullmatch(r))]
+    sin_pileta = [r for r in llanos if _SIN_PILETA.fullmatch(r)]
+    resto = [r for r in llanos if not _ZOCALO_ZONA.fullmatch(r) and r not in sin_pileta]
+    dicho = _del_texto("\n".join(resto), amb, True)
+    lados = None
+    if len(zoc) == 1 and "zocalo" not in dicho and 1 <= int(zoc[0]["cm"]) <= 30:
+        dicho["zocalo"], lados = (f"Sí, {int(zoc[0]['cm'])} cm", ""), zoc[0]
+    elif zoc:
+        dicho["zocalo"] = (None, "")
+    if sin_pileta:
+        dicho["pileta"] = ("No lleva", sin_pileta[0]) if "pileta" not in dicho else (None, "")
+    return dicho, lados
+
+
+def _completar_zocalos(bd: dict, sector_ids: list, m: re.Match) -> str | None:
+    """Compara los lados escritos con los dibujados. Completa lo que falta en una pieza rectangular.
+
+    Devuelve un aviso si no cierran; si cierran, marca el sector para que no se agreguen zócalos de más."""
+    sectores = [s for s in ((bd.get("dual_read_result") or {}).get("sectores")) or [] if s.get("id") in sector_ids]
+    tramos = [t for s in sectores for t in s.get("tramos") or []]
+    n_lat = 0 if not m["lados"] else 2 if m["lados"].endswith("laterales") else 1
+
+    def _val(t: dict, k: str) -> float:
+        return float((t.get(k) or {}).get("valor") or 0)
+
+    num = lambda v: float(v.replace(",", ".")) if v else None  # noqa: E731
+    rectangulo = len(tramos) == 1
+    fondo = num(m["f"]) or (_val(tramos[0], "largo_m") if rectangulo else None)
+    lateral = num(m["l"]) or (_val(tramos[0], "ancho_m") if rectangulo else None)
+    aviso = "Revisá los zócalos en el despiece: no coinciden con los lados que dice el plano."
+    if not fondo or (n_lat and not lateral):
+        return aviso
+    esperados = [("trasero", fondo)] + [("cabecera", lateral)] * n_lat
+    dibujados = [float(z.get("ml") or 0) for t in tramos for z in t.get("zocalos") or [] if z.get("tipo") != "alzada"]
+    if abs(sum(dibujados) - sum(ml for _, ml in esperados)) > 0.015:
+        if not rectangulo:
+            return aviso
+        faltan = list(esperados)
+        for d in dibujados:
+            par = next((e for e in faltan if abs(e[1] - d) <= 0.015), None)
+            if par is None:
+                return aviso
+            faltan.remove(par)
+        alto = int(m["cm"]) / 100
+        t = tramos[0]
+        qty = int(t.get("quantity") or 1)
+        t.setdefault("zocalos", []).extend(
+            {"tipo": "zocalo", "lado": lado, "ml": round(ml, 2), "alto_m": alto, "m2": round(ml * alto * qty, 2),
+             "quantity": qty, "status": "CONFIRMADO", "opus_ml": None, "sonnet_ml": None} for lado, ml in faltan)
+    for s in sectores:
+        s["zocalos_del_plano"] = True
+    return None
+
+
 def _dibujados(bd: dict, sector_ids: list) -> set[int]:
     return {
         round(float(z.get("alto_m") or 0) * 100)
@@ -136,10 +199,19 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
     dual = bd.get("dual_read_result") or {}
     notas = "\n".join(str(n) for n in dual.get("notas_texto_plano") or dual.get("notas_del_plano") or [])
     origen: dict = {}
+    recuadros = dual.get("textos_por_ambiente") or {}
     for amb in ambientes:
         unico = len(ambientes) == 1
-        del_plano = _del_texto(notas, amb, unico)
+        lados = None
+        if amb["clave"] in recuadros:  # se lee solo su recuadro, como si fuera el único
+            del_plano, lados = _de_recuadro(recuadros[amb["clave"]], amb)
+        else:
+            del_plano = _del_texto(notas, amb, unico)
         por_texto = [_del_texto(t, amb, unico) for t in pedidos]
+        # Recuadro sin anafe escrito ni dibujado: no lleva, no se pregunta.
+        if (amb["clave"] in recuadros and "anafe" not in del_plano and not any("anafe" in _plano(r) for r in recuadros[amb["clave"]])
+                and (dual.get("circulos_por_ambiente") or {}).get(amb["clave"], 0) < 2):
+            del_plano = {**del_plano, "anafe": ("No", "")}
         for srv in servicios_de(amb["clave"], amb["servicios"]):
             if srv == "borde" or (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
                 continue
@@ -149,11 +221,14 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
                 continue  # no está escrito, o está dicho de una forma que no se entiende: se pregunta
             aviso = None
             if srv == "zocalo":
+                completar = _completar_zocalos(bd, amb["sector_ids"], lados) if de == "plano" and lados else False
                 altos = _dibujados(bd, amb["sector_ids"])
                 if altos and valor == "No lleva":
                     continue  # el dibujo dice lo contrario: se pregunta
                 if altos and altos != {int(re.search(r"\d+", valor).group())}:
                     aviso = "El despiece tiene zócalos dibujados con otro alto: revisalos."
+                elif completar:
+                    aviso = completar
                 elif "lateral" in frase:
                     aviso = "El plano también pide zócalo en los laterales: revisalo en el despiece."
             if srv == "pileta" and valor == "De apoyo" and amb["clave"] == "cocina":

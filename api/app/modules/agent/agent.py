@@ -327,6 +327,7 @@ async def _run_dual_read(
     plan_hash: str | None = None,
     plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
     plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
+    plan_pagina: dict | None = None,  # texto por recuadro (`plano_ambientes.leer_pagina`); None en fotos y escaneos
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -599,6 +600,12 @@ async def _run_dual_read(
         if _dual_result.get("error"):
             logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
             return (False, chunks)
+        try:
+            from app.modules.quote_engine import plano_ambientes
+            if plano_ambientes.activo():
+                plano_ambientes.separar_sectores(_dual_result, plan_pagina)
+        except Exception:  # noqa: BLE001 — sin separar queda como antes
+            logging.exception(f"[plano-ambientes] {quote_id}")
         # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
         try:
             _sects = _dual_result.get("sectores") or []
@@ -621,6 +628,9 @@ async def _run_dual_read(
         try:
             from app.modules.quote_engine.precarga_rotulo import leer_rotulo
             _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
+            if plan_pagina:  # celda por celda: «Cliente: … Obra: …» en un mismo renglón salen separados
+                _celdas = leer_rotulo(plan_pagina.get("renglones"))
+                _rotulo.update({k: v for k, v in _celdas.items() if k in ("client_name", "project")})
             if _rotulo:
                 _dual_result["rotulo_plano"] = _rotulo
         except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
@@ -5063,6 +5073,7 @@ class AgentService:
                                 _cotas_nopl_values: list[float] = []
                                 _notas_nopl: list[str] = []
                                 _texto_nopl = ""
+                                _pagina_nopl = None
                                 try:
                                     import pdfplumber as _pp_nopl
                                     from app.modules.quote_engine.cotas_extractor import (
@@ -5082,6 +5093,12 @@ class AgentService:
                                             _notas_nopl = extract_specs_from_table(_page_nopl, table_x0=_page_w)
                                             from app.modules.quote_engine.notas_servicios import decodificar_cid as _cid_nopl
                                             _texto_nopl = _cid_nopl(_page_nopl.extract_text() or "")
+                                            from app.modules.quote_engine import plano_ambientes
+                                            if plano_ambientes.activo():
+                                                try:
+                                                    _pagina_nopl = plano_ambientes.leer_pagina(_page_nopl)
+                                                except Exception:  # noqa: BLE001 — sin recuadros se lee como antes
+                                                    logging.exception(f"[plano-ambientes] {quote_id}")
                                             if _cotas_nopl:
                                                 _cotas_nopl_text = format_cotas_for_prompt(_cotas_nopl)
                                                 _cotas_nopl_values = [c.value for c in _cotas_nopl]
@@ -5106,6 +5123,7 @@ class AgentService:
                                     plan_hash=_raw_plan_hash,
                                     plan_notas=_notas_nopl,
                                     plan_texto=_texto_nopl,
+                                    plan_pagina=_pagina_nopl,
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc

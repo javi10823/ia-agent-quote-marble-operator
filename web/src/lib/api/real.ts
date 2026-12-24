@@ -1218,6 +1218,7 @@ export async function addPieceForQuote(
       width_mm: piece.width_mm,
       depth_mm: piece.depth_mm,
       quantity: piece.quantity || 1,
+      ambiente: piece.ambiente ?? undefined,
     },
     options?.signal,
   );

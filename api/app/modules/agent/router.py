@@ -446,8 +446,12 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
     """
     pieces: list[dict] = []
     sectores = (dual_read or {}).get("sectores") or []
+    from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
     for sector in sectores:
         tramos = sector.get("tramos") or []
+        clave = normalizar_ambiente(sector.get("tipo"))
+        etiqueta = sector.get("etiqueta") or (ambientes_config().get(clave) or {}).get("etiqueta") or clave.title()
+        desde = len(pieces)
         for tramo in tramos:
             largo_m = _field_valor(tramo.get("largo_m"))
             ancho_m = _field_valor(tramo.get("ancho_m"))
@@ -556,6 +560,8 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                     "edited": False,
                     **_review_fields(None),
                 })
+        for p in pieces[desde:]:
+            p["ambiente"], p["ambiente_etiqueta"] = str(sector.get("id") or clave), etiqueta
     return pieces
 
 
