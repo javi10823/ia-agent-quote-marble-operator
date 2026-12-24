@@ -117,6 +117,16 @@ def _del_texto(texto: str, amb: dict, unico: bool) -> dict[str, tuple[str | None
     return {srv: (next(iter(v)) if len({x[0] for x in v}) == 1 else (None, "")) for srv, v in vistos.items()}
 
 
+def _lineas_de(amb: dict, textos: list) -> list[str]:
+    """Los renglones que pueden hablar de este ambiente: los que lo nombran y los que no nombran ninguno."""
+    out = []
+    for renglon in (r for t in textos for r in str(t).split("\n")):
+        nombrados = {c for c, _ in ambientes_en_linea(renglon)}
+        if not nombrados or amb["clave"] in nombrados:
+            out.append(renglon)
+    return out
+
+
 def _de_recuadro(renglones: list[str], amb: dict) -> tuple[dict, re.Match | None]:
     """Lo que dicen los textos del recuadro de UN ambiente, y el renglón de zócalo con sus lados si lo hay."""
     llanos = [" ".join(_plano(r).split()) for r in renglones]
@@ -214,9 +224,15 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
             del_plano = _del_texto(notas, amb, unico)
         por_texto = [_del_texto(t, amb, unico) for t in pedidos]
         # Sin anafe escrito (ni con otro nombre) ni dibujado: no lleva, no se pregunta.
-        if (amb["clave"] in recuadros and "anafe" not in del_plano and not any(_QUIZA_ANAFE.search(_plano(t)) for t in [*recuadros[amb["clave"]], *pedidos])
+        if (amb["clave"] in recuadros and "anafe" not in del_plano
+                and not any(_QUIZA_ANAFE.search(_plano(t)) for t in [*recuadros[amb["clave"]], *_lineas_de(amb, pedidos)])
                 and (dual.get("circulos_por_ambiente") or {}).get(amb["clave"], 0) < 2):
-            del_plano = {**del_plano, "anafe": ("No", "")}
+            # Una nota fuera de los recuadros que habla de anafe sin decir dónde es de la cocina.
+            sueltas = [t for t in _lineas_de(amb, dual.get("textos_generales") or []) if _QUIZA_ANAFE.search(_plano(t))]
+            if not sueltas or (amb["clave"] != "cocina" and any(a["clave"] == "cocina" for a in ambientes)):
+                del_plano = {**del_plano, "anafe": ("No", "")}
+            elif dicho_suelto := _del_texto("\n".join(sueltas), amb, True).get("anafe"):
+                del_plano = {**del_plano, "anafe": dicho_suelto}
         for srv in servicios_de(amb["clave"], amb["servicios"]):
             if srv == "zocalo" and lados and (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
                 # ya contestado: igual se verifican los lados del plano, para que la respuesta mande sobre ellos

@@ -169,7 +169,28 @@ def test_sin_recuadros_y_texto_que_nombra_el_ambiente_si_se_separa():
 def test_anafe_con_otro_nombre_se_pregunta(pagina, dicho):
     dual = _lectura()
     pa.separar_sectores(dual, pagina)
-    dual["textos_por_ambiente"]["isla"].append(dicho)
+    dual["textos_por_ambiente"]["isla"] = [*dual["textos_por_ambiente"]["isla"], dicho]
     bd = {"dual_read_result": dual}
     precargar(bd, {}, [])
     assert "anafe" not in bd["servicios_por_ambiente"]["isla"]
+
+
+def _anafes(pagina, pedidos=(), sueltas=()):
+    dual = _lectura()
+    pa.separar_sectores(dual, pagina)
+    dual["textos_por_ambiente"]["cocina"] = [r for r in dual["textos_por_ambiente"]["cocina"] if "nafe" not in r]
+    dual["circulos_por_ambiente"]["cocina"] = 0
+    dual["textos_generales"] = list(sueltas)
+    bd = {"dual_read_result": dual}
+    precargar(bd, {}, list(pedidos))
+    spa = bd["servicios_por_ambiente"]
+    return spa["cocina"].get("anafe"), spa["isla"].get("anafe")
+
+
+def test_el_anafe_de_la_cocina_no_hace_preguntar_por_la_isla(pagina):
+    assert _anafes(pagina, ["cocina con anafe a gas"])[1] is False
+
+
+def test_anafe_anotado_fuera_de_los_recuadros_es_de_la_cocina(pagina):
+    assert _anafes(pagina, sueltas=["Anafe a gas"]) == (True, False)
+    assert _anafes(pagina, sueltas=["Con hornallas"]) == (None, False)  # no se entiende: se pregunta

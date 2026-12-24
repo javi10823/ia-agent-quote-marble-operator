@@ -607,7 +607,10 @@ async def _run_dual_read(
         try:
             from app.modules.quote_engine import plano_ambientes
             if plano_ambientes.activo():
-                plano_ambientes.separar_sectores(_dual_result, plan_pagina, [*_plan_notas, user_message or ""])
+                from app.modules.quote_engine.notas_servicios import decodificar_cid
+                # un PDF con texto trae sus notas en `plan_notas`; una foto, en `_plan_notas`
+                _sueltos = [decodificar_cid(str(n)) for n in [*(plan_notas or []), *_plan_notas]]
+                plano_ambientes.separar_sectores(_dual_result, plan_pagina, [*_sueltos, user_message or ""])
         except Exception:  # noqa: BLE001 — sin separar queda como antes
             logging.exception(f"[plano-ambientes] {quote_id}")
         # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
