@@ -814,7 +814,10 @@ async def _run_dual_read(
                     try:
                         from app.modules.quote_engine.precarga_rotulo import aplicar_rotulo
                         if _ck_quote:
-                            aplicar_rotulo(_bd2, _col_updates, _ck_quote, _dual_result.get("rotulo_plano"), _dichos,
+                            _rot = dict(_dual_result.get("rotulo_plano") or {})
+                            if any(_extract_quote_info(t).get("material") for t in _dichos):
+                                _rot.pop("material", None)  # «cotizar en negro brasil»: manda lo que escribió el operador
+                            aplicar_rotulo(_bd2, _col_updates, _ck_quote, _rot, _dichos,
                                            _brief_raw if isinstance(_brief_raw, dict) else None)
                     except Exception:  # noqa: BLE001
                         logging.exception(f"[precarga-rotulo] {quote_id}")

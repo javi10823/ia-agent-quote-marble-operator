@@ -51,7 +51,8 @@ def test_un_plano_nuevo_reemplaza_solo_lo_que_vino_del_anterior():
 
 
 @pytest.mark.asyncio
-async def test_el_camino_del_plano_guarda_y_la_pantalla_lo_marca(db_session, monkeypatch):
+@pytest.mark.parametrize("dicho, material", [("presupuesto", "GRANITO GRIS MARA EXTRA 2 ESP"), ("cotizar en negro brasil", None)])
+async def test_el_camino_del_plano_guarda_y_la_pantalla_lo_marca(db_session, monkeypatch, dicho, material):
     from sqlalchemy import select
 
     from app.models.quote import Quote, QuoteStatus
@@ -69,12 +70,16 @@ async def test_el_camino_del_plano_guarda_y_la_pantalla_lo_marca(db_session, mon
     monkeypatch.setattr(context_analyzer, "build_context_analysis", _contexto)
     db_session.add(Quote(id="q-rotulo", client_name="", project="", status=QuoteStatus.DRAFT, quote_breakdown={}))
     await db_session.commit()
-    ok, _ = await agent_mod._run_dual_read(db_session, "q-rotulo", b"plano", user_message="presupuesto", plan_hash="h",
+    ok, _ = await agent_mod._run_dual_read(db_session, "q-rotulo", b"plano", user_message=dicho, plan_hash="h",
                                           extracted_cota_values=[2.4], plan_texto=PLANO)
     assert ok
     q = (await db_session.execute(select(Quote).where(Quote.id == "q-rotulo"))).scalar_one()
     await db_session.refresh(q)
-    assert (q.client_name, q.project, q.material) == ("PRUEBA", "Casa demo", "GRANITO GRIS MARA EXTRA 2 ESP")
+    assert (q.client_name, q.project) == ("PRUEBA", "Casa demo")
+    if not material:
+        assert q.material != "GRANITO GRIS MARA EXTRA 2 ESP"
+        return
+    assert q.material == material
     ped = armar_pedido([q], q.id)
     assert ped["datos"]["cliente_del_plano"] and ped["datos"]["obra"] == {"valor": "Casa demo", "origen": "plano"}
     assert ped["ambientes"][0]["presupuestos"][0]["nota"] == "Leído del plano"
