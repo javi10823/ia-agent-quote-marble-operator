@@ -227,9 +227,11 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
         if (amb["clave"] in recuadros and "anafe" not in del_plano
                 and not any(_QUIZA_ANAFE.search(_plano(t)) for t in [*recuadros[amb["clave"]], *_lineas_de(amb, pedidos)])
                 and (dual.get("circulos_por_ambiente") or {}).get(amb["clave"], 0) < 2):
-            # Una nota fuera de los recuadros que habla de anafe sin decir dónde es de la cocina.
+            # Una nota fuera de los recuadros que habla de anafe sin decir dónde es de la cocina; si nombra este
+            # ambiente, es suya.
             sueltas = [t for t in _lineas_de(amb, dual.get("textos_generales") or []) if _QUIZA_ANAFE.search(_plano(t))]
-            if not sueltas or (amb["clave"] != "cocina" and any(a["clave"] == "cocina" for a in ambientes)):
+            nombrado = any(ambientes_en_linea(t) for t in sueltas)  # `_lineas_de` ya sacó las que son de otro
+            if not sueltas or (not nombrado and amb["clave"] != "cocina" and any(a["clave"] == "cocina" for a in ambientes)):
                 del_plano = {**del_plano, "anafe": ("No", "")}
             elif dicho_suelto := _del_texto("\n".join(sueltas), amb, True).get("anafe"):
                 del_plano = {**del_plano, "anafe": dicho_suelto}

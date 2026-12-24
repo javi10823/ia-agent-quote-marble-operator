@@ -194,3 +194,15 @@ def test_el_anafe_de_la_cocina_no_hace_preguntar_por_la_isla(pagina):
 def test_anafe_anotado_fuera_de_los_recuadros_es_de_la_cocina(pagina):
     assert _anafes(pagina, sueltas=["Anafe a gas"]) == (True, False)
     assert _anafes(pagina, sueltas=["Con hornallas"]) == (None, False)  # no se entiende: se pregunta
+
+
+def test_isla_dentro_del_recuadro_de_la_cocina_se_separa_igual(pagina):
+    sin_isla = {**pagina, "zonas": [z for z in pagina["zonas"] if z["clave"] != "isla"]}
+    dual = _lectura()
+    pa.separar_sectores(dual, sin_isla, ["Pileta empotrada", "Bacha integrada"])  # notas de adentro de los recuadros
+    assert [s["tipo"] for s in dual["sectores"]] == ["cocina", "isla", "bano"]
+
+
+@pytest.mark.parametrize("nota", ["Anafe en la isla", "Isla: con anafe"])
+def test_nota_suelta_que_nombra_la_isla_no_la_deja_sin_anafe(pagina, nota):
+    assert _anafes(pagina, sueltas=[nota])[1] is not False
