@@ -204,7 +204,8 @@ def _confirmar_escritos(tramos: list[dict], escritos: list, alto: float) -> None
         return abs(float(a or 0) - b) <= 0.015
 
     for t, z in dibujados:
-        if z.get("status") != "UNANCHORED" or not _igual(z.get("alto_m"), alto):
+        # El alto se compara justo (0,5 cm): 6 cm no confirma un renglón que dice 7.
+        if z.get("status") != "UNANCHORED" or abs(float(z.get("alto_m") or 0) - alto) > 0.005:
             continue
         if any(x.get("tipo") == "alzada" for x in t["zocalos"]):
             continue
