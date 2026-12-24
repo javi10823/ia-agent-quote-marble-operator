@@ -66,12 +66,16 @@ def repartir(dual: dict, pedidos: list[str]) -> tuple[list[tuple[str, list[str]]
     leidos = {c: materiales_de_zona(textos.get(c) or []) for c in claves}
     if not any(m or d for m, d in leidos.values()):
         return [], False
+    distintos = {" ".join(_plano(x).split()) for m, _d in leidos.values() for x in m}
+    varios = len(distintos) + any(d for _m, d in leidos.values()) >= 2
     if operador_decide(pedidos, claves):
-        return [], False
+        # si no nombró material, se le avisa que el plano traía varios y quedó uno solo
+        nombro = any(re.search(rf"\b(?:{_FAMILIAS})\b", _plano(t)) for t in pedidos
+                     if t and not t.startswith(("[", "(adjunt")))
+        return [], varios and not nombro
     if any(d or not m for m, d in leidos.values()) or any(a["clave"] == "_otro" for a in ambientes):
         # con un solo material en todo el plano no hay nada que repartir: no se avisa
-        distintos = {" ".join(_plano(x).split()) for m, _d in leidos.values() for x in m}
-        return [], len(distintos) + any(d for _m, d in leidos.values()) >= 2
+        return [], varios
     grupos: list[tuple[str, list[str]]] = []
     for c in claves:
         for mat in leidos[c][0]:
@@ -92,24 +96,26 @@ def notas_de_ambientes(dual: dict, claves: list[str]) -> list[str]:
 
     Una nota del recuadro de otro ambiente (o que nombra solo a otro) no puede cobrarse acá."""
     textos = dual.get("textos_por_ambiente") or {}
-    propios = [r for c in claves for r in textos.get(c) or []]
-    ajenos = [r for c, rs in textos.items() if c not in claves for r in rs]
-    generales = list(dual.get("textos_generales") or [])
+    renglones = [(c, r) for c, rs in textos.items() for r in rs or []]
+    renglones += [(None, g) for g in dual.get("textos_generales") or []]
 
-    def _vale(t: str) -> bool:
-        nombrados = {c for c, _ in ambientes_en_linea(t)}
-        return not nombrados or bool(nombrados & set(claves))
+    def _vale(texto: str, zona: str | None) -> bool:
+        # si nombra ambientes, mandan esos aunque esté dibujado en el recuadro de otro; «todos» vale para todos
+        nombrados = {c for c, _ in ambientes_en_linea(texto)}
+        if nombrados:
+            return bool(nombrados & set(claves))
+        return zona is None or zona in claves or bool(re.search(r"\btod[oa]s\b", _plano(texto)))
 
     out: list[str] = []
     for nota in dual.get("notas_texto_plano") or []:
         entera = _junto(nota)
         # el PDF junta columnas en un renglón: se queda cada pedazo que es de estos ambientes
-        partes = [r for r in [*propios, *(g for g in generales if _vale(g))]
-                  if len(_junto(r)) > 3 and _junto(r) in entera]
-        if not partes and _vale(decodificar_cid(str(nota))) and (
-                any(entera in _junto(r) for r in propios)
-                or not any(len(_junto(r)) > 3 and (_junto(r) in entera or entera in _junto(r)) for r in ajenos + generales)):
-            partes = [nota]  # no se pudo ubicar y no nombra a otro ambiente: vale como antes
+        partes = [r for z, r in renglones if len(_junto(r)) > 3 and _junto(r) in entera and _vale(r, z)]
+        if not partes:
+            dentro = [(z, r) for z, r in renglones if entera in _junto(r)]
+            ubicada = dentro or any(len(_junto(r)) > 3 and _junto(r) in entera for _z, r in renglones)
+            if any(_vale(r, z) for z, r in dentro) or (not ubicada and _vale(decodificar_cid(str(nota)), None)):
+                partes = [nota]  # pedazo de un renglón propio, o no se pudo ubicar: vale como antes
         out.extend(p for p in partes if p not in out)
     return out
 

@@ -261,3 +261,23 @@ async def test_no_lleva_sigue_valiendo_al_releer(db_session, pagina):  # noqa: F
     precargar(bd, cols, [])
     assert [z["alto_m"] for z in _zocalos(bd, "bano")] == [0.1] * 3
 
+
+
+def test_nota_que_nombra_un_ambiente_manda_sobre_el_recuadro():
+    from app.modules.quote_engine.reparto_plano import notas_de_ambientes
+
+    apoyo, buna, todos = "Pileta de apoyo en baño", "Baño: faldon con buña", "Todos los faldones con buña"
+    dual = {"textos_por_ambiente": {"isla": [apoyo], "cocina": [buna, todos], "bano": []},
+            "notas_texto_plano": [apoyo, buna, todos]}
+    assert notas_de_ambientes(dual, ["cocina", "isla"]) == [todos]
+    assert notas_de_ambientes(dual, ["isla", "bano"]) == [apoyo, buna, todos]
+
+
+def test_avisa_si_el_texto_del_operador_frena_el_reparto():
+    from app.modules.quote_engine.reparto_plano import repartir
+
+    dual = {"sectores": [{"id": c, "tipo": c, "tramos": [{"descripcion": c}]} for c in ("cocina", "bano")],
+            "textos_por_ambiente": {"cocina": ["Material: Granito Gris Mara"],
+                                    "bano": ["Material: Silestone Blanco Norte"]}}
+    assert repartir(dual, ["En el baño la bacha es de apoyo"]) == ([], True)
+    assert repartir(dual, ["todo en granito gris mara"]) == ([], False)
