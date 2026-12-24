@@ -127,6 +127,11 @@ def _lineas_de(amb: dict, textos: list) -> list[str]:
     return out
 
 
+def _con_pileta(dual: dict, clave: str) -> bool:
+    return any("(con pileta)" in str(t.get("descripcion") or "")
+               for s in dual.get("sectores") or [] if s.get("tipo") == clave for t in s.get("tramos") or [])
+
+
 def _de_recuadro(renglones: list[str], amb: dict) -> tuple[dict, re.Match | None]:
     """Lo que dicen los textos del recuadro de UN ambiente, y el renglón de zócalo con sus lados si lo hay."""
     llanos = [" ".join(_plano(r).split()) for r in renglones]
@@ -235,6 +240,11 @@ def precargar(bd: dict, cols: dict, pedidos: list[str]) -> None:
                 del_plano = {**del_plano, "anafe": ("No", "")}
             elif dicho_suelto := _del_texto("\n".join(sueltas), amb, True).get("anafe"):
                 del_plano = {**del_plano, "anafe": dicho_suelto}
+        if vecinos := (dual.get("comparten_recuadro") or {}).get(amb["clave"]):
+            # Su recuadro también dibuja otro ambiente: no se sabe de quién es el anafe, ni la pileta si la
+            # pieza que la lleva es del otro. Se pregunta, para no cobrarla dos veces.
+            ajena = not _con_pileta(dual, amb["clave"]) and any(_con_pileta(dual, v) for v in vecinos)
+            del_plano = {k: v for k, v in del_plano.items() if k != "anafe" and not (k == "pileta" and ajena)}
         for srv in servicios_de(amb["clave"], amb["servicios"]):
             if srv == "zocalo" and lados and (spa.get(amb["clave"]) or {}).get(srv) not in (None, ""):
                 # ya contestado: igual se verifican los lados del plano, para que la respuesta mande sobre ellos

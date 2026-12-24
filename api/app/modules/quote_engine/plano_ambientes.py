@@ -153,6 +153,12 @@ def separar_sectores(dual: dict, pagina: dict | None, notas: list | tuple = (), 
             nuevos[0]["ambiguedades"] = nuevos[0]["ambiguedades"] + [
                 a for a in unico.get("ambiguedades") or [] if a not in repartidas]
             dual["sectores"] = sectores = nuevos
+            # Un ambiente sin recuadro, dibujado dentro del de otro (la isla en el de la cocina): se anota de quién.
+            for c in (c for c in grupos if zonas and c not in por_zona):
+                largos = {round(float(v), 2) for t in grupos[c] if (v := (t.get("largo_m") or {}).get("valor"))}
+                for z in zonas:
+                    if z["clave"] in grupos and largos & set(z["numeros"]):
+                        dual.setdefault("comparten_recuadro", {}).setdefault(z["clave"], []).append(c)
     presentes = {str(s.get("tipo") or "") for s in sectores}
     faltan = [z["clave"] for z in zonas if z["clave"] not in presentes]
     if faltan and not avisos and len(sectores) >= 2:

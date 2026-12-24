@@ -206,3 +206,19 @@ def test_isla_dentro_del_recuadro_de_la_cocina_se_separa_igual(pagina):
 @pytest.mark.parametrize("nota", ["Anafe en la isla", "Isla: con anafe"])
 def test_nota_suelta_que_nombra_la_isla_no_la_deja_sin_anafe(pagina, nota):
     assert _anafes(pagina, sueltas=[nota])[1] is not False
+
+
+@pytest.mark.parametrize("pileta_en, se_carga", [("t3", False), ("t1", True)])
+def test_recuadro_compartido_no_cobra_la_pileta_dos_veces(pagina, pileta_en, se_carga):
+    cocina = next(z for z in pagina["zonas"] if z["clave"] == "cocina")
+    zonas = [{**cocina, "numeros": [*cocina["numeros"], 1.8, 0.9]} if z["clave"] == "cocina" else z
+             for z in pagina["zonas"] if z["clave"] != "isla"]
+    dual = _lectura()
+    for t in dual["sectores"][0]["tramos"][:3]:
+        t["descripcion"] = t["descripcion"].replace(" (con pileta)", "") + (" (con pileta)" if t["id"] == pileta_en else "")
+    pa.separar_sectores(dual, {**pagina, "zonas": zonas})
+    bd = {"dual_read_result": dual}
+    precargar(bd, {}, [])
+    spa = bd["servicios_por_ambiente"]
+    assert ("pileta" in spa["cocina"]) is se_carga
+    assert "anafe" not in spa["cocina"]
