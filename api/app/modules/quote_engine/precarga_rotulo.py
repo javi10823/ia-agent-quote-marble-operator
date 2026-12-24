@@ -15,6 +15,9 @@ _FAMILIAS = r"granito|marmol|silestone|dekton|neolith|purastone|puraprima|lamina
 _MATERIAL = re.compile(rf"(?:material ?: ?)?((?:{_FAMILIAS})(?: [a-z0-9]+){{1,4}})")
 # El renglón habla de otra cosa o de alternativas: su material no es «el de la mesada».
 _OTRO = re.compile(r"zocalo|revestimiento|piso|mueble|frente|alzada|umbral\w*|solia\w*|escalon\w*|antepecho\w*|\b(o|no|sin|opcion\w*|alternativa\w*|cotizar)\b|\?|a definir|a confirmar")
+# Palabras de carátula: si aparecen en un nombre, el PDF pegó celdas.
+_CARATULA = r"\b(planta|fecha|escala|plano|lamina|revision|dibujo|dibujante|cliente|obra|cocina|bano|lavadero|isla|vista|corte|detalle|material)\b"
+_COLORES = {"blanco", "negro", "gris", "beige", "verde", "rojo", "marron", "rosa", "azul"}
 _CAMPOS = {"client_name": "cliente", "project": "obra"}
 _VACIO = {"client_name": "", "project": "", "material": None}
 
@@ -36,7 +39,8 @@ def _material_de(llano: str) -> str | None:
     if not m or re.search(r"\d ?(cm|mm)\b", llano):
         return None
     r = resolver_material(m[1])
-    if not r.get("confiable") or not set(m[1].split()) <= set(_plano(r["nombre"]).split()):
+    color_solo = set(m[1].split()[1:]) <= _COLORES  # «mármol blanco» no dice cuál
+    if color_solo or not r.get("confiable") or not set(m[1].split()) <= set(_plano(r["nombre"]).split()):
         return None
     return r["nombre"]
 
@@ -53,13 +57,16 @@ def leer_rotulo(lineas: list[str] | None) -> dict:
             if rotulado:
                 valor = rotulado[2].strip()
                 # otro «algo:» pegado = celdas unidas por el PDF: no se sabe dónde termina
-                if ":" not in valor and not re.search(r"a definir|a confirmar|\?", _plano(valor)):
-                    vistos["client_name" if rotulado[1].lower() == "cliente" else "project"].add(valor)
+                campo = "client_name" if rotulado[1].lower() == "cliente" else "project"
+                llano = _plano(valor)
+                if (":" not in valor and len(re.findall(r"[a-z]", llano)) >= 2 and not re.search(r"a definir|a confirmar|\?|__", llano)
+                        and not re.search(_CARATULA, llano) and not (campo == "client_name" and re.search(r"\d", llano))):
+                    vistos[campo].add(valor)
                 continue
             for parte in (p.strip() for p in re.split(r" [-–—/] ", celda) if p.strip()):
                 llano = " ".join(_plano(parte).split())
                 if not re.search(rf"\b(?:{_FAMILIAS})\b", llano):
-                    if ":" not in llano and _otro_material(llano):
+                    if _otro_material(llano.rsplit(":", 1)[-1].strip()):
                         materiales.append(None)
                 elif _OTRO.search(_plano(linea)):
                     if re.search(r"\bo\b", _plano(linea)):

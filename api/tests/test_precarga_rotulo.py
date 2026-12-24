@@ -26,7 +26,8 @@ def test_lee_el_rotulo():
     "Granito a definir", "Granito", "No usar granito gris mara", "Granito Gris Mara\nMarmol Carrara",
     "COTIZAR EN:\nGranito Gris Mara\nBlanco Paloma", "Granito Gris Mara - Blanco Norte",
     "COCINA - Granito Gris Mara\nBAÑO - Carrara", "Granito Gris Mara 3 cm", "Silestone Miami White",
-    "Umbral - Granito Gris Mara",
+    "Umbral - Granito Gris Mara", "Material: Granito Gris Mara\nIsla: Negro Brasil",
+    "Material: Granito Gris Mara\nBAÑO: CARRARA", "Material: Mármol blanco",
 ])
 def test_ante_la_duda_no_elige_material(texto):
     assert "material" not in leer_rotulo([texto])
@@ -92,3 +93,10 @@ def test_plano_nuevo_cede_ante_lo_que_dice_el_pedido():
                    {"client_name": "Ana", "material": "Silestone Blanco Norte"})
     assert cols == {"client_name": "Ana", "project": "Casa demo", "material": "Silestone Blanco Norte"}
     assert bd["datos_origen"] == {"project": "Casa demo"}
+
+
+@pytest.mark.parametrize("texto", [
+    "Cliente: ________", "Obra: -", "Cliente: Ana Ruiz PLANTA COCINA", "Cliente: Ana Ruiz Fecha 12/03/2026",
+])
+def test_rotulo_vacio_o_pegado_no_se_carga(texto):
+    assert leer_rotulo([texto]) == {}
