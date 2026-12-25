@@ -34,6 +34,9 @@ _PILETAS = (
     ("De apoyo", rf"{_PIEZA} apoyo"),
     ("Johnson", rf"{_PIEZA} (?:(?:empotrada|simple|doble) )?(?:johnson|luxor)(?: (?:simple|doble|[a-z]*\d+\w*))?"),
     ("Integrada", rf"{_PIEZA} integrada"),
+    ("Integrada recta", rf"{_PIEZA} integrada recta"),
+    ("Integrada a 45", rf"{_PIEZA} integrada a 45(?: ?[°º]| grados)?"),
+    ("Integrada desagüe oculto", rf"{_PIEZA} integrada (?:con |de )?desague oculto"),
     ("Empotrada", rf"{_PIEZA} (?:empotrada|bajo ?mesada|pegada)(?: (?:simple|doble))?"),
 )
 _ANAFE = re.compile(r"(?:(?:lleva|con) )?(?:el |un )?anafe(?: (?:a gas|electrico|de induccion|vitroceramico))?")

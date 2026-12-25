@@ -26,6 +26,7 @@ from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
 from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
 from app.modules.quote_engine.despiece_summary import apply_pending_answers, build_despiece_summary
+from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
     tramo_review_reason,
@@ -79,11 +80,11 @@ VALID_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-def _errores_para_emitir(bd: dict | None) -> list[str]:
+def _errores_para_emitir(bd: dict | None, enviado: bool = False) -> list[str]:
     """Errores comerciales críticos del desglose guardado. Con alguno, no se emite (el borrador sigue guardado)."""
     from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    return errores_que_bloquean_emision(bd)
+    return errores_que_bloquean_emision(bd, enviado=enviado)
 
 
 # ── AUTHENTICATED FILE SERVING ───────────────────────────────────────────────
@@ -860,8 +861,13 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
             chipLabel="N/A — pileta de apoyo",
             variant="na",
         )
+    elif es_integrada(pileta):
+        piletas_section = PiletaSectionSchema(chipLabel="Pileta integrada (la arma el taller)", variant="info")
     else:
         piletas_section = PiletaSectionSchema(chipLabel="—", variant="na")
+
+    if n_integradas := sum((breakdown.get("pileta_integradas") or {}).values()):
+        piletas_section.chipLabel += f" + {n_integradas} integrada{'s' if n_integradas > 1 else ''} (la{'s' if n_integradas > 1 else ''} arma el taller)"
 
     # ── Totals ──
     total_ars = breakdown.get("total_ars") or 0
@@ -2382,7 +2388,7 @@ async def validate_quote(
     if not bd:
         raise HTTPException(status_code=400, detail="El presupuesto no tiene desglose calculado")
 
-    _errs = _errores_para_emitir(bd)
+    _errs = _errores_para_emitir(bd, enviado=quote.status == QuoteStatus.SENT)
     if _errs:
         raise HTTPException(status_code=422, detail=_errs)
 
@@ -2570,7 +2576,7 @@ async def regenerate_quote_docs(
 
     doc_data = _build_regenerate_doc_data(quote, bd)
 
-    _errs = _errores_para_emitir(doc_data)
+    _errs = _errores_para_emitir(doc_data, enviado=quote.status == QuoteStatus.SENT)
     if _errs:
         raise HTTPException(status_code=422, detail=_errs)
 
@@ -2820,16 +2826,17 @@ async def derive_material(
     # breakdown if they existed. Sin este carry-over un derive_material
     # perdería el regrueso del original.
     if original.quote_breakdown:
-        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "mo_discount_pct"):
+        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "pileta_integradas", "mo_discount_pct"):
             val = original.quote_breakdown.get(key)
             if val:
                 calc_input[key] = val
 
     # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
-    from app.modules.quote_engine.recalc_options import carry_service_options
+    from app.modules.quote_engine.recalc_options import carry_service_options, completar_integradas
 
     from app.modules.quote_engine.calc_edit import without_edits
     carry_service_options(without_edits(_bd), calc_input)
+    completar_integradas(_bd, calc_input)
 
     # ── Calculate ──
     calc_result = calculate_quote(calc_input)
@@ -3363,7 +3370,7 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # y salía un PDF con un error abierto (revisión Opus 01/12).
     from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    _deep_errores = errores_que_bloquean_emision(doc_data)
+    _deep_errores = errores_que_bloquean_emision(doc_data, enviado=quote.status == QuoteStatus.SENT)
     if _deep_errores:
         raise HTTPException(
             status_code=422,

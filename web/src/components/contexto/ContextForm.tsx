@@ -78,6 +78,8 @@ export const GROUPS: Group[] = [
   },
 ];
 
+const PILETAS = ["Empotrada", "De apoyo", "Integrada", "Integrada a 45", "Integrada desagüe oculto", "No lleva"];
+
 /** Datos que el presupuesto necesita sí o sí (los mismos que valida el backend). */
 const REQUERIDOS: Array<{
   name: keyof ContextData;
@@ -108,7 +110,7 @@ const REQUERIDOS: Array<{
     label: "Pileta",
     hint: "tipo de pileta",
     type: "opciones",
-    opciones: ["Empotrada", "De apoyo", "Integrada", "No lleva"],
+    opciones: PILETAS,
   },
   {
     name: "zocalo",
@@ -215,7 +217,6 @@ function FaltaCampo({
   );
 }
 
-const PILETAS = ["Empotrada", "De apoyo", "Integrada", "No lleva"];
 const ZOCALOS = ["No lleva", "Sí, 5 cm", "Sí, 7 cm", "Sí, 10 cm"];
 
 type RespAmb = { pileta?: string; zocalo?: string; anafe?: boolean };

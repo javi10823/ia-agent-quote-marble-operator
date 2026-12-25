@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core import company_config
+from app.modules.quote_engine.pileta_tipo import codigo_integrada, es_integrada, etiqueta_integrada
 
 # Una sola copia de «lo de siempre»: el archivo `catalog/config.json` (campos, ambientes e isla). Si la base no
 # los trae o los trae a medias, se completa con esto.
@@ -347,8 +348,9 @@ def faltantes(ctx: dict | None) -> dict:
 def pileta_a_codigo(valor: Any) -> tuple[str | None, str]:
     """Lo que el operador contesta de la pileta → (código del cálculo, texto para mostrar).
 
-    «no lleva» → (None, «No lleva»). Apoyo → «apoyo». Empotrada, integrada o el modelo Johnson → pegado
-    de pileta (`empotrada_cliente`, o `empotrada_johnson` si dice Johnson). Función pura.
+    «no lleva» → (None, «No lleva»). Apoyo → «apoyo». Empotrada o el modelo Johnson → pegado de pileta
+    (`empotrada_cliente`, o `empotrada_johnson` si dice Johnson). Integrada → «integrada» o «integrada_<variante>».
+    Función pura.
     """
     t = str(valor or "").strip().lower()
     if not t or t in ("no lleva", "no", "sin pileta", "ninguna"):
@@ -357,8 +359,8 @@ def pileta_a_codigo(valor: Any) -> tuple[str | None, str]:
         return "apoyo", "De apoyo"
     if "johnson" in t:
         return "empotrada_johnson", "Johnson"
-    if "integr" in t:
-        return "empotrada_cliente", "Integrada"
+    if es_integrada(t):
+        return codigo_integrada(t), etiqueta_integrada(t)
     return "empotrada_cliente", "Empotrada"
 
 
@@ -492,10 +494,17 @@ def repeticiones_por_ambiente(bd: dict | None) -> dict[str, int]:
 
 
 def aplicar_servicios_a_inputs(inputs: dict, agg: dict, spa: dict) -> None:
-    """Vuelca el agregado del Paso 2 en los inputs del cálculo. Nunca baja una cantidad mayor que ya traiga el modelo."""
+    """Vuelca el agregado del Paso 2 en los inputs del cálculo. Nunca baja una cantidad mayor que ya traiga el modelo.
+
+    Con piletas integradas la cantidad es la contestada, exacta: el modelo cuenta todas las piletas juntas y las
+    integradas van en su propio renglón (se cobrarían dos veces)."""
     if agg["hay_respuesta"]:
+        exacta = not agg["pileta"] or es_integrada(agg["pileta"]) or bool(agg.get("pileta_integradas"))
         inputs["pileta"] = agg["pileta"]
-        inputs["pileta_qty"] = max(agg["pileta_qty"], _entero(inputs.get("pileta_qty"))) if agg["pileta"] else agg["pileta_qty"]
+        inputs["pileta_qty"] = agg["pileta_qty"] if exacta else max(agg["pileta_qty"], _entero(inputs.get("pileta_qty")))
+        inputs.pop("pileta_integradas", None)
+        if agg.get("pileta_integradas"):
+            inputs["pileta_integradas"] = dict(agg["pileta_integradas"])
         inputs["pileta_apoyo_extra"] = agg["pileta_apoyo_extra"]
         if agg["pileta"] is None:
             inputs.pop("pileta_sku", None)
@@ -516,12 +525,14 @@ def _entero(v: Any) -> int:
 def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None) -> dict:
     """Lo que contestó el operador por ambiente → lo que lee el cálculo. Función pura.
 
-    - pileta con pegado (Empotrada/Integrada/Johnson): `pileta` + `pileta_qty` (suma de cantidades).
+    - pileta con pegado (Empotrada/Johnson): `pileta` + `pileta_qty` (suma de cantidades).
     - de apoyo: si hay alguna con pegado van como `pileta_apoyo_extra`; si no, `pileta="apoyo"` con su cantidad.
+    - integradas: si no hay de otro tipo van en `pileta`; si no, aparte en `pileta_integradas` {código: cantidad}.
     - todo «No lleva» → sin pileta.  `anafe` = algún ambiente dice sí; `anafe_qty` = cuántos.
     """
     pegado = 0
     apoyo = 0
+    integradas: dict[str, int] = {}
     johnson = False
     anafes = 0
     hay_respuesta = False
@@ -538,6 +549,8 @@ def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None
             n *= _entero(r.get("repeticiones")) or 1
             if cod == "apoyo":
                 apoyo += n
+            elif es_integrada(cod):
+                integradas[cod] = integradas.get(cod, 0) + n
             elif cod:
                 pegado += n
                 johnson = johnson or cod == "empotrada_johnson"
@@ -549,8 +562,13 @@ def servicios_para_calculo(spa: dict | None, ambientes: list[dict] | None = None
                    pileta_qty=pegado, pileta_apoyo_extra=apoyo)
     elif apoyo:
         out.update(pileta="apoyo", pileta_qty=apoyo, pileta_apoyo_extra=0)
+    elif integradas:
+        cod = next(iter(integradas))
+        out.update(pileta=cod, pileta_qty=integradas.pop(cod), pileta_apoyo_extra=0)
     else:
         out.update(pileta=None, pileta_qty=0, pileta_apoyo_extra=0)
+    if integradas:
+        out["pileta_integradas"] = integradas
     return out
 
 
@@ -565,7 +583,7 @@ def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: l
     agg = servicios_para_calculo(spa, ambientes)
     if agg["hay_respuesta"]:
         cols["pileta"] = agg["pileta"]
-        bd["pileta"] = {"apoyo": "De apoyo", "empotrada_johnson": "Johnson", "empotrada_cliente": "Empotrada", None: "No lleva"}[agg["pileta"]]
+        bd["pileta"] = pileta_a_codigo(agg["pileta"])[1]
         bd["pileta_qty_cero"] = agg["pileta"] is None
     if anafe_por_amb:
         cols["anafe"] = agg["anafe"]

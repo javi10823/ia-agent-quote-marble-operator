@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import copy
 
-PILETA_TIPOS = ("empotrada_johnson", "empotrada_cliente", "apoyo")
+from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA, es_integrada
+
+PILETA_TIPOS = ("empotrada_johnson", "empotrada_cliente", "apoyo", "integrada", *(f"integrada_{v}" for v in VARIANTES_INTEGRADA))
 
 
 def current_options(bd: dict) -> dict:
@@ -46,6 +48,8 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
         calc_input["anafe_qty"] = opts["anafe_qty"]
     if opts["pileta_apoyo_extra"] and not calc_input.get("pileta_apoyo_extra"):
         calc_input["pileta_apoyo_extra"] = opts["pileta_apoyo_extra"]
+    if bd.get("pileta_integradas") and not calc_input.get("pileta_integradas"):
+        calc_input["pileta_integradas"] = dict(bd["pileta_integradas"])
     if calc_input.get("pileta") and not calc_input.get("pileta_qty"):
         calc_input["pileta_qty"] = opts["pileta_qty"] or 1
     if (
@@ -54,6 +58,24 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
         and not calc_input.get("pileta_sku")
     ):
         calc_input["pileta_sku"] = opts["pileta_modelo"]
+
+
+def completar_integradas(bd: dict, calc_input: dict) -> None:
+    """Un cálculo de antes cobró la integrada como «agujero y pegado»: un presupuesto NUEVO derivado de él la cobra bien.
+
+    Solo si el Paso 2 dice «Integrada» y el desglose no la tiene. El tipo y el modelo de la otra pileta no se tocan."""
+    from app.modules.quote_engine.context_requirements import servicios_del_quote, servicios_para_calculo
+
+    if es_integrada(calc_input.get("pileta")) or calc_input.get("pileta_integradas"):
+        return
+    agg = servicios_para_calculo(servicios_del_quote(bd.get("servicios_por_ambiente"), bd))
+    if es_integrada(agg["pileta"]):
+        calc_input["pileta"] = agg["pileta"]
+        calc_input.pop("pileta_sku", None)
+    elif not agg.get("pileta_integradas"):
+        return
+    calc_input["pileta_qty"] = agg["pileta_qty"]
+    calc_input["pileta_integradas"] = agg.get("pileta_integradas") or {}
 
 
 def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
@@ -85,6 +107,8 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
         data["anafe_qty"] = opts["anafe_qty"]
     if opts["pileta_apoyo_extra"]:
         data["pileta_apoyo_extra"] = opts["pileta_apoyo_extra"]
+    if bd.get("pileta_integradas"):
+        data["pileta_integradas"] = dict(bd["pileta_integradas"])
     if opts["regrueso_ml"]:
         data["regrueso"] = True
         data["regrueso_ml"] = opts["regrueso_ml"]
@@ -137,7 +161,7 @@ def apply_options(data: dict, changes: dict) -> str | None:
         if qty < 1:
             return "cantidad_invalida"
         if tipo in (None, "", "ninguna"):
-            for k in ("pileta", "pileta_qty", "pileta_sku"):
+            for k in ("pileta", "pileta_qty", "pileta_sku", "pileta_integradas"):
                 data.pop(k, None)
         elif tipo in PILETA_TIPOS:
             data["pileta"] = tipo

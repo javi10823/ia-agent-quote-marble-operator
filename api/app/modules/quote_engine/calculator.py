@@ -11,6 +11,7 @@ from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
 from app.core.company_config import localidad_por_defecto as _localidad_defecto
 from app.core import company_config
+from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA, es_integrada, variante_integrada
 
 
 def _is_faldon_desc(desc) -> bool:
@@ -1453,6 +1454,14 @@ def calculate_quote(input_data: dict) -> dict:
     pileta = input_data.get("pileta")
     pileta_qty = input_data.get("pileta_qty", 1)
     pileta_sku = input_data.get("pileta_sku")
+    # Integrada: la arma el taller y cobra su propio renglón. `pileta_integradas` = las que van ADEMÁS de `pileta`.
+    if es_integrada(pileta):
+        pileta = f"integrada_{variante_integrada(pileta)}"
+    integradas_extra: dict[str, int] = {}
+    for _k, _n in (input_data.get("pileta_integradas") or {}).items():
+        if int(_n or 0) > 0:
+            _v = variante_integrada(_k)
+            integradas_extra[_v] = integradas_extra.get(_v, 0) + int(_n)
     # Varios modelos de pileta (ej. Dinale: 17 O340L + 2 E50/18): los pegados son el TOTAL de
     # piletas y cada modelo se cotiza con el precio del catálogo. Lo declarado por el modelo
     # (pileta_qty) no manda: manda la suma de los modelos.
@@ -1524,6 +1533,7 @@ def calculate_quote(input_data: dict) -> dict:
                 for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
                 if any(kw in (p.get("description") or "").lower() for kw in _kw_pileta)
             )
+            auto_pileta_count -= sum(integradas_extra.values())  # tienen su propio renglón
             if auto_pileta_count > 1:
                 pileta_qty = auto_pileta_count
                 logging.info(
@@ -1782,6 +1792,18 @@ def calculate_quote(input_data: dict) -> dict:
         sku = _sku_mo("pileta_apoyo", is_sint)
         price, base = _get_mo_price(sku)
         mo_items.append({"description": "Agujero pileta apoyo", "quantity": _apoyo_extra, "unit_price": price, "base_price": base, "total": round(price * _apoyo_extra)})
+
+    # Piletas integradas: un renglón por variante, con su código (no es «agujero y pegado»).
+    integradas = dict(integradas_extra)
+    if es_integrada(pileta) and pileta_qty > 0:
+        _v = variante_integrada(pileta)
+        integradas[_v] = integradas.get(_v, 0) + pileta_qty
+    for _v, _n in integradas.items():
+        sku = _sku_mo(f"pileta_integrada_{_v}", is_sint)
+        price, base = _get_mo_price(sku)
+        if not price:
+            warnings.append(f"⚠️ La pileta integrada {VARIANTES_INTEGRADA[_v]} no tiene precio (código {sku}): revisá el catálogo de mano de obra.")
+        mo_items.append({"description": f"Armado pileta integrada {VARIANTES_INTEGRADA[_v]}", "quantity": _n, "unit_price": price, "base_price": base, "total": round(price * _n)})
 
     # Anafe (respects anafe_qty for edificio multi-tipología)
     if anafe:
@@ -2239,6 +2261,7 @@ def calculate_quote(input_data: dict) -> dict:
         # (editar una pieza, cambiar el material) no los pierda.
         "anafe_qty": anafe_qty if anafe else 0,
         "pileta_apoyo_extra": _apoyo_extra,
+        **({"pileta_integradas": integradas_extra} if integradas_extra else {}),
         "frentin": frentin,
         "frentin_ml": frentin_ml,
         **({"frentin_ml_sin_respaldo": True} if frentin and frentin_ml_sin_respaldo else {}),

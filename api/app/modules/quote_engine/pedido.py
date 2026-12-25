@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.context_requirements import (
     _vacio, ambientes_del_quote, anafe_por_ambiente, contexto_desde_quote, contexto_por_ambiente_config, faltantes,
     modo_por_ambiente, obra_por_defecto, pieza_sin_borde, vista_por_ambientes_activa,
@@ -86,7 +87,8 @@ def _opciones_de(servicio: str, sub: str) -> list[str]:
     cfg = contexto_por_ambiente_config()
     ops = list(((cfg.get("dudas") or {}).get(servicio) or {}).get("opciones") or [])
     excluir = {str(x).lower() for x in (((cfg.get("opciones_por_ambiente") or {}).get(sub) or {}).get(servicio) or {}).get("excluir") or []}
-    return [o for o in ops if str(o).lower() not in excluir]
+    # quitar «Integrada» quita también sus variantes («Integrada a 45»)
+    return [o for o in ops if str(o).lower() not in excluir and not ("integrada" in excluir and es_integrada(o))]
 
 
 def _valor_duda(servicio: str, v: Any) -> str | None:

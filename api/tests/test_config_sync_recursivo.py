@@ -124,4 +124,4 @@ def test_la_config_real_declara_la_lista_que_se_completa():
         nodo = cfg
         for parte in ruta.split("."):
             nodo = nodo[parte]
-        assert isinstance(nodo, list) and "borde_paso2_marcas" in nodo
+        assert isinstance(nodo, list) and ("Integrada a 45" if ruta.endswith("pileta.opciones") else "borde_paso2_marcas") in nodo

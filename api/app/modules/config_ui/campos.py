@@ -16,6 +16,7 @@ from pathlib import Path
 # Los textos largos del PDF se toman del archivo como «el valor de siempre» (una sola copia).
 _ARCHIVO = json.loads((Path(__file__).resolve().parents[3] / "catalog" / "config.json").read_text(encoding="utf-8"))
 
+from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA  # noqa: E402
 from app.modules.quote_engine.skip_flete_text import _EXPLICITAS as _FLETE_SIN, _RETIRA_EL_CLIENTE as _FLETE_RETIRA  # noqa: E402
 
 _MODOS_FLAG = ("off", "shadow", "enforce")
@@ -245,6 +246,20 @@ CAMPOS: tuple[Campo, ...] = (
           "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
     Campo("sku_pileta_apoyo_sint", "labor_skus.pileta_apoyo.sinterizado", "mano_de_obra", "Agujero de pileta de apoyo (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pileta_apoyo"]["sinterizado"],
           "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_pileta_integrada_recta", "labor_skus.pileta_integrada_recta.normal", "mano_de_obra", "Pileta integrada recta (común)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_recta"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pileta_integrada_recta_sint", "labor_skus.pileta_integrada_recta.sinterizado", "mano_de_obra", "Pileta integrada recta (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_recta"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_pileta_integrada_a45", "labor_skus.pileta_integrada_a45.normal", "mano_de_obra", "Pileta integrada a 45 (común)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_a45"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pileta_integrada_a45_sint", "labor_skus.pileta_integrada_a45.sinterizado", "mano_de_obra", "Pileta integrada a 45 (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_a45"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("sku_pileta_integrada_desague_oculto", "labor_skus.pileta_integrada_desague_oculto.normal", "mano_de_obra", "Pileta integrada desagüe oculto (común)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_desague_oculto"]["normal"],
+          "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
+    Campo("sku_pileta_integrada_desague_oculto_sint", "labor_skus.pileta_integrada_desague_oculto.sinterizado", "mano_de_obra", "Pileta integrada desagüe oculto (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["pileta_integrada_desague_oculto"]["sinterizado"],
+          "El que se usa con Dekton, Neolith, Puraprima y Laminatto.", catalogo="labor"),
+    Campo("pileta_integrada_variante", "pileta_integrada.variante_por_defecto", "mano_de_obra", "Pileta integrada: variante si no se nombra otra", TEXTO, "recta",
+          "recta, a45 o desague_oculto. Es la que se cobra cuando ni el plano ni el operador dicen cuál.", permitidos=tuple(VARIANTES_INTEGRADA)),
     Campo("sku_anafe", "labor_skus.anafe.normal", "mano_de_obra", "Agujero de anafe (común)", TEXTO, _ARCHIVO["labor_skus"]["anafe"]["normal"],
           "Código de labor.json. Tiene que existir en el catálogo de mano de obra.", catalogo="labor"),
     Campo("sku_anafe_sint", "labor_skus.anafe.sinterizado", "mano_de_obra", "Agujero de anafe (sinterizado)", TEXTO, _ARCHIVO["labor_skus"]["anafe"]["sinterizado"],

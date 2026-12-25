@@ -35,7 +35,7 @@ def test_los_codigos_de_siempre_son_los_mismos_que_estaban_en_el_codigo(monkeypa
 
 def test_todos_los_campos_de_codigos_traen_su_valor_de_siempre_y_existen_en_labor():
     campos = [c for c in CAMPOS if c.catalogo == "labor"]
-    assert len(campos) == 18
+    assert len(campos) == 24
     assert all(c.defecto in _LABOR for c in campos)
 
 
