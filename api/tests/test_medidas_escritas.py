@@ -111,3 +111,13 @@ def test_un_sobrante_con_otro_alto_no_se_saca():
 def test_en_una_pieza_sola_quedan_exactamente_los_escritos():
     aviso, quedan, _ = _zocalos("Zocalo: h = 7 cm en fondo (1.80)", (1.8, [(2.0, 0.07), (0.6, 0.07)]))
     assert aviso is None and quedan == [1.8]
+
+
+def test_una_alzada_no_impide_agregar_el_zocalo_escrito_que_falta():
+    t = {"id": "t0", "descripcion": "T0", "largo_m": {"valor": 2.4}, "ancho_m": {"valor": 0.6},
+         "zocalos": [{"tipo": "zocalo", "lado": "trasero", "ml": 2.4, "alto_m": 0.07, "status": "UNANCHORED"},
+                     {"tipo": "alzada", "lado": "trasero", "ml": 2.4, "alto_m": 0.6}]}
+    bd = {"dual_read_result": {"sectores": [{"id": "s", "tramos": [t]}]}}
+    renglon = "Zocalo: h = 7 cm en fondo (2.40) y lateral izquierdo (0.60)"
+    assert _completar_zocalos(bd, ["s"], _ZOCALO_ZONA.fullmatch(_plano(renglon))) is None
+    assert [z["ml"] for z in t["zocalos"] if z["tipo"] == "zocalo"] == [2.4, 0.6]

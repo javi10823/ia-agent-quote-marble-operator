@@ -185,7 +185,8 @@ def _completar_zocalos(bd: dict, sector_ids: list, m: re.Match) -> str | None:
         # otro renglón), si lo puso el operador o si hay alzada (su zócalo puede salir de una resta).
         if any(z.get("origen") not in (None, "IA_PLANO")
                or not (z.get("alto_por_defecto") or abs(float(z.get("alto_m") or 0) - alto) <= 0.005)
-               for _, z in sobran) or any(z.get("tipo") == "alzada" for t in tramos for z in t.get("zocalos") or []):
+               or z.get("_manual") for _, z in sobran) or (
+                   sobran and any(z.get("tipo") == "alzada" for t in tramos for z in t.get("zocalos") or [])):
             return aviso
         for t, z in sobran:
             t["zocalos"] = [x for x in t["zocalos"] if x is not z]
