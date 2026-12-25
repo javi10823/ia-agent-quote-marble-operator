@@ -337,3 +337,105 @@ async def test_cambiar_a_otra_pileta_en_opciones_actualiza_la_columna(client, db
         assert r.status_code == 200, r.text
         q, bd = await _bd_de(db_engine, r.json()["quote_id"])
         assert q.pileta == tipo and not any("integrada" in d for d in _piletas(bd)) and bool(_piletas(bd)) == bool(tipo)
+
+
+# ── Opciones después del Paso 2: manda lo último que eligió el operador ──
+
+PEGADO, APOYO, RECTA = "Agujero y pegado pileta", "Agujero pileta apoyo", "Armado pileta integrada recta"
+
+
+async def _opciones(client, **cambios):
+    r = await client.patch("/api/quotes/raiz/options", json=cambios)
+    assert r.status_code == 200, r.text
+
+
+async def _cantidades(db_engine, qid="raiz"):
+    return {k: v[0] for k, v in _piletas((await releer(db_engine, qid)).quote_breakdown).items()}
+
+
+async def _derivar(client, db_engine):
+    r = await client.post("/api/quotes/raiz/derive-material", json={"material": "Dekton Kelya", "thickness_mm": 20})
+    assert r.status_code == 200, r.text
+    return await _cantidades(db_engine, r.json()["quote_id"])
+
+
+SOLO_BANO = ({"bano": {"pileta": "Integrada"}}, SECTORES[1:])
+
+
+@pytest.mark.parametrize("spa,sectores,cambios,esperado", [
+    (*SOLO_BANO, {"pileta": "empotrada_cliente"}, {PEGADO: 1}),
+    (*SOLO_BANO, {"pileta": "apoyo"}, {APOYO: 1}),
+    (*SOLO_BANO, {"pileta": None}, {}),
+    (*SOLO_BANO, {"pileta": "integrada_a45"}, {"Armado pileta integrada a 45": 1}),
+    ({"bano": {"pileta": "Integrada a 45"}}, SECTORES[1:], {"pileta": "integrada_recta"}, {RECTA: 1}),
+    ({"bano": {"pileta": "Integrada", "pileta_qty": 2}}, SECTORES[1:], {"pileta_qty": 1}, {RECTA: 1}),
+    # dos ambientes: Opciones cambia la pileta de la cocina y la integrada del baño sigue
+    (MEZCLA, SECTORES, {"pileta": "apoyo"}, {APOYO: 1, RECTA: 1}),
+    (MEZCLA, SECTORES, {"pileta": None}, {}),
+    ({"cocina": {"pileta": "No lleva"}, "bano": {"pileta": "Integrada"}}, SECTORES, {"pileta": "empotrada_cliente"}, {PEGADO: 1}),
+])
+@pytest.mark.parametrize("via", ["generate", "validate", "regenerate"])
+async def test_opciones_manda_sobre_el_paso_2(client, db_session, db_engine, emisiones, spa, sectores, cambios, esperado, via):  # noqa: F811
+    await _pedido(db_session, spa, sectores=sectores, cols={"pileta": "integrada"})
+    await _calcular(db_session, pileta="integrada")
+    await _opciones(client, **cambios)
+    assert await _cantidades(db_engine) == esperado
+    r = await client.post(f"/api/quotes/raiz/{via}")
+    assert r.status_code == 200, r.text
+    assert await _derivar(client, db_engine) == esperado
+    # recalcular por el chat no trae de vuelta lo del Paso 2, y lo contestado en cada ambiente sigue guardado
+    await _calcular(db_session, pileta="integrada", pileta_qty=2)
+    assert await _cantidades(db_engine) == esperado
+    assert (await releer(db_engine, "raiz")).quote_breakdown["servicios_por_ambiente"] == spa
+
+
+async def test_johnson_en_opciones_conserva_el_modelo(client, db_session, db_engine, emisiones):  # noqa: F811
+    await _pedido(db_session, SOLO_BANO[0], sectores=SOLO_BANO[1])
+    await _calcular(db_session, pileta="integrada")
+    sku = (await client.get("/api/quotes/raiz/options")).json()["pileta_modelos"][0]["sku"]
+    await _opciones(client, pileta="empotrada_johnson", pileta_sku=sku)
+    antes = (await releer(db_engine, "raiz")).quote_breakdown["sinks"]
+    await _calcular(db_session)
+    assert antes and (await releer(db_engine, "raiz")).quote_breakdown["sinks"] == antes
+    assert (await client.post("/api/quotes/raiz/generate")).status_code == 200
+
+
+@pytest.mark.parametrize("spa,sectores", [SOLO_BANO, (MEZCLA, SECTORES)])
+async def test_cambiar_la_pileta_en_el_paso_2_despues_de_opciones(client, db_session, db_engine, spa, sectores):
+    """La última elección es la del Paso 2: Opciones deja de mandar, aunque se vuelva a la respuesta de antes."""
+    await _pedido(db_session, spa, sectores=sectores)
+    await _calcular(db_session, pileta="integrada")
+    original = await _cantidades(db_engine)
+    await _opciones(client, pileta="apoyo")
+    clave = next(e["clave"] for e in (await client.get("/api/quotes/raiz/pedido")).json()["ambientes"] if e["sub_ambiente"] == "bano")
+    for respuesta in ("No lleva", "Integrada"):
+        r = await client.patch("/api/quotes/raiz/pedido", json={"ambientes": [{"clave": clave, "respuestas": {"pileta": respuesta}}]})
+        assert r.status_code == 200, r.text
+    await _calcular(db_session, pileta="apoyo")
+    assert await _cantidades(db_engine) == original
+    assert "pileta_opciones" not in (await releer(db_engine, "raiz")).quote_breakdown
+
+
+@pytest.mark.parametrize("spa,sectores,cambio,esperado", [
+    (*SOLO_BANO, "apoyo", {APOYO: 1}), (*SOLO_BANO, "integrada_a45", {"Armado pileta integrada a 45": 1}),
+    (MEZCLA, SECTORES, "apoyo", {APOYO: 1, RECTA: 1})])
+async def test_confirmar_el_paso_2_por_otro_dato_no_pisa_opciones(client, db_session, db_engine, spa, sectores, cambio, esperado):
+    spa = {k: {**v, "zocalo": "No lleva", "anafe": "No", "borde": "No lleva"} for k, v in spa.items()}
+    await _pedido(db_session, spa, sectores=sectores)
+    await _calcular(db_session, pileta="integrada")
+    await _opciones(client, pileta=cambio)
+    r = await client.post("/api/quotes/raiz/pedido/confirmar", json={"datos": {"cliente": "Otro nombre"}})
+    assert r.status_code == 200, r.text
+    assert await _derivar(client, db_engine) == esperado
+    await _calcular(db_session, pileta="integrada")
+    assert await _cantidades(db_engine) == esperado
+
+
+async def test_dos_ambientes_en_un_solo_patch_guarda_los_dos(client, db_session, db_engine):
+    await _pedido(db_session, {"cocina": {"pileta": "Empotrada"}, "bano": {"pileta": "Integrada"}})
+    claves = {e["sub_ambiente"]: e["clave"] for e in (await client.get("/api/quotes/raiz/pedido")).json()["ambientes"]}
+    r = await client.patch("/api/quotes/raiz/pedido", json={"ambientes": [
+        {"clave": claves["cocina"], "respuestas": {"pileta": "De apoyo"}}, {"clave": claves["bano"], "respuestas": {"pileta": "No lleva"}}]})
+    assert r.status_code == 200, r.text
+    spa = (await releer(db_engine, "raiz")).quote_breakdown["servicios_por_ambiente"]
+    assert (spa["cocina"]["pileta"], spa["bano"]["pileta"]) == ("De apoyo", "No lleva")

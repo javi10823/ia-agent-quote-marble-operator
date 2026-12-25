@@ -189,9 +189,9 @@ def _check_servicios_confirmados(qdata: dict) -> tuple[list[str], list[str]]:
     mo = qdata.get("mo_items") or []
     errors: list[str] = []
     if spa and mo:
-        from app.modules.quote_engine.context_requirements import servicios_del_quote, servicios_para_calculo
+        from app.modules.quote_engine.context_requirements import servicios_confirmados
 
-        esperado = servicios_para_calculo(servicios_del_quote(spa, qdata))
+        esperado = servicios_confirmados(qdata)
 
         def cobrado(texto: str) -> int:
             return sum(int(m.get("quantity") or 0) for m in mo if texto in str(m.get("description", "")).lower())

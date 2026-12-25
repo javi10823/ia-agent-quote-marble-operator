@@ -1357,6 +1357,9 @@ async def patch_quote_options(
     preservar_claves_pedido(new_bd, bd)  # ambiente, plazo, zócalo…: datos del pedido que el recálculo no produce
     if "pileta_qty_cero" in new_bd and "pileta" in changes:
         new_bd["pileta_qty_cero"] = not result.get("pileta")  # el operador cambió la pileta: no queda la marca vieja
+    if "pileta" in changes or "pileta_qty" in changes:
+        from app.modules.quote_engine.context_requirements import guardar_pileta_de_opciones
+        guardar_pileta_de_opciones(new_bd, data)
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(
@@ -1696,7 +1699,7 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
 
     `datos` va a TODOS los presupuestos del pedido. Las respuestas de un ambiente van solo a los presupuestos de ESE
     ambiente: lo del segundo baño no toca al primero. Devuelve el pedido."""
-    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de
+    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de, fusionar_respuestas
 
     _q, raiz, familia = await _pedido_del_quote(db, quote_id)
     try:
@@ -1716,7 +1719,7 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
                     if base is None:
                         cambios_bd[qid] = bd
                     else:
-                        base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+                        fusionar_respuestas(base, bd, next(q.quote_breakdown for q in familia if q.id == qid))
     except PedidoError as e:
         raise _pedido_http(e)
     anteriores = {q.id: (q.quote_breakdown or {}) for q in familia}
@@ -2966,7 +2969,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
     from app.modules.quote_engine.context_requirements import (
         anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero,
-        modo_por_ambiente, pileta_a_codigo, quitar_zocalo_trasero, zocalo_lleva,
+        modo_por_ambiente, pileta_a_codigo, pileta_reconfirmada, quitar_zocalo_trasero, zocalo_lleva,
     )
 
     bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
@@ -2990,7 +2993,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
     else:
         # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
         if ctx.get("pileta") is not None:
-            _cod, _txt = pileta_a_codigo(ctx["pileta"])
+            _cod, _txt = pileta_a_codigo(pileta_reconfirmada(bd, ctx["pileta"]))
             cols["pileta"] = _cod
             bd["pileta"] = _txt
             bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta

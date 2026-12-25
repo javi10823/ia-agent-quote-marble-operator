@@ -422,6 +422,15 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
     return cambios
 
 
+def fusionar_respuestas(base: dict, bd: dict, original: dict | None) -> None:
+    """Suma a `base` lo contestado en otro ambiente del mismo presupuesto. Modifica `base`."""
+    antes = (original or {}).get("servicios_por_ambiente") or {}
+    nuevas = {k: r for k, r in bd["servicios_por_ambiente"].items() if r != antes.get(k)}  # las otras pisarían lo de `base`
+    base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **nuevas}
+    if any((r or {}).get("pileta") != (antes.get(k) or {}).get("pileta") for k, r in nuevas.items()):
+        olvidar_variante(base)
+
+
 def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
     """Datos generales del pedido → columnas y breakdown de TODOS los presupuestos con ambiente.
 
@@ -638,7 +647,7 @@ def proponer(quotes: list[Any], datos: dict | None, ambientes: list[dict] | None
                 if previo is None:
                     cambios_bd[qid] = bd
                 else:
-                    previo["servicios_por_ambiente"] = {**(previo.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+                    fusionar_respuestas(previo, bd, next(q.quote_breakdown for q in quotes if q.id == qid))
                 for p in base:
                     if p.id == qid:
                         p.quote_breakdown = cambios_bd[qid]

@@ -63,12 +63,12 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
 def completar_integradas(bd: dict, calc_input: dict) -> None:
     """Un cálculo de antes cobró la integrada como «agujero y pegado»: un presupuesto NUEVO derivado de él la cobra bien.
 
-    Solo si el Paso 2 dice «Integrada» y el desglose no la tiene. El tipo y el modelo de la otra pileta no se tocan."""
-    from app.modules.quote_engine.context_requirements import servicios_del_quote, servicios_para_calculo
+    Solo si lo último que confirmó el operador es «Integrada» y el desglose no la tiene. El tipo y el modelo de la otra pileta no se tocan."""
+    from app.modules.quote_engine.context_requirements import servicios_confirmados
 
     if es_integrada(calc_input.get("pileta")) or calc_input.get("pileta_integradas"):
         return
-    agg = servicios_para_calculo(servicios_del_quote(bd.get("servicios_por_ambiente"), bd))
+    agg = servicios_confirmados(bd)
     if es_integrada(agg["pileta"]):
         calc_input["pileta"] = agg["pileta"]
         calc_input.pop("pileta_sku", None)

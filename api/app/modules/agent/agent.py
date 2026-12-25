@@ -7726,7 +7726,7 @@ class AgentService:
             # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
             try:
                 from app.modules.quote_engine.context_requirements import (
-                    servicios_para_calculo, servicios_del_quote, aplicar_servicios_a_inputs,
+                    servicios_confirmados, servicios_del_quote, aplicar_servicios_a_inputs,
                 )
                 _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
                 _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
@@ -7734,7 +7734,10 @@ class AgentService:
                 _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
                     try:
-                        _servicios = servicios_para_calculo(_spa)
+                        _servicios = servicios_confirmados(_sq.quote_breakdown)
+                        # Cambió la pileta en Opciones: la cantidad es esa, salvo que en este mensaje hable de piletas.
+                        _servicios["exacta"] = bool(_servicios.get("de_opciones")) and not any(
+                            w in current_user_message.lower() for w in ("pileta", "bacha"))
                     except Exception as _e_serv:  # noqa: BLE001
                         # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin
                         # pileta, anafe o borde) y parece bueno: se corta con un error en vez de calcular igual.
@@ -7748,7 +7751,7 @@ class AgentService:
                     # borrador con lo calculado y bloquea (tests/test_emision_bloqueada.py::test_x12_perdido_bloquea).
                     aplicar_servicios_a_inputs(inputs, _servicios, _spa)
                     if _servicios.get("hay_respuesta"):
-                        _integrada_confirmada = es_integrada(_servicios.get("pileta"))
+                        _integrada_confirmada = es_integrada(_servicios.get("pileta")) or bool(_servicios.get("de_opciones"))
             except Exception as _e_spa:  # noqa: BLE001
                 logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 

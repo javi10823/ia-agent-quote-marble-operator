@@ -500,13 +500,15 @@ def aplicar_servicios_a_inputs(inputs: dict, agg: dict, spa: dict) -> None:
     integradas van en su propio renglón (se cobrarían dos veces)."""
     if agg["hay_respuesta"]:
         agg = _conservar_variantes(agg, inputs)
-        exacta = not agg["pileta"] or es_integrada(agg["pileta"]) or bool(agg.get("pileta_integradas"))
+        exacta = agg.get("exacta") or not agg["pileta"] or es_integrada(agg["pileta"]) or bool(agg.get("pileta_integradas"))
         inputs["pileta"] = agg["pileta"]
         inputs["pileta_qty"] = agg["pileta_qty"] if exacta else max(agg["pileta_qty"], _entero(inputs.get("pileta_qty")))
         inputs.pop("pileta_integradas", None)
         if agg.get("pileta_integradas"):
             inputs["pileta_integradas"] = dict(agg["pileta_integradas"])
         inputs["pileta_apoyo_extra"] = agg["pileta_apoyo_extra"]
+        if agg.get("pileta_sku") and not inputs.get("pileta_modelos"):
+            inputs["pileta_sku"] = agg["pileta_sku"]
         if agg["pileta"] is None:
             inputs.pop("pileta_sku", None)
             inputs.pop("pileta_modelos", None)
@@ -551,8 +553,59 @@ def _conservar_variantes(agg: dict, inputs: dict) -> dict:
     return out
 
 
+def _respuestas_pileta(spa: dict | None, bd: dict | None) -> dict:
+    """Lo contestado de pileta en los ambientes de este presupuesto: {ambiente: [respuesta, cantidad, repeticiones]}."""
+    return {k: [str(r["pileta"]), _entero(r.get("pileta_qty")) or 1, _entero(r.get("repeticiones")) or 1]
+            for k, r in servicios_del_quote(spa, bd).items() if isinstance(r, dict) and not _vacio(r.get("pileta"))}
+
+
+def guardar_pileta_de_opciones(bd: dict, data: dict) -> None:
+    """El operador cambió la pileta en Opciones, después del Paso 2: esa elección manda para ESTE presupuesto.
+
+    Es del presupuesto entero, así que no se toca lo contestado en cada ambiente: queda aparte y vale mientras esas
+    respuestas no cambien. La variante de la integrada no se anota (la lleva el cálculo y el chat la puede cambiar)."""
+    bd.pop("pileta_opciones", None)
+    respuestas = _respuestas_pileta(bd.get("servicios_por_ambiente"), bd)
+    if not respuestas:
+        return
+    tipo = data.get("pileta") or None
+    n_integradas = sum(_entero(n) for n in (data.get("pileta_integradas") or {}).values())
+    bd["pileta_opciones"] = {
+        "respuestas": respuestas, "pileta": "integrada" if es_integrada(tipo) else tipo,
+        "pileta_qty": (_entero(data.get("pileta_qty")) or 1) if tipo else 0,
+        "pileta_apoyo_extra": _entero(data.get("pileta_apoyo_extra")), "pileta_sku": data.get("pileta_sku"),
+        "pileta_integradas": {"integrada": n_integradas} if n_integradas else {},
+    }
+
+
+def servicios_confirmados(bd: dict | None, spa: dict | None = None) -> dict:
+    """Lo último que confirmó el operador: el Paso 2 o, si después cambió la pileta en Opciones, esa pileta."""
+    bd = bd or {}
+    spa = bd.get("servicios_por_ambiente") if spa is None else spa
+    agg = servicios_para_calculo(servicios_del_quote(spa, bd))
+    op = bd.get("pileta_opciones")
+    if isinstance(op, dict) and op.get("respuestas") == _respuestas_pileta(spa, bd):
+        agg.pop("pileta_integradas", None)
+        agg.update({k: op.get(k) for k in ("pileta", "pileta_qty", "pileta_apoyo_extra")}, hay_respuesta=True, de_opciones=True)
+        for k in ("pileta_integradas", "pileta_sku"):
+            if op.get(k):
+                agg[k] = op[k]
+    return agg
+
+
+def pileta_reconfirmada(bd: dict, contestada: Any) -> Any:
+    """Paso 2 de un solo ambiente confirmado de nuevo: si la pileta es la que ya estaba contestada, sigue valiendo lo que
+    el operador eligió después (Opciones o chat). Si cambió, manda la nueva. Modifica `bd`."""
+    respuestas = list(_respuestas_pileta(bd.get("servicios_por_ambiente"), bd).values())
+    if len(respuestas) != 1 or pileta_a_codigo(respuestas[0][0]) != pileta_a_codigo(contestada):
+        olvidar_variante(bd)
+        return contestada
+    return _conservar_variantes(servicios_confirmados(bd), bd)["pileta"]
+
+
 def olvidar_variante(bd: dict) -> None:
-    """El operador cambió la pileta en el Paso 2: la variante del cálculo anterior ya no cuenta como elegida."""
+    """El operador cambió la pileta en el Paso 2: lo elegido antes en Opciones o en el chat ya no cuenta."""
+    bd.pop("pileta_opciones", None)
     if es_integrada(bd.get("pileta")):
         bd["pileta"] = "integrada"
     if bd.pop("pileta_integradas", None):
@@ -625,8 +678,12 @@ def aplicar_servicios_por_ambiente(bd: dict, cols: dict, spa: dict, ambientes: l
     el agregado (para el PDF y el chip de piletas); el zócalo trasero se agrega solo en los ambientes que
     dicen «Sí». Modifica `bd` y `cols` en el lugar.
     """
+    cambio = _respuestas_pileta(bd.get("servicios_por_ambiente"), bd) != _respuestas_pileta(spa, bd)
     bd["servicios_por_ambiente"] = {k: dict(v) for k, v in spa.items()}
-    agg = servicios_para_calculo(spa, ambientes)
+    if cambio:
+        olvidar_variante(bd)
+    agg = servicios_confirmados(bd) if bd.get("pileta_opciones") else servicios_para_calculo(spa, ambientes)
+    agg = _conservar_variantes(agg, bd)  # confirmar de nuevo sin tocar la pileta no cambia la variante elegida
     if agg["hay_respuesta"]:
         cols["pileta"] = agg["pileta"]
         bd["pileta"] = pileta_a_codigo(agg["pileta"])[1]
