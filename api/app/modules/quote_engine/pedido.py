@@ -17,7 +17,7 @@ from typing import Any
 from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.context_requirements import (
     _vacio, ambientes_del_quote, anafe_por_ambiente, contexto_desde_quote, contexto_por_ambiente_config, faltantes,
-    modo_por_ambiente, obra_por_defecto, pieza_sin_borde, vista_por_ambientes_activa,
+    modo_por_ambiente, obra_por_defecto, olvidar_variante, pieza_sin_borde, vista_por_ambientes_activa,
 )
 
 SERVICIOS = ("pileta", "zocalo", "anafe")
@@ -413,7 +413,10 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
             if spa != {k: v for k, v in ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}:
                 bloqueados.append(q.id)
             continue
+        antes = ((bd.get("servicios_por_ambiente") or {}).get(sub) or {}).get("pileta")
         bd["servicios_por_ambiente"] = spa
+        if antes != actual.get("pileta"):
+            olvidar_variante(bd)
         cambios[q.id] = bd
     _avisar_congelados(bloqueados)
     return cambios

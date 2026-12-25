@@ -176,6 +176,8 @@ def test_el_modelo_no_cambia_la_integrada_si_el_operador_no_lo_pidio():
     assert integrada_vigente("Integrada a 45", "integrada", "calculá") == "integrada_a45"
     assert integrada_vigente("Integrada", "empotrada_cliente", "que sea empotrada") is None
     assert integrada_vigente("Integrada", "integrada_a45", "integrada a 45") is None
+    assert integrada_vigente("integrada_recta", "integrada_a45", "que sea a 45") is None
+    assert integrada_vigente("integrada_a45", "integrada", "sumá anafe al baño de la pileta integrada") == "integrada_a45"
     assert integrada_vigente("Empotrada", "empotrada_johnson", "calculá") is None
     assert forced_pileta_tipo("baño con pileta de apoyo y toilette con pileta integrada") is None
     assert forced_pileta_tipo("bacha de apoyo, anafe con hornallas integradas") == "apoyo"
@@ -253,3 +255,85 @@ def test_pdf_y_excel_muestran_el_renglon(tmp_path):
     for t in (texto, celdas):
         assert "armado pileta integrada recta" in t and "agujero y pegado pileta" in t
     assert "393.636" in texto and "393636" in celdas
+
+
+# ── la variante elegida después del Paso 2 ──
+
+MEZCLA = {"cocina": {"pileta": "Empotrada"}, "bano": {"pileta": "Integrada"}}
+
+
+@pytest.mark.parametrize("spa,entrada,esperado", [
+    ({"bano": {"pileta": "Integrada"}}, {"pileta": "integrada_a45"}, ("integrada_a45", 1, None)),
+    ({"bano": {"pileta": "Integrada"}}, {"pileta": "empotrada_cliente"}, ("integrada", 1, None)),
+    ({"bano": {"pileta": "Integrada a 45"}}, {"pileta": "integrada_recta"}, ("integrada_a45", 1, None)),
+    ({"bano": {"pileta": "Empotrada"}}, {"pileta": "integrada_a45"}, ("empotrada_cliente", 1, None)),
+    ({"bano": {"pileta": "Integrada", "pileta_qty": 2}}, {"pileta": "integrada_a45", "pileta_qty": 1}, ("integrada_a45", 2, None)),
+    ({"bano": {"pileta": "Integrada", "pileta_qty": 2}}, {"pileta": "integrada_a45", "pileta_integradas": {"recta": 1}},
+     ("integrada_a45", 1, {"integrada_recta": 1})),
+    ({"bano": {"pileta": "Integrada"}, "toilette": {"pileta": "Integrada a 45"}},
+     {"pileta": "integrada_recta", "pileta_integradas": {"a45": 1}}, ("integrada_recta", 1, {"integrada_a45": 1})),
+    (MEZCLA, {"pileta": "empotrada_cliente", "pileta_integradas": {"a45": 1}}, ("empotrada_cliente", 1, {"integrada_a45": 1})),
+])
+def test_integrada_sin_variante_no_pisa_la_ya_nombrada(spa, entrada, esperado):
+    cr.aplicar_servicios_a_inputs(entrada, cr.servicios_para_calculo(spa), spa)
+    assert (entrada["pileta"], entrada["pileta_qty"], entrada.get("pileta_integradas")) == esperado
+
+
+async def _bd_de(db_engine, qid="raiz"):
+    q = await releer(db_engine, qid)
+    return q, q.quote_breakdown
+
+
+@pytest.mark.parametrize("via", ["opciones", "chat"])
+async def test_elegir_a45_sobrevive_al_recalculo_del_chat_y_a_derivar(client, db_session, db_engine, emisiones, via):  # noqa: F811
+    await _pedido(db_session, {"bano": {"pileta": "Integrada"}}, sectores=SECTORES[1:], cols={"pileta": "integrada"})
+    await _calcular(db_session, pileta="integrada")
+    if via == "opciones":
+        r = await client.patch("/api/quotes/raiz/options", json={"pileta": "integrada_a45"})
+        assert r.status_code == 200, r.text
+        assert (await releer(db_engine, "raiz")).pileta == "integrada_a45"
+    else:
+        await _chat(db_session, "que la pileta sea a 45", pileta="integrada_a45")
+    for modelo in ("integrada", "empotrada_cliente", None):
+        await _calcular(db_session, **({"pileta": modelo} if modelo else {}))
+        assert _piletas((await _bd_de(db_engine))[1]) == {"Armado pileta integrada a 45": (1, 462094)}
+    r = await client.post("/api/quotes/raiz/derive-material", json={"material": "Dekton Kelya", "thickness_mm": 20})
+    assert r.status_code == 200, r.text
+    q, bd = await _bd_de(db_engine, r.json()["quote_id"])
+    assert _piletas(bd) == {"Armado pileta integrada a 45": (1, 564782)} and q.pileta == "integrada_a45"
+    # el operador nombra otra en el Paso 2: manda la nueva; y si vuelve a «Integrada», no queda la anterior
+    for respuesta, renglon in (("Integrada desagüe oculto", "Armado pileta integrada desagüe oculto"), ("Integrada", "Armado pileta integrada recta")):
+        r = await client.patch("/api/quotes/raiz/pedido", json={"ambientes": [{"clave": "cocina", "respuestas": {"pileta": respuesta}}]})
+        assert r.status_code == 200, r.text
+        await _calcular(db_session, pileta="integrada")
+        assert set(_piletas((await _bd_de(db_engine))[1])) == {renglon}
+
+
+async def _chat(db_session, mensaje, **extra):
+    from app.modules.agent.agent import AgentService
+
+    return await AgentService()._execute_tool("calculate_quote", {
+        "client_name": "Javi test", "project": "Javi test - Rosario", "material": NORTE, "localidad": "Rosario", "colocacion": True,
+        "pieces": copy.deepcopy(PIEZAS), **extra}, quote_id="raiz", db=db_session, current_user_message=mensaje)
+
+
+async def test_mezcla_conserva_la_variante_del_bano(client, db_session, db_engine):
+    await _pedido(db_session, MEZCLA)
+    await _chat(db_session, "la integrada a 45", pileta="empotrada_cliente", pileta_integradas={"a45": 1})
+    esperado = {"Agujero y pegado pileta": (1, 65147), "Armado pileta integrada a 45": (1, 462094)}
+    assert _piletas((await _bd_de(db_engine))[1]) == esperado
+    for extras in ({}, {"pileta_integradas": {"integrada": 1}}, {"pileta_integradas": {"recta": 1}}):
+        await _calcular(db_session, pileta="empotrada_cliente", pileta_qty=2, **extras)  # el mensaje no habla de la pileta
+        assert _piletas((await _bd_de(db_engine))[1]) == esperado
+
+
+async def test_cambiar_a_otra_pileta_en_opciones_actualiza_la_columna(client, db_session, db_engine):
+    await _pedido(db_session, sectores=SECTORES[1:], cols={"pileta": "integrada"}, pileta="Integrada")
+    await _calcular(db_session, pileta="integrada")
+    for tipo in ("apoyo", None):
+        r = await client.patch("/api/quotes/raiz/options", json={"pileta": tipo})
+        assert r.status_code == 200, r.text
+        r = await client.post("/api/quotes/raiz/derive-material", json={"material": "Dekton Kelya", "thickness_mm": 20})
+        assert r.status_code == 200, r.text
+        q, bd = await _bd_de(db_engine, r.json()["quote_id"])
+        assert q.pileta == tipo and not any("integrada" in d for d in _piletas(bd)) and bool(_piletas(bd)) == bool(tipo)

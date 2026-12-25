@@ -22,7 +22,7 @@ from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
 from app.modules.agent.tools.drive_tool import upload_to_drive
 from app.modules.quote_engine.calculator import calculate_quote, list_pieces
-from app.modules.quote_engine.pileta_tipo import es_integrada, integrada_vigente
+from app.modules.quote_engine.pileta_tipo import es_integrada, habla_de_integrada, integrada_vigente
 from app.modules.quote_engine.project_inference import is_placeholder_project
 from app.modules.agent.tools.validation_tool import validate_despiece
 
@@ -7524,7 +7524,7 @@ class AgentService:
                         if _vigente:
                             inputs["pileta"] = _vigente
                         _integrada_confirmada = es_integrada(existing_pileta) and es_integrada(inputs.get("pileta") or existing_pileta)
-                        if ebd.get("pileta_integradas") and not inputs.get("pileta_integradas"):
+                        if ebd.get("pileta_integradas") and not (inputs.get("pileta_integradas") and habla_de_integrada(msg_lower)):
                             inputs["pileta_integradas"] = dict(ebd["pileta_integradas"])
 
                     # Auto-inject pileta if it existed and operator didn't remove it

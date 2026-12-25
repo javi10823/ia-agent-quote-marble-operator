@@ -60,9 +60,17 @@ def integrada_vigente(guardada: Any, propuesta: Any, mensaje: str) -> str | None
     El modelo solo la puede cambiar si el mensaje de este turno habla del tipo de pileta."""
     if not es_integrada(guardada) or _OTRA_NO_INTEGRADA.search(mensaje) or _APOYO.search(mensaje):
         return None
-    if es_integrada(propuesta) and es_integrada(mensaje):
+    if es_integrada(propuesta) and _variante_nombrada(propuesta) and habla_de_integrada(mensaje):
         return None
     return codigo_integrada(guardada)
+
+
+_VARIANTE_EN_TEXTO = re.compile(r"\brecta\b|\ba\s*45\b|\b45\s*(?:°|º|grados)|desag[uü]e\s+oculto", re.IGNORECASE)
+
+
+def habla_de_integrada(mensaje: str) -> bool:
+    """El mensaje habla de la pileta integrada o nombra una variante («que sea a 45»)."""
+    return es_integrada(mensaje) or bool(_VARIANTE_EN_TEXTO.search(mensaje or ""))
 
 
 _OTRA_NO_INTEGRADA = re.compile(r"empotrad|bajo\s*mesada|\bjohnson\b|\bluxor\b|pegad[oa]\b", re.IGNORECASE)

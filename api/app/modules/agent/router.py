@@ -1365,6 +1365,8 @@ async def patch_quote_options(
         total_usd=result.get("total_usd"),
         material=resolve_material_label_for_db(result),
     )
+    if "pileta" in changes:
+        values["pileta"] = result.get("pileta")  # la columna es la que se copia al derivar otro material
     # Con el cálculo distinto, el PDF generado quedó viejo: «Generado» vuelve a Borrador.
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
@@ -2804,6 +2806,12 @@ async def derive_material(
     # localidad: el dato vive en el breakdown. Sin este fallback la variante
     # perdía la MO de pileta (y caía en flete de Rosario) y cotizaba de menos.
     _bd = original.quote_breakdown or {}
+    # Integrada: el chat cambia la variante en el cálculo y no en la columna. Manda lo calculado (código, no la
+    # etiqueta que deja el Paso 2 cuando se confirma después).
+    from app.modules.quote_engine.recalc_options import PILETA_TIPOS
+    _pileta = original.pileta
+    if _bd.get("pileta") in PILETA_TIPOS and (es_integrada(_pileta) or es_integrada(_bd["pileta"])):
+        _pileta = _bd["pileta"]
     calc_input = {
         "client_name": original.client_name or "",
         "project": original.project or "",
@@ -2817,7 +2825,7 @@ async def derive_material(
             if "colocacion" in _bd
             else (original.colocacion if original.colocacion is not None else True)
         ),
-        "pileta": original.pileta or _bd.get("pileta"),
+        "pileta": _pileta or _bd.get("pileta"),
         "anafe": original.anafe or _bd.get("anafe") or False,
         "plazo": plazo,
         "skip_flete": original.quote_breakdown.get("skip_flete", False) if original.quote_breakdown else False,
@@ -2868,7 +2876,7 @@ async def derive_material(
         # Quote options (copied from original)
         localidad=original.localidad,
         colocacion=original.colocacion,
-        pileta=original.pileta,
+        pileta=calc_input["pileta"] if es_integrada(calc_input["pileta"]) else _pileta,
         anafe=original.anafe,
         sink_type=original.sink_type,
         pieces=pieces,

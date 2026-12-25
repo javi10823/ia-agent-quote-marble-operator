@@ -499,6 +499,7 @@ def aplicar_servicios_a_inputs(inputs: dict, agg: dict, spa: dict) -> None:
     Con piletas integradas la cantidad es la contestada, exacta: el modelo cuenta todas las piletas juntas y las
     integradas van en su propio renglón (se cobrarían dos veces)."""
     if agg["hay_respuesta"]:
+        agg = _conservar_variantes(agg, inputs)
         exacta = not agg["pileta"] or es_integrada(agg["pileta"]) or bool(agg.get("pileta_integradas"))
         inputs["pileta"] = agg["pileta"]
         inputs["pileta_qty"] = agg["pileta_qty"] if exacta else max(agg["pileta_qty"], _entero(inputs.get("pileta_qty")))
@@ -513,6 +514,51 @@ def aplicar_servicios_a_inputs(inputs: dict, agg: dict, spa: dict) -> None:
         inputs["anafe"] = agg["anafe"]
         if agg["anafe"]:
             inputs["anafe_qty"] = max(agg["anafe_qty"], _entero(inputs.get("anafe_qty")))
+
+
+def _conservar_variantes(agg: dict, inputs: dict) -> dict:
+    """«Integrada» sin variante en el Paso 2 no pisa la variante que los inputs ya nombran (la eligió el operador en las
+    opciones o en el chat): cambia el precio. La que el Paso 2 sí nombra manda. Solo decide el tipo, no la cantidad."""
+    contestadas = dict(agg.get("pileta_integradas") or {})
+    en_principal = es_integrada(agg["pileta"])
+    if en_principal:
+        contestadas = {agg["pileta"]: agg["pileta_qty"], **contestadas}
+    if "integrada" not in contestadas:
+        return agg
+    elegidas: dict[str, int] = {}
+    principal = {inputs.get("pileta"): inputs.get("pileta_qty") or 1} if es_integrada(inputs.get("pileta")) else {}
+    for k, n in [*principal.items(), *(inputs.get("pileta_integradas") or {}).items()]:
+        cod = codigo_integrada(k)
+        if cod != "integrada":
+            elegidas[cod] = elegidas.get(cod, 0) + _entero(n)
+    libres = [(c, n - contestadas.get(c, 0)) for c, n in elegidas.items() if n > contestadas.get(c, 0)]
+    if not libres:
+        return agg
+    resueltas: dict[str, int] = {}
+    for cod, n in contestadas.items():
+        if cod != "integrada":
+            resueltas[cod] = resueltas.get(cod, 0) + n
+            continue
+        for i, (libre, cuantas) in enumerate(libres):
+            toma = n if i == len(libres) - 1 else min(n, cuantas)
+            if toma:
+                resueltas[libre] = resueltas.get(libre, 0) + toma
+            n -= toma
+    out = {**agg, "pileta_integradas": resueltas}
+    if en_principal:
+        out["pileta"] = next(iter(resueltas))
+        out["pileta_qty"] = resueltas.pop(out["pileta"])
+    return out
+
+
+def olvidar_variante(bd: dict) -> None:
+    """El operador cambió la pileta en el Paso 2: la variante del cálculo anterior ya no cuenta como elegida."""
+    if es_integrada(bd.get("pileta")):
+        bd["pileta"] = "integrada"
+    if bd.pop("pileta_integradas", None):
+        extras = servicios_para_calculo(servicios_del_quote(bd.get("servicios_por_ambiente"), bd)).get("pileta_integradas")
+        if extras:
+            bd["pileta_integradas"] = extras
 
 
 def _entero(v: Any) -> int:
