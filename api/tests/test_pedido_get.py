@@ -35,7 +35,7 @@ def test_la_isla_muestra_las_mismas_letras_que_la_cocina_y_tiene_sus_dudas():
 def test_las_opciones_de_cada_duda_salen_de_la_config():
     p = _pedido()
     d = {x["servicio"]: x for x in p["ambientes"][0]["dudas"]}
-    assert d["pileta"]["opciones"] == ["Empotrada", "De apoyo", "Integrada", "No lleva"]
+    assert d["pileta"]["opciones"] == ["Empotrada", "De apoyo", "Integrada", "Integrada a 45", "Integrada desagüe oculto", "No lleva"]
     assert d["zocalo"]["opciones"] == ["No lleva", "Sí, 5 cm", "Sí, 7 cm", "Sí, 10 cm"]
     assert d["anafe"]["opciones"] == ["Sí", "No"]
     assert d["borde"]["opciones"] == ["No lleva", "Frentín", "Regrueso", "Faldón"]

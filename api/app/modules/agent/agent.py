@@ -22,6 +22,7 @@ from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
 from app.modules.agent.tools.drive_tool import upload_to_drive
 from app.modules.quote_engine.calculator import calculate_quote, list_pieces
+from app.modules.quote_engine.pileta_tipo import es_integrada, habla_de_integrada, integrada_vigente
 from app.modules.quote_engine.project_inference import is_placeholder_project
 from app.modules.agent.tools.validation_tool import validate_despiece
 
@@ -1743,7 +1744,7 @@ TOOLS = [
     {"name": "read_plan", "description": "AUXILIAR — zoom táctico en zonas de un plano. NO usar para análisis inicial (usá visión nativa sobre el PDF/imagen adjunto). Solo para: cotas chicas, detalles ilegibles, subregiones específicas. LÍMITE: máximo 2 crops por llamada. Si necesitás más, analizá los primeros 2 y después llamá de nuevo.", "input_schema": {"type": "object", "properties": {"filename": {"type": "string"}, "crop_instructions": {"type": "array", "maxItems": 2, "items": {"type": "object", "properties": {"label": {"type": "string"}, "x1": {"type": "integer"}, "y1": {"type": "integer"}, "x2": {"type": "integer"}, "y2": {"type": "integer"}}}}}, "required": ["filename"]}},
     {"name": "generate_documents", "description": "Genera PDF+Excel. 1 quote por material.", "input_schema": {"type": "object", "properties": {"quotes": {"type": "array", "items": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "date": {"type": "string"}, "delivery_days": {"type": "string"}, "material_name": {"type": "string"}, "material_m2": {"type": "number"}, "material_price_unit": {"type": "number"}, "material_currency": {"type": "string", "enum": ["USD", "ARS"]}, "discount_pct": {"type": "number"}, "sectors": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "string"}}}}}, "sinks": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "quantity": {"type": "integer"}, "unit_price": {"type": "number"}}}}, "mo_items": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "quantity": {"type": "number"}, "unit_price": {"type": "number"}, "total": {"type": "number"}}}}, "total_ars": {"type": "number"}, "total_usd": {"type": "number"}}, "required": ["client_name", "material_name"]}}}, "required": ["quotes"]}},
     {"name": "update_quote", "description": "Actualiza client_name/project/status/delivery_days en DB sin recalcular. NO modifica montos ni material: para cambios estructurales (piezas/MO/material) usar calculate_quote.", "input_schema": {"type": "object", "properties": {"quote_id": {"type": "string"}, "updates": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "status": {"type": "string", "enum": ["draft", "validated", "sent"]}, "delivery_days": {"type": "string", "description": "Plazo/demora — ej: '30 días', '60 días', '4 meses'. Se persiste en quote_breakdown.delivery_days. Para cambiar SOLO la demora sin re-cotizar, usar este campo (no llamar a calculate_quote)."}}}}, "required": ["quote_id", "updates"]}},
-    {"name": "calculate_quote", "description": "Calcula m², MO, totales. SIEMPRE usar para cálculos.", "input_schema": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "material": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "largo": {"type": "number"}, "prof": {"type": "number"}, "alto": {"type": "number"}, "quantity": {"type": "integer", "description": "Cantidad de unidades físicas de esta pieza (para edificios con tipologías repetidas). Default 1 si no se pasa."}, "m2_override": {"type": "number", "description": "Usar SOLO cuando el operador declara el m² de la pieza en una Planilla de Cómputo (ej: edificios con valores pre-calculados que incluyen zócalos/frentes). Si se pasa, el calculador NO computa largo×prof — usa directamente este valor. No activar 'fallback de profundidades inversas'."}}, "required": ["description", "largo"]}}, "localidad": {"type": "string"}, "colocacion": {"type": "boolean"}, "is_edificio": {"type": "boolean"}, "pileta": {"type": "string", "enum": ["empotrada_cliente", "empotrada_johnson", "apoyo"]}, "pileta_qty": {"type": "integer"}, "pileta_sku": {"type": "string"}, "pileta_modelos": {"type": "array", "description": "Solo con 2+ modelos de pileta: [{sku, quantity}]", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}, "required": ["sku", "quantity"]}}, "anafe": {"type": "boolean"}, "anafe_qty": {"type": "integer", "description": "Cantidad de anafes (para edificios con N tipologías). Default 1."}, "frentin": {"type": "boolean"}, "frentin_ml": {"type": "number"}, "regrueso": {"type": "boolean"}, "regrueso_ml": {"type": "number"}, "inglete": {"type": "boolean"}, "pulido": {"type": "boolean"}, "pulido_ml": {"type": "number", "description": "Metros lineales de pulido de cantos, declarados por el operador. Sin esto, pulido=true no cobra nada."}, "tomas_qty": {"type": "integer", "description": "Agujeros de toma corriente. REQUIERE alzada en pieces + pedido explícito del operador ('Agujero de toma × N'). NO inferir por anafe/zócalo/revestimiento. Sin alzada el calculator lo ignora con warning."}, "skip_flete": {"type": "boolean", "description": "true SOLO si el cliente retira en fábrica. Default false — siempre cobrar flete."}, "flete_qty": {"type": "integer", "description": "Cantidad de fletes declarada por el operador (ej: '× 5 fletes'). Override del cálculo automático. Usar SOLO cuando el operador lo dice explícito en el enunciado."}, "plazo": {"type": "string"}, "discount_pct": {"type": "number"}, "mo_discount_pct": {"type": "number", "description": "Descuento comercial % sobre MO (excluye flete). Usar SOLO si operador lo pide explícito (ej: '5% sobre MO')."}}, "required": ["client_name", "project", "material", "pieces", "localidad", "plazo"]}},
+    {"name": "calculate_quote", "description": "Calcula m², MO, totales. SIEMPRE usar para cálculos.", "input_schema": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "material": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "largo": {"type": "number"}, "prof": {"type": "number"}, "alto": {"type": "number"}, "quantity": {"type": "integer", "description": "Cantidad de unidades físicas de esta pieza (para edificios con tipologías repetidas). Default 1 si no se pasa."}, "m2_override": {"type": "number", "description": "Usar SOLO cuando el operador declara el m² de la pieza en una Planilla de Cómputo (ej: edificios con valores pre-calculados que incluyen zócalos/frentes). Si se pasa, el calculador NO computa largo×prof — usa directamente este valor. No activar 'fallback de profundidades inversas'."}}, "required": ["description", "largo"]}}, "localidad": {"type": "string"}, "colocacion": {"type": "boolean"}, "is_edificio": {"type": "boolean"}, "pileta": {"type": "string", "enum": ["empotrada_cliente", "empotrada_johnson", "apoyo", "integrada", "integrada_recta", "integrada_a45", "integrada_desague_oculto"]}, "pileta_qty": {"type": "integer"}, "pileta_integradas": {"type": "object", "description": "Integradas además de `pileta`: {recta|a45|desague_oculto: n}"}, "pileta_sku": {"type": "string"}, "pileta_modelos": {"type": "array", "description": "Solo con 2+ modelos de pileta: [{sku, quantity}]", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}, "required": ["sku", "quantity"]}}, "anafe": {"type": "boolean"}, "anafe_qty": {"type": "integer", "description": "Cantidad de anafes (para edificios con N tipologías). Default 1."}, "frentin": {"type": "boolean"}, "frentin_ml": {"type": "number"}, "regrueso": {"type": "boolean"}, "regrueso_ml": {"type": "number"}, "inglete": {"type": "boolean"}, "pulido": {"type": "boolean"}, "pulido_ml": {"type": "number", "description": "Metros lineales de pulido de cantos, declarados por el operador. Sin esto, pulido=true no cobra nada."}, "tomas_qty": {"type": "integer", "description": "Agujeros de toma corriente. REQUIERE alzada en pieces + pedido explícito del operador ('Agujero de toma × N'). NO inferir por anafe/zócalo/revestimiento. Sin alzada el calculator lo ignora con warning."}, "skip_flete": {"type": "boolean", "description": "true SOLO si el cliente retira en fábrica. Default false — siempre cobrar flete."}, "flete_qty": {"type": "integer", "description": "Cantidad de fletes declarada por el operador (ej: '× 5 fletes'). Override del cálculo automático. Usar SOLO cuando el operador lo dice explícito en el enunciado."}, "plazo": {"type": "string"}, "discount_pct": {"type": "number"}, "mo_discount_pct": {"type": "number", "description": "Descuento comercial % sobre MO (excluye flete). Usar SOLO si operador lo pide explícito (ej: '5% sobre MO')."}}, "required": ["client_name", "project", "material", "pieces", "localidad", "plazo"]}},
     {"name": "patch_quote_mo", "description": "Modifica MO. Cambiar cant flete: add_flete+flete_qty.", "input_schema": {"type": "object", "properties": {"remove_items": {"type": "array", "items": {"type": "string"}}, "add_colocacion": {"type": "boolean"}, "add_flete": {"type": "string"}, "flete_qty": {"type": "integer"}}, "required": []}},
 ]
 
@@ -6884,7 +6885,7 @@ class AgentService:
                         # cálculo viejo) impide emitir; el borrador queda guardado igual.
                         from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-                        _crit_errores = errores_que_bloquean_emision(db_bd)
+                        _crit_errores = errores_que_bloquean_emision(db_bd, enviado=existing_bd_quote.status == QuoteStatus.SENT)
                         if _crit_errores:
                             _lista = "\n".join(f"❌ {e}" for e in _crit_errores)
                             return {
@@ -7438,6 +7439,7 @@ class AgentService:
             # ── Defensive: preserve params from existing breakdown ──
             # If Valentina omits pileta/anafe/etc but the existing breakdown
             # had them, auto-inject UNLESS the operator explicitly asked to remove them.
+            _integrada_confirmada = False
             try:
                 existing_q = await db.execute(select(Quote).where(Quote.id == save_to_qid))
                 existing_quote = existing_q.scalar_one_or_none()
@@ -7515,6 +7517,15 @@ class AgentService:
                     # Check if operator is explicitly removing something
                     removing_pileta = any(kw in msg_lower for kw in ["sin pileta", "sacar pileta", "quitar pileta", "remover pileta", "sin agujero", "sacar agujero"])
                     removing_anafe = any(kw in msg_lower for kw in ["sin anafe", "sacar anafe", "quitar anafe", "remover anafe"])
+
+                    # Integrada ya confirmada: el modelo no la cambia por otra si el operador no habló de eso.
+                    if not removing_pileta:
+                        _vigente = integrada_vigente(existing_pileta, inputs.get("pileta"), msg_lower)
+                        if _vigente:
+                            inputs["pileta"] = _vigente
+                        _integrada_confirmada = es_integrada(existing_pileta) and es_integrada(inputs.get("pileta") or existing_pileta)
+                        if ebd.get("pileta_integradas") and not (inputs.get("pileta_integradas") and habla_de_integrada(msg_lower)):
+                            inputs["pileta_integradas"] = dict(ebd["pileta_integradas"])
 
                     # Auto-inject pileta if it existed and operator didn't remove it
                     if not inputs.get("pileta") and existing_pileta and not removing_pileta:
@@ -7606,6 +7617,7 @@ class AgentService:
                     inputs["pileta"] = None
                     inputs["pileta_qty"] = 0
                     inputs["pileta_apoyo_extra"] = 0
+                    inputs.pop("pileta_integradas", None)
                     inputs.pop("pileta_sku", None)
                     inputs.pop("pileta_modelos", None)
             except Exception as _e_np:  # noqa: BLE001
@@ -7695,12 +7707,12 @@ class AgentService:
                 )
             ):
                 _sin_pileta_total = True
-                for _k in ("pileta", "pileta_sku", "pileta_qty"):
+                for _k in ("pileta", "pileta_sku", "pileta_qty", "pileta_integradas"):
                     inputs.pop(_k, None)
                 logging.warning(
                     f"[sin-pileta] regla: sin agujero ni producto para {save_to_qid}"
                 )
-            elif any(phrase in _pileta_all_text for phrase in _no_product_phrases):
+            elif not _integrada_confirmada and any(phrase in _pileta_all_text for phrase in _no_product_phrases):
                 if inputs.get("pileta") != "empotrada_cliente":
                     logging.warning(
                         f"Forcing pileta=empotrada_cliente (operator said 'sin producto'). "
@@ -7714,7 +7726,7 @@ class AgentService:
             # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
             try:
                 from app.modules.quote_engine.context_requirements import (
-                    servicios_para_calculo, servicios_del_quote, aplicar_servicios_a_inputs,
+                    servicios_confirmados, servicios_del_quote, aplicar_servicios_a_inputs,
                 )
                 _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
                 _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
@@ -7722,7 +7734,10 @@ class AgentService:
                 _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
                 if _spa:
                     try:
-                        _servicios = servicios_para_calculo(_spa)
+                        _servicios = servicios_confirmados(_sq.quote_breakdown)
+                        # Cambió la pileta en Opciones: la cantidad es esa, salvo que en este mensaje hable de piletas.
+                        _servicios["exacta"] = bool(_servicios.get("de_opciones")) and not any(
+                            w in current_user_message.lower() for w in ("pileta", "bacha"))
                     except Exception as _e_serv:  # noqa: BLE001
                         # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin
                         # pileta, anafe o borde) y parece bueno: se corta con un error en vez de calcular igual.
@@ -7735,6 +7750,8 @@ class AgentService:
                     # Si falla `aplicar_servicios_a_inputs` se sigue como siempre: el control de emisión compara el
                     # borrador con lo calculado y bloquea (tests/test_emision_bloqueada.py::test_x12_perdido_bloquea).
                     aplicar_servicios_a_inputs(inputs, _servicios, _spa)
+                    if _servicios.get("hay_respuesta"):
+                        _integrada_confirmada = es_integrada(_servicios.get("pileta")) or bool(_servicios.get("de_opciones"))
             except Exception as _e_spa:  # noqa: BLE001
                 logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
@@ -7775,7 +7792,7 @@ class AgentService:
                 _mentions_coloc = any(
                     w in _pileta_all_text for w in _coloc_mentions
                 )
-                if not _mentions_pileta and inputs.get("pileta") != "empotrada_cliente":
+                if not _mentions_pileta and not _integrada_confirmada and inputs.get("pileta") != "empotrada_cliente":
                     logging.warning(
                         f"[mo-list-authority] Operator listed MO explicitly and "
                         f"did NOT mention pileta — forcing empotrada_cliente "
@@ -7888,7 +7905,7 @@ class AgentService:
             # Guard 1c-bis: «bacha de apoyo» sin otro tipo de pileta → solo agujero (no pegado).
             try:
                 from app.modules.quote_engine.pileta_tipo import forced_pileta_tipo
-                if forced_pileta_tipo(_pileta_all_text) == "apoyo" and inputs.get("pileta") != "apoyo":
+                if forced_pileta_tipo(_pileta_all_text) == "apoyo" and inputs.get("pileta") != "apoyo" and not _integrada_confirmada:
                     logging.warning(
                         f"[brief-guard-pileta-tipo] {save_to_qid}: brief dice pileta de apoyo | "
                         f"sonnet={inputs.get('pileta')!r} sku={inputs.get('pileta_sku')!r}"

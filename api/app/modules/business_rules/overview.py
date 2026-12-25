@@ -61,6 +61,7 @@ def _r(text: str, claves: tuple[str, ...] = ()) -> dict:
 
 _RUTAS_SKU = tuple(f"labor_skus.{k}.{v}" for k, v in (
     ("pegadopileta", "normal"), ("pegadopileta", "sinterizado"), ("pileta_apoyo", "normal"), ("pileta_apoyo", "sinterizado"),
+    *((f"pileta_integrada_{v}", k) for v in ("recta", "a45", "desague_oculto") for k in ("normal", "sinterizado")),
     ("anafe", "normal"), ("anafe", "sinterizado"), ("colocacion", "normal"), ("colocacion", "sinterizado"),
     ("faldon", "normal"), ("faldon", "sinterizado"), ("corte45", "normal"), ("corte45", "sinterizado"),
     ("tomas", "normal"), ("tomas", "sinterizado"), ("pulido", "normal"), ("pulido", "sinterizado"),
@@ -197,6 +198,9 @@ def build_overview() -> dict:
                    tuple(r for r in _RUTAS_SKU)),
                 _r("Pileta empotrada o bajo mesada: producto Johnson (si se compra en D'Angelo) + «agujero y pegado». "
                    "Pileta de apoyo: solo «agujero de apoyo» (no se cobra pegado ni producto)."),
+                _r("Pileta integrada: la arma el taller y se cobra su código propio (no «agujero y pegado»). Si ni el plano ni el "
+                   f"operador dicen cuál, va la variante «{g('pileta_integrada.variante_por_defecto', 'recta')}».",
+                   ("pileta_integrada.variante_por_defecto",)),
                 _r("Pileta que trae el cliente: " + ("se cobra el agujero." if g("defaults.sin_pileta_cobra_agujero", True)
                                                      else "no se cobra el agujero."), ("defaults.sin_pileta_cobra_agujero",)),
                 _r("Anafe: solo si el pedido o el plano lo mencionan; una cocina no lleva anafe automático. Tomas de corriente: por unidad."),

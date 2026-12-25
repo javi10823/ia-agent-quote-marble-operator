@@ -14,9 +14,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.context_requirements import (
     _vacio, ambientes_del_quote, anafe_por_ambiente, contexto_desde_quote, contexto_por_ambiente_config, faltantes,
-    modo_por_ambiente, obra_por_defecto, pieza_sin_borde, vista_por_ambientes_activa,
+    modo_por_ambiente, obra_por_defecto, olvidar_variante, pieza_sin_borde, vista_por_ambientes_activa,
 )
 
 SERVICIOS = ("pileta", "zocalo", "anafe")
@@ -86,7 +87,8 @@ def _opciones_de(servicio: str, sub: str) -> list[str]:
     cfg = contexto_por_ambiente_config()
     ops = list(((cfg.get("dudas") or {}).get(servicio) or {}).get("opciones") or [])
     excluir = {str(x).lower() for x in (((cfg.get("opciones_por_ambiente") or {}).get(sub) or {}).get(servicio) or {}).get("excluir") or []}
-    return [o for o in ops if str(o).lower() not in excluir]
+    # quitar «Integrada» quita también sus variantes («Integrada a 45»)
+    return [o for o in ops if str(o).lower() not in excluir and not ("integrada" in excluir and es_integrada(o))]
 
 
 def _valor_duda(servicio: str, v: Any) -> str | None:
@@ -411,10 +413,22 @@ def aplicar_respuestas(quotes: list[Any], entrada: dict, respuestas: dict) -> di
             if spa != {k: v for k, v in ((q.quote_breakdown or {}).get("servicios_por_ambiente") or {}).items() if isinstance(v, dict)}:
                 bloqueados.append(q.id)
             continue
+        antes = ((bd.get("servicios_por_ambiente") or {}).get(sub) or {}).get("pileta")
         bd["servicios_por_ambiente"] = spa
+        if antes != actual.get("pileta"):
+            olvidar_variante(bd)
         cambios[q.id] = bd
     _avisar_congelados(bloqueados)
     return cambios
+
+
+def fusionar_respuestas(base: dict, bd: dict, original: dict | None) -> None:
+    """Suma a `base` lo contestado en otro ambiente del mismo presupuesto. Modifica `base`."""
+    antes = (original or {}).get("servicios_por_ambiente") or {}
+    nuevas = {k: r for k, r in bd["servicios_por_ambiente"].items() if r != antes.get(k)}  # las otras pisarían lo de `base`
+    base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **nuevas}
+    if any((r or {}).get("pileta") != (antes.get(k) or {}).get("pileta") for k, r in nuevas.items()):
+        olvidar_variante(base)
 
 
 def aplicar_datos(quotes: list[Any], datos: dict) -> dict[str, dict]:
@@ -633,7 +647,7 @@ def proponer(quotes: list[Any], datos: dict | None, ambientes: list[dict] | None
                 if previo is None:
                     cambios_bd[qid] = bd
                 else:
-                    previo["servicios_por_ambiente"] = {**(previo.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+                    fusionar_respuestas(previo, bd, next(q.quote_breakdown for q in quotes if q.id == qid))
                 for p in base:
                     if p.id == qid:
                         p.quote_breakdown = cambios_bd[qid]

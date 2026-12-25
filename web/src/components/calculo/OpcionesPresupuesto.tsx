@@ -24,6 +24,9 @@ const PILETA_TIPOS: Array<{ value: string; label: string }> = [
   { value: "empotrada_johnson", label: "Empotrada Johnson (la vendemos)" },
   { value: "empotrada_cliente", label: "Empotrada del cliente (solo agujero)" },
   { value: "apoyo", label: "De apoyo (solo agujero)" },
+  { value: "integrada_recta", label: "Integrada recta (la arma el taller)" },
+  { value: "integrada_a45", label: "Integrada a 45 (la arma el taller)" },
+  { value: "integrada_desague_oculto", label: "Integrada desagüe oculto (la arma el taller)" },
 ];
 
 export function OpcionesPresupuesto({ quoteId, onSaved }: Props) {

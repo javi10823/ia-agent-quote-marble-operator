@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from app.core import company_config
 from app.core.company_config import get as _cfg
+from app.modules.quote_engine.pileta_tipo import es_integrada, etiqueta_integrada
 
 def _iva() -> float:
     """IVA vigente (config viva): el validador no puede discutir con un valor viejo."""
@@ -49,13 +50,14 @@ def _anomalias_sin_confirmar(qdata: dict) -> list[str]:
         return []
 
 
-def errores_que_bloquean_emision(qdata: dict | None) -> list[str]:
+def errores_que_bloquean_emision(qdata: dict | None, enviado: bool = False) -> list[str]:
     """Errores comerciales críticos que impiden emitir. LA compuerta: la usan todas las vías (validar, generar,
     regenerar, enviar, y la herramienta del chat). Con `emision.bloqueo_por_errores_activo` apagado no bloquea:
-    registra los errores en el log (`[emision-sombra]`) y devuelve vacío."""
+    registra los errores en el log (`[emision-sombra]`) y devuelve vacío.
+    `enviado`: el cliente ya lo tiene; una integrada cobrada como antes («agujero y pegado») queda como está."""
     if not qdata:
         return []
-    errores = list(validate_despiece(dict(qdata)).errors)
+    errores = list(validate_despiece({**qdata, "_enviado": enviado}).errors)
     errores += _anomalias_sin_confirmar(qdata)
     if errores and not _cfg("emision.bloqueo_por_errores_activo", True):
         logging.warning("[emision-sombra] bloqueo apagado en la config; se habría frenado por: %s", errores)
@@ -187,9 +189,9 @@ def _check_servicios_confirmados(qdata: dict) -> tuple[list[str], list[str]]:
     mo = qdata.get("mo_items") or []
     errors: list[str] = []
     if spa and mo:
-        from app.modules.quote_engine.context_requirements import servicios_del_quote, servicios_para_calculo
+        from app.modules.quote_engine.context_requirements import servicios_confirmados
 
-        esperado = servicios_para_calculo(servicios_del_quote(spa, qdata))
+        esperado = servicios_confirmados(qdata)
 
         def cobrado(texto: str) -> int:
             return sum(int(m.get("quantity") or 0) for m in mo if texto in str(m.get("description", "")).lower())
@@ -198,6 +200,18 @@ def _check_servicios_confirmados(qdata: dict) -> tuple[list[str], list[str]]:
             errors.append(
                 f"Se confirmaron {esperado['pileta_qty']} piletas con pegado pero se cobran {cobrado('pegado pileta')}. "
                 "Recalculá el presupuesto."
+            )
+        integradas = dict(esperado.get("pileta_integradas") or {})
+        if es_integrada(esperado.get("pileta")):
+            integradas[esperado["pileta"]] = integradas.get(esperado["pileta"], 0) + int(esperado.get("pileta_qty") or 0)
+        n_integradas = sum(integradas.values())
+        faltan = cobrado("pileta integrada") < n_integradas or any(  # sin variante nombrada vale cualquiera
+            c != "integrada" and cobrado(f"pileta {etiqueta_integrada(c).lower()}") < n for c, n in integradas.items())
+        if faltan and not qdata.get("_enviado"):
+            detalle = ", ".join(f"{n} {etiqueta_integrada(c).lower()}" for c, n in integradas.items())
+            errors.append(
+                f"Se confirmó pileta integrada ({detalle}) y no está cobrada así. Recalculá el presupuesto, o cambiá la "
+                "pileta en el Paso 2 si ya no es integrada."
             )
         if esperado.get("anafe") and cobrado("agujero anafe") < int(esperado.get("anafe_qty") or 0):
             errors.append(
@@ -377,7 +391,7 @@ def _check_pegadopileta(qdata: dict) -> tuple[list[str], list[str]]:
     pileta_mo_count = 0
     for mo in qdata.get("mo_items", []):
         desc = (mo.get("description") or "").lower()
-        if "pileta" in desc or "pegado" in desc:
+        if "pileta integrada" not in desc and ("pileta" in desc or "pegado" in desc):
             pileta_mo_count += 1
 
     if pileta_mo_count == 0:

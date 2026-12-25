@@ -113,7 +113,10 @@ def test_pileta_y_zocalo_son_obligatorios_aunque_la_config_guardada_no_los_tenga
 
 def test_pileta_y_zocalo_traducen_la_respuesta_del_operador():
     assert cr.pileta_a_codigo("Apoyo") == ("apoyo", "De apoyo")
-    assert cr.pileta_a_codigo("integrada") == ("empotrada_cliente", "Integrada")
+    assert cr.pileta_a_codigo("integrada") == ("integrada", "Integrada")
+    assert cr.pileta_a_codigo("Integrada a 45") == cr.pileta_a_codigo("integrada_a45") == ("integrada_a45", "Integrada a 45")
+    assert cr.pileta_a_codigo("integrada desague oculto") == ("integrada_desague_oculto", "Integrada desagüe oculto")
+    assert cr.pileta_a_codigo("Empotrada") == ("empotrada_cliente", "Empotrada")
     assert cr.pileta_a_codigo("Johnson doble") == ("empotrada_johnson", "Johnson")
     assert cr.pileta_a_codigo("No lleva") == (None, "No lleva")
     assert cr.zocalo_lleva("Sí, 7 cm") == (True, 0.07)

@@ -18,6 +18,7 @@ NO_RECURSIVAS = frozenset({
 # llegaría a producción, donde la base ya tiene la lista vieja. Las demás listas siguen sin tocarse.
 LISTAS_QUE_SE_COMPLETAN = frozenset({
     "contexto_por_ambiente.claves_que_sobreviven_al_calculo",
+    "contexto_por_ambiente.dudas.pileta.opciones",
 })
 
 

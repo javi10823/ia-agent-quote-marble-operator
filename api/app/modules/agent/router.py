@@ -26,6 +26,7 @@ from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
 from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
 from app.modules.quote_engine.despiece_summary import apply_pending_answers, build_despiece_summary
+from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
     tramo_review_reason,
@@ -79,11 +80,11 @@ VALID_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-def _errores_para_emitir(bd: dict | None) -> list[str]:
+def _errores_para_emitir(bd: dict | None, enviado: bool = False) -> list[str]:
     """Errores comerciales críticos del desglose guardado. Con alguno, no se emite (el borrador sigue guardado)."""
     from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    return errores_que_bloquean_emision(bd)
+    return errores_que_bloquean_emision(bd, enviado=enviado)
 
 
 # ── AUTHENTICATED FILE SERVING ───────────────────────────────────────────────
@@ -860,8 +861,13 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
             chipLabel="N/A — pileta de apoyo",
             variant="na",
         )
+    elif es_integrada(pileta):
+        piletas_section = PiletaSectionSchema(chipLabel="Pileta integrada (la arma el taller)", variant="info")
     else:
         piletas_section = PiletaSectionSchema(chipLabel="—", variant="na")
+
+    if n_integradas := sum((breakdown.get("pileta_integradas") or {}).values()):
+        piletas_section.chipLabel += f" + {n_integradas} integrada{'s' if n_integradas > 1 else ''} (la{'s' if n_integradas > 1 else ''} arma el taller)"
 
     # ── Totals ──
     total_ars = breakdown.get("total_ars") or 0
@@ -1351,6 +1357,9 @@ async def patch_quote_options(
     preservar_claves_pedido(new_bd, bd)  # ambiente, plazo, zócalo…: datos del pedido que el recálculo no produce
     if "pileta_qty_cero" in new_bd and "pileta" in changes:
         new_bd["pileta_qty_cero"] = not result.get("pileta")  # el operador cambió la pileta: no queda la marca vieja
+    if "pileta" in changes or "pileta_qty" in changes:
+        from app.modules.quote_engine.context_requirements import guardar_pileta_de_opciones
+        guardar_pileta_de_opciones(new_bd, data)
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(
@@ -1359,6 +1368,8 @@ async def patch_quote_options(
         total_usd=result.get("total_usd"),
         material=resolve_material_label_for_db(result),
     )
+    if "pileta" in changes:
+        values["pileta"] = result.get("pileta")  # la columna es la que se copia al derivar otro material
     # Con el cálculo distinto, el PDF generado quedó viejo: «Generado» vuelve a Borrador.
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
@@ -1688,7 +1699,7 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
 
     `datos` va a TODOS los presupuestos del pedido. Las respuestas de un ambiente van solo a los presupuestos de ESE
     ambiente: lo del segundo baño no toca al primero. Devuelve el pedido."""
-    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de
+    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de, fusionar_respuestas
 
     _q, raiz, familia = await _pedido_del_quote(db, quote_id)
     try:
@@ -1708,7 +1719,7 @@ async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession
                     if base is None:
                         cambios_bd[qid] = bd
                     else:
-                        base["servicios_por_ambiente"] = {**(base.get("servicios_por_ambiente") or {}), **bd["servicios_por_ambiente"]}
+                        fusionar_respuestas(base, bd, next(q.quote_breakdown for q in familia if q.id == qid))
     except PedidoError as e:
         raise _pedido_http(e)
     anteriores = {q.id: (q.quote_breakdown or {}) for q in familia}
@@ -2382,7 +2393,7 @@ async def validate_quote(
     if not bd:
         raise HTTPException(status_code=400, detail="El presupuesto no tiene desglose calculado")
 
-    _errs = _errores_para_emitir(bd)
+    _errs = _errores_para_emitir(bd, enviado=quote.status == QuoteStatus.SENT)
     if _errs:
         raise HTTPException(status_code=422, detail=_errs)
 
@@ -2570,7 +2581,7 @@ async def regenerate_quote_docs(
 
     doc_data = _build_regenerate_doc_data(quote, bd)
 
-    _errs = _errores_para_emitir(doc_data)
+    _errs = _errores_para_emitir(doc_data, enviado=quote.status == QuoteStatus.SENT)
     if _errs:
         raise HTTPException(status_code=422, detail=_errs)
 
@@ -2798,6 +2809,12 @@ async def derive_material(
     # localidad: el dato vive en el breakdown. Sin este fallback la variante
     # perdía la MO de pileta (y caía en flete de Rosario) y cotizaba de menos.
     _bd = original.quote_breakdown or {}
+    # Integrada: el chat cambia la variante en el cálculo y no en la columna. Manda lo calculado (código, no la
+    # etiqueta que deja el Paso 2 cuando se confirma después).
+    from app.modules.quote_engine.recalc_options import PILETA_TIPOS
+    _pileta = original.pileta
+    if _bd.get("pileta") in PILETA_TIPOS and (es_integrada(_pileta) or es_integrada(_bd["pileta"])):
+        _pileta = _bd["pileta"]
     calc_input = {
         "client_name": original.client_name or "",
         "project": original.project or "",
@@ -2811,7 +2828,7 @@ async def derive_material(
             if "colocacion" in _bd
             else (original.colocacion if original.colocacion is not None else True)
         ),
-        "pileta": original.pileta or _bd.get("pileta"),
+        "pileta": _pileta or _bd.get("pileta"),
         "anafe": original.anafe or _bd.get("anafe") or False,
         "plazo": plazo,
         "skip_flete": original.quote_breakdown.get("skip_flete", False) if original.quote_breakdown else False,
@@ -2820,16 +2837,17 @@ async def derive_material(
     # breakdown if they existed. Sin este carry-over un derive_material
     # perdería el regrueso del original.
     if original.quote_breakdown:
-        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "mo_discount_pct"):
+        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "pileta_integradas", "mo_discount_pct"):
             val = original.quote_breakdown.get(key)
             if val:
                 calc_input[key] = val
 
     # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
-    from app.modules.quote_engine.recalc_options import carry_service_options
+    from app.modules.quote_engine.recalc_options import carry_service_options, completar_integradas
 
     from app.modules.quote_engine.calc_edit import without_edits
     carry_service_options(without_edits(_bd), calc_input)
+    completar_integradas(_bd, calc_input)
 
     # ── Calculate ──
     calc_result = calculate_quote(calc_input)
@@ -2861,7 +2879,7 @@ async def derive_material(
         # Quote options (copied from original)
         localidad=original.localidad,
         colocacion=original.colocacion,
-        pileta=original.pileta,
+        pileta=calc_input["pileta"] if es_integrada(calc_input["pileta"]) else _pileta,
         anafe=original.anafe,
         sink_type=original.sink_type,
         pieces=pieces,
@@ -2951,7 +2969,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
     from app.modules.quote_engine.context_requirements import (
         anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero,
-        modo_por_ambiente, pileta_a_codigo, quitar_zocalo_trasero, zocalo_lleva,
+        modo_por_ambiente, pileta_a_codigo, pileta_reconfirmada, quitar_zocalo_trasero, zocalo_lleva,
     )
 
     bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
@@ -2975,7 +2993,7 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
     else:
         # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
         if ctx.get("pileta") is not None:
-            _cod, _txt = pileta_a_codigo(ctx["pileta"])
+            _cod, _txt = pileta_a_codigo(pileta_reconfirmada(bd, ctx["pileta"]))
             cols["pileta"] = _cod
             bd["pileta"] = _txt
             bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
@@ -3363,7 +3381,7 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # y salía un PDF con un error abierto (revisión Opus 01/12).
     from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    _deep_errores = errores_que_bloquean_emision(doc_data)
+    _deep_errores = errores_que_bloquean_emision(doc_data, enviado=quote.status == QuoteStatus.SENT)
     if _deep_errores:
         raise HTTPException(
             status_code=422,

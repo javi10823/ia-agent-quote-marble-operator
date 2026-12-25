@@ -107,7 +107,7 @@ async def test_el_caso_real_de_punta_a_punta(client, db_session):
     assert z("bb", 0, 0) == [] and z("lv", 0, 0) == []
     assert z("qn", 0, 0)[0]["alto_m"] == 0.05
     # pileta por ambiente: los baños distintos, cada uno con lo suyo
-    assert (q["b1"].pileta, q["bb"].pileta, q["lv"].pileta, q["qn"].pileta) == ("apoyo", "empotrada_cliente", "empotrada_cliente", None)
+    assert (q["b1"].pileta, q["bb"].pileta, q["lv"].pileta, q["qn"].pileta) == ("apoyo", "integrada", "empotrada_cliente", None)
     assert q["b1"].quote_breakdown["servicios_por_ambiente"] == {"bano": {"pileta": "De apoyo", "zocalo": "Sí, 7 cm"}}
     assert q["bb"].quote_breakdown["servicios_por_ambiente"] == {"bano": {"pileta": "Integrada", "zocalo": "No lleva"}}
     # el borde: frentín en la cocina → marca del cálculo + sector; la isla «No lleva»
@@ -152,7 +152,7 @@ async def test_el_confirm_de_siempre_sigue_igual_para_un_presupuesto_viejo(clien
     r = await client.post("/api/quotes/v1/context/confirm", json={"localidad": "Rosario", "anafe": True, "pileta": "Integrada", "zocalo": "Sí, 5 cm"})
     assert r.status_code == 200, r.text
     q = await _q(db_session, "v1")
-    assert q.anafe is True and q.pileta == "empotrada_cliente" and q.localidad == "Rosario"
+    assert q.anafe is True and q.pileta == "integrada" and q.localidad == "Rosario"
     assert q.quote_breakdown["zocalo"] == "Sí, 5 cm" and q.quote_breakdown["pileta"] == "Integrada"
     assert q.quote_breakdown["dual_read_result"]["sectores"][0]["tramos"][0]["zocalos"][0]["alto_m"] == 0.05
     assert "frentin" not in q.quote_breakdown and "ambiente" not in q.quote_breakdown
