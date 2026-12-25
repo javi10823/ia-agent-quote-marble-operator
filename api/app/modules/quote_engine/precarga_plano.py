@@ -170,26 +170,50 @@ def _completar_zocalos(bd: dict, sector_ids: list, m: re.Match) -> str | None:
     if not fondo or (n_lat and not lateral):
         return aviso
     esperados = [("trasero", fondo)] + [("cabecera", lateral)] * n_lat
-    dibujados = [float(z.get("ml") or 0) for t in tramos for z in t.get("zocalos") or [] if z.get("tipo") != "alzada"]
-    if abs(sum(dibujados) - sum(ml for _, ml in esperados)) > 0.015:
-        if not rectangulo:
+    alto = int(m["cm"]) / 100
+    dibujados = [(t, z) for t in tramos for z in t.get("zocalos") or [] if z.get("tipo") != "alzada"]
+    # Lado por lado: cuál de los dibujados es cada uno de los escritos (mismo largo; si hay dos, el del mismo lado).
+    faltan, sobran = list(esperados), list(dibujados)
+    for lado, ml in esperados:
+        iguales = [p for p in sobran if abs(float(p[1].get("ml") or 0) - ml) <= 0.015]
+        if iguales:
+            sobran.remove(next((p for p in iguales if p[1].get("lado") == lado), iguales[0]))
+            faltan.remove((lado, ml))
+    total_ok = abs(sum(float(z.get("ml") or 0) for _, z in dibujados) - sum(ml for _, ml in esperados)) <= 0.015
+    if (faltan or sobran) and (rectangulo or not faltan):
+        # Lo que el renglón dice se pone; lo que no dice, no. No se toca si el sobrante tiene otro alto (puede ser de
+        # otro renglón), si lo puso el operador o si hay alzada (su zócalo puede salir de una resta).
+        if any(z.get("origen") not in (None, "IA_PLANO")
+               or not (z.get("alto_por_defecto") or abs(float(z.get("alto_m") or 0) - alto) <= 0.005)
+               for _, z in sobran) or any(z.get("tipo") == "alzada" for t in tramos for z in t.get("zocalos") or []):
             return aviso
-        faltan = list(esperados)
-        for d in dibujados:
-            par = next((e for e in faltan if abs(e[1] - d) <= 0.015), None)
-            if par is None:
-                return aviso
-            faltan.remove(par)
-        alto = int(m["cm"]) / 100
-        t = tramos[0]
-        qty = int(t.get("quantity") or 1)
-        t.setdefault("zocalos", []).extend(
-            {"tipo": "zocalo", "lado": lado, "ml": round(ml, 2), "alto_m": alto, "m2": round(ml * alto * qty, 2),
-             "quantity": qty, "status": "CONFIRMADO", "opus_ml": None, "sonnet_ml": None} for lado, ml in faltan)
+        for t, z in sobran:
+            t["zocalos"] = [x for x in t["zocalos"] if x is not z]
+        _quitar_notas(sectores, sobran)
+        if faltan:  # solo en una pieza rectangular: se sabe en qué pieza va
+            t = tramos[0]
+            qty = int(t.get("quantity") or 1)
+            t.setdefault("zocalos", []).extend(
+                {"tipo": "zocalo", "lado": lado, "ml": round(ml, 2), "alto_m": alto, "m2": round(ml * alto * qty, 2),
+                 "quantity": qty, "status": "CONFIRMADO", "opus_ml": None, "sonnet_ml": None} for lado, ml in faltan)
+    elif not total_ok:
+        return aviso
     _confirmar_escritos(tramos, [num(m["f"])] + [num(m["l"])] * n_lat, int(m["cm"]) / 100)
     for s in sectores:
         s["zocalos_del_plano"] = True
     return None
+
+
+def _quitar_notas(sectores: list, sacados: list) -> None:
+    """El aviso suelto del lector sobre un zócalo que se sacó tampoco va."""
+    for t, z in sacados:
+        nota = (f"{t.get('descripcion')}: {z.get('tipo')} {float(z.get('ml') or 0):.2f} × "
+                f"{float(z.get('alto_m') or 0):.2f} m leído del plano")
+        for s in sectores:
+            avisos = s.get("ambiguedades") or []
+            donde = next((i for i, a in enumerate(avisos) if (a.get("texto") if isinstance(a, dict) else a) == nota), None)
+            if donde is not None:
+                del avisos[donde]  # uno solo: si queda otro igual, es de la fila que se dejó
 
 
 def _confirmar_escritos(tramos: list[dict], escritos: list, alto: float) -> None:
