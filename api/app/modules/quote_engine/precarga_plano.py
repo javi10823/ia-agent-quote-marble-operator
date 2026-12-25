@@ -186,9 +186,34 @@ def _completar_zocalos(bd: dict, sector_ids: list, m: re.Match) -> str | None:
         t.setdefault("zocalos", []).extend(
             {"tipo": "zocalo", "lado": lado, "ml": round(ml, 2), "alto_m": alto, "m2": round(ml * alto * qty, 2),
              "quantity": qty, "status": "CONFIRMADO", "opus_ml": None, "sonnet_ml": None} for lado, ml in faltan)
+    _confirmar_escritos(tramos, [num(m["f"])] + [num(m["l"])] * n_lat, int(m["cm"]) / 100)
     for s in sectores:
         s["zocalos_del_plano"] = True
     return None
+
+
+def _confirmar_escritos(tramos: list[dict], escritos: list, alto: float) -> None:
+    """Un zócalo leído cuyo largo (entre paréntesis) y alto dice el renglón del plano no queda «por confirmar».
+
+    Ante la duda no se toca: más piezas de un largo que lados escritos con ese largo, o un tramo con alzada (su zócalo
+    puede salir de una resta)."""
+    escritos = [e for e in escritos if e]
+    dibujados = [(t, z) for t in tramos for z in t.get("zocalos") or [] if z.get("tipo") != "alzada"]
+
+    def _igual(a, b) -> bool:
+        return abs(float(a or 0) - b) <= 0.015
+
+    for t, z in dibujados:
+        # El alto se compara justo (0,5 cm): 6 cm no confirma un renglón que dice 7.
+        if z.get("status") != "UNANCHORED" or abs(float(z.get("alto_m") or 0) - alto) > 0.005:
+            continue
+        if any(x.get("tipo") == "alzada" for x in t["zocalos"]):
+            continue
+        lados = sum(_igual(z.get("ml"), e) for e in escritos)
+        if lados and sum(_igual(x.get("ml"), float(z["ml"])) for _, x in dibujados) <= lados:
+            z["status"] = "CONFIRMADO"
+            z.pop("unanchored_reason", None)
+            z.pop("alto_por_defecto", None)
 
 
 def _dibujados(bd: dict, sector_ids: list) -> set[int]:
