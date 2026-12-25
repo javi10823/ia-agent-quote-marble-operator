@@ -713,6 +713,21 @@ async def _run_dual_read(
         except Exception as _e_pq:
             logging.warning(f"[dual-read] pending_questions detection failed (non-fatal): {_e_pq}")
 
+        # Las patas de la isla escritas en el plano o en el pedido se cargan solas.
+        try:
+            from app.modules.quote_engine.despiece_summary import cargar_patas_escritas
+            _q_patas = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+            _dichos_patas = [
+                m["content"] if isinstance(m.get("content"), str) else
+                " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
+                for m in (_q_patas.messages if _q_patas else None) or [] if m.get("role") == "user"
+            ]
+            cargar_patas_escritas(
+                _dual_result, [t for t in [*_dichos_patas, user_message] if t and not t.startswith("[")]
+            )
+        except Exception:  # noqa: BLE001 — sin carga se pregunta, como antes
+            logging.exception(f"[patas-escritas] {quote_id}")
+
         # Save crop for Opus retry
         try:
             from app.core.static import OUTPUT_DIR as _OUT
@@ -2661,23 +2676,15 @@ class AgentService:
                 try:
                     if _is_text_dispiece:
                         raise _PR402SkipMerges()
-                    from app.modules.quote_engine.dual_reader import (
-                        build_derived_isla_pieces,
-                        merge_derived_pieces_into_dual_read,
-                        merge_alzada_tramos_into_dual_read,
-                    )
-                    _ctx_derived, _ctx_derived_warn = build_derived_isla_pieces(
-                        operator_answers=_answers,
-                        verified_measurements=_saved_dual,
-                    )
+                    from app.modules.quote_engine.despiece_summary import _materializar_patas
+                    from app.modules.quote_engine.dual_reader import merge_alzada_tramos_into_dual_read
+                    # Sin respuesta de patas (ni acá ni antes) las del despiece quedan como están.
+                    _ctx_derived = _materializar_patas(_saved_dual, _answers)
                     log_build_derived_isla_pieces(
                         quote_id,
                         flow="context-confirmed",
                         pieces=_ctx_derived,
-                        warnings=_ctx_derived_warn,
-                    )
-                    _saved_dual = merge_derived_pieces_into_dual_read(
-                        _saved_dual, _ctx_derived,
+                        warnings=[],
                     )
                     # PR #388 — materializar alzada como tramo por sector
                     # (1 tramo: "Alzada cocina" largo=perímetro × alto).
@@ -2852,7 +2859,6 @@ class AgentService:
                 from app.modules.quote_engine.dual_reader import (
                     build_verified_context,
                     build_commercial_attrs,
-                    build_derived_isla_pieces,
                 )
                 # PR #374 — Juntar atributos comerciales con precedencia
                 # explícita (operator_answer > brief > dual_read > default)
@@ -2914,10 +2920,7 @@ class AgentService:
                 # de verdad; si el operador editó item derivado (ej: alto
                 # de pata), ese cambio se pierde — debe editar la answer
                 # vía reopen-context.
-                from app.modules.quote_engine.dual_reader import (
-                    merge_derived_pieces_into_dual_read,
-                    merge_alzada_tramos_into_dual_read,
-                )
+                from app.modules.quote_engine.dual_reader import merge_alzada_tramos_into_dual_read
                 if _op_answers_ctx:
                     try:
                         _dr_before_re = json.loads(json.dumps(_confirmed_json, default=str))
@@ -2949,23 +2952,18 @@ class AgentService:
                     f"alzada active={_alzada_active_final} alto_m={_alzada_alto_final}"
                 )
 
-                # Materializar patas de isla con el largo actual de la isla
-                # y las answers finales (replace por `_derived_kind="isla_pata"`).
-                # Llamamos siempre — incluso con _derived_pieces=[] el merge
-                # limpia las patas viejas si el operador cambió a "no patas".
-                _derived_pieces, _derived_warnings = build_derived_isla_pieces(
-                    operator_answers=_op_answers,
-                    verified_measurements=_confirmed_json,
-                )
-                log_build_derived_isla_pieces(
-                    quote_id,
-                    flow="dual-read-confirmed",
-                    pieces=_derived_pieces,
-                    warnings=_derived_warnings,
-                )
-                _confirmed_json = merge_derived_pieces_into_dual_read(
-                    _confirmed_json, _derived_pieces,
-                )
+                # Materializar patas de isla con el largo actual de la isla y las
+                # answers finales (replace por `_derived_kind="isla_pata"`). Solo si
+                # alguna habla de patas («no» las borra); si no, las del despiece
+                # —cargadas solas, contestadas ahí o editadas— quedan como están.
+                if any(a.get("id") == "isla_patas" for a in _op_answers):
+                    from app.modules.quote_engine.despiece_summary import _materializar_patas
+                    log_build_derived_isla_pieces(
+                        quote_id,
+                        flow="dual-read-confirmed",
+                        pieces=_materializar_patas(_confirmed_json, _op_answers),
+                        warnings=[],
+                    )
                 # PR #386 — NO pasar `derived_pieces` a build_verified_context.
                 # Las patas ya están como tramos del sector isla y se renderizan
                 # naturalmente bajo `SECTOR: ISLA` en el verified_context text.

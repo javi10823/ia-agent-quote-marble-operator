@@ -93,10 +93,10 @@ def test_las_11_preguntas_quedan_en_2_y_el_resto_se_asume():
            "zocalos", "alzada", "frentin", "regrueso", "colocacion"]
     ctx = {"material": "Silestone", "localidad": "Rosario", "anafe": True}
     r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=[_op(i) for i in ids]), ctx)
-    assert [q["id"] for q in r["questions"]] == ["isla_profundidad", "isla_patas"]
+    assert [q["id"] for q in r["questions"]] == ["isla_profundidad"]  # patas que nadie nombró no se preguntan
     assert "sin frentín" in r["assumed"] and "sin alzada" in r["assumed"]
     assert not any("colocación" in a for a in r["assumed"])  # colocación es del Paso 2
-    assert r["status"]["pendientes"] == 2
+    assert r["status"]["pendientes"] == 1
 
 
 def test_las_preguntas_de_contexto_nunca_se_hacen_en_el_despiece():
@@ -114,7 +114,7 @@ def test_isla_presence_es_del_plano_y_se_pregunta():
 
 def test_tope_de_preguntas_y_oculto(monkeypatch):
     monkeypatch.setattr(ds.company_config, "get", lambda path, default=None: 2 if path == "despiece_summary.max_preguntas" else default)
-    qs = [_op("isla_profundidad"), _op("isla_patas"), _op("otra_cosa")]
+    qs = [_op("isla_profundidad"), {**_op("isla_patas"), "nombrada": True}, _op("otra_cosa")]
     r = ds.build_despiece_summary(_dr([_tramo()], pending_questions=qs))
     assert len(r["questions"]) == 2 and r["questions_hidden"] == 1
 

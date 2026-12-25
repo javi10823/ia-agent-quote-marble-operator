@@ -1235,6 +1235,18 @@ def build_derived_isla_pieces(
         if largo_isla:
             break
 
+    # Sin respuesta de profundidad (no se pregunta si el plano la trae): la de la mesada de la isla.
+    if prof is None:
+        for sector in (verified_measurements or {}).get("sectores", []) or []:
+            if (sector.get("tipo") or "").lower() != "isla":
+                continue
+            for tramo in sector.get("tramos", []) or []:
+                ancho = tramo.get("ancho_m")
+                if isinstance(ancho, dict):
+                    ancho = None if ancho.get("status") in ("UNANCHORED", "DUDOSO") else ancho.get("valor")
+                if prof is None and not tramo.get("_derived") and isinstance(ancho, (int, float)) and ancho > 0:
+                    prof = float(ancho)
+
     missing: list[str] = []
     if alto is None:
         missing.append("isla_patas_alto")

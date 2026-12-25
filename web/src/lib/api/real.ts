@@ -1157,6 +1157,7 @@ export async function answerPendingQuestions(
     const friendly: Record<string, string> = {
       pregunta_no_encontrada: "Esa pregunta ya no está pendiente: recargá el despiece.",
       respuesta_invalida: "Esa respuesta no es una de las opciones.",
+      patas_sin_piezas: "No se pudieron armar las patas: revisá las medidas de la isla o agregalas a mano.",
       despiece_pendiente: "El despiece todavía no está listo.",
     };
     throw new ApiError(
