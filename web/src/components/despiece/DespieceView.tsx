@@ -107,6 +107,7 @@ export function DespieceView({ quoteId }: Props) {
     alertas,
     refreshAlertas,
     summary,
+    summaryCheck,
     answerQuestions,
   } = useDespiece(quoteId);
 
@@ -504,7 +505,8 @@ export function DespieceView({ quoteId }: Props) {
   const faltantesContexto = summary?.contexto_incompleto ?? [];
   const contextoIncompleto = faltantesContexto.length > 0;
   const canConfirm =
-    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming && !contextoIncompleto;
+    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming && !contextoIncompleto &&
+    summaryCheck !== "loading" && summaryCheck !== "failed";
 
   async function completarContexto() {
     setReopeningContext(true);
@@ -706,6 +708,25 @@ export function DespieceView({ quoteId }: Props) {
             onPick={(code) => void submitReason(code)}
             onDismiss={() => setPendingReason(null)}
           />
+        )}
+
+        {summaryCheck === "loading" && (
+          <div className="despiece-warning" role="status">
+            Revisando si faltan datos del Paso 2…
+          </div>
+        )}
+        {summaryCheck === "failed" && (
+          <div className="despiece-warning" role="alert" data-testid="resumen-fallido">
+            No pude revisar si faltan datos del Paso 2, así que todavía no se puede confirmar.{" "}
+            <button
+              type="button"
+              className="btn ghost"
+              data-testid="resumen-reintentar"
+              onClick={() => void refreshAlertas()}
+            >
+              Reintentar
+            </button>
+          </div>
         )}
 
         {contextoIncompleto && (

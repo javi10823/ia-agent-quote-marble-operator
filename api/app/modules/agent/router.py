@@ -1197,7 +1197,21 @@ def _resumen_despiece(dual_read, quote, breakdown) -> dict:
     return resumen
 
 
-async def _mutate_card(quote_id: str, db: AsyncSession, fn, carga: bool = False):
+def _sector_a_mano(ambiente: str | None, quote) -> dict:
+    """El ambiente del despiece cargado a mano: el que pide la pieza, el del presupuesto o cocina."""
+    from app.modules.quote_engine.pedido import ambiente_de
+
+    del_quote = ambiente_de(quote) or {}
+    clave = ambiente or del_quote.get("clave") or "cocina"
+    sector = {"id": clave, "tipo": clave, "tramos": []}
+    if clave == del_quote.get("clave") and del_quote.get("etiqueta"):
+        sector["etiqueta"] = del_quote["etiqueta"]
+    return sector
+
+
+async def _mutate_card(
+    quote_id: str, db: AsyncSession, fn, carga: bool = False, ambiente: str | None = None,
+):
     """Aplica `fn(dr)` al despiece por código. Si el presupuesto ya estaba calculado, el cambio
     descarta ese cálculo (vuelve al paso 1), igual que cuando se editaba por el chat."""
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
@@ -1209,7 +1223,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn, carga: bool = False)
     dr = bd.get("dual_read_result")
     if not dr and carga and bd.get("lectura_fallida"):
         # Nada pudo leer el plano: la primera pieza cargada a mano arma el despiece.
-        dr = {"source": "MANUAL", "sectores": [{"id": "cocina", "tipo": "cocina", "tramos": []}]}
+        dr = {"source": "MANUAL", "sectores": [_sector_a_mano(ambiente, quote)]}
     if not dr:
         raise HTTPException(status_code=409, detail="despiece_pendiente")
     dr = copy.deepcopy(dr)
@@ -1282,7 +1296,7 @@ async def add_piece_endpoint(quote_id: str, body: PieceAddRequest, db: AsyncSess
     """Agrega una pieza al despiece (mesada, zócalo, alzada o faldón) por código."""
     from app.modules.quote_engine.piece_edit import add_piece
 
-    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()), carga=True)
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()), carga=True, ambiente=body.ambiente)
     return resp
 
 

@@ -420,3 +420,19 @@ async def test_cargar_las_piezas_por_texto_quita_el_aviso(client, db_session, mo
         pass
     data = await _despiece(client, qid)
     assert data["pieces"] and NO_LEIDO not in data["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bd,pedido,esperado", [
+    ({"ambiente": {"clave": "bano", "etiqueta": "Baño"}}, None, "bano"),
+    ({}, "lavadero", "lavadero"),
+    ({}, None, "cocina"),
+])
+async def test_la_pieza_a_mano_va_al_ambiente_que_corresponde(client, db_session, bd, pedido, esperado):
+    qid = await _sin_lectura(db_session, **bd)
+    r = await client.post(f"/api/quotes/{qid}/pieces", json={
+        "type": "encimera", "width_mm": 1000, "depth_mm": 600, "ambiente": pedido})
+    assert r.status_code == 200, r.text
+    q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
+    await db_session.refresh(q)
+    assert [s["id"] for s in q.quote_breakdown["dual_read_result"]["sectores"]] == [esperado]

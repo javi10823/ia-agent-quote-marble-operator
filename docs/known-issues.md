@@ -466,3 +466,4 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 
 ## Lectura de planos: respaldo cuando fallan las regiones
 - Con `multi_crop` activo, un plano donde fallan todas las regiones ahora corre además el lector viejo de dos modelos (llamadas pagas extra, solo en el camino de falla).
+- El despiece armado a mano tras una lectura fallida usa el ambiente que pida la pieza o el del presupuesto; si ninguno lo dice (hoy la pantalla no lo manda), queda en cocina.
