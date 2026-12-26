@@ -986,7 +986,10 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
     details = []
     seen = {}
     for d in raw_details:
-        key = f'{d["largo"]:.4f}_{d["dim2"]:.4f}_{d["description"]}'
+        # El m² de planilla es parte de la identidad: el grupo guarda el m² de una sola fila,
+        # y juntar filas con m² distinto hace que al recotizar se cobre ese para todas.
+        planilla = d["m2_exacto"] if d["override"] else ""
+        key = f'{d["largo"]:.4f}_{d["dim2"]:.4f}_{d["description"]}_{d["override"]}_{planilla}'
         if key in seen:
             # Duplicate description+dims: sum quantities (handles either
             # "repeated rows" style or mixed-style input defensively).

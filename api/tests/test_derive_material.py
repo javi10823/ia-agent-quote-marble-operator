@@ -1,7 +1,7 @@
 """Tests for POST /quotes/{id}/derive-material — create new quote with different material."""
 
 import pytest
-from app.modules.quote_engine.calculator import calculate_quote
+from app.modules.quote_engine.calculator import calculate_m2, calculate_quote
 
 
 def _make_original_breakdown():
@@ -437,3 +437,20 @@ class TestDeriveFlujoOperadorConservaPileta:
         assert nbd["total_ars"] == bd["total_ars"]
         assert nbd["total_usd"] == bd["total_usd"]
         assert [p["quantity"] for p in nbd["piece_details"]] == [p["quantity"] for p in bd["piece_details"]]
+
+    def test_filas_iguales_con_m2_distinto_no_se_juntan(self):
+        """Mismo nombre y medidas pero distinto m² de planilla: cada una conserva el suyo."""
+        base = {"description": "Mesada", "largo": 1.00, "prof": 0.60}
+        for filas, total in (
+            ([{**base, "m2_override": 1.4}, base], 2.0),
+            ([{**base, "m2_override": 0.9}, {**base, "m2_override": 1.4}], 2.3),
+            ([base, {**base, "m2_override": 1.4}], 2.0),
+        ):
+            m2, detalle = calculate_m2(filas)
+            assert m2 == total
+            rearmadas = [
+                {"description": d["description"], "largo": d["largo"], "prof": d["dim2"], "quantity": d["quantity"],
+                 **({"m2_override": d["m2_exacto"]} if d["override"] else {})}
+                for d in detalle
+            ]
+            assert calculate_m2(rearmadas)[0] == total
