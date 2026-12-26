@@ -43,6 +43,7 @@ function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; qu
   const [error, setError] = useState<string | null>(null);
   const detectado = medidaTexto(a.valor);
   const maximo = medidaTexto(a.max);
+  const cobrado = a.codigo === "COBRADO_DISTINTO";
   const confirmar = async () => {
     if (enviando || !a.clave) return;
     setEnviando(true);
@@ -67,7 +68,7 @@ function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; qu
       data-severidad="confirmar"
       style={{ borderColor: "var(--danger, #c0392b)", borderWidth: 1, borderStyle: "solid" }}
     >
-      <strong>Medida fuera de lo habitual</strong>
+      <strong>{cobrado ? "Se cobra distinto del despiece confirmado" : "Medida fuera de lo habitual"}</strong>
       <div>{a.texto}</div>
       {(detectado || maximo) && (
         <div data-testid="vigia-detalle" style={{ fontSize: 13 }}>
@@ -90,7 +91,7 @@ function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; qu
           disabled={enviando || !a.clave}
           onClick={() => void confirmar()}
         >
-          {enviando ? "Confirmando…" : detectado ? `Confirmar ${detectado}` : "Confirmar medida"}
+          {enviando ? "Confirmando…" : detectado ? `Confirmar ${detectado}` : cobrado ? "Confirmar y cobrar así" : "Confirmar medida"}
         </button>
       </div>
       <div aria-live="polite" data-testid="vigia-confirmar-error" style={{ fontSize: 13, minHeight: error ? undefined : 0 }}>

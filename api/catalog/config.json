@@ -904,7 +904,8 @@
       "LARGO_PIEZA": "confirmar",
       "PROFUNDIDAD": "info",
       "PLACA": "confirmar",
-      "PRECIO_CATALOGO": "info"
+      "PRECIO_CATALOGO": "info",
+      "COBRADO_DISTINTO": "confirmar"
     },
     "ambientes": {
       "cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5},

@@ -7358,7 +7358,7 @@ class AgentService:
                 _gate_q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
                 from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-                _gate_errores = errores_que_bloquean_emision(dict(_gate_q.quote_breakdown or {})) if _gate_q is not None else []
+                _gate_errores = errores_que_bloquean_emision(dict(_gate_q.quote_breakdown or {}), enviado=_gate_q.status == QuoteStatus.SENT) if _gate_q is not None else []
                 if _gate_errores:
                     return {
                         "ok": False,

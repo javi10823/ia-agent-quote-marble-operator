@@ -209,7 +209,7 @@ def vigia_activo() -> bool:
     return v if isinstance(v, bool) else True
 
 
-_VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar"}   # el resto: informativa
+_VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar", "COBRADO_DISTINTO": "confirmar"}   # el resto: informativa
 
 
 def vigia_severidad(codigo: str) -> str:
