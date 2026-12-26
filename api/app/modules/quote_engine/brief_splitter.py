@@ -15,6 +15,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -723,11 +724,11 @@ async def _call_llm(numbered: str) -> object:  # pragma: no cover - red
 
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     resp = await client.messages.create(
-        model=settings.ANTHROPIC_MODEL, max_tokens=2000, temperature=0,
+        **params_de_llamada(settings.ANTHROPIC_MODEL, 2000),
         system=SPLIT_SYSTEM, messages=[{"role": "user", "content": numbered}],
     )
     await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(resp, "usage", None), "brief")
-    text = resp.content[0].text.strip()
+    text = texto_de(resp).strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else text[3:]
         text = text[:-3] if text.endswith("```") else text

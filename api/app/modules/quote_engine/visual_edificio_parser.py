@@ -27,6 +27,7 @@ from .edificio_parser import (
     NormalizedEdificioData,
 )
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
@@ -159,16 +160,9 @@ def _build_extraction_request(page_image: bytes) -> dict:
 
     Separated so asyncio.to_thread can call client.messages.create with these args.
     """
-    from app.modules.quote_engine.scanned_plan_pieces import params_de_modelo
-
-    # Los modelos 4.x aceptan temperature=0 (pipeline determinístico, lección #57); los 5.x la rechazan y
-    # piensan antes de responder: necesitan más margen de max_tokens.
-    base = params_de_modelo(extraction_model())
-    params = (
-        {"model": base["model"], "max_tokens": MAX_TOKENS_PER_PAGE, "temperature": 0}
-        if "temperature" in base
-        else {"model": base["model"], "max_tokens": base["max_tokens"]}
-    )
+    # Los modelos hasta 4.6 aceptan temperature=0 (pipeline determinístico, lección #57); los posteriores
+    # la rechazan y razonan antes de responder: necesitan más margen de max_tokens.
+    params = params_de_llamada(extraction_model(), MAX_TOKENS_PER_PAGE)
     return {
         **params,
         "system": EXTRACTION_SYSTEM_PROMPT,
@@ -219,7 +213,7 @@ async def _extract_single_page(
                 )
 
                 await registrar_uso(None, request_kwargs.get("model"), getattr(response, "usage", None), "edificio")
-                raw_text = response.content[0].text.strip()
+                raw_text = texto_de(response).strip()
                 # Strip markdown fences if present
                 if raw_text.startswith("```"):
                     raw_text = re.sub(r"^```(?:json)?\s*", "", raw_text)

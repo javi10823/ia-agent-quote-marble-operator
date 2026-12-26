@@ -14,6 +14,7 @@ import json
 import logging
 import re
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
@@ -643,11 +644,9 @@ def parse_json_object(text: str) -> dict:
 
 
 def params_de_modelo(model: str) -> dict:
-    """Los modelos 4.x aceptan temperature=0. Los 5.x la rechazan (400) y piensan antes
-    de responder: necesitan margen de max_tokens o el pensamiento se come el JSON."""
-    if re.search(r"-4-\d", model) or re.search(r"-3-", model):
-        return {"model": model, "max_tokens": 2000, "temperature": 0}
-    return {"model": model, "max_tokens": 16000}
+    """Los modelos hasta 4.6 aceptan temperature=0. Los posteriores la rechazan (400) y piensan
+    antes de responder: necesitan margen de max_tokens o el pensamiento se come el JSON."""
+    return params_de_llamada(model, 2000)
 
 
 async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[float],
@@ -687,7 +686,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             timeout=TIMEOUT_SECONDS,
         )
         await registrar_uso(None, model or settings.PLANOS_MODEL, getattr(response, "usage", None), "lectura_plano")
-        text = "".join(b.text or "" for b in response.content if b.type == "text").strip()
+        text = texto_de(response).strip()
         data = parse_json_object(text)
         if debug is not None:
             debug["respuesta"] = data

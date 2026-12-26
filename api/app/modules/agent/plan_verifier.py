@@ -12,6 +12,7 @@ from pathlib import Path
 
 import anthropic
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.core.config import settings
 
 from app.modules.usage.registro import registrar_uso
@@ -19,7 +20,7 @@ from app.modules.usage.registro import registrar_uso
 logger = logging.getLogger(__name__)
 
 # Opus model for verification — more accurate at reading handwritten plans
-VERIFIER_MODEL = "claude-opus-4-6"
+VERIFIER_MODEL = settings.OPUS_MODEL
 
 VERIFY_SYSTEM = """Sos un verificador de lectura de planos para una marmolería.
 
@@ -106,8 +107,7 @@ async def verify_plan_reading(
         # Step 1: Opus reads the plan independently
         logger.info(f"[plan-verifier] Step 1: Opus reading plan {plan_filename}")
         read_response = await client.messages.create(
-            model=VERIFIER_MODEL,
-            max_tokens=2000,
+            **params_de_llamada(VERIFIER_MODEL, 2000, temperatura_cero=False),
             system=VERIFY_SYSTEM,
             messages=[{
                 "role": "user",
@@ -116,11 +116,7 @@ async def verify_plan_reading(
         )
 
         await registrar_uso(None, VERIFIER_MODEL, getattr(read_response, "usage", None), "verificacion")
-        opus_reading = ""
-        for block in read_response.content:
-            if hasattr(block, "text"):
-                opus_reading = block.text
-                break
+        opus_reading = texto_de(read_response)
 
         if not opus_reading:
             logger.warning("[plan-verifier] Opus returned empty reading")
@@ -131,8 +127,7 @@ async def verify_plan_reading(
         # Step 2: Compare Opus reading vs Valentina's measurements
         logger.info("[plan-verifier] Step 2: Comparing readings")
         compare_response = await client.messages.create(
-            model=VERIFIER_MODEL,
-            max_tokens=2000,
+            **params_de_llamada(VERIFIER_MODEL, 2000, temperatura_cero=False),
             system=COMPARE_SYSTEM,
             messages=[{
                 "role": "user",
@@ -141,11 +136,7 @@ async def verify_plan_reading(
         )
 
         await registrar_uso(None, VERIFIER_MODEL, getattr(compare_response, "usage", None), "verificacion")
-        compare_text = ""
-        for block in compare_response.content:
-            if hasattr(block, "text"):
-                compare_text = block.text
-                break
+        compare_text = texto_de(compare_response)
 
         if not compare_text:
             logger.warning("[plan-verifier] Opus returned empty comparison")
