@@ -472,7 +472,17 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 - El loop principal del agente no sube `max_tokens` para modelos que siempre razonan: con uno puesto en `OPUS_MODEL`, una respuesta podría cortarse.
 - `bench_planos.py`: el tope reserva un intento por llamada; los reintentos automáticos del SDK no se cuentan.
 
-## Recotizar con otro material: opciones que todavía se pierden (revisión del PR 848, ya pasaba antes)
-- `edificio_otros_m2` (se pierde el descuento de edificio), `flete_qty` (vuelve al valor por defecto), `pulido_ml` (desaparece el pulido) y `buna` / `faldon_recto`.
-- Un descuento automático se copia como si fuera explícito (8 % en pesos pasa a un material en dólares que da 5 %).
+## Recotizar con otro material: lo que todavía se puede perder
+Los presupuestos calculados desde ahora guardan lo pedido (descuento, m² de la obra, fletes, pulido, buña, faldón recto, modelos de pileta). En los anteriores se lee de la MO y de `edificio_total_m2`; esto no se puede recuperar:
+- Descuento que coincide con el automático (arquitecta / cantidad): no se sabe si fue a mano. Se copia y, si cambia la moneda, se avisa.
+- Varios modelos de pileta donde alguno no estaba en el catálogo: se toma el primero para todas.
+- Colocación, anafe o flete sacados por chat (`patch_quote_mo`) antes de este cambio: vuelven a cobrarse.
+
+Pendiente, también en presupuestos nuevos:
+- `quote.pieces` (web) manda sobre el cálculo: si el chat recalculó con otras piezas, se derivan las viejas.
+- `patch_quote_mo`: sacar pileta o regrueso no cambia la opción guardada (de ella dependen el producto y los m²), así que un recálculo los vuelve a cobrar; lo mismo el «Pulido de cantos» automático de zona.
+- Recálculo por chat: buña, corte 45 o frentín sacados pueden volver (los decide el modelo, las notas del plano o las piezas de faldón). Un flete sacado, con «sin flete» en la conversación, vuelve solo si el mensaje dice cuántos fletes («2 fletes») o «agregar flete».
+- Recálculo por chat: las tomas, la colocación, el anafe y el pulido sacados pueden volver si el modelo los repite (igual que antes de este cambio).
+- Cantidad de fletes por chat: «3 en vez de 5 fletes» toma 5, y «un flete más» deja la cantidad anterior.
+- Recálculo por chat: las tomas no se arrastran (`tomas_qty` no se guarda en el desglose).
 - La tarjeta de despiece armada desde piezas de la web ignora `m2_override` (sin comprobar en la confirmación).

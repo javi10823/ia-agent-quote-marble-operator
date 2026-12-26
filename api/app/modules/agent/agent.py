@@ -7641,10 +7641,13 @@ class AgentService:
                         "agregar flete", "volver a agregar flete", "con flete",
                         "volver flete", "re agregar flete", "poner flete",
                     ])
+                    from app.modules.quote_engine.flete_authority import fletes_del_mensaje, pide_fletes
+                    _fletes = fletes_del_mensaje(current_user_message)
                     if (
                         "skip_flete" not in inputs
                         and ebd.get("skip_flete")
                         and not _re_add_flete
+                        and not pide_fletes(current_user_message)
                     ):
                         inputs["skip_flete"] = True
                         logging.info(f"Auto-preserved skip_flete=True from breakdown for {save_to_qid}")
@@ -7655,9 +7658,12 @@ class AgentService:
                     ):
                         inputs["mo_discount_pct"] = ebd["mo_discount_pct"]
                         logging.info(f"Auto-preserved mo_discount_pct={ebd['mo_discount_pct']} from breakdown for {save_to_qid}")
+                    # La cantidad que dice ESTE mensaje manda; recién después la guardada.
                     if not inputs.get("flete_qty") and ebd.get("flete_qty"):
-                        inputs["flete_qty"] = ebd["flete_qty"]
-                        logging.info(f"Auto-preserved flete_qty={ebd['flete_qty']} from breakdown for {save_to_qid}")
+                        inputs["flete_qty"] = _fletes or ebd["flete_qty"]
+                        logging.info(f"Auto-set flete_qty={inputs['flete_qty']} (mensaje/desglose) for {save_to_qid}")
+                    if inputs.get("pulido") and not inputs.get("pulido_ml") and "pulido" not in msg_lower:
+                        inputs["pulido_ml"] = ebd.get("pulido_ml") or 0
                     if not inputs.get("tomas_qty") and ebd.get("tomas_qty"):
                         inputs["tomas_qty"] = ebd["tomas_qty"]
                         logging.info(f"Auto-preserved tomas_qty={ebd['tomas_qty']} from breakdown for {save_to_qid}")
@@ -8170,74 +8176,11 @@ class AgentService:
                                     if isinstance(_b, dict) and _b.get("type") == "text":
                                         _all_op_text += " " + _b.get("text", "")
                 _all_op_text += " " + (current_user_message or "")
-                import re as _re_flete
-                _flete_patterns = [
-                    r'flete[s]?\s*[×x]\s*(\d+)',         # "flete × 5", "fletes x 5"
-                    r'[×x]\s*(\d+)\s*flete',              # "× 5 fletes", "x5 fletes"
-                    r'(\d+)\s*flete[s]?\b',               # "5 fletes"
-                    r'(\d+)\s*viaje[s]?\b',               # "5 viajes"
-                    # Digit near "flete" within a short window (handles
-                    # "Flete + toma de medidas × 1 UNO SOLO" — operator writes
-                    # the count far from the literal word "flete").
-                    r'\bflete[s]?\b[^\n.]{0,80}?[×x]\s*(\d+)\b',
-                    r'[×x]\s*(\d+)[^\n.]{0,40}?\bflete[s]?\b',
-                ]
-                for _pat in _flete_patterns:
-                    _m_flete = _re_flete.search(_pat, _all_op_text, _re_flete.IGNORECASE)
-                    if _m_flete:
-                        try:
-                            _fqty = int(_m_flete.group(1))
-                            if 1 <= _fqty <= 50:
-                                inputs["flete_qty"] = _fqty
-                                logging.info(
-                                    f"Auto-set flete_qty={_fqty} from operator message for {save_to_qid} "
-                                    f"(pattern='{_pat}', match='{_m_flete.group(0)}')"
-                                )
-                                break
-                        except ValueError:
-                            continue
-
-                # ── Word-number fallback for flete ──────────────────────────
-                # "un flete", "dos fletes", "tres viajes", etc. — plus the
-                # emphatic "uno solo" / "un solo" qualifier that operators
-                # use to underline there's a SINGLE trip.
-                if not inputs.get("flete_qty"):
-                    _word_nums = {
-                        "un": 1, "uno": 1, "una": 1,
-                        "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
-                        "seis": 6, "siete": 7, "ocho": 8,
-                        "nueve": 9, "diez": 10,
-                    }
-                    for _word, _num in _word_nums.items():
-                        if _re_flete.search(
-                            rf'\b{_word}\s+flete[s]?\b',
-                            _all_op_text, _re_flete.IGNORECASE,
-                        ) or _re_flete.search(
-                            rf'\b{_word}\s+viaje[s]?\b',
-                            _all_op_text, _re_flete.IGNORECASE,
-                        ):
-                            inputs["flete_qty"] = _num
-                            logging.info(
-                                f"Auto-set flete_qty={_num} from word-number "
-                                f"'{_word}' near flete/viaje for {save_to_qid}"
-                            )
-                            break
-
-                # "× N UNO SOLO" / "× N UN SOLO" — the emphatic qualifier pins
-                # to qty=1 regardless of what N is (operator wants to force
-                # a single trip; the '1' is just restating it).
-                if not inputs.get("flete_qty"):
-                    if _re_flete.search(
-                        r'\b(?:uno?|un)\s+sol[oa]\b',
-                        _all_op_text, _re_flete.IGNORECASE,
-                    ) and _re_flete.search(
-                        r'\bflete[s]?\b', _all_op_text, _re_flete.IGNORECASE,
-                    ):
-                        inputs["flete_qty"] = 1
-                        logging.info(
-                            f"Auto-set flete_qty=1 from 'uno solo' emphasis "
-                            f"near flete for {save_to_qid}"
-                        )
+                from app.modules.quote_engine.flete_authority import fletes_en_texto
+                _fqty = fletes_en_texto(_all_op_text)
+                if _fqty:
+                    inputs["flete_qty"] = _fqty
+                    logging.info(f"Auto-set flete_qty={_fqty} from operator message for {save_to_qid}")
 
             # ── Discount override: "Descuento N% sobre material" ─────────
             # Parse explicit material discounts from the operator brief.
@@ -8288,6 +8231,17 @@ class AgentService:
                         f"[discount-authority] {save_to_qid}: rechazados="
                         f"{_disc_decision.rejected} removed={_disc_decision.removed}"
                     )
+
+            # El modelo repite el descuento que pusieron las reglas: no es un pedido del operador.
+            from app.modules.agent.discount_authority import stated_percentages
+            from app.modules.quote_engine.recalc_options import descuento_automatico
+            _pbd = (_prior_quote.quote_breakdown if _prior_quote else None) or {}
+            if (
+                descuento_automatico(_pbd) and inputs.get("discount_pct") == _pbd["discount_pct"]
+                and float(_pbd["discount_pct"]) not in stated_percentages(
+                    _operator_text(conversation_history, current_user_message))
+            ):
+                inputs.pop("discount_pct")
 
             # ── Autoridad de is_edificio: lo decide el operador, no el LLM ──
             from app.modules.agent.edificio_authority import authorize_is_edificio
@@ -8951,7 +8905,8 @@ class AgentService:
                 except Exception as e:
                     logging.warning(f"Could not save breakdown for {save_to_qid}: {e}")
             calc_result["quote_id"] = save_to_qid
-            return calc_result
+            from app.modules.quote_engine.recalc_options import CLAVES_DEL_PEDIDO
+            return {k: v for k, v in calc_result.items() if k not in CLAVES_DEL_PEDIDO}
         elif name == "patch_quote_mo":
             # ── Modify MO items directly without recalculating everything ──
             target_qid = quote_id
@@ -9078,6 +9033,28 @@ class AgentService:
                 # (descuento de MO sin flete, sobrante, piletas, moneda).
                 from app.modules.quote_engine.calculator import compute_mo_totals
                 bd["mo_items"] = new_mo
+                # Las opciones siguen a los renglones: sin esto un recálculo devuelve lo que se sacó.
+                _descs = " | ".join((m.get("description") or "").lower() for m in new_mo)
+                if any("colocaci" in r.lower() for r in removed) or add_colocacion:
+                    bd["colocacion"] = "colocaci" in _descs
+                if any("anafe" in r.lower() for r in removed):
+                    bd["anafe"] = "anafe" in _descs
+                if any(r.lower().startswith("flete") for r in removed) or add_flete_localidad:
+                    bd["skip_flete"] = not any((m.get("description") or "").lower().startswith("flete") for m in new_mo)
+                _quitado = " | ".join(removed).lower()
+                if "pulido de cantos x ml" in _quitado:
+                    bd["pulido"], bd["pulido_ml"] = False, 0
+                if "buña" in _quitado:
+                    bd["buna"] = False
+                if "corte 45" in _quitado:
+                    bd["inglete"], bd["faldon_recto"] = False, True
+                if "armado frentín" in _quitado and "corte 45" not in _descs and "buña" not in _descs:
+                    bd["frentin"] = False
+                if "flete" in _quitado:
+                    bd["flete_qty"] = None
+                if add_flete_localidad:
+                    bd["flete_qty"] = add_flete_qty
+                    bd["localidad"] = add_flete_localidad
                 currency = bd.get("material_currency", "ARS")
                 # material_total may not exist in breakdowns saved by generate_documents
                 material_total = bd.get("material_total")

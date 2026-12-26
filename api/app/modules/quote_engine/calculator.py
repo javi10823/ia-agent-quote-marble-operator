@@ -1498,6 +1498,7 @@ def calculate_quote(input_data: dict) -> dict:
     pulido = input_data.get("pulido", False)
     plazo = input_data["plazo"]
     discount_pct = input_data.get("discount_pct", 0)
+    discount_pct_pedido = discount_pct or 0  # lo explícito; lo automático se aplica más abajo
     # MO discount is a separate comercial discount ONLY over MO items, EXCLUDING
     # flete. Used in edificio quotes when operator declares "5% sobre MO".
     # Flete NEVER gets any discount (neither mo_discount_pct nor ÷1.05 edificio).
@@ -2180,19 +2181,15 @@ def calculate_quote(input_data: dict) -> dict:
             # pasa una sola pieza con quantity=N, el label tiene que reflejar
             # esa cantidad explícitamente para que el cliente no confunda 1
             # tipología con 1 unidad.
-            _qty = pd.get("quantity", 1)
-            if _qty and _qty > 1:
-                label = f"{label} (×{_qty})"
-            raw_labels.append(label)
+            raw_labels.append((label, pd.get("quantity") or 1))
     # Group duplicates: "0.60 × 0.38 Mesada" × 6 → "0.60 × 0.38 Mesada (×6)"
     piece_labels = []
     seen = {}
-    for lbl in raw_labels:
-        if lbl in seen:
-            seen[lbl] += 1
-        else:
-            seen[lbl] = 1
+    for lbl, qty in raw_labels:
+        if lbl not in seen:
+            seen[lbl] = 0
             piece_labels.append(lbl)
+        seen[lbl] += qty
     piece_labels = [f"{lbl} (×{seen[lbl]})" if seen[lbl] > 1 else lbl for lbl in piece_labels]
     if piece_labels:
         sectors.append({"label": project, "pieces": piece_labels})
@@ -2276,6 +2273,15 @@ def calculate_quote(input_data: dict) -> dict:
         "inglete": inglete,
         "pulido": pulido,
         "skip_flete": skip_flete,
+        # Lo que se PIDIÓ (no lo que decidieron las reglas): sin esto un recálculo no puede reproducir el
+        # presupuesto. Van siempre, aun vacías, para que un merge con el desglose viejo no deje datos viejos.
+        "discount_pct_pedido": discount_pct_pedido,
+        "edificio_otros_m2": _otros_m2 if is_edificio else 0,
+        "flete_qty": int(input_data.get("flete_qty") or 0) or None,
+        "pulido_ml": pulido_ml if pulido else 0,
+        "buna": bool(input_data.get("buna")),
+        "faldon_recto": bool(input_data.get("faldon_recto")),
+        "pileta_modelos": _modelos,
         **({"warnings": warnings} if warnings else {}),
         **({"fuzzy_corrected_from": mat_result["fuzzy_corrected_from"]} if "fuzzy_corrected_from" in mat_result else {}),
         # PR #396 — metadata de trazabilidad del fuzzy match.

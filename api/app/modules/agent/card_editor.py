@@ -422,6 +422,7 @@ _PASO2_DERIVED_KEYS = (
     "material_currency",
     "discount_amount",
     "discount_pct",
+    "discount_pct_pedido",
     # Totales
     "total_ars",
     "total_usd",
