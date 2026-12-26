@@ -497,3 +497,9 @@ Pendiente, también en presupuestos nuevos:
 - `PATCH /options` recalcula desde `dual_read_result`, que no tiene lo que la confirmación agrega (alzada derivada, ediciones enviadas en la confirmación): esas piezas se dejan de cobrar. El aviso lo detecta; el recálculo no se arregló.
 - La severidad se edita como las demás (`vigia.severidad` en el catálogo `config`; no hay campo en /configuracion). Apagar el vigía (`vigia.activo`) también apaga este aviso, aunque la ayuda de ese campo diga «nunca bloquea nada».
 
+
+## Cobrado contra confirmado: detalles menores (revisión del PR 850)
+
+- Recalcular borra la confirmación y el mismo aviso se vuelve a pedir (igual que los otros avisos del vigía).
+- Dos materiales por sector en un mismo borrador: al calcular uno, avisa que las piezas del otro no se cobran.
+- Zócalo partido más un zócalo agregado después de confirmar: a veces avisa de más (se confirma y sigue).
