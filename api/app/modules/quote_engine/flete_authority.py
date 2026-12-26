@@ -26,3 +26,36 @@ def authorize_skip_flete(llm_value, operator_text: str) -> tuple[bool, str | Non
         "Se cobró el flete: nada en el pedido dice que el cliente retire o que no lleve flete. "
         "Si va sin flete, decilo explícito (\"retira en fábrica\" o \"sin flete\")."
     )
+
+
+# Cantidad de fletes escrita por el operador: «× 5 fletes», «5 viajes», «flete × 3», «un flete», «× 1 UNO SOLO».
+_CON_NUMERO = (
+    r"flete[s]?\s*[×x]\s*(\d+)",
+    r"[×x]\s*(\d+)\s*flete",
+    r"(\d+)\s*flete[s]?\b",
+    r"(\d+)\s*viaje[s]?\b",
+    r"\bflete[s]?\b[^\n.]{0,80}?[×x]\s*(\d+)\b",  # «Flete + toma de medidas × 1 UNO SOLO»
+    r"[×x]\s*(\d+)[^\n.]{0,40}?\bflete[s]?\b",
+)
+_EN_PALABRAS = {"un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
+                "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
+_UNO_MAS = re.compile(r"\b(?:flete|viaje)s?\s+(?:m[aá]s|extra|adicional)", re.IGNORECASE)
+
+
+def fletes_en_texto(texto: str) -> int | None:
+    for rx in _CON_NUMERO:
+        m = re.search(rx, texto or "", re.IGNORECASE)
+        if m and 1 <= int(m.group(1)) <= 50:
+            return int(m.group(1))
+    for palabra, n in _EN_PALABRAS.items():
+        if re.search(rf"\b{palabra}\s+(?:flete|viaje)s?\b", texto or "", re.IGNORECASE):
+            return n
+    if re.search(r"\b(?:uno?|un)\s+sol[oa]\b", texto or "", re.IGNORECASE) and re.search(
+            r"\bfletes?\b", texto or "", re.IGNORECASE):
+        return 1
+    return None
+
+
+def fletes_del_mensaje(mensaje: str) -> int | None:
+    """El total que dice el mensaje actual. «Un flete más» no es un total: no se toma."""
+    return None if _UNO_MAS.search(mensaje or "") else fletes_en_texto(mensaje)
