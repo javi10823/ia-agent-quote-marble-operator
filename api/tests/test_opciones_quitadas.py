@@ -89,6 +89,8 @@ def _fletes(bd):
     ("que sean 3 viajes", 3), ("ahora tres fletes", 3), ("cambiá el plazo", 5),
     ("Flete + toma de medidas × 1 UNO SOLO", 1), ("mandalo, el viaje a 9 de Julio", 5),
     ("obra en 9 de julio, flete a 9 de Julio", 5), ("agregá un flete más", 5),
+    ("el flete igual; agregá agujero de toma x 2", 5), ("el flete igual, agregá agujero de toma x 2", 5),
+    ("Flete + toma de medidas × 1", 1),
 ])
 async def test_cantidad_de_fletes(client, mensaje, esperado):
     entrada = _input(CHICA, flete_qty=5)
@@ -103,3 +105,10 @@ async def test_flete_sacado_vuelve_al_pedir_cantidad(client):
     await _chat(qid, "patch_quote_mo", {"remove_items": ["flete"]})
     nuevo = await _chat(qid, "calculate_quote", _input(CHICA), "poné 2 fletes")
     assert _fletes(nuevo) == [2]
+
+
+@pytest.mark.asyncio
+async def test_retira_en_un_viaje_sigue_sin_flete(client):
+    _, qid = await _original(client, _input(CHICA, skip_flete=True))
+    nuevo = await _chat(qid, "calculate_quote", _input(CHICA), "lo retira el cliente en un viaje")
+    assert _fletes(nuevo) == []

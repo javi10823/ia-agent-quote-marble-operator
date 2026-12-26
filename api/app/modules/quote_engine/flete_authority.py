@@ -34,8 +34,8 @@ _CON_NUMERO = (
     r"[×x]\s*(\d+)\s*flete",
     r"(\d+)\s*flete[s]?\b",
     r"(\d+)\s*viaje[s]?\b",
-    r"\bflete[s]?\b[^\n.]{0,80}?[×x]\s*(\d+)\b",  # «Flete + toma de medidas × 1 UNO SOLO»
-    r"[×x]\s*(\d+)[^\n.]{0,40}?\bflete[s]?\b",
+    r"\bflete[s]?\b[^\n.;,]{0,80}?[×x]\s*(\d+)\b",  # «Flete + toma de medidas × 1 UNO SOLO»
+    r"[×x]\s*(\d+)[^\n.;,]{0,40}?\bflete[s]?\b",
 )
 _EN_PALABRAS = {"un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
                 "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
@@ -59,3 +59,9 @@ def fletes_en_texto(texto: str) -> int | None:
 def fletes_del_mensaje(mensaje: str) -> int | None:
     """El total que dice el mensaje actual. «Un flete más» no es un total: no se toma."""
     return None if _UNO_MAS.search(mensaje or "") else fletes_en_texto(mensaje)
+
+
+def pide_fletes(mensaje: str) -> bool:
+    """El mensaje actual pide fletes con cantidad («poné 2 fletes»). «Lo retira en un viaje» no es eso."""
+    return bool(fletes_del_mensaje(mensaje)) and not _SIN_FLETE.search(mensaje or "") and bool(
+        re.search(r"\bfletes?\b", mensaje or "", re.IGNORECASE))

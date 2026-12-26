@@ -7641,13 +7641,13 @@ class AgentService:
                         "agregar flete", "volver a agregar flete", "con flete",
                         "volver flete", "re agregar flete", "poner flete",
                     ])
-                    from app.modules.quote_engine.flete_authority import fletes_del_mensaje
+                    from app.modules.quote_engine.flete_authority import fletes_del_mensaje, pide_fletes
                     _fletes = fletes_del_mensaje(current_user_message)
                     if (
                         "skip_flete" not in inputs
                         and ebd.get("skip_flete")
                         and not _re_add_flete
-                        and not _fletes
+                        and not pide_fletes(current_user_message)
                     ):
                         inputs["skip_flete"] = True
                         logging.info(f"Auto-preserved skip_flete=True from breakdown for {save_to_qid}")
