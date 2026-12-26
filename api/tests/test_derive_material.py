@@ -1,7 +1,7 @@
 """Tests for POST /quotes/{id}/derive-material — create new quote with different material."""
 
 import pytest
-from app.modules.quote_engine.calculator import calculate_quote
+from app.modules.quote_engine.calculator import calculate_m2, calculate_quote
 
 
 def _make_original_breakdown():
@@ -396,3 +396,61 @@ class TestDeriveFlujoOperadorConservaPileta:
             for m in (bd.get("mo_items") or [])
             if "coloca" in (m.get("description") or "").lower()
         )
+
+    @pytest.mark.asyncio
+    async def test_no_pierde_cantidades_ni_m2_de_planilla(self, client):
+        """Sin piezas propias guardadas se rearman desde el cálculo: piezas iguales
+        (guardadas juntas con cantidad) y m² de planilla tienen que sobrevivir."""
+        piezas = [
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Zócalo cabecera", "largo": 0.50, "alto": 0.05, "quantity": 2},
+            {"description": "Mesada de planilla", "largo": 1.00, "prof": 0.60, "m2_override": 0.90, "quantity": 2},
+        ]
+        base = {
+            "client_name": "Cliente", "project": "Cocina", "material": "Silestone Blanco Norte",
+            "pieces": piezas, "localidad": "rosario", "colocacion": True,
+            "plazo": "30 dias desde la toma de medidas",
+        }
+        bd = calculate_quote(dict(base))
+        assert bd["ok"]
+        qid = (await client.post("/api/quotes")).json()["id"]
+
+        from app.core.database import get_db
+        from app.main import app
+        from sqlalchemy import update as sql_update
+        from app.models.quote import Quote
+
+        async for db in app.dependency_overrides[get_db]():
+            await db.execute(sql_update(Quote).where(Quote.id == qid).values(
+                client_name="Cliente", project="Cocina", material="SILESTONE BLANCO NORTE",
+                localidad="rosario", colocacion=True, pieces=None, quote_breakdown=bd,
+            ))
+            await db.commit()
+
+        resp = await client.post(f"/api/quotes/{qid}/derive-material", json={"material": "Silestone Blanco Norte"})
+        assert resp.status_code == 200
+        nuevo = (await client.get(f"/api/quotes/{resp.json()['quote_id']}")).json()
+        nbd = nuevo["quote_breakdown"]
+        assert nbd["material_m2"] == bd["material_m2"]
+        assert nbd["total_ars"] == bd["total_ars"]
+        assert nbd["total_usd"] == bd["total_usd"]
+        assert [p["quantity"] for p in nbd["piece_details"]] == [p["quantity"] for p in bd["piece_details"]]
+
+    def test_filas_iguales_con_m2_distinto_no_se_juntan(self):
+        """Mismo nombre y medidas pero distinto m² de planilla: cada una conserva el suyo."""
+        base = {"description": "Mesada", "largo": 1.00, "prof": 0.60}
+        for filas, total in (
+            ([{**base, "m2_override": 1.4}, base], 2.0),
+            ([{**base, "m2_override": 0.9}, {**base, "m2_override": 1.4}], 2.3),
+            ([base, {**base, "m2_override": 1.4}], 2.0),
+        ):
+            m2, detalle = calculate_m2(filas)
+            assert m2 == total
+            rearmadas = [
+                {"description": d["description"], "largo": d["largo"], "prof": d["dim2"], "quantity": d["quantity"],
+                 **({"m2_override": d["m2_exacto"]} if d["override"] else {})}
+                for d in detalle
+            ]
+            assert calculate_m2(rearmadas)[0] == total
