@@ -2841,14 +2841,14 @@ async def derive_material(
     # etiqueta que deja el Paso 2 cuando se confirma después).
     from app.modules.quote_engine.recalc_options import PILETA_TIPOS
     _pileta = original.pileta
-    if _bd.get("pileta") in PILETA_TIPOS and (es_integrada(_pileta) or es_integrada(_bd["pileta"])):
+    if "pileta" in _bd and (_bd["pileta"] is None or _bd["pileta"] in PILETA_TIPOS):
         _pileta = _bd["pileta"]
     calc_input = {
         "client_name": original.client_name or "",
         "project": original.project or "",
         "material": body.material,
         "pieces": pieces,
-        "localidad": original.localidad or _bd.get("localidad") or company_config.localidad_por_defecto(),
+        "localidad": _bd.get("localidad") or original.localidad or company_config.localidad_por_defecto(),
         # El breakdown es el cálculo real: manda sobre la columna, que en el
         # flujo Operador vale False por defecto aunque se haya cobrado colocación.
         "colocacion": (
@@ -2857,7 +2857,7 @@ async def derive_material(
             else (original.colocacion if original.colocacion is not None else True)
         ),
         "pileta": _pileta or _bd.get("pileta"),
-        "anafe": original.anafe or _bd.get("anafe") or False,
+        "anafe": _bd["anafe"] if "anafe" in _bd else original.anafe or False,
         "plazo": plazo,
         "skip_flete": original.quote_breakdown.get("skip_flete", False) if original.quote_breakdown else False,
     }
@@ -2871,10 +2871,13 @@ async def derive_material(
                 calc_input[key] = val
 
     # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
-    from app.modules.quote_engine.recalc_options import carry_service_options, completar_integradas
+    from app.modules.quote_engine.recalc_options import (
+        carry_price_inputs, carry_service_options, completar_integradas, descuento_dudoso,
+    )
 
     from app.modules.quote_engine.calc_edit import without_edits
     carry_service_options(without_edits(_bd), calc_input)
+    carry_price_inputs(without_edits(_bd), calc_input)
     completar_integradas(_bd, calc_input)
 
     # ── Calculate ──
@@ -2887,6 +2890,11 @@ async def derive_material(
 
     if _bd.get("localidad_source") == "defecto":
         calc_result["localidad_source"] = "defecto"
+    if calc_result.get("material_currency") != _bd.get("material_currency") and descuento_dudoso(_bd):
+        calc_result.setdefault("warnings", []).append(
+            f"Se copió el descuento de {_bd['discount_pct']:g}% del original (presupuesto anterior: no se sabe "
+            "si fue automático). Si lo era, revisá el porcentaje para este material."
+        )
 
     # ── Create new quote ──
     new_id = str(_uuid.uuid4())

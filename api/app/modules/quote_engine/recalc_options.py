@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 
+from app.core import company_config
+from app.core.company_config import get as cfg
 from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA, es_integrada
 
 PILETA_TIPOS = ("empotrada_johnson", "empotrada_cliente", "apoyo", "integrada", *(f"integrada_{v}" for v in VARIANTES_INTEGRADA))
@@ -51,13 +53,105 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
     if bd.get("pileta_integradas") and not calc_input.get("pileta_integradas"):
         calc_input["pileta_integradas"] = dict(bd["pileta_integradas"])
     if calc_input.get("pileta") and not calc_input.get("pileta_qty"):
-        calc_input["pileta_qty"] = opts["pileta_qty"] or 1
+        sin_pileta = bd.get("pileta") and bd.get("pileta_qty") == 0 and not opts["pileta_qty"]
+        calc_input["pileta_qty"] = 0 if sin_pileta else opts["pileta_qty"] or 1
     if (
         calc_input.get("pileta") == "empotrada_johnson"
         and opts["pileta_modelo"]
         and not calc_input.get("pileta_sku")
     ):
         calc_input["pileta_sku"] = opts["pileta_modelo"]
+
+
+# Lo que calculate_quote guarda solo para poder reproducir el presupuesto: no le aporta nada al modelo.
+CLAVES_DEL_PEDIDO = (
+    "discount_pct_pedido", "edificio_otros_m2", "flete_qty", "pulido_ml", "buna", "faldon_recto", "pileta_modelos",
+)
+
+
+def descuento_automatico(bd: dict) -> bool:
+    """True si el desglose sabe que su descuento lo pusieron las reglas (arquitecta / cantidad) y no el operador."""
+    return "discount_pct_pedido" in bd and not bd["discount_pct_pedido"] and bool(bd.get("discount_pct"))
+
+
+def descuento_dudoso(bd: dict) -> bool:
+    """Desglose viejo cuyo descuento coincide con el que habrían dado las reglas: no se sabe si fue a mano."""
+    if "discount_pct_pedido" in bd or not bd.get("discount_pct"):
+        return False
+    from app.modules.agent.tools.catalog_tool import check_architect
+
+    moneda, por_defecto = ("imported", 5) if bd.get("material_currency") == "USD" else ("national", 8)
+    if float(bd["discount_pct"]) != float(cfg(f"discount.{moneda}_percentage", por_defecto)):
+        return False
+    arq = check_architect(bd.get("client_name") or "")
+    if arq.get("found") and arq.get("discount", True):
+        return True
+    return not bd.get("is_edificio") and (bd.get("material_m2") or 0) > cfg("discount.min_m2_threshold", 6)
+
+
+def carry_price_inputs(bd: dict, data: dict) -> None:
+    """Datos que cambian el precio y que se piden al calculador: descuento, m² de la obra, fletes, pulido,
+    terminaciones del frente y modelos de pileta.
+
+    Los desgloses nuevos los guardan; en los viejos se leen solo de donde no hay ambigüedad (renglones de MO,
+    `edificio_total_m2`, piletas). `bd` tiene que venir sin correcciones a mano (`without_edits`).
+    """
+    items = {str(m.get("description") or "").lower(): m.get("quantity") for m in bd.get("mo_items") or []}
+
+    # Descuento: el automático NO se copia (lo vuelven a decidir las reglas para el material nuevo).
+    if "discount_pct_pedido" in bd:
+        data.pop("discount_pct", None)
+        if bd["discount_pct_pedido"]:
+            data["discount_pct"] = bd["discount_pct_pedido"]
+    else:
+        if bd.get("discount_pct"):
+            data["discount_pct"] = bd["discount_pct"]
+        ed = bd.get("edificio_descuento")
+        # Descuento de edificio por debajo del umbral: solo pudo haberse pedido a mano.
+        if ed and (bd.get("edificio_total_m2") or 0) <= cfg("discount.building_min_m2_threshold", 15):
+            data["discount_pct"] = ed["pct"]
+
+    if bd.get("is_edificio"):
+        otros = bd.get("edificio_otros_m2")
+        if otros is None:
+            otros = (bd.get("edificio_total_m2") or 0) - (bd.get("material_m2") or 0)
+        if otros > 0.001:
+            data["edificio_otros_m2"] = round(otros, 2)
+
+    fletes = next((q for d, q in items.items() if d.startswith("flete")), None)
+    por_defecto = company_config.fletes_edificio_por_defecto() if bd.get("is_edificio") else 1
+    if fletes and int(fletes) != por_defecto:
+        data["flete_qty"] = int(fletes)
+
+    if items.get("pulido de cantos x ml"):
+        data["pulido"] = True
+        data["pulido_ml"] = items["pulido de cantos x ml"]
+
+    if "buña" in items or bd.get("buna"):
+        data["buna"] = True
+    if bd.get("faldon_recto") or (
+        "armado frentín" in items and "corte 45" not in items and not bd.get("inglete")
+        and cfg("frentin.corte45_siempre", True)
+    ):
+        data["faldon_recto"] = True
+    # «Sin frentín» dicho a mano con piezas de faldón: sin esto el calculador lo vuelve a prender solo.
+    if bd.get("frentin") is False and any(
+        str(p.get("description") or "").lower().startswith(("faldón", "faldon"))
+        for p in bd.get("piece_details") or []
+    ):
+        data["frentin"] = False
+    for k in ("frentin_ml_sin_respaldo", "regrueso_ml_sin_respaldo"):
+        if bd.get(k):
+            data[k] = True
+
+    if bd.get("pileta") == "empotrada_johnson":
+        modelos = bd.get("pileta_modelos")
+        if modelos is None:
+            sinks = bd.get("sinks") or []
+            if len(sinks) > 1 and sum(s.get("quantity") or 0 for s in sinks) == bd.get("pileta_qty"):
+                modelos = [{"sku": s.get("name"), "quantity": s.get("quantity")} for s in sinks]
+        if modelos:
+            data["pileta_modelos"] = copy.deepcopy(modelos)
 
 
 def completar_integradas(bd: dict, calc_input: dict) -> None:
@@ -97,8 +191,6 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
         "inglete": bool(bd.get("inglete")),
         "pulido": bool(bd.get("pulido")),
     }
-    if bd.get("discount_pct"):
-        data["discount_pct"] = bd["discount_pct"]
     if bd.get("mo_discount_pct"):
         data["mo_discount_pct"] = bd["mo_discount_pct"]
     if opts["tomas_qty"]:
@@ -122,10 +214,11 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
                 data["frentin_ml_sin_respaldo"] = True
     if bd.get("pileta"):
         data["pileta"] = bd["pileta"]
-        data["pileta_qty"] = opts["pileta_qty"] or 1
+        data["pileta_qty"] = 0 if bd.get("pileta_qty") == 0 and not opts["pileta_qty"] else opts["pileta_qty"] or 1
         # El modelo ya elegido se vuelve a resolver contra el catálogo por su nombre.
         if opts["pileta_modelo"] and bd["pileta"] == "empotrada_johnson":
             data["pileta_sku"] = opts["pileta_modelo"]
+    carry_price_inputs(bd, data)
     return data
 
 
@@ -154,6 +247,8 @@ def apply_options(data: dict, changes: dict) -> str | None:
         else:
             data.pop("regrueso", None)
             data.pop("regrueso_ml", None)
+    if "pileta" in changes or changes.get("pileta_qty") is not None:
+        data.pop("pileta_modelos", None)  # lo que elige ahora el operador manda sobre el reparto por modelo
     if "pileta" in changes:
         tipo = changes["pileta"]
         raw_qty = changes.get("pileta_qty")

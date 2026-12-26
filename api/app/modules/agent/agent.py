@@ -7655,9 +7655,11 @@ class AgentService:
                     ):
                         inputs["mo_discount_pct"] = ebd["mo_discount_pct"]
                         logging.info(f"Auto-preserved mo_discount_pct={ebd['mo_discount_pct']} from breakdown for {save_to_qid}")
-                    if not inputs.get("flete_qty") and ebd.get("flete_qty"):
+                    if not inputs.get("flete_qty") and ebd.get("flete_qty") and "flete" not in msg_lower:
                         inputs["flete_qty"] = ebd["flete_qty"]
                         logging.info(f"Auto-preserved flete_qty={ebd['flete_qty']} from breakdown for {save_to_qid}")
+                    if inputs.get("pulido") and not inputs.get("pulido_ml") and "pulido" not in msg_lower:
+                        inputs["pulido_ml"] = ebd.get("pulido_ml") or 0
                     if not inputs.get("tomas_qty") and ebd.get("tomas_qty"):
                         inputs["tomas_qty"] = ebd["tomas_qty"]
                         logging.info(f"Auto-preserved tomas_qty={ebd['tomas_qty']} from breakdown for {save_to_qid}")
@@ -8288,6 +8290,17 @@ class AgentService:
                         f"[discount-authority] {save_to_qid}: rechazados="
                         f"{_disc_decision.rejected} removed={_disc_decision.removed}"
                     )
+
+            # El modelo repite el descuento que pusieron las reglas: no es un pedido del operador.
+            from app.modules.agent.discount_authority import stated_percentages
+            from app.modules.quote_engine.recalc_options import descuento_automatico
+            _pbd = (_prior_quote.quote_breakdown if _prior_quote else None) or {}
+            if (
+                descuento_automatico(_pbd) and inputs.get("discount_pct") == _pbd["discount_pct"]
+                and float(_pbd["discount_pct"]) not in stated_percentages(
+                    _operator_text(conversation_history, current_user_message))
+            ):
+                inputs.pop("discount_pct")
 
             # ── Autoridad de is_edificio: lo decide el operador, no el LLM ──
             from app.modules.agent.edificio_authority import authorize_is_edificio
@@ -8951,7 +8964,8 @@ class AgentService:
                 except Exception as e:
                     logging.warning(f"Could not save breakdown for {save_to_qid}: {e}")
             calc_result["quote_id"] = save_to_qid
-            return calc_result
+            from app.modules.quote_engine.recalc_options import CLAVES_DEL_PEDIDO
+            return {k: v for k, v in calc_result.items() if k not in CLAVES_DEL_PEDIDO}
         elif name == "patch_quote_mo":
             # ── Modify MO items directly without recalculating everything ──
             target_qid = quote_id
@@ -9078,6 +9092,17 @@ class AgentService:
                 # (descuento de MO sin flete, sobrante, piletas, moneda).
                 from app.modules.quote_engine.calculator import compute_mo_totals
                 bd["mo_items"] = new_mo
+                # Las opciones siguen a los renglones: sin esto un recálculo devuelve lo que se sacó.
+                _descs = " | ".join((m.get("description") or "").lower() for m in new_mo)
+                if any("colocaci" in r.lower() for r in removed) or add_colocacion:
+                    bd["colocacion"] = "colocaci" in _descs
+                if any("anafe" in r.lower() for r in removed):
+                    bd["anafe"] = "anafe" in _descs
+                if any(r.lower().startswith("flete") for r in removed) or add_flete_localidad:
+                    bd["skip_flete"] = not any((m.get("description") or "").lower().startswith("flete") for m in new_mo)
+                if add_flete_localidad:
+                    bd["flete_qty"] = add_flete_qty
+                    bd["localidad"] = add_flete_localidad
                 currency = bd.get("material_currency", "ARS")
                 # material_total may not exist in breakdowns saved by generate_documents
                 material_total = bd.get("material_total")
