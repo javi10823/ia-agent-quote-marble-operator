@@ -396,3 +396,44 @@ class TestDeriveFlujoOperadorConservaPileta:
             for m in (bd.get("mo_items") or [])
             if "coloca" in (m.get("description") or "").lower()
         )
+
+    @pytest.mark.asyncio
+    async def test_no_pierde_cantidades_ni_m2_de_planilla(self, client):
+        """Sin piezas propias guardadas se rearman desde el cálculo: piezas iguales
+        (guardadas juntas con cantidad) y m² de planilla tienen que sobrevivir."""
+        piezas = [
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Mesada", "largo": 2.00, "prof": 0.60},
+            {"description": "Zócalo cabecera", "largo": 0.50, "alto": 0.05, "quantity": 2},
+            {"description": "Mesada de planilla", "largo": 1.00, "prof": 0.60, "m2_override": 0.90, "quantity": 2},
+        ]
+        base = {
+            "client_name": "Cliente", "project": "Cocina", "material": "Silestone Blanco Norte",
+            "pieces": piezas, "localidad": "rosario", "colocacion": True,
+            "plazo": "30 dias desde la toma de medidas",
+        }
+        bd = calculate_quote(dict(base))
+        assert bd["ok"]
+        qid = (await client.post("/api/quotes")).json()["id"]
+
+        from app.core.database import get_db
+        from app.main import app
+        from sqlalchemy import update as sql_update
+        from app.models.quote import Quote
+
+        async for db in app.dependency_overrides[get_db]():
+            await db.execute(sql_update(Quote).where(Quote.id == qid).values(
+                client_name="Cliente", project="Cocina", material="SILESTONE BLANCO NORTE",
+                localidad="rosario", colocacion=True, pieces=None, quote_breakdown=bd,
+            ))
+            await db.commit()
+
+        resp = await client.post(f"/api/quotes/{qid}/derive-material", json={"material": "Silestone Blanco Norte"})
+        assert resp.status_code == 200
+        nuevo = (await client.get(f"/api/quotes/{resp.json()['quote_id']}")).json()
+        nbd = nuevo["quote_breakdown"]
+        assert nbd["material_m2"] == bd["material_m2"]
+        assert nbd["total_ars"] == bd["total_ars"]
+        assert nbd["total_usd"] == bd["total_usd"]
+        assert [p["quantity"] for p in nbd["piece_details"]] == [p["quantity"] for p in bd["piece_details"]]

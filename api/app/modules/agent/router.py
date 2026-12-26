@@ -2800,6 +2800,12 @@ async def derive_material(
                     piece["alto"] = pd["dim2"]
                 else:
                     piece["prof"] = pd["dim2"]
+            # El cálculo junta las piezas iguales en una con cantidad, y el m² de
+            # planilla no sale de largo × prof: sin esto la variante cobra de menos.
+            if pd.get("quantity"):
+                piece["quantity"] = pd["quantity"]
+            if pd.get("override"):
+                piece["m2_override"] = pd.get("m2_exacto") or pd.get("m2")
             pieces.append(piece)
         logging.info(f"[derive] Reconstructed {len(pieces)} pieces from breakdown for {quote_id}")
     elif original.quote_breakdown and original.quote_breakdown.get("dual_read_result"):
