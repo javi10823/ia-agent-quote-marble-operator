@@ -26,24 +26,3 @@ def authorize_skip_flete(llm_value, operator_text: str) -> tuple[bool, str | Non
         "Se cobró el flete: nada en el pedido dice que el cliente retire o que no lleve flete. "
         "Si va sin flete, decilo explícito (\"retira en fábrica\" o \"sin flete\")."
     )
-
-
-_NUMEROS = {"un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
-            "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
-_N = r"(\d{1,2}|" + "|".join(_NUMEROS) + r")"
-_CANTIDAD = (
-    re.compile(rf"\b{_N}\s+(?:sol[oa]\s+)?(?:fletes?|viajes?)\b", re.IGNORECASE),
-    re.compile(rf"\b(?:fletes?|viajes?)\s*(?::|x|×|=|son|sean|a)\s*{_N}\b(?!\s*(?:km|%|hs))", re.IGNORECASE),
-)
-
-
-def fletes_en_mensaje(mensaje: str) -> int | None:
-    """Cantidad de fletes que el operador escribe en ESTE mensaje («que sean 3 viajes»), o None."""
-    for rx in _CANTIDAD:
-        m = rx.search(mensaje or "")
-        if m:
-            v = m.group(1).lower()
-            n = _NUMEROS.get(v) or int(v)
-            if 1 <= n <= 50:
-                return n
-    return None

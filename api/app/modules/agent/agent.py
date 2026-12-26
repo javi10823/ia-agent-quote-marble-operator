@@ -17,8 +17,7 @@ from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
 from app.modules.agent.discount_authority import wants_discount_removed
 from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
-from app.modules.quote_engine.operator_negations import aplicar_negaciones, negaciones, pileta_negada, simular_negaciones
-from app.modules.quote_engine.mo_quitados import clave_mo, coincide, pedido_de_nuevo
+from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada, simular_negaciones
 from app.modules.agent.tools.catalog_tool import catalog_lookup, catalog_batch_lookup, check_stock, check_architect, get_ai_config
 from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
@@ -7560,12 +7559,6 @@ class AgentService:
                     ebd = existing_quote.quote_breakdown
                     msg_lower = current_user_message.lower()
 
-                    # Lo sacado a mano sigue sacado, salvo que este mensaje lo pida de nuevo.
-                    inputs.pop("mo_excluidos", None)
-                    _fuera = [k for k in ebd.get("mo_excluidos") or [] if not pedido_de_nuevo(current_user_message, k)]
-                    if _fuera:
-                        inputs["mo_excluidos"] = _fuera
-
                     # Detect pileta from breakdown field OR from mo_items descriptions
                     existing_pileta = ebd.get("pileta")
                     if not existing_pileta:
@@ -7662,13 +7655,10 @@ class AgentService:
                     ):
                         inputs["mo_discount_pct"] = ebd["mo_discount_pct"]
                         logging.info(f"Auto-preserved mo_discount_pct={ebd['mo_discount_pct']} from breakdown for {save_to_qid}")
-                    # Primero lo que dice ESTE mensaje; recién después lo guardado.
-                    from app.modules.quote_engine.flete_authority import fletes_en_mensaje
-                    _fletes = fletes_en_mensaje(current_user_message)
-                    if not inputs.get("flete_qty") and (_fletes or ebd.get("flete_qty")):
-                        inputs["flete_qty"] = _fletes or ebd["flete_qty"]
-                        logging.info(f"Auto-set flete_qty={inputs['flete_qty']} (mensaje/desglose) for {save_to_qid}")
-                    if inputs.get("pulido") and not inputs.get("pulido_ml") and not negaciones([current_user_message]).get("pulido"):
+                    if not inputs.get("flete_qty") and ebd.get("flete_qty") and "flete" not in msg_lower:
+                        inputs["flete_qty"] = ebd["flete_qty"]
+                        logging.info(f"Auto-preserved flete_qty={ebd['flete_qty']} from breakdown for {save_to_qid}")
+                    if inputs.get("pulido") and not inputs.get("pulido_ml") and "pulido" not in msg_lower:
                         inputs["pulido_ml"] = ebd.get("pulido_ml") or 0
                     if not inputs.get("tomas_qty") and ebd.get("tomas_qty"):
                         inputs["tomas_qty"] = ebd["tomas_qty"]
@@ -9028,7 +9018,7 @@ class AgentService:
                 _will_replace_flete = bool(add_flete_localidad)
                 for item in original_mo:
                     desc_lower = (item.get("description") or "").lower()
-                    should_remove = any(coincide(kw, desc_lower) for kw in remove_keywords)
+                    should_remove = any(kw in desc_lower for kw in remove_keywords)
                     if should_remove and _will_replace_flete and "flete" in desc_lower:
                         # No eliminar acá — `add_flete` abajo lo reemplaza.
                         new_mo.append(item)
@@ -9102,18 +9092,7 @@ class AgentService:
                 # (descuento de MO sin flete, sobrante, piletas, moneda).
                 from app.modules.quote_engine.calculator import compute_mo_totals
                 bd["mo_items"] = new_mo
-                # Lo sacado queda anotado y las opciones siguen a los renglones: sin esto un recálculo lo devuelve.
-                _quedan = {clave_mo(m.get("description")) for m in new_mo}
-                _fuera = set(bd.get("mo_excluidos") or []) | {clave_mo(r) for r in removed}
-                bd["mo_excluidos"] = sorted(_fuera - _quedan)
-                if "pulido de cantos x ml" in bd["mo_excluidos"]:
-                    bd["pulido"], bd["pulido_ml"] = False, 0
-                if "buna" in bd["mo_excluidos"]:
-                    bd["buna"] = False
-                if "corte 45" in bd["mo_excluidos"]:
-                    bd["inglete"] = False
-                if "armado frentin" in bd["mo_excluidos"] and not {"corte 45", "buna"} & _quedan:
-                    bd["frentin"] = False
+                # Las opciones siguen a los renglones: sin esto un recálculo devuelve lo que se sacó.
                 _descs = " | ".join((m.get("description") or "").lower() for m in new_mo)
                 if any("colocaci" in r.lower() for r in removed) or add_colocacion:
                     bd["colocacion"] = "colocaci" in _descs
@@ -9161,11 +9140,8 @@ class AgentService:
                     "user_message": current_user_message[:200],
                 })
 
-                # Las columnas que precargan el Paso 2 también.
-                _columnas = {k: bd[k] for k in ("anafe", "colocacion") if k in bd and bd[k] is False}
                 await db.execute(
                     update(Quote).where(Quote.id == target_qid).values(
-                        **_columnas,
                         quote_breakdown=bd,
                         total_ars=bd["total_ars"],
                         total_usd=bd["total_usd"],

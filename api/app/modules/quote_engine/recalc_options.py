@@ -66,7 +66,6 @@ def carry_service_options(bd: dict, calc_input: dict) -> None:
 # Lo que calculate_quote guarda solo para poder reproducir el presupuesto: no le aporta nada al modelo.
 CLAVES_DEL_PEDIDO = (
     "discount_pct_pedido", "edificio_otros_m2", "flete_qty", "pulido_ml", "buna", "faldon_recto", "pileta_modelos",
-    "mo_excluidos",
 )
 
 
@@ -98,8 +97,6 @@ def carry_price_inputs(bd: dict, data: dict) -> None:
     `edificio_total_m2`, piletas). `bd` tiene que venir sin correcciones a mano (`without_edits`).
     """
     items = {str(m.get("description") or "").lower(): m.get("quantity") for m in bd.get("mo_items") or []}
-    if bd.get("mo_excluidos"):
-        data["mo_excluidos"] = list(bd["mo_excluidos"])
 
     # Descuento: el automático NO se copia (lo vuelven a decidir las reglas para el material nuevo).
     if "discount_pct_pedido" in bd:
@@ -227,14 +224,6 @@ def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
 
 def apply_options(data: dict, changes: dict) -> str | None:
     """Aplica los cambios del operador sobre la entrada. Devuelve un error o None."""
-    # Lo que el operador vuelve a prender acá deja de estar «sacado».
-    vuelven = [parte for parte, activo in (
-        ("anafe", changes.get("anafe")), ("colocacion", changes.get("colocacion")),
-        ("toma corriente", changes.get("tomas_qty")), ("regrueso", changes.get("regrueso_ml")),
-        ("pileta", "pileta" in changes or changes.get("pileta_qty")),
-    ) if activo]
-    if vuelven and data.get("mo_excluidos"):
-        data["mo_excluidos"] = [k for k in data["mo_excluidos"] if not any(p in k for p in vuelven)]
     if "anafe" in changes and changes["anafe"] is not None:
         data["anafe"] = bool(changes["anafe"])
     if "colocacion" in changes and changes["colocacion"] is not None:
