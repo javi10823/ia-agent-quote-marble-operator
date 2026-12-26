@@ -36,6 +36,7 @@ from typing import Optional
 import anthropic
 from PIL import Image
 
+from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.core.config import settings
 from app.modules.quote_engine.cotas_extractor import Cota, format_cotas_for_prompt
 
@@ -231,11 +232,9 @@ async def _call_global_topology(
     try:
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model,
-                max_tokens=1500,
                 # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3)
-                temperature=0,
+                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                **params_de_llamada(model, 1500),
                 system=_GLOBAL_SYSTEM_PROMPT,
                 messages=[{
                     "role": "user",
@@ -252,7 +251,7 @@ async def _call_global_topology(
                     ],
                 }],
             ),
-            timeout=GLOBAL_TIMEOUT_SECONDS,
+            timeout=espera_de(model, GLOBAL_TIMEOUT_SECONDS),
         )
     except asyncio.TimeoutError:
         logger.warning(f"[multi-crop] global topology timed out ({GLOBAL_TIMEOUT_SECONDS}s)")
@@ -262,11 +261,7 @@ async def _call_global_topology(
         return {"error": f"global_topology_error: {e}"}
     await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
-    text = ""
-    for block in response.content:
-        if hasattr(block, "text"):
-            text += block.text
-    text = text.strip()
+    text = texto_de(response).strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
     truncada = lectura_fallas.cortada(response)
@@ -1774,11 +1769,9 @@ async def _measure_region(
     try:
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model,
-                max_tokens=800,
                 # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3)
-                temperature=0,
+                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                **params_de_llamada(model, 800),
                 system=_REGION_SYSTEM_PROMPT,
                 messages=[{
                     "role": "user",
@@ -1795,7 +1788,7 @@ async def _measure_region(
                     ],
                 }],
             ),
-            timeout=REGION_TIMEOUT_SECONDS,
+            timeout=espera_de(model, REGION_TIMEOUT_SECONDS),
         )
     except asyncio.TimeoutError:
         return {"error": "region_timeout", "region_id": region.get("id")}
@@ -1803,11 +1796,7 @@ async def _measure_region(
         return {"error": f"region_api_error: {e}", "region_id": region.get("id")}
     await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
-    text = ""
-    for block in response.content:
-        if hasattr(block, "text"):
-            text += block.text
-    text = text.strip()
+    text = texto_de(response).strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
     truncada = lectura_fallas.cortada(response)

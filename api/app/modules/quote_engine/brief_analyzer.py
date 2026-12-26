@@ -17,6 +17,7 @@ import re
 
 import anthropic
 
+from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.core.config import settings
 
 from app.modules.usage.registro import registrar_uso
@@ -598,21 +599,19 @@ async def analyze_brief(brief: str) -> dict:
         client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
         response = await asyncio.wait_for(
             client.messages.create(
-                model=BRIEF_ANALYZER_MODEL,
-                max_tokens=900,
+                **params_de_llamada(BRIEF_ANALYZER_MODEL, 900),
                 # Bug 5 fix · PR #485 — temperature=0 elimina
                 # variabilidad entre runs idénticos (Run1≠Run2 con
                 # mismo brief). El SDK Anthropic default es 1.0, que
                 # introduce stochasticidad inaceptable para extracción
                 # estructurada user-facing. Ver lección #56.
-                temperature=0,
                 system=_SYSTEM_PROMPT,
                 messages=[{
                     "role": "user",
                     "content": f"Brief:\n```\n{brief.strip()}\n```",
                 }],
             ),
-            timeout=BRIEF_ANALYZER_TIMEOUT_SECONDS,
+            timeout=espera_de(BRIEF_ANALYZER_MODEL, BRIEF_ANALYZER_TIMEOUT_SECONDS),
         )
     except asyncio.TimeoutError:
         logger.warning(f"[brief-analyzer] LLM timeout → regex fallback")
@@ -624,11 +623,7 @@ async def analyze_brief(brief: str) -> dict:
     await registrar_uso(None, BRIEF_ANALYZER_MODEL, getattr(response, "usage", None), "brief")
 
     # Parse LLM response
-    text = ""
-    for block in response.content:
-        if hasattr(block, "text"):
-            text += block.text
-    text = text.strip()
+    text = texto_de(response).strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
 

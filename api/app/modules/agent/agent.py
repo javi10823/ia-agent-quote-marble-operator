@@ -11,6 +11,7 @@ from typing import AsyncGenerator, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update, select
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
@@ -2578,13 +2579,12 @@ class AgentService:
                     _pq_brief,
                 )
                 _pq_resp = await self.client.messages.create(
-                    model=settings.ANTHROPIC_MODEL,
-                    max_tokens=600,
+                    **params_de_llamada(settings.ANTHROPIC_MODEL, 600, temperatura_cero=False),
                     system=_PQ_SYSTEM,
                     messages=[{"role": "user", "content": f"{_pq_ctx}\n\nPREGUNTA DEL OPERADOR: {_pq_question}"}],
                 )
                 await registrar_uso(quote_id, settings.ANTHROPIC_MODEL, getattr(_pq_resp, "usage", None), "agente_aux")
-                _pq_text = "".join(b.text for b in _pq_resp.content if getattr(b, "type", "") == "text").strip()
+                _pq_text = texto_de(_pq_resp).strip()
                 yield {"type": "text", "content": _pq_text or "No pude armar la respuesta. Probá de nuevo."}
             except Exception as _e_pq:  # noqa: BLE001
                 logging.warning(f"[piece-chat] {quote_id}/{_pq_id}: {_e_pq}")
@@ -2608,8 +2608,7 @@ class AgentService:
                     _hc_bd = (_hc_quote.quote_breakdown or {}) if _hc_quote else {}
                     _hc_ctx = _hc.build_help_context(_hc_scope, _hc_quote, _hc_bd.get("brief_original"))
                     _hc_resp = await self.client.messages.create(
-                        model=settings.ANTHROPIC_MODEL,
-                        max_tokens=500,
+                        **params_de_llamada(settings.ANTHROPIC_MODEL, 500, temperatura_cero=False),
                         system=_hc.SYSTEM,
                         messages=[{"role": "user", "content": f"{_hc_ctx}\n\nPREGUNTA DEL OPERADOR: {user_message}"}],
                     )
@@ -5565,7 +5564,7 @@ class AgentService:
             # - Opus: first iteration with plan, OR iteration after visual tool call
             # - Sonnet: everything else (prices, MO, docs)
             ai_cfg = get_ai_config()
-            OPUS_MODEL = ai_cfg.get("opus_vuelta0_model") or "claude-opus-4-6"
+            OPUS_MODEL = ai_cfg.get("opus_vuelta0_model") or settings.OPUS_MODEL
             VISUAL_TOOLS = {"read_plan"}  # Tools that need visual context preserved
             needs_vision = has_plan and pdf_has_images
 
@@ -5889,13 +5888,12 @@ class AgentService:
                                 ),
                             })
                             _text_resp = await self.client.messages.create(
-                                model="claude-opus-4-6",
-                                max_tokens=500,  # Compact schema — only codes, no descriptions
+                                **params_de_llamada(settings.OPUS_MODEL, 500, temperatura_cero=False),  # Compact schema — only codes, no descriptions
                                 system="Extraer información textual de una lámina de plano CAD. Solo JSON.",
                                 messages=[{"role": "user", "content": _text_content}],
                             )
-                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(_text_resp, "usage", None), "agente_aux")
-                            _text_raw = _text_resp.content[0].text if _text_resp.content else ""
+                            await registrar_uso(quote_id, settings.OPUS_MODEL, getattr(_text_resp, "usage", None), "agente_aux")
+                            _text_raw = texto_de(_text_resp)
                             logging.info(f"[visual-pages] Page text extraction: {_text_raw[:300]}")
 
                             # Parse and persist — extract material_text even if JSON truncated
@@ -5956,8 +5954,7 @@ class AgentService:
 
                         try:
                             zone_resp = await self.client.messages.create(
-                                model="claude-opus-4-6",
-                                max_tokens=1500,  # 500 was too low for 4-5 zones with bbox+view_type
+                                **params_de_llamada(settings.OPUS_MODEL, 1500, temperatura_cero=False),  # 500 was too low for 4-5 zones with bbox+view_type
                                 system=(
                                     "Sos un detector de zonas de planos CAD. "
                                     "Detectar TODAS las zonas nombradas de esta página: PLANTA, CORTE 1-1, CORTE 2-2, DETALLE, etc. "
@@ -5967,8 +5964,8 @@ class AgentService:
                                 ),
                                 messages=[{"role": "user", "content": zone_content}],
                             )
-                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(zone_resp, "usage", None), "agente_aux")
-                            resp_text = zone_resp.content[0].text if zone_resp.content else ""
+                            await registrar_uso(quote_id, settings.OPUS_MODEL, getattr(zone_resp, "usage", None), "agente_aux")
+                            resp_text = texto_de(zone_resp)
                             logging.info(f"[visual-pages] Zone detection response: {resp_text[:200]}")
                             zones = parse_zone_detection(resp_text)
                         except Exception as e:
@@ -6134,13 +6131,12 @@ class AgentService:
 
                             try:
                                 extraction_resp = await self.client.messages.create(
-                                    model="claude-opus-4-6",
-                                    max_tokens=1000,
+                                    **params_de_llamada(settings.OPUS_MODEL, 1000, temperatura_cero=False),
                                     system=_extraction_system,
                                     messages=[{"role": "user", "content": extraction_content}],
                                 )
-                                await registrar_uso(quote_id, "claude-opus-4-6", getattr(extraction_resp, "usage", None), "agente_aux")
-                                resp_text = extraction_resp.content[0].text if extraction_resp.content else ""
+                                await registrar_uso(quote_id, settings.OPUS_MODEL, getattr(extraction_resp, "usage", None), "agente_aux")
+                                resp_text = texto_de(extraction_resp)
                                 logging.info(f"[visual-pages] Extraction response raw: {resp_text[:1000]}")
                                 page_parsed = parse_visual_extraction(resp_text)
                                 logging.info(f"[visual-pages] parse_visual_extraction result: {page_parsed is not None}, tipologias: {len(page_parsed.get('tipologias', [])) if page_parsed else 0}")
@@ -6163,8 +6159,7 @@ class AgentService:
                                         existing = _copy.deepcopy(next((t for t in tips if t.get("id") == tid), {}))
                                         existing.pop("_confidence", None)
                                         focused_resp = await self.client.messages.create(
-                                            model="claude-opus-4-6",
-                                            max_tokens=300,
+                                            **params_de_llamada(settings.OPUS_MODEL, 300, temperatura_cero=False),
                                             system=(
                                                 f"Verificar tipología {tid}. "
                                                 f"Extracción anterior: {json.dumps(existing, ensure_ascii=False)}. "
@@ -6172,8 +6167,8 @@ class AgentService:
                                             ),
                                             messages=[{"role": "user", "content": extraction_content}],
                                         )
-                                        await registrar_uso(quote_id, "claude-opus-4-6", getattr(focused_resp, "usage", None), "agente_aux")
-                                        sp_text = focused_resp.content[0].text if focused_resp.content else ""
+                                        await registrar_uso(quote_id, settings.OPUS_MODEL, getattr(focused_resp, "usage", None), "agente_aux")
+                                        sp_text = texto_de(focused_resp)
                                         sp_data = parse_focused_response(sp_text)
                                         if sp_data:
                                             tips = merge_second_pass(tips, sp_data, tid)

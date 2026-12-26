@@ -8,16 +8,32 @@ El tope mensual solo suma `origen = 'agente'` (o NULL, filas viejas): así sigue
 antes. Las demás filas son para ver cuánto cuesta cada parte del sistema.
 """
 import logging
+import re
 from contextvars import ContextVar
 
 logger = logging.getLogger(__name__)
 
-# USD por millón de tokens: (entrada, salida, lectura de caché, escritura de caché)
+# USD por millón de tokens: (entrada, salida, lectura de caché, escritura de caché de 5 minutos).
+# Fuente: https://platform.claude.com/docs/en/about-claude/pricing (26/12/2026).
+# Por familia: los precios hasta 4.6. Un modelo que no está en ninguna tabla cae acá, el precio
+# más alto de su familia, así el tope mensual nunca cuenta de menos.
 _PRECIOS_USD = {
     "opus": (5.0, 25.0, 0.50, 6.25),
     "sonnet": (3.0, 15.0, 0.30, 3.75),
     "haiku": (1.0, 5.0, 0.10, 1.25),
 }
+# Los 5.x que se cobran distinto que su familia, por (familia, versión).
+_PRECIOS_USD_VERSION = {
+    ("opus", "5-5"): (4.0, 20.0, 0.20, 5.0),
+    ("opus", "5-6"): (4.0, 20.0, 0.20, 5.0),
+    ("sonnet", "5"): (2.0, 10.0, 0.20, 2.50),
+    ("sonnet", "5-5"): (2.0, 10.0, 0.10, 2.50),
+    ("sonnet", "5-6"): (2.0, 10.0, 0.10, 2.50),
+    ("haiku", "5-5"): (0.10, 0.50, 0.01, 0.125),
+}
+# Haiku 5.5 cobra más caro el pedido cuya entrada (con caché) pasa los 100.000 tokens.
+_HAIKU_55_LARGO = (0.50, 2.50, 0.05, 0.625)
+_HAIKU_55_UMBRAL = 100_000
 
 ORIGEN_AGENTE = "agente"
 
@@ -30,7 +46,13 @@ quote_id_actual: ContextVar[str | None] = ContextVar("quote_id_actual", default=
 def _costo_usd_vuelta(modelo: str, entrada: int, salida: int, cache_lectura: int, cache_escritura: int) -> float:
     """Costo real de una vuelta del loop con los precios del modelo que la corrió."""
     familia = "opus" if "opus" in (modelo or "") else "haiku" if "haiku" in (modelo or "") else "sonnet"
-    pe, ps, pl, pw = _PRECIOS_USD[familia]
+    # «claude-sonnet-5-5» → "5-5"; una fecha al final no es parte de la versión.
+    m = re.search(rf"{familia}-(\d{{1,2}}(?:-\d{{1,2}})?)(?!\d)", modelo or "")
+    version = m.group(1) if m else ""
+    precios = _PRECIOS_USD_VERSION.get((familia, version), _PRECIOS_USD[familia])
+    if (familia, version) == ("haiku", "5-5") and entrada + cache_lectura + cache_escritura > _HAIKU_55_UMBRAL:
+        precios = _HAIKU_55_LARGO
+    pe, ps, pl, pw = precios
     return (entrada * pe + salida * ps + cache_lectura * pl + cache_escritura * pw) / 1_000_000
 
 

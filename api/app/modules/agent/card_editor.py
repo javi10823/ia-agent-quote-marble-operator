@@ -19,6 +19,7 @@ from typing import Any
 
 import anthropic
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.core.config import settings
 from app.core.company_config import get as _cfg
 
@@ -156,8 +157,7 @@ async def extract_card_patch(msg: str, current_dr: dict) -> list[dict]:
     )
     try:
         response = await client.messages.create(
-            model=settings.ANTHROPIC_MODEL,
-            max_tokens=1500,
+            **params_de_llamada(settings.ANTHROPIC_MODEL, 1500, temperatura_cero=False),
             system=_EXTRACTOR_SYSTEM,
             messages=[{"role": "user", "content": user_text}],
         )
@@ -166,11 +166,7 @@ async def extract_card_patch(msg: str, current_dr: dict) -> list[dict]:
         return []
     await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "edicion")
 
-    text = ""
-    for block in response.content:
-        if hasattr(block, "text"):
-            text += block.text
-    text = text.strip()
+    text = texto_de(response).strip()
     # Strip markdown fences si las hay
     import re
     text = re.sub(r"^```(?:json)?\s*", "", text)

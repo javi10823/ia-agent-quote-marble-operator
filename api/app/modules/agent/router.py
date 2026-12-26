@@ -4095,7 +4095,7 @@ async def dual_read_retry(
     # Call Opus directly. Timeout alto porque Opus vision toma 60-90s para
     # planos con mucho vector/detalle. El operador disparó esto a propósito,
     # ok hacerlo esperar.
-    opus_model = get_ai_config().get("opus_model", "claude-opus-4-6")
+    opus_model = get_ai_config().get("opus_model", settings.OPUS_MODEL)
     _opus_timeout = int(get_ai_config().get("opus_retry_timeout_seconds", 120))
     logging.info(
         f"[dual-read-retry] Quote {quote_id}: calling Opus for second opinion "
