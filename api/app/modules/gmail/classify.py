@@ -10,6 +10,7 @@ import json
 import logging
 import re
 
+from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -63,13 +64,13 @@ async def classify_message(msg: dict, model: str | None = None) -> dict | None:
         client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model or settings.ANTHROPIC_MODEL, max_tokens=300, temperature=0,
+                **params_de_llamada(model or settings.ANTHROPIC_MODEL, 300),
                 messages=[{"role": "user", "content": build_prompt(msg)}],
             ),
-            timeout=TIMEOUT_SECONDS,
+            timeout=espera_de(model or settings.ANTHROPIC_MODEL, TIMEOUT_SECONDS),
         )
         await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "gmail")
-        return parse_classification("".join(getattr(b, "text", "") for b in response.content))
+        return parse_classification(texto_de(response))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[gmail] clasificación falló ({type(e).__name__})")
         return None

@@ -22,6 +22,9 @@ Uso (desde api/, con ANTHROPIC_API_KEY; el modelo es PLANOS_MODEL, o el de la co
     PLANOS_MODEL=claude-opus-5-5 python scripts/bench_planos.py --n 2
 Costo con Sonnet 5.5: ~7 mil tokens de entrada + ~2 mil de salida por plano y corrida
 (unos 3 centavos de dólar).
+
+Tope de gasto: `--tope-usd` (o BENCH_TOPE_USD; 3 por defecto). Antes de cada pedido (en modo lote,
+antes de enviar cada tanda) se reserva su peor caso; si no entra, no se manda y la corrida se corta.
 """
 from __future__ import annotations
 
@@ -47,6 +50,58 @@ _INFRA: contextvars.ContextVar = contextvars.ContextVar("infra", default=None)
 USO.update({"cache_lectura": 0, "cache_escritura": 0})
 BATCH: dict = {"on": False, "pend": [], "ultimo": 0.0, "tarea": None}
 
+TOPE_USD_POR_DEFECTO = 3.0
+# `gastado` es lo ya cobrado según `usage`; `reservado`, el peor caso de lo que está en vuelo.
+GASTO = {"tope": TOPE_USD_POR_DEFECTO, "gastado": 0.0, "reservado": 0.0, "cortado": False}
+_TOKENS_POR_IMAGEN = 4784  # máximo de tokens visuales por imagen (modelos 4.7 en adelante; antes, 1.568)
+
+
+class TopeDeGasto(BaseException):
+    """No entra en el tope. Es BaseException para que los lectores no la tomen como una falla suya."""
+
+
+def _costo(modelo: str, entrada: int, salida: int, cache_lectura: int = 0, cache_escritura: int = 0) -> float:
+    from app.modules.usage.registro import _costo_usd_vuelta
+
+    usd = _costo_usd_vuelta(modelo, entrada, salida, cache_lectura, cache_escritura)
+    return usd * 0.5 if BATCH["on"] else usd  # la Batches API cobra la mitad
+
+
+def peor_caso(kw: dict) -> float:
+    """Cota superior de lo que puede costar un pedido: un token por byte de texto, el máximo por
+    imagen, toda la entrada como escritura de caché y la salida completa hasta `max_tokens`."""
+    imagenes = 0
+
+    def sin_imagenes(x):
+        nonlocal imagenes
+        if isinstance(x, dict):
+            if x.get("type") == "image":
+                imagenes += 1
+                return None
+            return {k: sin_imagenes(v) for k, v in x.items()}
+        return [sin_imagenes(v) for v in x] if isinstance(x, list) else x
+
+    texto = sin_imagenes({k: kw.get(k) for k in ("system", "messages", "tools")})
+    entrada = len(json.dumps(texto, ensure_ascii=False, default=str).encode()) + imagenes * _TOKENS_POR_IMAGEN
+    return _costo(kw.get("model", ""), 0, kw.get("max_tokens", 0), cache_escritura=entrada)
+
+
+def _cobrado(kw: dict, usage, si_no_hay_dato: float) -> float:
+    if not usage:
+        return si_no_hay_dato
+    return _costo(kw.get("model", ""), usage.input_tokens or 0, usage.output_tokens or 0,
+                  getattr(usage, "cache_read_input_tokens", 0) or 0,
+                  getattr(usage, "cache_creation_input_tokens", 0) or 0)
+
+
+def _reservar(usd: float) -> None:
+    comprometido = GASTO["gastado"] + GASTO["reservado"]
+    if GASTO["cortado"] or comprometido + usd > GASTO["tope"]:
+        GASTO["cortado"] = True
+        raise TopeDeGasto(f"tope de US$ {GASTO['tope']:.2f}: van US$ {comprometido:.2f} (gastado y en vuelo) "
+                          f"y el peor caso de lo que sigue es US$ {usd:.2f}")
+    GASTO["reservado"] += usd
+
 
 def _con_cache(kw: dict) -> dict:
     """Marca el último bloque del primer mensaje del usuario (imagen + prompt, idénticos entre las
@@ -71,10 +126,16 @@ async def _enviar_lote() -> None:
     from app.core.config import settings
 
     pend, BATCH["pend"] = BATCH["pend"], []
-    client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+    tanda, enviada, cobrado = 0.0, False, False
     try:
+        # El peor caso de toda la tanda se calcula antes de enviarla: después no se puede cortar.
+        usd = sum(peor_caso(kw) for kw, _ in pend)
+        _reservar(usd)
+        tanda = usd
+        client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
         lote = await client.beta.messages.batches.create(requests=[
             {"custom_id": f"r{i}", "params": kw} for i, (kw, _) in enumerate(pend)])
+        enviada = True
         print(f"[lote] {len(pend)} pedidos enviados ({lote.id})", file=sys.stderr)
         while lote.processing_status != "ended":
             await asyncio.sleep(10)
@@ -82,6 +143,11 @@ async def _enviar_lote() -> None:
         resp = {}
         async for r in await client.beta.messages.batches.results(lote.id):
             resp[r.custom_id] = r.result
+        for i, (kw, _) in enumerate(pend):  # lo que no salió bien no se cobra
+            res = resp.get(f"r{i}")
+            if res is not None and res.type == "succeeded":
+                GASTO["gastado"] += _cobrado(kw, getattr(res.message, "usage", None), peor_caso(kw))
+        cobrado = True
         for i, (_, fut) in enumerate(pend):
             res = resp.get(f"r{i}")
             if res is not None and res.type == "succeeded":
@@ -92,6 +158,10 @@ async def _enviar_lote() -> None:
         for _, fut in pend:
             if not fut.done():
                 fut.set_exception(e)
+    finally:
+        GASTO["reservado"] -= tanda
+        if enviada and not cobrado:  # el lote salió y no sabemos cómo terminó: se cuenta entero
+            GASTO["gastado"] += tanda
 
 
 async def _pedir_en_lote(kw: dict):
@@ -122,15 +192,31 @@ def _contar_tokens() -> None:
         if os.environ.get("BENCH_EFFORT"):  # para probar otro esfuerzo (solo modelos 5.x)
             kw["extra_body"] = {"output_config": {"effort": os.environ["BENCH_EFFORT"]}}
         kw = _con_cache(kw)
+        # En lote se reserva y se cobra la tanda entera en `_enviar_lote`.
+        reserva = 0.0 if BATCH["on"] else peor_caso(kw)
         try:
+            if not BATCH["on"]:
+                _reservar(reserva)
             r = await (_pedir_en_lote(kw) if BATCH["on"] else original(self, *a, **kw))
-        except BaseException:  # timeout (cancelación de wait_for), 429, 5xx, 400…
+        except TopeDeGasto:
+            h = _INFRA.get()
+            if h is not None:
+                h["tope"] = True  # la corrida quedó a medias: no se puntúa
+            raise
+        except BaseException as e:  # timeout (cancelación de wait_for), 429, 5xx, 400…
+            # Con respuesta de error (4xx/5xx) no se cobra; sin respuesta (timeout, corte) no se
+            # sabe, y queda contado el peor caso.
+            GASTO["reservado"] -= reserva
+            if not getattr(e, "status_code", None):
+                GASTO["gastado"] += reserva
             h = _INFRA.get()
             if h is not None:
                 h["n"] += 1
             raise
+        GASTO["reservado"] -= reserva
         u = getattr(r, "usage", None)
-        if u:
+        if not BATCH["on"]:
+            GASTO["gastado"] += _cobrado(kw, u, reserva)
             USO["input"] += u.input_tokens or 0
             USO["output"] += u.output_tokens or 0
             USO["cache_lectura"] += getattr(u, "cache_read_input_tokens", 0) or 0
@@ -289,7 +375,11 @@ async def main() -> None:
                          "--flag taller_rules_mode=enforce; el reporte la anota para comparar A/B")
     ap.add_argument("--inestables", action="store_true",
                     help="solo los casos inestables (c02, c03, c05): el chequeo barato para cambios de despiece")
+    ap.add_argument("--tope-usd", type=float,
+                    default=float(os.environ.get("BENCH_TOPE_USD", TOPE_USD_POR_DEFECTO)),
+                    help="gasto máximo de la corrida en USD (3 por defecto, o BENCH_TOPE_USD)")
     args = ap.parse_args()
+    GASTO.update(tope=args.tope_usd, gastado=0.0, reservado=0.0, cortado=False)
     if args.base:
         args.puntuar = True  # sin puntaje no hay con qué comparar
     if args.flag:
@@ -323,16 +413,25 @@ async def main() -> None:
         import app.modules.quote_engine.scanned_plan_pieces as _sp
         _sp.TIMEOUT_SECONDS = _dr.OPUS_TIMEOUT_SECONDS = 86400
         _mc.GLOBAL_TIMEOUT_SECONDS = _mc.REGION_TIMEOUT_SECONDS = 86400
-    await verificar_modelos()
+    try:
+        await verificar_modelos()
+    except TopeDeGasto as e:
+        sys.exit(f"No se midió nada. {e}")
     sem = asyncio.Semaphore(len(trabajos) if args.batch else int(os.environ.get("BENCH_CONCURRENCIA", "3")))  # sin esto, los timeouts falsean el puntaje
 
-    async def con_limite(c: str) -> dict:
+    async def con_limite(c: str) -> dict | None:
+        """None si la corrida no entró en el tope de gasto."""
         async with sem:
             for intento in range(1, 4):
                 h = {"n": 0}
                 _INFRA.set(h)
                 t = time.time()
-                r = await correr(base / c)
+                try:
+                    r = await correr(base / c)
+                except TopeDeGasto:
+                    return None
+                if h.get("tope") or (h["n"] and GASTO["cortado"]):
+                    return None
                 r["segs"] = round(time.time() - t, 1)  # latencia de la corrida (sin la espera del semáforo)
                 r["intentos"] = intento
                 if h["n"] == 0:
@@ -344,6 +443,8 @@ async def main() -> None:
     resultados = await asyncio.gather(*[con_limite(c) for c, _ in trabajos])
     filas = []
     for (caso, i), m in zip(trabajos, resultados):
+        if m is None:
+            continue
         e = json.loads((base / caso / "esperado.json").read_text())
         print(f"{caso:30s} #{i}  " + (m.get("error") or _err(m, e)))
         for p in m["piezas"]:
@@ -351,12 +452,17 @@ async def main() -> None:
         filas.append({"caso": caso, "corrida": i, **m})
     print(f"\nTokens: {USO['input']:,} entrada + {USO['output']:,} salida  ·  caché: {USO['cache_lectura']:,} leídos "
           f"+ {USO['cache_escritura']:,} escritos  ·  {time.time() - t0:.0f}s" + ("  ·  lote (50 %)" if args.batch else ""))
+    print(f"Gasto estimado: US$ {GASTO['gastado']:.2f} de un tope de US$ {GASTO['tope']:.2f}")
     for f in filas:
         f.setdefault("segs", None)
     res_dir = base / "resultados"
     res_dir.mkdir(exist_ok=True)
     nombre = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.etiqueta}" if args.etiqueta else "")
     (res_dir / f"{nombre}.json").write_text(json.dumps({"tokens": USO, "filas": filas}, ensure_ascii=False, indent=1))
+    if GASTO["cortado"]:  # un puntaje sobre parte de los planos no se compara con nada
+        print(f"CORTADO por el tope de gasto: faltan {len(trabajos) - len(filas)} de {len(trabajos)} corridas. "
+              "Sin puntaje; subí --tope-usd o medí menos planos.")
+        sys.exit(2)
     if args.puntuar:
         if escribir_reporte(base, filas, res_dir / f"{nombre}.md", Path(args.base) if args.base else None):
             sys.exit(1)

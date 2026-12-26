@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # del agente: medido con scripts/bench_planos.py, Sonnet 5.5 lee mejor los tramos
     # que Sonnet 4.6 por ~1 centavo más por plano. Cambiarlo = correr el banco antes.
     PLANOS_MODEL: str = "claude-sonnet-5-5"
+    # El «Opus» fijo: lectura de láminas de edificio en el agente, verificador de planos y, si
+    # la config (ai_engine.opus_model / opus_vuelta0_model) no dice otro, segundo lector y vuelta 0.
+    OPUS_MODEL: str = "claude-opus-4-6"
     GOOGLE_SERVICE_ACCOUNT_FILE: str = "service-account.json"
     GOOGLE_DRIVE_FOLDER_ID: str
     # Default PRODUCTION: safer for deploys que olvidan setear la env

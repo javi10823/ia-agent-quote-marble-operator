@@ -9,6 +9,7 @@ import re
 import logging
 import anthropic
 
+from app.core.modelos import params_de_llamada, texto_de
 from app.core.config import settings
 # PR #409 — política de redondeo unificada con calculator. Antes
 # usábamos `round()` (banker's: 0.155 → 0.15), ahora `_round_half_up`
@@ -240,23 +241,21 @@ async def _parse_measurements_una_vez(notes: str, material: str, project: str = 
         user_msg += f"\nTexto del cliente:\n{notes}" + aviso
 
         response = await client.messages.create(
-            model=settings.ANTHROPIC_MODEL,
             # PR #406 — bumpeado de 500 a 4000. Caso DYSCON (14 piezas
             # con quantity) excedía el budget viejo: el JSON salía
             # truncado a media key y rompía con `JSONDecodeError`. PR
             # #405 (quantity) no fue causa — solo destapó el límite, ya
             # estaba apretado para edificios. 4000 cubre ~80 piezas
             # típicas de edificio grande con holgura.
-            max_tokens=4000,
             # temperature=0 universal en pipeline determinístico
-            # (lección #57 generalizada · sub-PR 22.3)
-            temperature=0,
+            # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+            **params_de_llamada(settings.ANTHROPIC_MODEL, 4000),
             system=PARSE_SYSTEM,
             messages=[{"role": "user", "content": user_msg}],
         )
 
         await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "texto")
-        text = response.content[0].text.strip()
+        text = texto_de(response).strip()
         # PR #406 — capturar el motivo de stop para diagnosticar
         # truncamientos. `stop_reason="max_tokens"` significa que
         # Haiku se quedó sin presupuesto antes de cerrar el JSON.

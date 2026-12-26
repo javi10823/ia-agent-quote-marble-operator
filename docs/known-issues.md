@@ -467,3 +467,7 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 ## Lectura de planos: respaldo cuando fallan las regiones
 - Con `multi_crop` activo, un plano donde fallan todas las regiones ahora corre además el lector viejo de dos modelos (llamadas pagas extra, solo en el camino de falla).
 - El despiece armado a mano tras una lectura fallida usa el ambiente que pida la pieza o el del presupuesto; si ninguno lo dice (hoy la pantalla no lo manda), queda en cocina.
+
+- Precios de IA: un modelo Fable/Mythos (u Opus 4/4.1) se registra al precio de Sonnet 4.6, o sea de menos; el tope mensual y el del banco contarían menos (revisión del PR 847).
+- El loop principal del agente no sube `max_tokens` para modelos que siempre razonan: con uno puesto en `OPUS_MODEL`, una respuesta podría cortarse.
+- `bench_planos.py`: el tope reserva un intento por llamada; los reintentos automáticos del SDK no se cuentan.

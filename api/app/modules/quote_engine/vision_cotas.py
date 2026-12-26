@@ -14,6 +14,7 @@ import json
 import logging
 import re
 
+from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.modules.quote_engine.cotas_extractor import Cota
 
 from app.modules.quote_engine import lectura_fallas
@@ -173,9 +174,7 @@ async def transcribe_cotas(
         client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model or settings.ANTHROPIC_MODEL,
-                max_tokens=2000,
-                temperature=0,
+                **params_de_llamada(model or settings.ANTHROPIC_MODEL, 2000),
                 messages=[{"role": "user", "content": [
                     {"type": "image", "source": {
                         "type": "base64", "media_type": "image/jpeg",
@@ -184,10 +183,10 @@ async def transcribe_cotas(
                     {"type": "text", "text": _PROMPT},
                 ]}],
             ),
-            timeout=TRANSCRIBE_TIMEOUT_SECONDS,
+            timeout=espera_de(model or settings.ANTHROPIC_MODEL, TRANSCRIBE_TIMEOUT_SECONDS),
         )
         await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "lectura_plano")
-        text = "".join(getattr(b, "text", "") for b in response.content).strip()
+        text = texto_de(response).strip()
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
         data = json.loads(text)

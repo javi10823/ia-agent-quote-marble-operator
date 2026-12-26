@@ -20,6 +20,7 @@ from typing import Optional
 
 import anthropic
 
+from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.core.config import settings
 from app.core.company_config import get as _cfg
 
@@ -154,11 +155,9 @@ async def _call_vision(
     try:
         response = await asyncio.wait_for(
             client.messages.create(
-                model=model,
-                max_tokens=3000,
                 # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3)
-                temperature=0,
+                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                **params_de_llamada(model, 3000),
                 system=PLAN_READER_SYSTEM_PROMPT,
                 messages=[{
                     "role": "user",
@@ -175,7 +174,7 @@ async def _call_vision(
                     ],
                 }],
             ),
-            timeout=timeout,
+            timeout=espera_de(model, timeout),
         )
     except asyncio.TimeoutError:
         logger.warning(f"[dual-read] {model} timed out after {timeout}s")
@@ -187,10 +186,7 @@ async def _call_vision(
     await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     # Extract text from response
-    text = ""
-    for block in response.content:
-        if hasattr(block, "text"):
-            text += block.text
+    text = texto_de(response)
 
     truncada = lectura_fallas.cortada(response)
     if truncada:
@@ -754,7 +750,7 @@ async def dual_read_crop(
     # Opus model from config (not hardcoded) — allows changing without code deploy
     from app.modules.agent.tools.catalog_tool import get_ai_config
     _ai = get_ai_config()
-    opus_model = _ai.get("opus_model", "claude-opus-4-6")
+    opus_model = _ai.get("opus_model", settings.OPUS_MODEL)
 
     # Step 1: Always call Sonnet (fast, ~3-5s)
     if cotas_text:
