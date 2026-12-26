@@ -476,10 +476,9 @@ Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e 
 Los presupuestos calculados desde ahora guardan lo pedido (descuento, m² de la obra, fletes, pulido, buña, faldón recto, modelos de pileta). En los anteriores se lee de la MO y de `edificio_total_m2`; esto no se puede recuperar:
 - Descuento que coincide con el automático (arquitecta / cantidad): no se sabe si fue a mano. Se copia y, si cambia la moneda, se avisa.
 - Varios modelos de pileta donde alguno no estaba en el catálogo: se toma el primero para todas.
-- Colocación, anafe o flete sacados por chat (`patch_quote_mo`) antes de este cambio: vuelven a cobrarse.
+- Renglones sacados por chat (`patch_quote_mo`) antes de este cambio: pueden volver a cobrarse.
 
 Pendiente, también en presupuestos nuevos:
 - `quote.pieces` (web) manda sobre el cálculo: si el chat recalculó con otras piezas, se derivan las viejas.
-- `patch_quote_mo`: sacar solo pileta, frentín, pulido, regrueso, buña, corte 45 o tomas no cambia la opción guardada; una colocación agregada a mano con otra cantidad se recalcula.
 - Recálculo por chat: las tomas no se arrastran (`tomas_qty` no se guarda en el desglose).
 - La tarjeta de despiece armada desde piezas de la web ignora `m2_override` (sin comprobar en la confirmación).

@@ -11,6 +11,7 @@ from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
 from app.core.company_config import localidad_por_defecto as _localidad_defecto
 from app.core import company_config
+from app.modules.quote_engine.mo_quitados import clave_mo
 from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA, es_integrada, variante_integrada
 
 
@@ -2098,6 +2099,10 @@ def calculate_quote(input_data: dict) -> dict:
             })
             logging.info(f"Added sink product: {sink_result.get('name')} @ ${sink_price}")
 
+    # Lo que el operador sacó a mano no se vuelve a generar.
+    excluidos = list(input_data.get("mo_excluidos") or [])
+    mo_items = [m for m in mo_items if clave_mo(m["description"]) not in excluidos]
+
     # Edificio: MO ÷1.05 (except flete — flete NEVER discounted)
     if is_edificio:
         divisor_mo = company_config.divisor_mano_de_obra_edificio()
@@ -2282,6 +2287,7 @@ def calculate_quote(input_data: dict) -> dict:
         "buna": bool(input_data.get("buna")),
         "faldon_recto": bool(input_data.get("faldon_recto")),
         "pileta_modelos": _modelos,
+        "mo_excluidos": excluidos,
         **({"warnings": warnings} if warnings else {}),
         **({"fuzzy_corrected_from": mat_result["fuzzy_corrected_from"]} if "fuzzy_corrected_from" in mat_result else {}),
         # PR #396 — metadata de trazabilidad del fuzzy match.

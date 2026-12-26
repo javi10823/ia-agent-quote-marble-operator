@@ -3010,6 +3010,11 @@ def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = 
 
     bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
     cols: dict = {}
+    # Un anafe / colocación que el operador vuelve a prender acá deja de estar «sacado».
+    vuelven = [k for k, campo in (("agujero anafe", "anafe"), ("colocacion", "colocacion"))
+               if ctx.get(campo) and bd.get(campo) is False]
+    if vuelven and bd.get("mo_excluidos"):
+        bd["mo_excluidos"] = [k for k in bd["mo_excluidos"] if k not in vuelven]
     for campo, col, clave_bd in (
         ("client_name", "client_name", "client_name"), ("project", "project", "project"),
         ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
