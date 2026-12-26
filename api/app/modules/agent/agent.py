@@ -553,12 +553,11 @@ async def _run_dual_read(
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
             _err_cotas: list[str] = []
             _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas, errores=_err_cotas)
-            if _err_cotas or not _vis_cotas:
+            if _err_cotas:  # sin números pero sin error (croquis, render) no es una falla
                 _de_respaldo = True
-                _motivo = f" ({lectura_fallas.motivo_llano(_err_cotas[0])})" if _err_cotas else ""
                 _avisos.append(
-                    f"No se pudieron leer las medidas escritas en el plano{_motivo}: "
-                    "verificá cada pieza contra el plano."
+                    "No se pudieron leer las medidas escritas en el plano "
+                    f"({lectura_fallas.motivo_llano(_err_cotas[0])}): verificá cada pieza contra el plano."
                 )
             if _vis_cotas:
                 extracted_cotas = _vis_cotas
@@ -3812,6 +3811,7 @@ class AgentService:
                             try:
                                 _persist_bd = dict(_tp_bd)
                                 _persist_bd["dual_read_result"] = _text_card
+                                _persist_bd.pop(lectura_fallas.CLAVE_FALLIDA, None)  # ya hay piezas
                                 guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                                 _persist_bd["context_analysis_pending"] = _context_tp
                                 if _mm_split is not None:
@@ -3988,6 +3988,7 @@ class AgentService:
                     try:
                         _persist_bd = dict(_tp_bd)
                         _persist_bd["dual_read_result"] = _text_card
+                        _persist_bd.pop(lectura_fallas.CLAVE_FALLIDA, None)  # ya hay piezas
                         guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                         _persist_update["quote_breakdown"] = _persist_bd
                         # PR #379 — JSON real de la card para reconstrucción

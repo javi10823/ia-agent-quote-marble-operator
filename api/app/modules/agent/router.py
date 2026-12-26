@@ -1197,7 +1197,7 @@ def _resumen_despiece(dual_read, quote, breakdown) -> dict:
     return resumen
 
 
-async def _mutate_card(quote_id: str, db: AsyncSession, fn):
+async def _mutate_card(quote_id: str, db: AsyncSession, fn, carga: bool = False):
     """Aplica `fn(dr)` al despiece por código. Si el presupuesto ya estaba calculado, el cambio
     descarta ese cálculo (vuelve al paso 1), igual que cuando se editaba por el chat."""
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
@@ -1207,6 +1207,9 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
         raise HTTPException(status_code=404, detail="quote_not_found")
     bd = dict(quote.quote_breakdown or {})
     dr = bd.get("dual_read_result")
+    if not dr and carga and bd.get("lectura_fallida"):
+        # Nada pudo leer el plano: la primera pieza cargada a mano arma el despiece.
+        dr = {"source": "MANUAL", "sectores": [{"id": "cocina", "tipo": "cocina", "tramos": []}]}
     if not dr:
         raise HTTPException(status_code=409, detail="despiece_pendiente")
     dr = copy.deepcopy(dr)
@@ -1221,6 +1224,8 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     had_manual_edits = reverting and bool(active_edits(bd))
     new_bd = reset_quote_to_paso1(bd) if reverting else dict(bd)
     new_bd["dual_read_result"] = dr
+    if carga:  # ya cargó piezas: «no se pudo leer el plano» deja de valer
+        new_bd.pop("lectura_fallida", None)
     values = {"quote_breakdown": new_bd}
     if reverting:
         values.update(total_ars=None, total_usd=None)
@@ -1277,7 +1282,7 @@ async def add_piece_endpoint(quote_id: str, body: PieceAddRequest, db: AsyncSess
     """Agrega una pieza al despiece (mesada, zócalo, alzada o faldón) por código."""
     from app.modules.quote_engine.piece_edit import add_piece
 
-    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()))
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()), carga=True)
     return resp
 
 
@@ -4045,7 +4050,7 @@ async def dual_read_retry(
     and reconcile with the previously saved Sonnet result.
     """
     import logging
-    from app.modules.quote_engine.dual_reader import _call_vision, reconcile, _check_m2
+    from app.modules.quote_engine.dual_reader import _avisar_cortadas, _call_vision, reconcile, _check_m2
     from app.core.config import settings
     from app.modules.agent.tools.catalog_tool import get_ai_config
 
@@ -4110,6 +4115,7 @@ async def dual_read_retry(
         from app.modules.quote_engine.dual_reader import _build_single_result
         new_result = _build_single_result(opus_result, "SOLO_OPUS")
 
+    _avisar_cortadas(new_result, opus_result, sonnet_raw or {})
     new_result["m2_warning"] = _check_m2(new_result, planilla_m2)
     new_result["_crop_path"] = crop_path
     new_result["_retry"] = True

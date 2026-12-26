@@ -55,11 +55,13 @@ export function useDespiece(quoteId: string) {
     };
   }, [quoteId]);
 
-  /** Vuelve a pedir los avisos del vigía tras una edición (el servidor los recalcula con las medidas nuevas). */
+  /** Vuelve a pedir los avisos (vigía y lectura) tras una edición: el servidor los recalcula. */
   const refreshAlertas = useCallback(async () => {
     try {
       const fresh = await listPiecesForQuote(quoteId);
-      setData((prev) => (prev ? { ...prev, alertas: fresh.alertas ?? [] } : prev));
+      setData((prev) =>
+        prev ? { ...prev, alertas: fresh.alertas ?? [], warnings: fresh.warnings } : prev,
+      );
     } catch {
       /* el aviso es informativo: si falla, queda el anterior */
     }

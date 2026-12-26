@@ -339,3 +339,84 @@ async def test_pagina_de_edificio_cortada(monkeypatch):
         content=[SimpleNamespace(text='{"lamina_id": "A')], stop_reason="max_tokens", usage=None)))
     r = await vp._extract_single_page(cliente, b"x", 1, asyncio.Semaphore(1))
     assert r["_extraction_failed"] and "cortada" in r["_error"]
+
+
+# ── revisión del PR ──────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_plano_sin_numeros_no_es_una_falla(client, db_session, lectores):
+    """Croquis o render con las medidas solo en el brief: transcripción vacía pero correcta."""
+    lectores["cotas"] = []
+    qid, *_ = await _leer(db_session)
+    data = await _despiece(client, qid)
+    assert not any("No se pudieron leer las medidas" in w for w in data["warnings"])
+    assert not any(p["needs_review"] for p in data["pieces"])
+
+
+@pytest.mark.asyncio
+async def test_segunda_lectura_cortada_avisa(client, db_session, monkeypatch, tmp_path):
+    crop = tmp_path / "crop.jpg"
+    crop.write_bytes(_jpg())
+    qid = str(uuid.uuid4())
+    db_session.add(Quote(id=qid, client_name="C", project="P", material="Granito", status=QuoteStatus.DRAFT,
+                         quote_breakdown={"dual_read_result": {**_card("SOLO_SONNET"), "_crop_path": str(crop)}}))
+    await db_session.commit()
+
+    async def fake(*a, **k):
+        return {**_modelo(), "_cortada": True}
+    monkeypatch.setattr(dual_reader, "_call_vision", fake)
+
+    r = await client.post(f"/api/quotes/{qid}/dual-read-retry")
+    assert r.status_code == 200, r.text
+    assert any("cortada" in w for w in plan_warnings(r.json()))
+    assert _tramo(r.json())["largo_m"]["status"] == "DUDOSO"
+
+
+NO_LEIDO = "No se pudo leer el plano."
+
+
+async def _sin_lectura(db, **bd) -> str:
+    qid = str(uuid.uuid4())
+    db.add(Quote(id=qid, client_name="", project="", material="", messages=[], status=QuoteStatus.DRAFT,
+                 quote_breakdown={"lectura_fallida": [NO_LEIDO], **bd}))
+    await db.commit()
+    return qid
+
+
+@pytest.mark.asyncio
+async def test_cargar_una_pieza_a_mano_quita_el_aviso(client, db_session):
+    qid = await _sin_lectura(db_session)  # nada leyó el plano: no hay despiece
+    r = await client.post(f"/api/quotes/{qid}/pieces",
+                          json={"type": "encimera", "label": "Mesada", "width_mm": 2000, "depth_mm": 600, "quantity": 1})
+    assert r.status_code == 200, r.text
+    assert NO_LEIDO not in r.json()["warnings"]
+    data = await _despiece(client, qid)
+    assert len(data["pieces"]) == 1 and NO_LEIDO not in data["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("con_contexto", [True, False])
+async def test_cargar_las_piezas_por_texto_quita_el_aviso(client, db_session, monkeypatch, con_contexto):
+    from app.modules.agent.agent import AgentService
+
+    async def fake_parse(*a, **k):
+        return _card("TEXT")
+
+    async def fake_ctx(*a, **k):
+        if not con_contexto:
+            raise RuntimeError("sin contexto")
+        return {"data_known": [], "assumptions": [], "pending_questions": [], "_brief_analysis_raw": {}}
+
+    monkeypatch.setattr("app.modules.quote_engine.text_parser.parse_brief_to_card", fake_parse)
+    monkeypatch.setattr("app.modules.quote_engine.context_analyzer.build_context_analysis", fake_ctx)
+    qid = await _sin_lectura(db_session)
+    try:
+        async for _ in AgentService().stream_chat(
+            quote_id=qid, messages=[], user_message="mesada de 2.00 x 0.60",
+            plan_bytes=None, plan_filename=None, db=db_session,
+        ):
+            pass
+    except Exception:
+        pass
+    data = await _despiece(client, qid)
+    assert data["pieces"] and NO_LEIDO not in data["warnings"]
