@@ -3330,7 +3330,7 @@ class TestSanityWarningsCreateDedicatedBullets:
         texts = self._ambig_texts(isla)
         assert len(texts) == 1
         assert "no se pudo medir" in texts[0]
-        assert "insufficient_local_cotas" in texts[0]
+        assert "no encontré cotas" in texts[0]  # en castellano, sin el código interno
 
     def test_bernardi_bullet_significantly_longer_than_120_chars(self):
         """Prueba numérica explícita: el bullet dedicado supera la longitud

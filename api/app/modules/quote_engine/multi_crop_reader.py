@@ -39,6 +39,7 @@ from PIL import Image
 from app.core.config import settings
 from app.modules.quote_engine.cotas_extractor import Cota, format_cotas_for_prompt
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -268,15 +269,26 @@ async def _call_global_topology(
     text = text.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
+    truncada = lectura_fallas.cortada(response)
+    if truncada:
+        logger.warning("[multi-crop] global topology: respuesta cortada (stop_reason=max_tokens)")
     try:
-        return json.loads(text)
+        parsed = json.loads(text)
+        if truncada:
+            parsed["_cortada"] = True
+        return parsed
     except json.JSONDecodeError:
         m = re.search(r"\{[\s\S]*\}", text)
         if m:
             try:
-                return json.loads(m.group())
+                parsed = json.loads(m.group())
+                if truncada:
+                    parsed["_cortada"] = True
+                return parsed
             except json.JSONDecodeError:
                 pass
+        if truncada:
+            return {"error": lectura_fallas.CORTADA, "_raw": text[:400]}
         logger.error(f"[multi-crop] global topology JSON parse failed: {text[:400]}")
         return {"error": "global_topology_parse_failed", "_raw": text[:400]}
 
@@ -1798,9 +1810,14 @@ async def _measure_region(
     text = text.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
+    truncada = lectura_fallas.cortada(response)
+    if truncada:
+        logger.warning("[multi-crop] region %s: respuesta cortada (stop_reason=max_tokens)", region.get("id"))
     try:
         parsed = json.loads(text)
     except json.JSONDecodeError:
+        if truncada:
+            return {"error": lectura_fallas.CORTADA, "region_id": region.get("id"), "_raw": text[:300]}
         m = re.search(r"\{[\s\S]*\}", text)
         if not m:
             return {"error": "region_parse_failed", "region_id": region.get("id"), "_raw": text[:300]}
@@ -1809,6 +1826,8 @@ async def _measure_region(
         except json.JSONDecodeError:
             return {"error": "region_parse_failed", "region_id": region.get("id"), "_raw": text[:300]}
 
+    if truncada:
+        parsed["suspicious_reasons"] = [*(parsed.get("suspicious_reasons") or []), "la respuesta llegó cortada"]
     parsed["region_id"] = region.get("id")
     parsed["_local_cotas_count"] = len(local_cotas)
     parsed["_cotas_mode"] = cotas_mode
@@ -2423,7 +2442,7 @@ def _aggregate(
             if error:
                 all_ambiguedades.append({
                     "tipo": "REVISION",
-                    "texto": f"Región {rid}: no se pudo medir ({error}) — completá manual",
+                    "texto": f"Región {rid}: no se pudo medir ({lectura_fallas.motivo_llano(error)}). Completala a mano.",
                 })
             elif suspicious:
                 # PR #351 — Separar sanity warnings (del helper semántico)
@@ -2971,6 +2990,23 @@ async def read_plan_multi_crop(
         logger.warning(f"[multi-crop] region detail log failed: {_e_log}")
 
     result = _aggregate(topology, region_results, brief_text=brief_text)
+
+    fallidas = [r for r in region_results if r.get("error")]
+    todas = bool(fallidas) and len(fallidas) == len(region_results)
+    # Que una región suelta no tenga cotas cerca ya se ve en su fila: no es una lectura caída.
+    sin_cotas = ("insufficient_local_cotas", "region_bbox_too_small")
+    if todas or any(r["error"] not in sin_cotas for r in fallidas):
+        motivo = lectura_fallas.motivo_llano(fallidas[0]["error"])
+        lectura_fallas.avisar(result, (
+            f"No se pudieron leer {len(fallidas)} de {len(regions)} mesadas del plano ({motivo}): "
+            "completalas a mano."
+        ))
+        # El que llama prueba con otro lector; si tampoco puede, queda este con las medidas vacías.
+        if todas:
+            result["todas_las_regiones_fallaron"] = True
+    if topology.get("_cortada"):
+        lectura_fallas.marcar_dudoso(result)
+        lectura_fallas.avisar(result, "La lectura del plano llegó cortada: pueden faltar piezas. Comparalas con el plano.")
 
     # Plan B — anexar topology_cache_meta + flags de review si aplica
     if result and not result.get("error"):

@@ -408,6 +408,11 @@ export function DespieceView({ quoteId }: Props) {
             <h2>Despiece de piezas</h2>
           </div>
         </div>
+        {warnings.map((w) => (
+          <div key={w} className="despiece-warning" data-testid="despiece-warning">
+            {w}
+          </div>
+        ))}
         <DespieceEmptyState
           onProcessWithAI={() => router.push(`/quotes/${quoteId}/contexto`)}
           onCompleteManual={() => setManualMode(true)}

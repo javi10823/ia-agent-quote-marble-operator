@@ -1105,12 +1105,15 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=new_bd))
         await db.commit()
 
+    # El plano no se pudo leer (lo que haya en el despiece no salió del lector).
+    no_leido = list(breakdown.get("lectura_fallida") or []) if isinstance(breakdown, dict) else []
+
     if not dual_read:
         return PieceListResponse(
             pieces=[],
             status="pending",
             timeline=[],
-            warnings=[],
+            warnings=no_leido,
         )
 
     pieces = _serialize_dual_read_to_pieces(dual_read)
@@ -1119,7 +1122,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
             pieces=[],
             status="failed",
             timeline=[],
-            warnings=[
+            warnings=no_leido + list(dual_read.get("avisos_lectura") or []) + [
                 "El pedido del chatbot no trae medidas: cargá las piezas a mano."
                 if is_web
                 else "Valentina no detectó piezas en este despiece"
@@ -1131,7 +1134,7 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
         pieces=[PieceSchema(**p) for p in pieces],
         status="done",
         timeline=[],
-        warnings=plan_warnings(dual_read, await _aviso_pedido(db, quote)),
+        warnings=no_leido + plan_warnings(dual_read, await _aviso_pedido(db, quote)),
         summary=_resumen_despiece(dual_read, quote, breakdown),
         alertas=alertas,
     )
@@ -1237,7 +1240,7 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     alertas = _alertas_vigia(dr, quote, new_bd)
     resp = PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[],
-        warnings=plan_warnings(dr, aviso_pedido),
+        warnings=list(new_bd.get("lectura_fallida") or []) + plan_warnings(dr, aviso_pedido),
         summary=_resumen_despiece(dr, quote, bd), alertas=alertas,
     )
     await _marca_vigia(db, quote_id, alertas)

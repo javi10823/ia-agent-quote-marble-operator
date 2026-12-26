@@ -361,6 +361,9 @@ async def _run_dual_read(
     import hashlib as _hashlib
     import time as _t_audit_dr
     chunks: list[dict] = []
+    # Lo que falla durante la lectura: se muestra en el despiece.
+    _avisos: list[str] = []
+    _de_respaldo = False
 
     # Sprint 4 audit-text-only-instrumentation · Bug 2 fix (path: plan flow).
     # Antes: `_run_dual_read` corría vision + brief analyzer + context analyzer
@@ -509,7 +512,7 @@ async def _run_dual_read(
                 "discount_pct", "total_ars", "total_usd", "mo_items", "sectors",
                 "sinks", "piece_details", "mo_discount_amount", "mo_discount_pct",
                 "total_mo_ars", "sobrante_m2", "sobrante_total", "paso1_pieces",
-                "paso1_total_m2",
+                "paso1_total_m2", "lectura_fallida",
             ):
                 _bd_cleaned.pop(_stale, None)
             await db.execute(
@@ -538,11 +541,25 @@ async def _run_dual_read(
             # imagen ya derecha.
             from app.modules.quote_engine.plan_orientation import exif_upright, upright
             draw_bytes = exif_upright(draw_bytes)
-            draw_bytes, _giro = await upright(draw_bytes)
+            _err_giro: list[str] = []
+            draw_bytes, _giro = await upright(draw_bytes, errores=_err_giro)
+            if _err_giro:
+                _avisos.append(
+                    f"No se pudo chequear si el plano está derecho ({lectura_fallas.motivo_llano(_err_giro[0])}). "
+                    "Si las medidas salen raras, subí la foto derecha."
+                )
             if _giro:
                 chunks.append({"type": "action", "content": f"🔄 Plano girado {_giro}° para leerlo derecho"})
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
-            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas)
+            _err_cotas: list[str] = []
+            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas, errores=_err_cotas)
+            if _err_cotas or not _vis_cotas:
+                _de_respaldo = True
+                _motivo = f" ({lectura_fallas.motivo_llano(_err_cotas[0])})" if _err_cotas else ""
+                _avisos.append(
+                    f"No se pudieron leer las medidas escritas en el plano{_motivo}: "
+                    "verificá cada pieza contra el plano."
+                )
             if _vis_cotas:
                 extracted_cotas = _vis_cotas
                 extracted_cota_values = [c.value for c in _vis_cotas]
@@ -564,12 +581,20 @@ async def _run_dual_read(
                 _dual_result = _sp
                 logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
             else:
+                if _sp_debug.get("error"):
+                    _de_respaldo = True
+                    _avisos.append(
+                        f"Falló el primer lector del plano ({lectura_fallas.motivo_llano(_sp_debug['error'])}): "
+                        "las piezas las leyó el de respaldo."
+                    )
                 _sp_debug["descartado"] = True
                 logging.info(f"[scanned-pieces] descartado: {str(_sp_debug)[:400]}")
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
+        _multi_vacio = None  # lectura por regiones sin ninguna medida: queda si nada más funciona
         if _multi_crop_enabled and _dual_result is None:
+            _falla_multi = None
             try:
                 from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
                 _multi_result = await read_plan_multi_crop(
@@ -580,16 +605,24 @@ async def _run_dual_read(
                     quote_id=quote_id,
                     db=db,
                 )
-                if not _multi_result.get("error"):
+                if _multi_result.get("todas_las_regiones_fallaron"):
+                    _multi_vacio = _multi_result
+                    _falla_multi = "no pudo medir ninguna mesada"
+                elif not _multi_result.get("error"):
                     _dual_result = _multi_result
                     logging.info(f"[multi-crop] used multi_crop pipeline, source={_multi_result.get('source')}")
                 else:
+                    _falla_multi = lectura_fallas.motivo_llano(_multi_result.get("error"))
                     logging.warning(
                         f"[multi-crop] failed ({_multi_result.get('error')}) — "
                         "fallback to legacy dual_read pipeline"
                     )
             except Exception as _e_mc:
                 logging.warning(f"[multi-crop] exception ({_e_mc}) — fallback to legacy")
+                _falla_multi = lectura_fallas.motivo_llano(_e_mc)
+            if _falla_multi:
+                _de_respaldo = True
+                _avisos.append(f"Falló el lector por regiones ({_falla_multi}): se probó con el de respaldo.")
 
         # Legacy dual_read path (Sonnet + Opus fallback), usado cuando
         # multi-crop está off o devolvió error.
@@ -604,7 +637,23 @@ async def _run_dual_read(
             )
         if _dual_result.get("error"):
             logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
-            return (False, chunks)
+            if _multi_vacio is None:
+                _motivo = lectura_fallas.motivo_llano(
+                    _dual_result.get("opus_error") or _dual_result.get("sonnet_error") or _dual_result["error"]
+                )
+                _avisos.append(
+                    f"No se pudo leer el plano ({_motivo}). Cargá las piezas a mano o volvé a subirlo."
+                )
+                await _anotar_lectura_fallida(db, quote_id, _avisos)
+                chunks.append({"type": "action", "content": f"⚠️ {_avisos[-1]}"})
+                return (False, chunks)
+            _dual_result = _multi_vacio
+        if _de_respaldo:
+            lectura_fallas.marcar_dudoso(_dual_result)
+        for _aviso in _avisos:
+            lectura_fallas.avisar(_dual_result, _aviso)
+        for _aviso in _dual_result.get(lectura_fallas.CLAVE_AVISOS) or []:
+            chunks.append({"type": "action", "content": f"⚠️ {_aviso}"})
         try:
             from app.modules.quote_engine import plano_ambientes
             if plano_ambientes.activo():
@@ -795,6 +844,7 @@ async def _run_dual_read(
                 # confirmar contexto) pero NO lo emitimos aún al frontend.
                 try:
                     _bd2 = dict(_ck_bd)
+                    _bd2.pop(lectura_fallas.CLAVE_FALLIDA, None)
                     _bd2["dual_read_result"] = _dual_result
                     _bd2["dual_read_plan_hash"] = _plan_hash
                     guardar_lectura_ia(_bd2, _dual_result, _plan_hash, "plano")
@@ -1061,6 +1111,7 @@ async def _run_dual_read(
             _q = _qr.scalar_one_or_none()
             if _q:
                 _bd = dict(_q.quote_breakdown or {})
+                _bd.pop(lectura_fallas.CLAVE_FALLIDA, None)
                 _bd["dual_read_result"] = _dual_result
                 # Copia de la lectura original de la IA: base para medir
                 # cuánto corrige el operador (despiece_accuracy). Se renueva
@@ -1110,7 +1161,25 @@ async def _run_dual_read(
 
     except Exception as e:
         logging.error(f"[dual-read] Exception: {e}", exc_info=True)
+        await _anotar_lectura_fallida(db, quote_id, [*_avisos, AVISO_PLANO_NO_LEIDO])
         return (False, chunks)
+
+
+AVISO_PLANO_NO_LEIDO = "No se pudo leer el plano. Cargá las piezas a mano o volvé a subirlo."
+
+
+async def _anotar_lectura_fallida(db, quote_id: str, avisos: list[str]) -> None:
+    """Guarda que el plano no se pudo leer, para que se vea en el despiece."""
+    try:
+        q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+        if q is None:
+            return
+        bd = dict(q.quote_breakdown or {})
+        bd[lectura_fallas.CLAVE_FALLIDA] = list(avisos)
+        await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+        await db.commit()
+    except Exception:  # noqa: BLE001 — anotar la falla nunca corta el turno
+        logging.exception(f"[dual-read] no se pudo anotar la lectura fallida de {quote_id}")
 
 
 def _backfill_material_price_base(quotes_data: list[dict]) -> None:
@@ -1174,6 +1243,7 @@ def _backfill_material_price_base(quotes_data: list[dict]) -> None:
 _CALC_PRESERVED_KEYS = (
     "dual_read_result", "verified_measurements", "verified_context",
     "dual_read_planilla_m2", "dual_read_crop_label", "files_v2", "project_source",
+    "lectura_fallida",
 )
 
 
@@ -1560,6 +1630,7 @@ _stable_text_cache: str | None = None
 _conditional_file_cache: dict[str, str] = {}
 
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import _PRECIOS_USD, _costo_usd_vuelta, registrar_uso, quote_id_actual  # noqa: E402,F401
 
 
@@ -5189,6 +5260,7 @@ class AgentService:
                                     return
                         except Exception as _e_nopl:
                             logging.warning(f"[dual-read] PDF sin planilla: rasterize fallback failed: {_e_nopl}")
+                            await _anotar_lectura_fallida(db, quote_id, [AVISO_PLANO_NO_LEIDO])
                 else:
                     logging.info(f"PDF is text-only (no images) — skipping vision pass, using extracted text only")
             else:
@@ -5235,6 +5307,7 @@ class AgentService:
                             return
                     except Exception as _e_img:
                         logging.warning(f"[dual-read] Imagen: conversión fallback failed: {_e_img}")
+                        await _anotar_lectura_fallida(db, quote_id, [AVISO_PLANO_NO_LEIDO])
                 # Also send a 90° rotated version to catch margin text (configurable)
                 if get_ai_config().get("rotate_plan_images", True):
                     try:
@@ -8730,7 +8803,7 @@ class AgentService:
                             "dual_read_result", "verified_measurements",
                             "verified_context", "dual_read_planilla_m2",
                             "dual_read_crop_label", "files_v2",
-                            "project_source",
+                            "project_source", "lectura_fallida",
                             # El análisis del brief alimenta la pantalla Contexto: sin esto, al
                             # calcular se perdía y Contexto mostraba todo en «FALTA».
                             "context_analysis_pending", "verified_context_analysis",

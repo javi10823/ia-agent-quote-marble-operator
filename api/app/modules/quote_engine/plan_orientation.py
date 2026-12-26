@@ -16,6 +16,7 @@ import json
 import logging
 import re
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -71,8 +72,11 @@ def _thumb_b64(img) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-async def upright(image_bytes: bytes, model: str | None = None) -> tuple[bytes, int]:
+async def upright(
+    image_bytes: bytes, model: str | None = None, errores: list[str] | None = None,
+) -> tuple[bytes, int]:
     """(imagen derecha, grados aplicados). Ante cualquier falla: (original, 0)."""
+    response = None
     try:
         import anthropic
         from PIL import Image
@@ -101,9 +105,13 @@ async def upright(image_bytes: bytes, model: str | None = None) -> tuple[bytes, 
         await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "lectura_plano")
         text = "".join(getattr(b, "text", "") for b in response.content)
         m = re.search(r"\{.*\}", text, re.S)
+        if lectura_fallas.cortada(response) and not m:
+            raise ValueError(lectura_fallas.CORTADA)
         degrees = rotation_from_answer(json.loads(m.group(0)) if m else None)
         logger.info(f"[plan-orientation] respuesta={text.strip()[:80]!r} → giro {degrees}°")
         return rotate_jpeg(image_bytes, degrees), degrees
     except Exception as e:  # noqa: BLE001 — falla no fatal, se lee como vino
         logger.warning(f"[plan-orientation] no se pudo enderezar ({type(e).__name__}): {e}")
+        if errores is not None:
+            errores.append(lectura_fallas.CORTADA if lectura_fallas.cortada(response) else f"{type(e).__name__}: {e}")
         return image_bytes, 0
