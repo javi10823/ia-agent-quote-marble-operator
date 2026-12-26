@@ -27,6 +27,7 @@ from .edificio_parser import (
     NormalizedEdificioData,
 )
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -207,6 +208,7 @@ async def _extract_single_page(
     """
     async with semaphore:
         raw_text = ""
+        response = None
         request_kwargs = _build_extraction_request(page_image)
         for attempt in range(RETRY_ATTEMPTS):
             try:
@@ -235,6 +237,14 @@ async def _extract_single_page(
                 return parsed
 
             except json.JSONDecodeError as e:
+                if lectura_fallas.cortada(response):
+                    logger.warning(f"[visual_edificio] Page {page_number}: respuesta cortada")
+                    return {
+                        "_page_number": page_number,
+                        "_extraction_failed": True,
+                        "_error": "La respuesta llegó cortada (la página es muy grande para una lectura)",
+                        "_raw_text": raw_text[:500],
+                    }
                 logger.warning(
                     f"[visual_edificio] Page {page_number} attempt {attempt+1}: "
                     f"JSON parse error: {e}"

@@ -21,6 +21,7 @@ import re
 import unicodedata
 from typing import Any
 
+from app.modules.quote_engine.lectura_fallas import sin_medida_firme
 from app.core.company_config import get as _cfg
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -199,7 +200,7 @@ def _isla_con_medida_del_plano(dual_result: dict) -> bool:
         return False
     anchos = [t.get("ancho_m") or {} for s in dual_result.get("sectores") or [] if str(s.get("tipo") or "") == "isla"
               for t in s.get("tramos") or []]
-    return bool(anchos) and all(a.get("valor") and a.get("status") not in ("UNANCHORED", "DUDOSO") for a in anchos)
+    return bool(anchos) and all(a.get("valor") and not sin_medida_firme(a) for a in anchos)
 
 
 def _detect_isla_profundidad_question(

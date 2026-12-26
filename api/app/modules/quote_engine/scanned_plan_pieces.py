@@ -14,6 +14,7 @@ import json
 import logging
 import re
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -655,6 +656,7 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
     """Pide el armado de piezas y lo valida. None ante cualquier falla.
     `debug` (opcional) recibe lo que respondió el modelo o el error, para diagnóstico."""
     text = ""
+    response = None
     try:
         import anthropic
         from app.core.config import settings
@@ -689,11 +691,16 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
         data = parse_json_object(text)
         if debug is not None:
             debug["respuesta"] = data
-        return build_dual_result(data, cotas, areas, notas)
+        result = build_dual_result(data, cotas, areas, notas)
+        if result and lectura_fallas.cortada(response):
+            lectura_fallas.marcar_dudoso(result)
+            lectura_fallas.avisar(result, "La lectura del plano llegó cortada: pueden faltar piezas. Comparalas con el plano.")
+        return result
     except Exception as e:  # noqa: BLE001 — no fatal: se usa el lector de siempre
         logger.warning(f"[scanned-pieces] falló ({type(e).__name__}): {e}")
         if debug is not None:
-            debug["error"] = f"{type(e).__name__}: {e}"[:300]
+            debug["error"] = (lectura_fallas.CORTADA if lectura_fallas.cortada(response)
+                              else f"{type(e).__name__}: {e}"[:300])
             if text:
                 debug["texto_del_modelo"] = text[:400]
         return None

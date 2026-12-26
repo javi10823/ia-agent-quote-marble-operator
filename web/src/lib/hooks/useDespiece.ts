@@ -31,6 +31,10 @@ export function useDespiece(quoteId: string) {
   const [state, setState] = useState<DespieceFormState>("loading");
   const [error, setError] = useState<string | null>(null);
   const mutAbortRef = useRef<AbortController | null>(null);
+  // Sin resumen (nada leyó el plano) no se sabe si faltan datos del Paso 2: hasta traerlo no se confirma.
+  const [summaryCheck, setSummaryCheck] = useState<"ok" | "loading" | "failed">("ok");
+  const hasSummaryRef = useRef(false);
+  hasSummaryRef.current = Boolean(data?.summary);
 
   useEffect(() => {
     let aborted = false;
@@ -38,6 +42,7 @@ export function useDespiece(quoteId: string) {
     setState("loading");
     setError(null);
     setData(null);
+    setSummaryCheck("ok");
     listPiecesForQuote(quoteId, { signal: ctrl.signal })
       .then((list) => {
         if (aborted) return;
@@ -55,13 +60,20 @@ export function useDespiece(quoteId: string) {
     };
   }, [quoteId]);
 
-  /** Vuelve a pedir los avisos del vigía tras una edición (el servidor los recalcula con las medidas nuevas). */
+  /** Vuelve a pedir los avisos (vigía y lectura) tras una edición: el servidor los recalcula. */
   const refreshAlertas = useCallback(async () => {
+    if (!hasSummaryRef.current) setSummaryCheck("loading");
     try {
       const fresh = await listPiecesForQuote(quoteId);
-      setData((prev) => (prev ? { ...prev, alertas: fresh.alertas ?? [] } : prev));
+      setData((prev) =>
+        prev
+          ? { ...prev, alertas: fresh.alertas ?? [], warnings: fresh.warnings, summary: fresh.summary }
+          : prev,
+      );
+      setSummaryCheck("ok");
     } catch {
-      /* el aviso es informativo: si falla, queda el anterior */
+      // Con resumen, queda el anterior. Sin resumen, hay que avisar y dejar reintentar.
+      if (!hasSummaryRef.current) setSummaryCheck("failed");
     }
   }, [quoteId]);
 
@@ -196,6 +208,7 @@ export function useDespiece(quoteId: string) {
     alertas,
     refreshAlertas,
     summary,
+    summaryCheck,
     answerQuestions,
     state,
     error,

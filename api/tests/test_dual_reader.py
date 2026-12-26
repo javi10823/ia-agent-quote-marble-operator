@@ -69,13 +69,13 @@ class TestReconciliacion:
         assert tramo["m2"]["status"] == "CONFIRMADO"
 
     def test_alerta(self):
-        """Delta < 5% → ALERTA, value = average."""
+        """Hasta 1 cm → ALERTA y queda una lectura real (nunca el promedio)."""
         opus = _sample_result(largo=1.55, ancho=0.60)
-        sonnet = _sample_result(largo=1.55, ancho=0.58)  # 3.3% diff
+        sonnet = _sample_result(largo=1.55, ancho=0.59)
         result = reconcile(opus, sonnet)
         tramo = result["sectores"][0]["tramos"][0]
         assert tramo["ancho_m"]["status"] == "ALERTA"
-        assert tramo["ancho_m"]["valor"] == pytest.approx(0.59, abs=0.01)
+        assert tramo["ancho_m"]["valor"] == 0.60
 
     def test_conflicto(self):
         """Delta > 5% → CONFLICTO, requires review."""
@@ -360,9 +360,9 @@ class TestCompareFloat:
         assert val == 1.55
 
     def test_small_delta(self):
-        status, val = _compare_float(1.55, 1.53)  # 1.3% diff
+        status, val = _compare_float(1.55, 1.54)  # 1 cm
         assert status == "ALERTA"
-        assert val == pytest.approx(1.54, abs=0.01)
+        assert val == 1.55
 
     def test_large_delta(self):
         status, val = _compare_float(1.55, 1.20)  # 22% diff

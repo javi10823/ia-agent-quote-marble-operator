@@ -16,6 +16,7 @@ import re
 
 from app.modules.quote_engine.cotas_extractor import Cota
 
+from app.modules.quote_engine import lectura_fallas
 from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
@@ -155,10 +156,12 @@ def parse_notas(data: dict) -> list[str]:
 
 
 async def transcribe_cotas(
-    image_bytes: bytes, model: str | None = None, notas_out: list[str] | None = None
+    image_bytes: bytes, model: str | None = None, notas_out: list[str] | None = None,
+    errores: list[str] | None = None,
 ) -> tuple[list[Cota], list[float]]:
     """Lee por visión las cotas y los m² impresos. Ante cualquier falla devuelve
-    ([], []) y el flujo sigue como antes."""
+    ([], []) y el flujo sigue; el motivo queda en `errores` para avisarlo."""
+    response = None
     try:
         import anthropic
         from PIL import Image
@@ -188,9 +191,13 @@ async def transcribe_cotas(
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
         data = json.loads(text)
+        if errores is not None and lectura_fallas.cortada(response):
+            errores.append(lectura_fallas.CORTADA)
         if notas_out is not None:
             notas_out.extend(parse_notas(data))
         return parse_transcription(data, size)
     except Exception as e:  # noqa: BLE001 — falla no fatal, el flujo sigue
         logger.warning(f"[vision-cotas] transcripción falló ({type(e).__name__}): {e}")
+        if errores is not None:
+            errores.append(lectura_fallas.CORTADA if lectura_fallas.cortada(response) else f"{type(e).__name__}: {e}")
         return [], []
