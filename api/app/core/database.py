@@ -27,7 +27,7 @@ class Base(DeclarativeBase):
 async def init_db():
     async with engine.begin() as conn:
         # noqa - ensures models are registered in Base.metadata before create_all
-        from app.models import quote, user, plan_topology_cache, gmail_connection, gmail_message  # noqa: F401
+        from app.models import quote, user, plan_topology_cache, gmail_connection, gmail_message, caso_ia  # noqa: F401
         from app.modules.observability import models as _audit_models  # noqa: F401
         from app.modules.observability import system_config as _sysconfig_models  # noqa: F401
         await conn.run_sync(Base.metadata.create_all)
@@ -78,6 +78,8 @@ async def init_db():
             # (qué mandó el bot vs qué derivó el backend). NULL para quotes
             # web pre-#400 (no hay backfill posible — el body original se perdió).
             "ALTER TABLE quotes ADD COLUMN IF NOT EXISTS web_input JSON",
+            # Vigía: marca «Revisar» liviana para la lista (n avisos + primeros textos).
+            "ALTER TABLE quotes ADD COLUMN IF NOT EXISTS vigia JSON",
             # PR #19 — backfill is_building para quotes que tenían is_edificio=true
             # solo en el JSON breakdown. Idempotente (UPDATE WHERE).
             "UPDATE quotes SET is_building = TRUE "
@@ -109,6 +111,26 @@ async def init_db():
                     model VARCHAR(50) DEFAULT 'sonnet',
                     cost_usd FLOAT DEFAULT 0.0,
                     iterations INTEGER DEFAULT 1
+                )
+            """)
+        )
+        # De dónde viene cada llamada a la IA. Solo 'agente' (o NULL, filas viejas) cuenta para el tope mensual.
+        await conn.execute(
+            __import__("sqlalchemy").text(
+                "ALTER TABLE token_usage ADD COLUMN IF NOT EXISTS origen VARCHAR(40) DEFAULT 'agente'"
+            )
+        )
+
+        # Casos de la IA: un presupuesto verificado por fila (datos en JSON; los planos van en el volumen)
+        await conn.execute(
+            __import__("sqlalchemy").text("""
+                CREATE TABLE IF NOT EXISTS casos_ia (
+                    quote_id VARCHAR(200) PRIMARY KEY,
+                    creado TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                    actualizado TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                    version_esquema INTEGER DEFAULT 1,
+                    estado VARCHAR(20) DEFAULT 'parcial',
+                    datos JSON
                 )
             """)
         )

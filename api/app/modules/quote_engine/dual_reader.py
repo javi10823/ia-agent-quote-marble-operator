@@ -33,6 +33,9 @@ def _default_zocalo_alto() -> float:
     master D'Angelo (5cm · cerrado #501)."""
     return _cfg("measurements.default_zocalo_height", 0.05)
 
+from app.modules.quote_engine import lectura_fallas
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 # ═══════════════════════════════════════════════════════
@@ -70,7 +73,8 @@ PLAN_READER_SYSTEM_PROMPT = _load_plan_reader_prompt()
 VALID_LADOS = {"izquierdo", "derecho", "trasero", "frontal", "lateral"}
 
 # Reconciliation thresholds
-DELTA_PERCENT_ALERTA = 0.05   # 5%
+TOLERANCIA_M = 0.01           # 1 cm: más que esto entre dos lecturas es conflicto
+_EPS = 1e-6
 CONFIDENCE_THRESHOLD = 0.7
 SONNET_CONFIDENCE_SKIP_OPUS = 0.9
 OPUS_TIMEOUT_SECONDS = 60
@@ -180,11 +184,17 @@ async def _call_vision(
         logger.error(f"[dual-read] {model} API error: {e}")
         return {"error": str(e), "model": model}
 
+    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
+
     # Extract text from response
     text = ""
     for block in response.content:
         if hasattr(block, "text"):
             text += block.text
+
+    truncada = lectura_fallas.cortada(response)
+    if truncada:
+        logger.warning(f"[dual-read] {model} respuesta cortada (stop_reason=max_tokens)")
 
     # Parse JSON — strip markdown fences if present
     text = text.strip()
@@ -195,6 +205,8 @@ async def _call_vision(
         result = json.loads(text)
         result["_model"] = model
         result["_raw_length"] = len(text)
+        if truncada:
+            result["_cortada"] = True
         return result
     except json.JSONDecodeError as e:
         # Try to find JSON object in response
@@ -203,9 +215,13 @@ async def _call_vision(
             try:
                 result = json.loads(match.group())
                 result["_model"] = model
+                if truncada:
+                    result["_cortada"] = True
                 return result
             except json.JSONDecodeError:
                 pass
+        if truncada:
+            return {"error": lectura_fallas.CORTADA, "model": model, "_raw": text[:500]}
         logger.error(f"[dual-read] {model} JSON parse failed: {e}\nRaw: {text[:500]}")
         return {"error": f"JSON parse failed: {e}", "model": model, "_raw": text[:500]}
 
@@ -351,7 +367,7 @@ def _is_obsolete(warning: str, rec_tramos: list[dict]) -> bool:
             actual = 0.0
             for tr in rec_tramos:
                 m2 = tr.get("m2", {})
-                actual += m2.get("valor", 0) if isinstance(m2, dict) else (m2 or 0)
+                actual += (m2.get("valor") if isinstance(m2, dict) else m2) or 0
                 for z in tr.get("zocalos", []):
                     ml = z.get("ml", 0) or 0
                     alto = z.get("alto_m", 0) or 0
@@ -417,19 +433,17 @@ def _clean_ambiguedades(raw: list[str], rec_tramos: list[dict]) -> list[dict]:
     return out
 
 
-def _compare_float(a: float, b: float) -> tuple[str, float]:
-    """Compare two float values, return (status, reconciled_value)."""
+def _compare_float(a: Optional[float], b: Optional[float]) -> tuple[str, Optional[float]]:
+    """Compara dos lecturas de una medida. Nunca promedia: devuelve una de las dos
+    o, si difieren más de 1 cm, CONFLICTO para que lo resuelva el operador."""
+    if a is None and b is None:
+        return "DUDOSO", None
+    if a is None or b is None:
+        return "CONFLICTO", a if b is None else b
     if a == b:
         return "CONFIRMADO", a
-    if a == 0 and b == 0:
-        return "CONFIRMADO", 0
-    avg = (a + b) / 2
-    max_val = max(abs(a), abs(b))
-    if max_val == 0:
-        return "CONFIRMADO", 0
-    delta_pct = abs(a - b) / max_val
-    if delta_pct < DELTA_PERCENT_ALERTA:
-        return "ALERTA", round(avg, 4)
+    if abs(a - b) <= TOLERANCIA_M + _EPS:
+        return "ALERTA", a
     return "CONFLICTO", None  # Operator must choose
 
 
@@ -445,15 +459,20 @@ def _compare_zocalos(a_list: list, b_list: list) -> list[dict]:
         zb = b_by_lado.get(lado)
         _alto_default = _default_zocalo_alto()
         if za and zb:
-            status, ml = _compare_float(za.get("ml", 0), zb.get("ml", 0))
-            result.append({
+            status, ml = _compare_float(za.get("ml"), zb.get("ml"))
+            item = {
                 "lado": lado,
-                "opus_ml": za.get("ml", 0),
-                "sonnet_ml": zb.get("ml", 0),
-                "ml": ml if ml is not None else za.get("ml", 0),
+                "opus_ml": za.get("ml"),
+                "sonnet_ml": zb.get("ml"),
+                "ml": ml if ml is not None else za.get("ml"),
                 "alto_m": za.get("alto_m", _alto_default),
                 "status": status,
-            })
+            }
+            # El alto también es una medida: si las dos lecturas lo dan y difieren, es conflicto.
+            alto_a, alto_b = za.get("alto_m"), zb.get("alto_m")
+            if alto_a is not None and alto_b is not None and _compare_float(alto_a, alto_b)[0] == "CONFLICTO":
+                item.update(status="CONFLICTO", opus_alto_m=alto_a, sonnet_alto_m=alto_b)
+            result.append(item)
         elif za:
             result.append({
                 "lado": lado, "opus_ml": za.get("ml", 0), "sonnet_ml": None,
@@ -540,14 +559,14 @@ def reconcile(opus: dict, sonnet: dict) -> dict:
             # Compare numeric fields
             fields = {}
             for field in ["largo_m", "ancho_m", "m2"]:
-                ov = ot.get(field, 0)
-                sv = st.get(field, 0)
+                ov = ot.get(field)
+                sv = st.get(field)
                 status, val = _compare_float(ov, sv)
 
                 # Check confidence
                 o_conf = os.get("confident", 1.0)
                 s_conf = ss.get("confident", 1.0)
-                if min(o_conf, s_conf) < CONFIDENCE_THRESHOLD:
+                if min(o_conf, s_conf) < CONFIDENCE_THRESHOLD and status != "CONFLICTO":
                     status = "DUDOSO"
 
                 if status in ("CONFLICTO", "DUDOSO"):
@@ -567,7 +586,7 @@ def reconcile(opus: dict, sonnet: dict) -> dict:
             ov_l, sv_l = ot.get("largo_m", 0) or 0, st.get("largo_m", 0) or 0
             ov_a, sv_a = ot.get("ancho_m", 0) or 0, st.get("ancho_m", 0) or 0
             _swapped = (
-                abs(ov_l - sv_a) < 0.02 and abs(ov_a - sv_l) < 0.02
+                abs(ov_l - sv_a) <= TOLERANCIA_M + _EPS and abs(ov_a - sv_l) <= TOLERANCIA_M + _EPS
                 and ov_l > 0 and sv_l > 0
                 and (ov_l != sv_l)
             )
@@ -618,8 +637,8 @@ def reconcile(opus: dict, sonnet: dict) -> dict:
             })
 
         # Sector-level m2
-        o_m2 = os.get("m2_total", 0)
-        s_m2 = ss.get("m2_total", 0)
+        o_m2 = os.get("m2_total")
+        s_m2 = ss.get("m2_total")
         m2_status, m2_val = _compare_float(o_m2, s_m2)
 
         reconciled_sectores.append({
@@ -674,12 +693,12 @@ def _build_single_result(data: dict, source: str) -> dict:
             tramos.append({
                 "id": t.get("id", ""),
                 "descripcion": t.get("descripcion", ""),
-                "largo_m": {"opus": None, "sonnet": None, source.lower(): t.get("largo_m", 0),
-                            "valor": t.get("largo_m", 0), "status": source},
-                "ancho_m": {"opus": None, "sonnet": None, source.lower(): t.get("ancho_m", 0),
-                            "valor": t.get("ancho_m", 0), "status": source},
-                "m2": {"opus": None, "sonnet": None, source.lower(): t.get("m2", 0),
-                       "valor": t.get("m2", 0), "status": source},
+                "largo_m": {"opus": None, "sonnet": None, source.lower(): t.get("largo_m"),
+                            "valor": t.get("largo_m"), "status": source},
+                "ancho_m": {"opus": None, "sonnet": None, source.lower(): t.get("ancho_m"),
+                            "valor": t.get("ancho_m"), "status": source},
+                "m2": {"opus": None, "sonnet": None, source.lower(): t.get("m2"),
+                       "valor": t.get("m2"), "status": source},
                 "zocalos": [
                     {**z, "status": source, "opus_ml": None, "sonnet_ml": None}
                     for z in t.get("zocalos", [])
@@ -691,7 +710,7 @@ def _build_single_result(data: dict, source: str) -> dict:
             "id": s.get("id", ""),
             "tipo": s.get("tipo", ""),
             "tramos": tramos,
-            "m2_total": {"valor": s.get("m2_total", 0), "status": source},
+            "m2_total": {"valor": s.get("m2_total"), "status": source},
             "ambiguedades": _clean_ambiguedades(list(s.get("ambiguedades", [])), tramos),
         })
     return {
@@ -731,7 +750,7 @@ async def dual_read_crop(
     into the vision prompt. When provided, the model uses those exact numbers
     and only does geometric interpretation.
     """
-    sonnet_model = settings.ANTHROPIC_MODEL  # claude-sonnet-4-5-20250514
+    sonnet_model = settings.ANTHROPIC_MODEL  # claude-sonnet-4-6
     # Opus model from config (not hardcoded) — allows changing without code deploy
     from app.modules.agent.tools.catalog_tool import get_ai_config
     _ai = get_ai_config()
@@ -752,7 +771,10 @@ async def dual_read_crop(
             opus_result = await _call_vision(crop_bytes, opus_model, timeout=OPUS_TIMEOUT_SECONDS, cotas_text=cotas_text, brief_text=brief_text)
             if opus_result.get("error"):
                 return {"error": "Both models failed", "sonnet_error": sonnet_result["error"], "opus_error": opus_result["error"]}
-            return _build_single_result(opus_result, "SOLO_OPUS")
+            result = _build_single_result(opus_result, "SOLO_OPUS")
+            _marcar_respaldo(result, sonnet_result["error"])
+            _avisar_cortadas(result, opus_result)
+            return result
         return {"error": f"Sonnet failed: {sonnet_result['error']}"}
 
     # If dual_read_enabled=false → return Sonnet directly, no reconciliation
@@ -760,6 +782,7 @@ async def dual_read_crop(
         logger.info(f"[dual-read] dual_read_enabled=false → returning Sonnet directly")
         result = _build_single_result(sonnet_result, "SOLO_SONNET")
         result["m2_warning"] = _check_m2(result, planilla_m2)
+        _avisar_cortadas(result, sonnet_result)
         return result
 
     # Step 2: Check Sonnet confidence
@@ -778,6 +801,7 @@ async def dual_read_crop(
         logger.info(f"[dual-read] Sonnet confident ≥{SONNET_CONFIDENCE_SKIP_OPUS} + m2 OK → skipping Opus")
         _sonnet_preview["m2_warning"] = None
         _sonnet_preview["_sonnet_raw"] = sonnet_result  # preserve for operator retry
+        _avisar_cortadas(_sonnet_preview, sonnet_result)
         return _sonnet_preview
 
     if _m2_mismatch:
@@ -793,6 +817,8 @@ async def dual_read_crop(
         result = _build_single_result(sonnet_result, "SOLO_SONNET")
         result["m2_warning"] = _check_m2(result, planilla_m2)
         result["_sonnet_raw"] = sonnet_result
+        _marcar_respaldo(result, opus_result["error"])
+        _avisar_cortadas(result, sonnet_result)
         return result
 
     # Step 4: Both succeeded → reconcile
@@ -800,7 +826,28 @@ async def dual_read_crop(
     reconciled = reconcile(opus_result, sonnet_result)
     reconciled["m2_warning"] = _check_m2(reconciled, planilla_m2)
     reconciled["_sonnet_raw"] = sonnet_result
+    _avisar_cortadas(reconciled, opus_result, sonnet_result)
     return reconciled
+
+
+def _marcar_respaldo(result: dict, error) -> None:
+    """Una de las dos lecturas falló: la que queda no se da por buena."""
+    lectura_fallas.marcar_dudoso(result)
+    lectura_fallas.avisar(result, (
+        f"Falló una de las dos lecturas del plano ({lectura_fallas.motivo_llano(error)}): "
+        "las medidas salen de una sola. Verificalas contra el plano."
+    ))
+
+
+def _avisar_cortadas(result: dict, *lecturas: dict) -> None:
+    if any(l.get("_cortada") for l in lecturas):
+        lectura_fallas.marcar_dudoso(result)
+        lectura_fallas.avisar(result, AVISO_CORTADA)
+
+
+AVISO_CORTADA = (
+    "Una lectura del plano llegó cortada: pueden faltar piezas. Comparalas con el plano."
+)
 
 
 def _check_m2(result: dict, planilla_m2: Optional[float]) -> Optional[str]:
@@ -823,7 +870,7 @@ def _check_m2(result: dict, planilla_m2: Optional[float]) -> Optional[str]:
     for s in result.get("sectores", []):
         for t in s.get("tramos", []):
             m2 = t.get("m2", {})
-            total += (m2.get("valor", 0) if isinstance(m2, dict) else (m2 or 0))
+            total += (m2.get("valor") if isinstance(m2, dict) else m2) or 0
             for z in t.get("zocalos", []):
                 ml = z.get("ml", 0) or 0
                 alto = z.get("alto_m", 0) or 0
@@ -1230,6 +1277,18 @@ def build_derived_isla_pieces(
                 continue
         if largo_isla:
             break
+
+    # Sin respuesta de profundidad (no se pregunta si el plano la trae): la de la mesada de la isla.
+    if prof is None:
+        for sector in (verified_measurements or {}).get("sectores", []) or []:
+            if (sector.get("tipo") or "").lower() != "isla":
+                continue
+            for tramo in sector.get("tramos", []) or []:
+                ancho = tramo.get("ancho_m")
+                if isinstance(ancho, dict):
+                    ancho = None if lectura_fallas.sin_medida_firme(ancho) else ancho.get("valor")
+                if prof is None and not tramo.get("_derived") and isinstance(ancho, (int, float)) and ancho > 0:
+                    prof = float(ancho)
 
     missing: list[str] = []
     if alto is None:

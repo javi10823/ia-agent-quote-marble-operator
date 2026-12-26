@@ -48,3 +48,28 @@ export function formatActivity(days: number | undefined | null): string {
   if (days <= 0) return "hoy";
   return `hace ${days} d`;
 }
+
+/**
+ * Agrupa los presupuestos por cliente y día de última actividad, en el orden en que aparece cada grupo.
+ * Es solo cómo se muestran: un pedido de 4 presupuestos se ve como un bloque con su encabezado.
+ */
+export function agruparPorClienteYFecha<T extends { client: string; lastActivityDays?: number }>(
+  quotes: ReadonlyArray<T>,
+): Array<{ key: string; client: string; days: number | undefined; items: T[] }> {
+  const grupos = new Map<
+    string,
+    { key: string; client: string; days: number | undefined; items: T[] }
+  >();
+  for (const q of quotes) {
+    const key = `${q.client}|${q.lastActivityDays ?? ""}`;
+    const g = grupos.get(key) ?? {
+      key,
+      client: q.client,
+      days: q.lastActivityDays,
+      items: [] as T[],
+    };
+    g.items.push(q);
+    grupos.set(key, g);
+  }
+  return Array.from(grupos.values());
+}

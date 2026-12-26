@@ -316,3 +316,83 @@ class TestTramoDelBriefNoEsEditado:
         tramo = dr["sectores"][0]["tramos"][0]
         assert tramo["_manual"] is True and tramo["_from_text"] is True
         assert _serialize_dual_read_to_pieces(dr)[0]["origin"] == "IA"
+
+
+# ── Pedidos del chatbot (source="web") ──────────────────────────────────────
+# Bug 02/12/2026: un pedido del chatbot con mesada 3,50 × 0,60 + zócalo abría el despiece con
+# «0 piezas» y sin error, porque solo se leía `dual_read_result` (que el chatbot no genera).
+
+
+def _seed_web_quote(db_session, quote_id: str, pieces: list | None, breakdown: dict | None = None):
+    from app.models.quote import Quote, QuoteStatus
+
+    db_session.add(
+        Quote(
+            id=quote_id,
+            client_name="Cliente chatbot",
+            project="Cocina",
+            material="GRANITO MARRON COCO 2 ESP",
+            status=QuoteStatus.PENDING,
+            source="web",
+            pieces=pieces,
+            quote_breakdown=breakdown if breakdown is not None else {"ok": True, "material_m2": 2.28},
+        )
+    )
+
+
+@pytest.mark.asyncio
+class TestPedidoDelChatbot:
+    PIEZAS = [
+        {"description": "Mesada", "largo": 3.5, "prof": 0.6, "alto": None},
+        {"description": "Zócalo", "largo": 3.5, "prof": None, "alto": 0.05},
+    ]
+
+    async def test_muestra_las_piezas_que_cargo_el_cliente(self, client, db_session):
+        qid = f"web-{uuid.uuid4()}"
+        _seed_web_quote(db_session, qid, self.PIEZAS)
+        await db_session.commit()
+        r = await client.get(f"/api/quotes/{qid}/pieces")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "done"
+        medidas = sorted((p["width_mm"], p.get("depth_mm")) for p in data["pieces"])
+        assert medidas == sorted([(3500, 600), (3500, 50)])
+
+    async def test_el_despiece_queda_guardado_y_se_puede_editar(self, client, db_session):
+        qid = f"web-{uuid.uuid4()}"
+        _seed_web_quote(db_session, qid, self.PIEZAS)
+        await db_session.commit()
+        await client.get(f"/api/quotes/{qid}/pieces")
+        r = await client.post(f"/api/quotes/{qid}/pieces", json={"type": "encimera", "width_mm": 1000, "depth_mm": 600})
+        assert r.status_code == 200, r.text
+        assert len([p for p in r.json()["pieces"] if p["width_mm"] == 1000]) == 1
+        # El cálculo que ya traía el pedido no se pierde al armar el despiece.
+        r2 = await client.get(f"/api/quotes/{qid}")
+        assert r2.json()["quote_breakdown"]["ok"] is True
+
+    async def test_sin_medidas_avisa_y_deja_cargar_a_mano(self, client, db_session):
+        qid = f"web-{uuid.uuid4()}"
+        _seed_web_quote(db_session, qid, None, breakdown={})
+        await db_session.commit()
+        r = await client.get(f"/api/quotes/{qid}/pieces")
+        data = r.json()
+        assert data["status"] == "failed"
+        assert "chatbot" in data["warnings"][0]
+        r = await client.post(f"/api/quotes/{qid}/pieces", json={"type": "encimera", "width_mm": 2000, "depth_mm": 600})
+        assert r.status_code == 200, r.text
+        assert len(r.json()["pieces"]) == 1
+
+    async def test_no_pisa_un_despiece_existente(self, client, db_session):
+        qid = f"web-{uuid.uuid4()}"
+        dr = {"sectores": [{"tramos": [{"id": "t1", "descripcion": "Editada", "largo_m": _field(2.0),
+                                         "ancho_m": _field(0.6), "quantity": 1, "zocalos": []}]}]}
+        _seed_web_quote(db_session, qid, self.PIEZAS, breakdown={"dual_read_result": dr})
+        await db_session.commit()
+        data = (await client.get(f"/api/quotes/{qid}/pieces")).json()
+        assert [p["width_mm"] for p in data["pieces"]] == [2000]
+
+    async def test_pedido_del_operador_sigue_igual(self, client, db_session):
+        qid = str(uuid.uuid4())
+        _seed_quote(db_session, qid, breakdown={"other_key": "x"})
+        await db_session.commit()
+        assert (await client.get(f"/api/quotes/{qid}/pieces")).json()["status"] == "pending"

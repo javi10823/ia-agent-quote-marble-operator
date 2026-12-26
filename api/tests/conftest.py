@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 # Set test env vars BEFORE importing app modules
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///")
 os.environ.setdefault("ANTHROPIC_API_KEY", "sk-test-fake-key")
-os.environ.setdefault("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
+os.environ.setdefault("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 os.environ.setdefault("GOOGLE_SERVICE_ACCOUNT_FILE", "test-sa.json")
 os.environ.setdefault("GOOGLE_DRIVE_FOLDER_ID", "test-folder-id")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-12345")

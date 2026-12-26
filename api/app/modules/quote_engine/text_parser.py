@@ -5,6 +5,7 @@ instead of pre-structured pieces[].
 """
 
 import json
+import re
 import logging
 import anthropic
 
@@ -17,6 +18,8 @@ from app.core.config import settings
 #   m²    = round_half_up(m²/u × quantity, 2)
 # Garantiza que backend / frontend / Paso 2 coinciden al peso.
 from app.modules.quote_engine.calculator import _round_half_up
+
+from app.modules.usage.registro import registrar_uso
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +36,9 @@ def _parse_system() -> str:
 Recibís texto libre con medidas de un trabajo y devolvés JSON estructurado.
 
 Reglas de medidas:
+- NUNCA inventes una medida. Una pieza que el texto nombra sin medidas (ej. «vanitory» a secas) NO va en `pieces`.
 - Todo en METROS (convertir cm a m: 60cm = 0.60m, {zocalo_cm}cm = {zocalo}m)
-- Mesada: largo × prof (profundidad default cocina: {depth}m si no dice)
+- Mesada: largo × prof. La prof sale del texto; si el texto no la dice, omitila (la completa el sistema con {depth}m)
 - Zócalo: largo × alto (alto default: {zocalo}m si no dice)
 - Alza: largo × alto
 - Frentín: largo × alto (generalmente 0.02m o 0.03m)
@@ -42,6 +46,10 @@ Reglas de medidas:
 - Faldón: pieza vertical del borde frontal (dice "faldón", "FALDON" o "frentín"). NO es un
   zócalo aunque tenga largo × alto: devolvelo con `"tipo": "faldon"`, `largo` (ml) y `alto`.
   Los zócalos van SIN `tipo`.
+- Pata de isla ("pata", "patas", "lateral que baja", "2 patas de 1,00 x 0,90"): es una pieza de piedra que
+  baja al piso. Su medida es ancho × alto (ej: 1,00 x 0,90 → largo=1.0, prof=0.90) y suma al m². Devolvela
+  como pieza de `pieces` con `"description": "Pata de isla"` y su `quantity`. NO es faldón, NO es zócalo y NO
+  lleva `tipo`. Nunca cuentes los lados donde van las patas como faldón.
 - Regrueso ("regrueso", "REGRUESO frente 6,50 ml"): NO es un faldón ni una pieza: es un servicio que
   se cobra por metro lineal. No lo incluyas en `pieces`.
 
@@ -63,6 +71,11 @@ Material por pieza (`material`) — SOLO cuando hay más de un material:
   incluidos, el nombre del material que le corresponde.
 - Si hay un solo material, NO incluyas el campo `material`.
 
+Ambiente por pieza (`ambiente`) — SOLO cuando el texto nombra más de un ambiente:
+- Poné en CADA pieza, zócalos incluidos, el ambiente al que pertenece tal como lo dice el texto
+  ("cocina", "isla", "baño", "vanitory", "lavadero", "quincho"). La isla y la barra van con la cocina,
+  el vanitory con el baño. Si el texto habla de un solo ambiente, NO incluyas el campo `ambiente`.
+
 Detectar también:
 - pileta: "Johnson" o "johnson" → "empotrada_johnson", "empotrada" o "bajo mesada" → "empotrada_cliente", "apoyo" → "apoyo"
 - anafe: si menciona anafe/hornalla → true
@@ -72,10 +85,10 @@ Detectar también:
 Respondé SOLO con JSON válido, sin markdown ni explicaciones:
 {{
   "pieces": [
-    {{"description": "M1 mesada", "largo": 1.92, "prof": {depth}, "quantity": 24}},
+    {{"description": "M1 mesada", "largo": 1.92, "prof": 0.62, "quantity": 24}},
     {{"description": "M1 zócalo atrás", "largo": 1.92, "alto": 0.10, "quantity": 24}},
     {{"description": "M1 faldón frente", "largo": 1.92, "alto": 0.25, "tipo": "faldon", "quantity": 24}},
-    {{"description": "M2 mesada", "largo": 1.70, "prof": {depth}, "quantity": 1}}
+    {{"description": "M2 mesada", "largo": 1.70, "prof": 0.55, "quantity": 1}}
   ],
   "pileta": "empotrada_johnson" | "empotrada_cliente" | "apoyo" | null,
   "anafe": false,
@@ -86,11 +99,135 @@ Respondé SOLO con JSON válido, sin markdown ni explicaciones:
 PARSE_SYSTEM = _parse_system()
 
 
-async def parse_measurements(notes: str, material: str, project: str = "") -> dict | None:
-    """Parse free-text measurements into structured pieces using Claude.
+_INTENTOS_LECTURA = 3
+_AVISO_REINTENTO = (
+    "\n\n(Intento anterior sin resultado: devolvé SOLO el objeto JSON, sin texto antes ni después, y extraé TODAS las "
+    "piezas con medida que aparezcan en el texto.)"
+)
 
-    Returns dict with 'pieces' and parameters, or None if parsing fails.
-    """
+
+def texto_trae_medidas(notes: str) -> bool:
+    """¿El texto dice alguna medida («2,60 x 0,60», «60 cm», «3 metros», «dos metros sesenta»)? Sin una, el modelo no
+    tiene qué leer. Usa las mismas reglas que respaldan las piezas (`brief_measures`)."""
+    from app.modules.quote_engine.brief_measures import brief_measures_m
+
+    return bool(brief_measures_m(notes))
+
+
+def _excluye_contexto() -> tuple[str, ...]:
+    """Palabras que, justo antes de una medida, la vuelven un recorte y no una pieza (`contexto.parser_pares_no_pieza`)."""
+    v = _cfg("contexto.parser_pares_no_pieza", None)
+    return tuple(str(x).lower() for x in v) if isinstance(v, list) and v else ("bacha", "pileta", "johnson", "anafe", "hornalla")
+
+
+def _recorte_max_m() -> float | None:
+    """Lado máximo (m) de un recorte de bacha/anafe (`contexto.parser_recorte_max_m`): más grande es una mesada."""
+    v = _cfg("contexto.parser_recorte_max_m", None)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+
+def respaldar_piezas(parsed: dict, notes: str) -> dict:
+    """Deja solo las piezas que el texto respalda. El modelo a veces inventa medidas aunque el texto traiga otras.
+
+    - Mesada (tiene `prof`): su (largo, prof) tiene que ser un par «A x B» del texto (tolerancia 1 cm, un par lo usa una
+      sola pieza). Si solo el largo está en el texto (una medida suelta), la profundidad la pone el código con
+      `measurements.default_depth` y queda marcada como no confirmada (`prof_por_defecto`): nunca la del modelo.
+    - Zócalo, alzada o faldón (tienen `alto`): su ml tiene que ser el largo de una mesada respaldada o una medida suelta del
+      texto. El alto, el del texto; si no, el de la config marcado como por defecto (`alto_por_defecto`).
+    Lo que no cumple se descarta. Las mesadas descartadas quedan en `sin_medida` (y en `_sin_respaldo`) para que el
+    ambiente las pida como «falta la medida». Devuelve una copia: no toca `parsed`."""
+    from app.modules.quote_engine.brief_measures import brief_medidas
+    from app.modules.quote_engine.plan_anchor_validator import _matches_any
+
+    pares, sueltas = brief_medidas(notes, _excluye_contexto(), _recorte_max_m())
+    todos = [v for par in pares for v in par] + sueltas
+    libres_p = list(pares)
+    libres_s = list(sueltas)
+
+    def _num(v) -> float | None:
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+    def _usar_par(largo: float, prof: float) -> bool:
+        for i, (a, b) in enumerate(libres_p):
+            if (_matches_any(largo, [a]) and _matches_any(prof, [b])) or (_matches_any(largo, [b]) and _matches_any(prof, [a])):
+                libres_p.pop(i)
+                return True
+        return False
+
+    def _usar_suelta(v: float) -> bool:
+        for i, x in enumerate(libres_s):
+            if _matches_any(v, [x]):
+                libres_s.pop(i)
+                return True
+        return False
+
+    piezas = [dict(p) for p in parsed.get("pieces") or [] if isinstance(p, dict)]
+    mantener: dict[int, dict] = {}
+    descartadas: list[str] = []
+    largos_ok: list[float] = []
+    for i, p in enumerate(piezas):  # primero las mesadas: las demás piezas se apoyan en ellas
+        largo, prof = _num(p.get("largo")), _num(p.get("prof"))
+        if largo is None or prof is None:
+            continue
+        if _usar_par(largo, prof):
+            mantener[i] = p
+        elif _usar_suelta(largo):
+            if not _usar_suelta(prof):
+                p["prof"] = float(_cfg("measurements.default_depth", 0.60) or 0.60)
+                p["prof_por_defecto"] = True
+            mantener[i] = p
+        else:
+            descartadas.append(str(p.get("description") or "una pieza").strip())
+            continue
+        largos_ok.append(largo)
+    altos = {"zocalo": "measurements.default_zocalo_height", "alzada": "measurements.default_alzada_height",
+             "faldon": "measurements.default_faldon_height"}
+    for i, p in enumerate(piezas):
+        largo, alto = _num(p.get("largo")), _num(p.get("alto"))
+        if i in mantener or alto is None or _num(p.get("prof")) is not None or largo is None:
+            continue
+        if not _matches_any(largo, largos_ok + sueltas):
+            continue
+        if not _matches_any(alto, todos):
+            desc = str(p.get("description") or "").lower()
+            tipo = "faldon" if is_faldon(p) else ("alzada" if "alzada" in desc else "zocalo")
+            p["alto"] = float(_cfg(altos[tipo], 0.05) or 0.05)
+            p["alto_por_defecto"] = True
+        mantener[i] = p
+    out = {**parsed, "pieces": [mantener[i] for i in sorted(mantener)]}
+    if descartadas:
+        out["sin_medida"] = list(dict.fromkeys([*(parsed.get("sin_medida") or []), *descartadas]))
+        out["_sin_respaldo"] = descartadas
+    return out
+
+
+async def parse_measurements(notes: str, material: str, project: str = "") -> dict | None:
+    """Lee las medidas del texto; reintenta si el modelo contestó algo inservible (JSON con texto de más, vacío,
+    sin piezas). Es no determinístico: una sola llamada fallaba al azar y el presupuesto quedaba sin tarjeta."""
+    for intento in range(_INTENTOS_LECTURA):
+        res = await _parse_measurements_una_vez(notes, material, project, aviso=_AVISO_REINTENTO if intento else "")
+        if res is not None:
+            return res
+        if not notes or not notes.strip():
+            return None
+        logger.warning(f"Lectura de medidas sin resultado (intento {intento + 1}/{_INTENTOS_LECTURA})")
+    return None
+
+
+def _json_del_texto(text: str):
+    """Primer objeto JSON del texto (ignora ``` y cualquier cosa antes o después)."""
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        text = text[:-3] if text.endswith("```") else text
+    i = text.find("{")
+    if i < 0:
+        raise json.JSONDecodeError("sin objeto JSON", text, 0)
+    obj, _ = json.JSONDecoder().raw_decode(text[i:])
+    return obj
+
+
+async def _parse_measurements_una_vez(notes: str, material: str, project: str = "", aviso: str = "") -> dict | None:
+    """Una llamada al modelo. Devuelve dict con 'pieces' y parámetros, o None si no sirvió."""
     if not notes or not notes.strip():
         return None
 
@@ -100,7 +237,7 @@ async def parse_measurements(notes: str, material: str, project: str = "") -> di
         user_msg = f"Material: {material}\n"
         if project:
             user_msg += f"Proyecto: {project}\n"
-        user_msg += f"\nTexto del cliente:\n{notes}"
+        user_msg += f"\nTexto del cliente:\n{notes}" + aviso
 
         response = await client.messages.create(
             model=settings.ANTHROPIC_MODEL,
@@ -118,30 +255,34 @@ async def parse_measurements(notes: str, material: str, project: str = "") -> di
             messages=[{"role": "user", "content": user_msg}],
         )
 
+        await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "texto")
         text = response.content[0].text.strip()
         # PR #406 — capturar el motivo de stop para diagnosticar
         # truncamientos. `stop_reason="max_tokens"` significa que
         # Haiku se quedó sin presupuesto antes de cerrar el JSON.
         stop_reason = getattr(response, "stop_reason", None)
 
-        # Strip markdown code fences if present
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1] if "\n" in text else text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-            text = text.strip()
-
-        parsed = json.loads(text)
+        parsed = _json_del_texto(text)
 
         # Validate minimum structure
         if not parsed.get("pieces") or not isinstance(parsed["pieces"], list):
             logger.warning(f"Parser returned no pieces: {text[:200]}")
             return None
 
+        # Una pieza sin medida («el baño de arriba, después te paso la medida») no tira abajo todo el pedido:
+        # se saca de la lectura, se avisa en la tarjeta (m2_warning) y el operador la agrega en el despiece.
+        con_medida, sin_medida = [], []
         for p in parsed["pieces"]:
-            if "largo" not in p or not isinstance(p["largo"], (int, float)):
+            if "largo" in p and isinstance(p["largo"], (int, float)) and not isinstance(p["largo"], bool):
+                con_medida.append(p)
+            else:
                 logger.warning(f"Piece missing largo: {p}")
-                return None
+                sin_medida.append(str(p.get("description") or "una pieza").strip())
+        if not con_medida:
+            return None
+        parsed["pieces"] = con_medida
+        if sin_medida:
+            parsed["sin_medida"] = sin_medida
 
         logger.info(f"Parsed {len(parsed['pieces'])} pieces from text ({len(notes)} chars)")
         return parsed
@@ -174,6 +315,56 @@ def _field(valor: float) -> dict:
     return {"opus": None, "sonnet": None, "valor": valor, "status": "CONFIRMADO"}
 
 
+def _field_por_defecto(valor: float) -> dict:
+    """Una medida que no dijo el texto y puso el sistema (la profundidad de la config): no es CONFIRMADO, se marca VERIFICAR."""
+    return {"opus": None, "sonnet": None, "valor": valor, "status": "UNANCHORED",
+            "unanchored_reason": "El texto no dice la profundidad: se usó la de la configuración"}
+
+
+def descontar_patas_del_faldon(pieces: list[dict]) -> list[dict]:
+    """«faldón perimetral» en una isla con patas: los lados donde van las patas NO llevan faldón.
+
+    El modelo reparte mal el perímetro (en una prueba dejó el faldón sobre los lados de 1,0 m donde iban las
+    patas). Con patas + un faldón «perimetral», el código rearma los lados: los 4 de la tapa menos los que cubre
+    cada pata (por largo), agrupados por medida. Un faldón que no dice «perimetral» queda como vino.
+    """
+    patas = [p for p in pieces if "pata" in str(p.get("description") or "").lower()]
+    perim = [p for p in pieces if is_faldon(p) and "perimetr" in str(p.get("description") or "").lower()]
+    if not patas or not perim:
+        return pieces
+    tapas = [
+        p for p in pieces
+        if p.get("prof") and p.get("largo") and p not in patas and not is_faldon(p)
+        and "zocalo" not in str(p.get("description") or "").lower()
+    ]
+    if not tapas:
+        return pieces
+    tapa = max(tapas, key=lambda p: float(p["largo"]) * float(p["prof"]))
+    L, P = round(float(tapa["largo"]), 2), round(float(tapa["prof"]), 2)
+    lados = [L, L, P, P]
+    for pt in patas:
+        for _ in range(int(pt.get("quantity") or 1)):
+            medida = round(float(pt.get("largo") or 0), 2)
+            for i, lado in enumerate(lados):
+                if abs(lado - medida) <= 0.02:
+                    del lados[i]
+                    break
+    molde = perim[0]
+    nuevos = []
+    for medida in sorted(set(lados), reverse=True):
+        nuevos.append({**molde, "largo": medida, "quantity": lados.count(medida)})
+    out: list[dict] = []
+    puesto = False
+    for p in pieces:
+        if p in perim:
+            if not puesto:
+                out.extend(nuevos)
+                puesto = True
+            continue
+        out.append(p)
+    return out
+
+
 def is_faldon(p: dict) -> bool:
     """Un faldón/frentín (pieza vertical del borde) no es un zócalo aunque tenga largo × alto.
 
@@ -201,6 +392,24 @@ def _same_material(a, b) -> bool:
     return bool(na and nb and (na == nb or na in nb or nb in na))
 
 
+def _es_material_nombrado(texto: object) -> bool:
+    """¿Es un material con nombre (familia o algo que el catálogo reconoce con claridad)?"""
+    from app.modules.quote_engine.material_resolver import FAMILIAS, resolver_material
+
+    t = str(texto or "").strip()
+    if not t:
+        return False
+    if any(w in FAMILIAS for w in resolver_tokens(t)):
+        return True
+    return bool(resolver_material(t)["confiable"])
+
+
+def resolver_tokens(texto: str) -> list[str]:
+    from app.modules.quote_engine.material_resolver import _tokens
+
+    return _tokens(texto)
+
+
 def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[dict], list[dict]]:
     """Separa las piezas del material principal de las de otros materiales.
 
@@ -212,7 +421,9 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
     labels: list[str] = []
     for p in pieces:
         m = p.get("material")
-        if m and str(m).strip() and not any(_same_material(m, l) for l in labels):
+        # «liso blancos», «algo claro»: es una descripción, no un material del catálogo. No cuenta como
+        # otro material (sus piezas se quedan en este presupuesto en vez de perderse).
+        if m and str(m).strip() and _es_material_nombrado(m) and not any(_same_material(m, l) for l in labels):
             labels.append(str(m).strip())
     if len(labels) < 2:
         return pieces, []
@@ -221,7 +432,7 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
     others: dict[str, list[dict]] = {}
     for p in pieces:
         m = p.get("material")
-        if not m or _same_material(m, primary):
+        if not m or not _es_material_nombrado(m) or _same_material(m, primary):
             keep.append(p)
             continue
         label = next(l for l in labels if _same_material(l, m))
@@ -233,6 +444,45 @@ def split_by_material(pieces: list[dict], material: str | None) -> tuple[list[di
             "quantity": p.get("quantity") or 1,
         })
     return keep, [{"material": k, "piezas": v} for k, v in others.items()]
+
+
+def _sectores_por_ambiente(tramos: list[dict], m2_total_valor: float) -> list[dict]:
+    """Un sector por ambiente (cocina, baño…), para que cada uno tenga su pileta, zócalo y anafe.
+
+    Si el brief no dice ambientes (un solo ambiente), queda el sector único de siempre: «cocina».
+    El ambiente se normaliza con los sinónimos de la config (`contexto.ambientes`)."""
+    from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
+
+    def _m2(ts: list[dict]) -> float:
+        return round(sum(t["m2"]["valor"] for t in ts) + sum(z.get("m2", 0) for t in ts for z in t["zocalos"]), 2)
+
+    def _por_nombre(t: dict) -> str | None:
+        """Ambiente que dice el nombre de la pieza («Vanitory» → baño, «Mesada isla» → isla); None si no dice."""
+        clave = normalizar_ambiente(t.get("descripcion") or t.get("description") or "")
+        return clave if clave != "_otro" and (t.get("descripcion") or t.get("description")) else None
+
+    if not any(t.get("_ambiente") for t in tramos):
+        # Sin ambientes dichos por el modelo, manda el nombre de cada pieza: un vanitory no es una cocina.
+        # Lo que no dice ambiente sigue al anterior; sin ningún nombre claro queda el sector único de siempre.
+        nombres = [_por_nombre(t) for t in tramos]
+        if not any(nombres):
+            return [{"id": "sector_1", "tipo": "cocina", "tramos": tramos, "m2_total": _field(m2_total_valor),
+                     "ambiguedades": [], "_manual": True}]
+        for t, n in zip(tramos, nombres):
+            t["_ambiente"] = n or ""
+    grupos: dict[str, list[dict]] = {}
+    ultimo = next((t["_ambiente"] for t in tramos if t.get("_ambiente")), "cocina")
+    ultimo = normalizar_ambiente(ultimo)
+    for t in tramos:
+        clave = normalizar_ambiente(t.pop("_ambiente", None) or "") if t.get("_ambiente") else ultimo
+        ultimo = clave
+        grupos.setdefault(clave, []).append(t)
+    cfg = ambientes_config()
+    out = []
+    for i, (clave, ts) in enumerate(grupos.items(), 1):
+        out.append({"id": f"sector_{i}", "tipo": clave, "etiqueta": (cfg.get(clave) or {}).get("etiqueta") or clave.title(),
+                    "tramos": ts, "m2_total": _field(_m2(ts)), "ambiguedades": [], "_manual": True})
+    return out
 
 
 def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | None:
@@ -260,6 +510,7 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
     tramos: list[dict] = []
     pending_zocalos: list[dict] = []
     pending_faldones: list[dict] = []
+    parsed = {**parsed, "pieces": descontar_patas_del_faldon(parsed["pieces"])}
     pieces, otros_materiales = split_by_material(parsed["pieces"], material)
     for p in pieces:
         largo = p.get("largo")
@@ -294,7 +545,7 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
                 "id": f"t{len(tramos) + 1}",
                 "descripcion": descripcion,
                 "largo_m": _field(largo),
-                "ancho_m": _field(prof),
+                "ancho_m": _field_por_defecto(prof) if p.get("prof_por_defecto") else _field(prof),
                 "m2": _field(m2),
                 "zocalos": [],
                 "frentin": [],
@@ -308,6 +559,14 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
                 # despiece lo muestre como EDITADO al abrirlo.
                 "_from_text": True,
             }
+            if p.get("ambiente"):
+                tramo["_ambiente"] = str(p["ambiente"]).strip()
+                # La pieza que se llama como un ambiente aparte («Mesada isla») es de ESE ambiente, aunque la IA la
+                # haya marcado como cocina: así la isla tiene sus propias preguntas en el Paso 2.
+                from app.modules.quote_engine.context_requirements import ambiente_extra_en
+                _extra = ambiente_extra_en(descripcion)
+                if _extra:
+                    tramo["_ambiente"] = _extra
             # Si hay zócalos pendientes sin tramo previo, asignarlos al primer tramo
             if pending_zocalos and not tramos:
                 tramo["zocalos"].extend(pending_zocalos)
@@ -330,6 +589,8 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
                 "quantity": quantity,
                 "status": "CONFIRMADO",
             }
+            if p.get("alto_por_defecto"):
+                faldon["alto_por_defecto"] = True
             if tramos:
                 tramos[-1]["frentin"].append(faldon)
             else:
@@ -383,6 +644,8 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
                 # se hereda del tramo padre más abajo (resolución en 2 pasos).
                 "quantity": quantity,
             }
+            if p.get("alto_por_defecto"):
+                zocalo["alto_por_defecto"] = True
             if tramos:
                 tramos[-1]["zocalos"].append(zocalo)
             else:
@@ -443,17 +706,10 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         2,
     )
 
-    sector = {
-        "id": "sector_1",
-        "tipo": "cocina",
-        "tramos": tramos,
-        "m2_total": _field(m2_total_valor),
-        "ambiguedades": [],
-        "_manual": True,
-    }
+    sectores = _sectores_por_ambiente(tramos, m2_total_valor)
 
     return {
-        "sectores": [sector],
+        "sectores": sectores,
         "requires_human_review": bool(otros_materiales),
         "otros_materiales": otros_materiales,
         "material_principal": (
@@ -463,7 +719,11 @@ def parsed_pieces_to_card(parsed: dict, material: str | None = None) -> dict | N
         "source": "TEXT",
         "view_type": "texto",
         "view_type_reason": "Card generada desde texto del operador (sin plano adjunto)",
-        "m2_warning": None,
+        "m2_warning": (
+            "No se leyó la medida de: " + ", ".join(parsed["sin_medida"]) + ". Agregala en el despiece."
+            if parsed.get("sin_medida") else None
+        ),
+        "sin_medida": list(parsed.get("sin_medida") or []),
         "_retry": True,
     }
 
@@ -472,7 +732,71 @@ async def parse_brief_to_card(notes: str, material: str, project: str = "") -> d
     """Parsea un brief de texto y devuelve la card editable lista para
     emitir como chunk `dual_read_result`, o `None` si no hay medidas.
     """
+    # Un texto sin ninguna medida ni se le manda al modelo: «vanitory en dos opciones de mármol» volvía como un
+    # vanitory de 0,60 × 0,50 inventado, que el Paso 2 mostraba como si el brief lo hubiera dicho.
+    if not texto_trae_medidas(notes):
+        return None
     parsed = await parse_measurements(notes, material, project)
     if not parsed:
         return None
-    return parsed_pieces_to_card(parsed, material)
+    # El modelo a veces inventa una medida aunque el texto traiga otras («vanitory con zócalo de 10 cm»): solo pasa
+    # lo que el texto respalda; lo demás queda como «falta la medida».
+    parsed = respaldar_piezas(parsed, notes)
+    if not parsed["pieces"]:
+        # H6: el texto trae medidas pero el respaldo descartó TODAS las piezas del modelo. Devolver None dejaba seguir «sin
+        # tarjeta» (el agente clásico calculaba con la lectura del modelo, sin anclar a nada). Ahora queda una tarjeta sin
+        # tramos con esas piezas en «falta la medida»: el Paso 2 las pide y el validador frena la emisión.
+        # Solo si el texto trae una medida de PIEZA (un par «A x B» o un largo suelto): un texto con apenas «zócalo de 10 cm»
+        # o un recorte de bacha no tiene medida de mesada y sigue como antes (None).
+        return _card_sin_respaldo(parsed.get("_sin_respaldo") or []) if _texto_trae_medida_de_pieza(notes) else None
+    card = parsed_pieces_to_card(parsed, material)
+    if card:
+        _pedir_medida_de(card, parsed.get("_sin_respaldo") or [])
+    return card
+
+
+def _texto_trae_medida_de_pieza(notes: str) -> bool:
+    """¿El texto trae una medida de pieza: un par «A x B», o un largo suelto de al menos `contexto.parser_largo_min_pieza_m`
+    (0,5 m por defecto; un alto de zócalo o el lado de un recorte son menores)?"""
+    from app.modules.quote_engine.brief_measures import brief_medidas
+
+    pares, sueltas = brief_medidas(notes, _excluye_contexto(), _recorte_max_m())
+    minimo = _cfg("contexto.parser_largo_min_pieza_m", 0.5)
+    minimo = float(minimo) if isinstance(minimo, (int, float)) and not isinstance(minimo, bool) and minimo > 0 else 0.5
+    return bool(pares) or any(x >= minimo for x in sueltas)
+
+
+def _card_sin_respaldo(nombres: list[str]) -> dict | None:
+    """Tarjeta sin medidas para piezas que el modelo leyó y el texto no respalda (`None` si no hubo ninguna)."""
+    if not nombres:
+        return None
+    card = {
+        "source": "TEXT", "view_type": "texto", "sectores": [], "sin_medida": [], "ambiguedades": [],
+        "m2_warning": "No se pudo respaldar la medida con lo que escribiste: " + ", ".join(nombres) + ". Cargala en el Paso 2.",
+        "requires_human_review": False, "otros_materiales": [], "material_principal": None, "conflict_fields": [], "_retry": True,
+    }
+    _pedir_medida_de(card, nombres)
+    card["sin_medida"] = list(dict.fromkeys(nombres))
+    return card if card["sectores"] else None
+
+
+def _pedir_medida_de(card: dict, nombres: list[str]) -> None:
+    """Las piezas descartadas por falta de respaldo quedan en `piezas_sin_medida` del sector de su ambiente (como una
+    tarjeta sin medidas), para que el Paso 2 las pida. Si el nombre no dice ambiente, queda solo el aviso general."""
+    from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
+
+    for nombre in nombres:
+        clave = normalizar_ambiente(nombre)
+        sector = next((x for x in card["sectores"] if x.get("tipo") == clave), None)
+        if clave == "_otro":
+            # «Mesada» / «Mesada tramo 1»: el nombre no dice ambiente → va al primer sector (el único, si hay uno solo).
+            # Nunca se pierde: una mesada con medida en el texto sin tramo tiene que bloquear.
+            sector = card["sectores"][0] if card["sectores"] else None
+            if sector is None:
+                continue
+        if sector is None:
+            sector = {"id": f"sector_{len(card['sectores']) + 1}", "tipo": clave,
+                      "etiqueta": (ambientes_config().get(clave) or {}).get("etiqueta") or clave.title(),
+                      "tramos": [], "ambiguedades": [], "_manual": True}
+            card["sectores"].append(sector)
+        sector.setdefault("piezas_sin_medida", []).append(nombre)

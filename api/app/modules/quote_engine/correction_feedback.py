@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timezone
 
-ACTIONS = ("edit", "add", "delete")
+ACTIONS = ("edit", "add", "delete", "calc_edit", "calc_delete")
 
 REASONS: dict[str, dict[str, str]] = {
     "edit": {
@@ -23,6 +23,19 @@ REASONS: dict[str, dict[str, str]] = {
         "ia_no_la_vio": "La IA no vio la pieza",
         "faltaba_en_plano": "Faltaba en el plano / brief",
         "cliente_agrego": "El cliente la agregó",
+        "otro": "Otro motivo",
+    },
+    # Correcciones del paso 4 (Cálculo): precio / cantidad / línea eliminada.
+    "calc_edit": {
+        "precio_distinto": "El precio acordado es distinto al del catálogo",
+        "calculo_mal": "El sistema calculó mal la cantidad",
+        "cliente_cambio": "El cliente cambió lo pedido",
+        "otro": "Otro motivo",
+    },
+    "calc_delete": {
+        "no_aplica": "No aplica a esta obra",
+        "duplicada": "Estaba duplicada",
+        "no_se_cobra": "No se cobra / bonificado",
         "otro": "Otro motivo",
     },
     "delete": {

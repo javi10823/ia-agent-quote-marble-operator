@@ -16,6 +16,9 @@ Función pura: sin DB ni LLM.
 """
 from __future__ import annotations
 
+import copy
+import json
+
 TOL_M = 0.01  # 1 cm: misma tolerancia que plan_anchor_validator
 
 
@@ -99,3 +102,36 @@ def compute_accuracy(ai_original: dict | None, confirmed: dict | None) -> dict |
         # ¿las marcas "no coincide con el plano" avisaban de los errores?
         "marcadas_sin_anclar": sum(1 for t in ai if t["unanchored"]),
     }
+
+
+def guardar_lectura_ia(bd: dict, resultado: dict, plan_hash: str | None, origen: str) -> dict:
+    """Guarda la lectura original de la IA en `bd` (la copia que no se edita nunca).
+
+    Escribe `dual_read_ai_original` (copia profunda), `dual_read_ai_original_hash` y
+    `dual_read_ai_original_origen`. Reglas:
+    - Si no hay copia, la guarda.
+    - Si ya hay copia con el mismo hash de plano, NO la pisa (la IA ya leyó eso).
+    - Si cambió el hash (otro plano), la reemplaza.
+    - Con origen "reintento" reemplaza siempre (es una lectura nueva de la IA).
+    Una copia vieja sin hash guardado se respeta y solo se le anota el hash.
+    Solo para llamar al leer con la IA. Nunca al editar piezas.
+    Muta y devuelve `bd`.
+    """
+    if not isinstance(bd, dict) or not isinstance(resultado, dict):
+        return bd
+    existe = bool(bd.get("dual_read_ai_original"))
+    if existe and origen != "reintento":
+        if "dual_read_ai_original_hash" not in bd:
+            bd["dual_read_ai_original_hash"] = plan_hash
+            bd.setdefault("dual_read_ai_original_origen", origen)
+            return bd
+        if bd.get("dual_read_ai_original_hash") == plan_hash:
+            return bd
+    try:
+        copia = copy.deepcopy(resultado)
+    except Exception:
+        copia = json.loads(json.dumps(resultado, default=str))
+    bd["dual_read_ai_original"] = copia
+    bd["dual_read_ai_original_hash"] = plan_hash
+    bd["dual_read_ai_original_origen"] = origen
+    return bd

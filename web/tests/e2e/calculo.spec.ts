@@ -135,3 +135,25 @@ test("estado B · patch-banner + auto-fix + diff button disabled (decisión Javi
   });
   await expect(page.locator('[data-testid="confirm-calculo"]')).toBeEnabled();
 });
+
+// ── Vigía: avisos en Cálculo (mock con sufijo -VIGIA) ──
+test("vigía — el aviso se ve arriba del banner y seguir al PDF sigue habilitado", async ({ page }) => {
+  await goCalc(page, "PRES-2026-018-VIGIA");
+  const avisos = page.locator('[data-testid="vigia-alerta"]');
+  await expect(avisos).toHaveCount(2);
+  await expect(avisos.nth(1)).toContainText("40 % más que en el catálogo");
+  await expect(avisos.first()).toHaveClass(/despiece-warning/);
+  // Sin navegación a la pieza: es texto, no botón.
+  await expect(page.locator('[data-testid="vigia-alertas"] button')).toHaveCount(0);
+  // Arriba del banner del cálculo.
+  const yAviso = (await avisos.first().boundingBox())!.y;
+  const yBanner = (await page.locator('[data-testid="calc-banner"]').boundingBox())!.y;
+  expect(yAviso).toBeLessThan(yBanner);
+  // No bloquea: el botón de seguir sigue activo.
+  await expect(page.locator('[data-testid="confirm-calculo"]')).toBeEnabled();
+});
+
+test("vigía — sin avisos no se dibuja nada en Cálculo", async ({ page }) => {
+  await goCalc(page);
+  await expect(page.locator('[data-testid="vigia-alerta"]')).toHaveCount(0);
+});

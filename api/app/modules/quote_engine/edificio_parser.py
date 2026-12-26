@@ -7,6 +7,7 @@ import math
 import re
 import logging
 from typing import Optional
+from app.core import company_config
 
 logger = logging.getLogger(__name__)
 
@@ -538,13 +539,8 @@ def compute_edificio_aggregates(data: NormalizedEdificioData) -> EdificioSummary
         grand_faldon_ml += ms["faldon_ml_total"]
 
     grand_m2 = round(grand_m2, 2)
-    _per_trip = 6
-    try:
-        from app.core.company_config import get as _cfg
-        _per_trip = _cfg("building.flete_mesadas_per_trip", 6)
-    except Exception:
-        pass
-    flete_qty = math.ceil(grand_physical / _per_trip) if grand_physical > 0 else 1
+    # Flete de edificio: viajes por defecto de la config (4), no ceil(piezas/6) — decisión del dueño 18/12/2026.
+    flete_qty = company_config.fletes_edificio_por_defecto()
 
     return EdificioSummary(
         materials=materials,
@@ -564,12 +560,6 @@ def compute_edificio_aggregates(data: NormalizedEdificioData) -> EdificioSummary
 
 def validate_edificio(data: NormalizedEdificioData, summary: EdificioSummary) -> ValidationResult:
     """Hard validation. Errors block automatic quoting."""
-    _per_trip = 6
-    try:
-        from app.core.company_config import get as _cfg
-        _per_trip = _cfg("building.flete_mesadas_per_trip", 6)
-    except Exception:
-        pass
     errors = []
     warnings = []
 
@@ -611,9 +601,9 @@ def validate_edificio(data: NormalizedEdificioData, summary: EdificioSummary) ->
 
     # ERROR: flete mismatch
     totals = summary.get("totals", {})
-    expected_flete = math.ceil(totals.get("pieces_physical_total", 0) / _per_trip) if totals.get("pieces_physical_total", 0) > 0 else 1
+    expected_flete = company_config.fletes_edificio_por_defecto()
     if totals.get("flete_qty") != expected_flete:
-        errors.append(f"flete: {totals.get('flete_qty')} != ceil({totals.get('pieces_physical_total')}/8)={expected_flete}")
+        errors.append(f"flete: {totals.get('flete_qty')} != {expected_flete} viajes por defecto (config building.fletes_por_defecto)")
 
     # ERROR: pileta sum mismatch
     actual_pegado = sum(
@@ -797,7 +787,9 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
 
     materials = summary.get("materials", {})
     totals = summary.get("totals", {})
-    discount_pct = 18 if totals.get("descuento_18_aplica") else 0
+    # Descuento de edificio = unitario ÷ 1,18 (decisión del dueño 18/12/2026), no −18 % sobre el total.
+    discount_pct = 0
+    _desc_edificio = bool(totals.get("descuento_18_aplica"))
 
     # ── 1. Price each material ──
     mat_results = {}
@@ -828,15 +820,19 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
             price_unit = mat_result.get("price_ars", 0)  # already with IVA (round)
             price_base = mat_result.get("price_ars_base", 0)
 
+        price_unit_lista = price_unit
+        if _desc_edificio:
+            price_unit = company_config.precio_unitario_edificio(price_unit, currency)
         material_total = round(m2 * price_unit)
-        discount_amount = round(material_total * discount_pct / 100) if discount_pct else 0
-        material_net = material_total - discount_amount
+        discount_amount = 0
+        material_net = material_total
 
         mat_results[mat_name] = {
             "ok": True,
             "currency": currency,
             "m2": m2,
             "price_unit": price_unit,
+            "price_unit_lista": price_unit_lista,
             "price_base": price_base,
             "material_total": material_total,
             "discount_pct": discount_pct,
@@ -853,9 +849,11 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # ── 2. Calculate global MO ──
     mo_items = []
     mo_total = 0
+    _divisor_mo = company_config.divisor_mano_de_obra_edificio()
 
     # Detect sinterizado for any material (affects MO SKUs)
-    from app.modules.quote_engine.calculator import SINTERIZADOS
+    from app.modules.quote_engine.calculator import sinterizados
+    SINTERIZADOS = sinterizados()
     any_sint = any(
         any(s in mat_name.lower() for s in SINTERIZADOS)
         for mat_name in materials.keys()
@@ -864,10 +862,10 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # PEGADOPILETA
     peg_count = totals.get("pileta_pegado_total", 0)
     if peg_count > 0:
-        sku = "PILETADEKTON/NEOLITH" if any_sint else "PEGADOPILETA"
+        sku = company_config.sku_mano_de_obra("pegadopileta", any_sint)
         price, base = _get_mo_price(sku)
-        # Edificio: ÷1.05
-        price_edif = round(price / 1.05)
+        # Edificio: ÷ divisor de mano de obra (config, 1.05)
+        price_edif = round(price / _divisor_mo)
         total = price_edif * peg_count
         mo_items.append({"desc": "Agujero y pegado pileta", "qty": peg_count, "price": price_edif, "total": total})
         mo_total += total
@@ -875,9 +873,9 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # AGUJEROAPOYO
     apo_count = totals.get("pileta_apoyo_total", 0)
     if apo_count > 0:
-        sku = "PILETAAPOYODEKTON/NEO" if any_sint else "AGUJEROAPOYO"
+        sku = company_config.sku_mano_de_obra("pileta_apoyo", any_sint)
         price, base = _get_mo_price(sku)
-        price_edif = round(price / 1.05)
+        price_edif = round(price / _divisor_mo)
         total = price_edif * apo_count
         mo_items.append({"desc": "Agujero pileta apoyo", "qty": apo_count, "price": price_edif, "total": total})
         mo_total += total
@@ -885,9 +883,9 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
     # Armado faldón
     fald_ml = totals.get("faldon_ml_total", 0)
     if fald_ml > 0:
-        sku = "FALDONDEKTON/NEOLITH" if any_sint else "FALDON"
+        sku = company_config.sku_mano_de_obra("faldon", any_sint)
         price, base = _get_mo_price(sku)
-        price_edif = round(price / 1.05)
+        price_edif = round(price / _divisor_mo)
         total = round(price_edif * fald_ml)
         mo_items.append({"desc": "Armado faldón", "qty": fald_ml, "price": price_edif, "total": total})
         mo_total += total
@@ -926,7 +924,9 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
         lines.append("| Concepto | Valor |")
         lines.append("| --- | --- |")
         lines.append(f"| Precio base (sin IVA) | {cur_sym}{_fmt_num(mr['price_base'], 0)}/m² |")
-        lines.append(f"| Precio con IVA (×1,21) | {cur_sym}{_fmt_num(mr['price_unit'], 0)}/m² |")
+        lines.append(f"| Precio con IVA (×1,21) | {cur_sym}{_fmt_num(mr.get('price_unit_lista', mr['price_unit']), 0)}/m² |")
+        if mr.get("price_unit_lista") is not None and mr["price_unit_lista"] != mr["price_unit"]:
+            lines.append(f"| Precio con descuento edificio (÷{company_config.divisor_descuento_edificio():g}) | {cur_sym}{_fmt_num(mr['price_unit'], 0)}/m² |")
         lines.append(f"| Superficie | {_fmt_num(m2)} m² |")
         lines.append(f"| Subtotal | {cur_sym}{_fmt_num(mr['material_total'], 0)} |")
         if mr["discount_pct"]:
@@ -948,13 +948,13 @@ def render_edificio_paso2(summary: dict, localidad: str = "Rosario") -> dict:
         lines.append(f"| {mo['desc']} | {qty_str} | ${_fmt_num(mo['price'], 0)} | ${_fmt_num(mo['total'], 0)} |")
     lines.append(f"| **Total MO** | | | **${_fmt_num(mo_total, 0)}** |")
     lines.append("")
-    lines.append("*Sin colocación (edificio). MO ÷1.05 excepto flete.*")
+    lines.append(f"*Sin colocación (edificio). MO ÷{_divisor_mo:g} excepto flete.*")
     lines.append("")
 
     # Descuento note
-    if discount_pct:
+    if _desc_edificio:
         lines.append("### DESCUENTOS")
-        lines.append(f"18% por volumen ({_fmt_num(totals.get('m2_total', 0))} m² > 15) — aplicado a material de cada presupuesto")
+        lines.append(f"Descuento de edificio por volumen ({_fmt_num(totals.get('m2_total', 0))} m² > 15): precio unitario ÷ {company_config.divisor_descuento_edificio():g} — aplicado al material de cada presupuesto")
         lines.append("")
 
     # Grand total — structured, no ambiguity

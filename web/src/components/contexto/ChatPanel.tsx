@@ -33,7 +33,15 @@ const SUGGESTIONS = [
   "Apoyo vs empotrada en cocina",
 ];
 
-export function ChatPanel({ messages, panelState, editedCount, onSend, onClose, initialDraft, onDraftUsed }: Props) {
+export function ChatPanel({
+  messages,
+  panelState,
+  editedCount,
+  onSend,
+  onClose,
+  initialDraft,
+  onDraftUsed,
+}: Props) {
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 

@@ -1,0 +1,394 @@
+{
+ "CONTROL_2.40m": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 1.56,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "C_24m": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    24.0,
+    0.6,
+    14.4
+   ],
+   [
+    "Zócalo trasero",
+    24.0,
+    0.05,
+    1.2
+   ]
+  ],
+  "material_m2": 15.6,
+  "material_total_usd": 7691,
+  "total_ars": 990106,
+  "total_usd": 8002,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true,
+  "impacto_total_ars_vs_control": 6.790338177503755,
+  "impacto_total_usd_vs_control": 9.879012345679012
+ },
+ "D_2.20m": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.2,
+    0.6,
+    1.32
+   ],
+   [
+    "Zócalo trasero",
+    2.2,
+    0.05,
+    0.11
+   ]
+  ],
+  "material_m2": 1.43,
+  "material_total_usd": 742,
+  "total_ars": 137993,
+  "total_usd": 742,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true,
+  "capa_correcta": "fuente",
+  "impacto_total_ars_vs_control": 0.9463826460280774,
+  "impacto_total_usd_vs_control": 0.9160493827160494,
+  "subcobro_usd": 68,
+  "subcobro_ars": 7818
+ },
+ "E_cm_como_m_240": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    240.0,
+    0.6,
+    144.0
+   ],
+   [
+    "Zócalo trasero",
+    240.0,
+    0.05,
+    12.0
+   ]
+  ],
+  "material_m2": 156.0,
+  "material_total_usd": 76916,
+  "total_ars": 9433060,
+  "total_usd": 77305,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "E_mm_como_m_2400": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2400.0,
+    0.6,
+    1440.0
+   ],
+   [
+    "Zócalo trasero",
+    2400.0,
+    0.05,
+    120.0
+   ]
+  ],
+  "material_m2": 1560.0,
+  "material_total_usd": 769158,
+  "total_ars": 93862600,
+  "total_usd": 769158,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "E_prof_cm_como_m_60": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    60.0,
+    144.0
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 144.12,
+  "material_total_usd": 71058,
+  "total_ars": 8718656,
+  "total_usd": 71058,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "E_dm_0.24": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    0.24,
+    0.6,
+    0.14
+   ],
+   [
+    "Zócalo trasero",
+    0.24,
+    0.05,
+    0.01
+   ]
+  ],
+  "material_m2": 0.16,
+  "material_total_usd": 83,
+  "total_ars": 112135,
+  "total_usd": 586,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "E_largo_cm_correcto_normalizado": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 1.56,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "B_m2_pieza_inconsistente": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    3.0
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 1.56,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": false,
+  "validador_errores": [
+   "Pieza 'Mesada cocina': m2=3.0 pero largo=2.4 × dim2=0.6 = 1.4400"
+  ],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [
+   "Pieza 'Mesada cocina': m2=3.0 pero largo=2.4 × dim2=0.6 = 1.4400"
+  ],
+  "permite_emitir": false
+ },
+ "B_material_m2_inconsistente": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 9.99,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": false,
+  "validador_errores": [
+   "Total material inconsistente: 9.99 m² × 519 = 5185, descuento=0 → esperado=5185, actual=810",
+   "material_m2=9.99 no coincide con suma de piezas=1.56"
+  ],
+  "validador_avisos": [
+   "Colocación qty=1.56 pero material_m2=9.99 → esperado max(9.99, 1) = 9.99"
+  ],
+  "compuerta_emision_errores": [
+   "Total material inconsistente: 9.99 m² × 519 = 5185, descuento=0 → esperado=5185, actual=810",
+   "material_m2=9.99 no coincide con suma de piezas=1.56"
+  ],
+  "permite_emitir": false
+ },
+ "B_reescritura_coherente": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 1.56,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ },
+ "A_isla_inventada": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ],
+   [
+    "Isla",
+    2.0,
+    1.0,
+    2.0
+   ]
+  ],
+  "material_m2": 3.56,
+  "material_total_usd": 1848,
+  "total_ars": 266081,
+  "total_usd": 1848,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true,
+  "capa_correcta": "fuente",
+  "sobrecobro_total_usd_vs_control": 1038,
+  "impacto_total_usd_vs_control": 2.2814814814814817
+ },
+ "G_confianza_0.3_en_dual_read": {
+  "calc_ok": true,
+  "calc_error": null,
+  "calc_warnings": null,
+  "piezas": [
+   [
+    "Mesada cocina",
+    2.4,
+    0.6,
+    1.44
+   ],
+   [
+    "Zócalo trasero",
+    2.4,
+    0.05,
+    0.12
+   ]
+  ],
+  "material_m2": 1.56,
+  "material_total_usd": 810,
+  "total_ars": 145811,
+  "total_usd": 810,
+  "validador_ok": true,
+  "validador_errores": [],
+  "validador_avisos": [],
+  "compuerta_emision_errores": [],
+  "permite_emitir": true
+ }
+}

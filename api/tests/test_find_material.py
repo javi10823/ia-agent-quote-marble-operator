@@ -366,3 +366,47 @@ class TestGranitoIsUnion:
         1 familia."""
         assert "materials-granito-nacional" in _FAMILY_CATALOGS["granito"]
         assert "materials-granito-importado" in _FAMILY_CATALOGS["granito"]
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# PR 2 — parecido por palabra: «Ivory Desert» NO está en el catálogo
+# ═══════════════════════════════════════════════════════════════════════
+#
+# El puntaje del nombre completo no separa un error de tipeo de un material que no existe: «Ivory Desert»
+# comparte «Desert» con «MARMOL DESERT CREAM» y saca 86. Los esperados están escritos a mano desde el catálogo.
+
+@pytest.mark.parametrize("pedido,nombre_catalogo", [
+    ("Calacatta Clasic", "SILESTONE CALACATTA CLASSIC"),
+    ("Sileston Blanco Nort", "SILESTONE BLANCO NORTE"),
+    ("Pura Cana", "PURA STONE BLANCO CANA"),
+    ("Blanco Caná", "PURA STONE BLANCO CANA"),
+    ("Gris Expo", "SILESTONE GRIS EXPO"),
+    ("Puraprma Metro Grey", "PURASTONE PRIMA METRO GREY- MATE - 12MM"),
+])
+def test_errores_de_tipeo_siguen_resolviendo(pedido, nombre_catalogo):
+    r = _find_material(pedido)
+    assert r["found"] is True, r
+    assert r["name"] == nombre_catalogo
+
+
+@pytest.mark.parametrize("pedido", ["Ivory Desert", "Pura Prima Ivory Desert", "Negro Brazil", "Blanco Dalas"])
+def test_material_que_no_esta_no_se_cotiza_como_otro(pedido):
+    r = _find_material(pedido)
+    assert r["found"] is False, r
+    assert pedido in r["error"] and "Confirmá el material" in r["error"]
+    assert r["suggestions"], "tiene que ofrecer opciones para confirmar"
+
+
+def test_umbral_sale_de_config(monkeypatch):
+    from app.core import company_config
+
+    def con_umbral(valor):
+        cfg = {k: (dict(v) if isinstance(v, dict) else v) for k, v in company_config.get_config().items()}
+        cfg["materials"] = {**cfg["materials"], "fuzzy_min_similitud_por_palabra": valor}
+        monkeypatch.setattr(company_config, "_cache", cfg)
+        monkeypatch.setattr(company_config, "_cache_ts", None)
+
+    con_umbral(0)  # sin exigencia por palabra: el acierto de casualidad pasa
+    assert _find_material("Ivory Desert")["found"] is True
+    con_umbral(95)  # exigencia casi exacta: hasta el error de tipeo se rechaza
+    assert _find_material("Calacatta Clasic")["found"] is False

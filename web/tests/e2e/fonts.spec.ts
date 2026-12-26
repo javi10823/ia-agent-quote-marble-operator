@@ -27,7 +27,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-test("componentes legacy renderean con Fraunces real (no fallback Georgia)", async ({ page }) => {
+test("componentes legacy renderean con Inter real (no fallback Georgia)", async ({ page }) => {
   await page.goto("/quotes/PRES-2026-018/contexto");
 
   // `.qhead h1` declara `font-family: var(--serif)` en operator-shared.css
@@ -62,5 +62,6 @@ test("componentes legacy renderean con Fraunces real (no fallback Georgia)", asy
   expect(Math.abs(result.computedWidth - result.georgiaWidth)).toBeGreaterThan(2);
 
   // 3. Anti-regresión defensiva: el computed family contiene "fraunces"
-  expect(result.computed.toLowerCase()).toContain("fraunces");
+  // Rediseño 11/12: --serif apunta a la sans (Inter), ya no a Fraunces.
+  expect(result.computed.toLowerCase()).toContain("inter");
 });

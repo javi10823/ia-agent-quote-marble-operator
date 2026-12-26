@@ -31,7 +31,10 @@ describe("checkFile", () => {
 
   it("ok cuando el archivo existe o redirige a Drive", async () => {
     const { checkFile } = await load(api);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ type: "opaqueredirect", ok: false, status: 0 }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ type: "opaqueredirect", ok: false, status: 0 }),
+    );
     expect(await checkFile("/files/a/b.pdf")).toBe("ok");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ type: "basic", ok: true, status: 200 }));
     expect(await checkFile("/files/a/b.pdf")).toBe("ok");

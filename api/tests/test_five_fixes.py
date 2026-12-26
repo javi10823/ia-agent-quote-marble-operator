@@ -477,7 +477,7 @@ class TestEdificioMerma:
 class TestEdificioFleteCount:
     def test_flete_counts_quantity_not_descriptions(self):
         """DC-04 × 8 must count as 8 physical pieces, not 1."""
-        # 25 total pieces (2+6+8+1+1+6+1) ÷ 6 per trip → 5 fletes
+        # 25 piezas físicas: el flete ya no depende de ellas (antes ceil(25/6)=5): 4 por defecto de la config
         result = calculate_quote(_base_input(
             is_edificio=True,
             pileta=None,
@@ -494,8 +494,8 @@ class TestEdificioFleteCount:
         assert result["ok"]
         flete_item = next((m for m in result["mo_items"] if "flete" in m["description"].lower()), None)
         assert flete_item is not None, "flete mo_item missing"
-        assert flete_item["quantity"] == 5, (
-            f"25 pieces ÷ 6 per trip → ceil=5, got {flete_item['quantity']}"
+        assert flete_item["quantity"] == 4, (
+            f"edificio → 4 fletes por defecto, got {flete_item['quantity']}"
         )
 
     def test_flete_excludes_zocalos(self):
@@ -510,8 +510,8 @@ class TestEdificioFleteCount:
         ))
         assert result["ok"]
         flete_item = next((m for m in result["mo_items"] if "flete" in m["description"].lower()), None)
-        # 2 mesadas only → ceil(2/6) = 1
-        assert flete_item["quantity"] == 1
+        # El flete de edificio es el default de la config (antes ceil(2/6) = 1)
+        assert flete_item["quantity"] == 4
 
 
 class TestEdificioDimsValidation:

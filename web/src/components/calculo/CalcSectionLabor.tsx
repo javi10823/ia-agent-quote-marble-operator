@@ -33,8 +33,9 @@ export function CalcSectionLabor({ rows, subtotal, auditOn, ivaVisible }: Props)
           <div>Total c/IVA</div>
           <div />
         </div>
-        {rows.map((r) => (
-          <LaborRow key={r.sku} row={r} ivaVisible={ivaVisible} auditOn={auditOn} />
+        {rows.map((r, i) => (
+          // Todas las filas de MO comparten sku "MO": el índice evita claves repetidas al eliminar/restaurar.
+          <LaborRow key={`${r.sku}-${i}`} row={r} ivaVisible={ivaVisible} auditOn={auditOn} />
         ))}
         <div className="row subtotal-mo">
           <div className="cell" />

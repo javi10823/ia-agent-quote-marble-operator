@@ -25,6 +25,14 @@ async def _new_quote(db_session, **cols) -> str:
     return qid
 
 
+@pytest.fixture(autouse=True)
+def _llave_apagada(monkeypatch):
+    """Estos tests miran el camino de SIEMPRE (obra sugerida «cliente + material», pantalla vieja), que sigue existiendo
+    con la llave de la pantalla por ambiente apagada. Con la llave prendida (lo normal) la obra es la del pedido y se
+    prueba en test_pedido_corrido_flujo.py."""
+    monkeypatch.setattr("app.modules.quote_engine.context_requirements.vista_por_ambientes_activa", lambda: False)
+
+
 def _patch_pipeline(monkeypatch, brief_analysis: dict):
     async def _fake_parse(*_a, **_k):
         return _build_completed_dual("TEXT")

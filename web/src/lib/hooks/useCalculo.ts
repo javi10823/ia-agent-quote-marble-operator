@@ -99,9 +99,15 @@ export function useCalculo(quoteId: string) {
     }
   }, [quoteId]);
 
+  /** Reemplaza el cálculo mostrado por el que devolvió el backend tras una corrección a mano. */
+  const applyResult = useCallback((r: CalculationResult) => {
+    setData(r);
+    setState(r.status === "error" ? "error" : "ok");
+  }, []);
+
   const setToggle = useCallback(<K extends keyof CalcToggles>(key: K, value: CalcToggles[K]) => {
     setToggles((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  return { data, state, error, toggles, recalculate, refresh, applyFix, setToggle };
+  return { data, state, error, toggles, recalculate, refresh, applyFix, applyResult, setToggle };
 }

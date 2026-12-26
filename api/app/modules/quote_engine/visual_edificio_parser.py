@@ -27,11 +27,20 @@ from .edificio_parser import (
     NormalizedEdificioData,
 )
 
+from app.modules.quote_engine import lectura_fallas
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 # ── Constants ───────────────────────────────────────────────────────────────
 
-EXTRACTION_MODEL = "claude-sonnet-4-20250514"
+def extraction_model() -> str:
+    """Modelo de lectura de planos de edificio: el de la config (el ID fijo anterior fue retirado por Anthropic)."""
+    from app.core.config import settings
+
+    return settings.ANTHROPIC_MODEL
+
+
 MAX_CONCURRENCY = 3
 MAX_TOKENS_PER_PAGE = 4000
 DPI = 200  # Balance quality vs token cost
@@ -150,12 +159,18 @@ def _build_extraction_request(page_image: bytes) -> dict:
 
     Separated so asyncio.to_thread can call client.messages.create with these args.
     """
+    from app.modules.quote_engine.scanned_plan_pieces import params_de_modelo
+
+    # Los modelos 4.x aceptan temperature=0 (pipeline determinístico, lección #57); los 5.x la rechazan y
+    # piensan antes de responder: necesitan más margen de max_tokens.
+    base = params_de_modelo(extraction_model())
+    params = (
+        {"model": base["model"], "max_tokens": MAX_TOKENS_PER_PAGE, "temperature": 0}
+        if "temperature" in base
+        else {"model": base["model"], "max_tokens": base["max_tokens"]}
+    )
     return {
-        "model": EXTRACTION_MODEL,
-        "max_tokens": MAX_TOKENS_PER_PAGE,
-        # temperature=0 universal en pipeline determinístico
-        # (lección #57 generalizada · sub-PR 22.3)
-        "temperature": 0,
+        **params,
         "system": EXTRACTION_SYSTEM_PROMPT,
         "messages": [{
             "role": "user",
@@ -193,6 +208,7 @@ async def _extract_single_page(
     """
     async with semaphore:
         raw_text = ""
+        response = None
         request_kwargs = _build_extraction_request(page_image)
         for attempt in range(RETRY_ATTEMPTS):
             try:
@@ -202,6 +218,7 @@ async def _extract_single_page(
                     **request_kwargs,
                 )
 
+                await registrar_uso(None, request_kwargs.get("model"), getattr(response, "usage", None), "edificio")
                 raw_text = response.content[0].text.strip()
                 # Strip markdown fences if present
                 if raw_text.startswith("```"):
@@ -220,6 +237,14 @@ async def _extract_single_page(
                 return parsed
 
             except json.JSONDecodeError as e:
+                if lectura_fallas.cortada(response):
+                    logger.warning(f"[visual_edificio] Page {page_number}: respuesta cortada")
+                    return {
+                        "_page_number": page_number,
+                        "_extraction_failed": True,
+                        "_error": "La respuesta llegó cortada (la página es muy grande para una lectura)",
+                        "_raw_text": raw_text[:500],
+                    }
                 logger.warning(
                     f"[visual_edificio] Page {page_number} attempt {attempt+1}: "
                     f"JSON parse error: {e}"

@@ -1,0 +1,4 @@
+app/modules/agent/tools/validation_tool.py            300     48    84%
+app/modules/quote_engine/plan_anchor_validator.py      42     32    24%
+app/modules/quote_engine/vigia.py                     165     44    73%
+77 passed, 25 warnings in 1.40s

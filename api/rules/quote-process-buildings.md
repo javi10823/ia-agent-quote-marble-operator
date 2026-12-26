@@ -4,12 +4,12 @@
 Preguntar si es particular o edificio. Indicadores: enunciado lo dice, multiples unidades, nombre archivo/plano indica cantidad.
 
 ### Descuento por volumen
-- m2 total material > 15 m2 → **18% descuento** sobre material
+- m2 total material > 15 m2 → **desc. edificio**
 - Siempre, sin excepcion, cuando supera umbral
 - Solo sobre material, NUNCA MO
-- **m² TOTAL:** sumar m² de TODOS los materiales del edificio. Si total > 15 → 18% a TODOS.
+- **m² TOTAL:** sumar m² de TODOS los materiales del edificio. Si total > 15 → descuento a TODOS.
   - Ej: Boreal 12.6 + Brasil 4.3 + Sahara 37.2 = 54.1 m² > 15 → descuento a los 3.
-- **METODO:** `precio_unitario_desc = precio_con_iva × 0.82` (18% real).
+- **METODO:** `precio_con_iva ÷ 1,18` (USD floor, ARS round). NO restar 18%.
 - CLIENTE OBLIGATORIO — si no se tiene, pedirlo antes de generar PDF.
 
 ### MO en edificios
@@ -24,8 +24,7 @@ Preguntar si es particular o edificio. Indicadores: enunciado lo dice, multiples
 Incluida en SKU de flete — NO cobrar por separado.
 
 ### Flete
-- Contar **piezas fisicas** (no unidades/dptos, no faldones): `cant_fletes = ceil(piezas/6)` (config building.flete_mesadas_per_trip)
-- Ej: 120 piezas → ceil(120/6) = 20 fletes
+- Por defecto: **4 fletes por defecto** (config building.fletes_por_defecto), sin importar las piezas. El operador edita o agrega más.
 - Una sola linea con SKU zona x cant_fletes
 - Toma de medidas incluida
 
@@ -132,16 +131,14 @@ da m² sin dimensiones:
 3. `calculate_quote()` emite warning si detecta piezas sin `largo` o `prof`.
 
 ### Flete edificio
-`ceil(piezas_fisicas_totales / flete_mesadas_per_trip)`.
-- Contar unidades físicas reales: DC-04 × 8 son 8 piezas, no 1.
-- Zócalos viajan con mesadas, NO cuentan como piezas para flete.
-- Default `flete_mesadas_per_trip = 6` (config.json, building.flete_mesadas_per_trip).
+4 fletes por defecto (config.json `building.fletes_por_defecto`), siempre. No depende de las piezas.
+- El operador cambia la cantidad (`flete_qty`) o agrega fletes; un valor explícito manda.
 
 ### ⛔ Override explícito del operador
 Si el operador escribe **cantidad de fletes explícita** en el enunciado
 (ejemplos: "× 5 fletes", "flete × 3", "5 viajes", "Flete + toma × 5 fletes"):
 - USAR esa cantidad EXACTA.
-- NO calcular `ceil(piezas/6)` por tu cuenta.
+- NO calcular la cantidad por tu cuenta.
 - Pasar `flete_qty: N` en el input a `calculate_quote`.
 
 El cálculo automático SOLO aplica cuando el operador NO especifica cantidad.

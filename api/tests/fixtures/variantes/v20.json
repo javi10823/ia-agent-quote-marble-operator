@@ -1,0 +1,150 @@
+{
+ "cotas_m": [
+  1.5,
+  0.6,
+  0.9,
+  0.55,
+  0.75,
+  0.45,
+  0.6,
+  0.4
+ ],
+ "no_son_cotas": [
+  "Ø40",
+  "h=10",
+  "15",
+  "1:25",
+  "12/10/26",
+  "2",
+  "50x40"
+ ],
+ "piezas": [
+  {
+   "nombre": "Cocina",
+   "largo_m": 1.5,
+   "ancho_m": 0.6
+  },
+  {
+   "nombre": "Lavadero",
+   "largo_m": 0.9,
+   "ancho_m": 0.55
+  },
+  {
+   "nombre": "Baño",
+   "largo_m": 0.75,
+   "ancho_m": 0.45
+  },
+  {
+   "nombre": "Barra",
+   "largo_m": 0.6,
+   "ancho_m": 0.4
+  }
+ ],
+ "m2_mesadas": 1.9725,
+ "zocalo_ml": 0.75,
+ "descripcion": "Cuatro piezas sueltas con formatos mezclados ('1.50m', '0,90 m', '75 cm', '600'), carátula arriba-izquierda y muchos números no-cota (Ø40, h=10, 1:25, 12/10/26).",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": true,
+  "rotate": 0,
+  "ancho_pt": 842,
+  "alto_pt": 595
+ },
+ "_textos": [
+  {
+   "s": "Ø40",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "1.50m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0.60m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0,90 m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "55 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "75 cm",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "45 cm",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "600",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "400",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "Zócalo h=10",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "PLANO N°",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "15",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "ESCALA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "1:25",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "FECHA",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "12/10/26",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "Material: Silestone Tigris Sand 2 cm",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Pileta lavadero 50x40",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Baño: bacha redonda",
+   "rot": 0,
+   "kind": null
+  }
+ ]
+}

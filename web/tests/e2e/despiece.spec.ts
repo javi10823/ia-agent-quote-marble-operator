@@ -29,6 +29,42 @@ test("estado loading — skeleton + timeline corriendo", async ({ page }) => {
   );
 });
 
+test("resumen del despiece — 2 cosas, se resuelven en un toque y queda todo listo", async ({
+  page,
+}) => {
+  await gotoLoaded(page);
+  const panel = page.locator('[data-testid="despiece-summary-panel"]');
+  const status = page.locator('[data-testid="despiece-summary-status"]');
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("data-level", "revisar");
+  await expect(status).toContainText("2 cosas antes de confirmar");
+  await expect(page.locator('[data-testid="despiece-summary-detected"]')).toContainText("m²");
+  await expect(page.locator('[data-testid="despiece-summary-assumed"]')).toContainText(
+    "sin frentín",
+  );
+  // La recomendada ya viene marcada: un toque aplica las respuestas.
+  await expect(
+    page.locator('[data-testid="despiece-summary-option-isla_profundidad-0.60"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-testid="despiece-summary-apply-answers"]').click();
+  await expect(status).toContainText("1 cosa antes de confirmar");
+  await page.getByRole("button", { name: "Ya las revisé" }).click();
+  await expect(status).toContainText("Todo listo");
+  // El resumen de abajo (barra de confirmar) y la tabla siguen estando.
+  await expect(page.locator('[data-testid="despiece-summary"]')).toBeVisible();
+  await expect(page.locator('[data-testid^="piece-row-"]').first()).toBeVisible();
+});
+
+test("resumen del despiece — escribir una nota cambia el botón a «Aplicar mis respuestas»", async ({
+  page,
+}) => {
+  await gotoLoaded(page);
+  const apply = page.locator('[data-testid="despiece-summary-apply-answers"]');
+  await expect(apply).toContainText("Usar recomendadas");
+  await page.locator('[data-testid="despiece-summary-note"]').fill("la isla tiene 0,65 m");
+  await expect(apply).toContainText("Aplicar mis respuestas");
+});
+
 test("estado A — 5 piezas canon visibles + timeline done", async ({ page }) => {
   await gotoLoaded(page);
   await expect(page.locator('[data-testid^="piece-row-"]')).toHaveCount(5);
@@ -293,4 +329,76 @@ test("regenerate keep-edits — preserva la edición de R1, re-genera el resto (
   await expect(page.locator('[data-testid="piece-largo-R3-value"]')).toHaveText("180");
   // Sigue habiendo 5 piezas.
   await expect(page.locator('[data-testid^="piece-row-"]')).toHaveCount(5);
+});
+
+test("presupuesto viejo sin contexto — avisa qué falta, bloquea confirmar y lleva a completarlo", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018-SINCONTEXTO/despiece");
+  const aviso = page.locator('[data-testid="despiece-contexto-incompleto"]');
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText("Material, Localidad");
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeDisabled();
+  await page.locator('[data-testid="completar-contexto"]').click();
+  await page.waitForURL("**/quotes/PRES-2026-018-SINCONTEXTO/contexto");
+});
+
+test("presupuesto con contexto completo — no muestra el aviso y deja confirmar", async ({
+  page,
+}) => {
+  await page.goto("/quotes/PRES-2026-018/despiece");
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeEnabled();
+  await expect(page.locator('[data-testid="despiece-contexto-incompleto"]')).toHaveCount(0);
+});
+
+test("dato pendiente — aviso, responder en el chat, persiste al volver y titila hasta contestar", async ({
+  page,
+}) => {
+  const url = "/quotes/PRES-2026-018-FLAGGED/despiece";
+  await gotoLoaded(page, url);
+  await page.locator('[data-testid="confirm-despiece"]').click();
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible({ timeout: 8000 });
+  // El botón del chat avisa que hay algo pendiente.
+  await expect(page.locator('[data-testid="pending-badge"]')).toBeVisible();
+  await expect(page.locator('[data-testid="despiece-open-chat"]')).toHaveAttribute("data-pending", "true");
+  await expect(page.locator('[data-testid="confirm-error"]')).toContainText("Respondeme esto por el chat");
+
+  await page.locator('[data-testid="pending-reply-btn"]').click();
+  // Mensaje de Valentina ya escrito + respuesta precargada.
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Para calcular me falta esto");
+  const input = page.locator('[data-testid="chat-input"]');
+  await expect(input).toHaveValue("Respuesta: ");
+  await input.fill("Respuesta: pileta Johnson");
+  await input.press("Enter");
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Anotado");
+  await expect(page.locator('[data-testid="chat-stream"]')).toContainText("Cerrá este chat");
+  await page.locator('[data-testid="chat-close"]').click();
+
+  // Ir a otra pantalla y volver: el aviso sigue.
+  await page.goto("/quotes/PRES-2026-018-FLAGGED/contexto");
+  await page.goto(url);
+  await expect(page.locator('[data-testid="piece-row-R1"]')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible();
+  await expect(page.locator('[data-testid="pending-badge"]')).toBeVisible();
+  await expect(page.locator('[data-testid="confirm-error"]')).toContainText("Respuesta anotada: 1");
+});
+
+// ── Vigía: avisos de medidas raras (mock con sufijo -VIGIA) ──
+test("vigía — el aviso se ve, tocarlo lleva a la pieza y confirmar sigue habilitado", async ({ page }) => {
+  await page.goto("/quotes/PRES-2026-018-VIGIA/despiece");
+  await expect(page.locator('[data-testid="piece-row-R1"]')).toBeVisible({ timeout: 8000 });
+  const avisos = page.locator('[data-testid="vigia-alerta"]');
+  await expect(avisos).toHaveCount(2);
+  await expect(avisos.first()).toContainText("mide 6,20 m de largo");
+  await expect(avisos.first()).toHaveClass(/despiece-warning/);
+  // Tocarlo resalta la fila de su pieza.
+  await avisos.first().click();
+  await expect(page.locator('[data-testid="piece-row-R2"]')).toHaveCSS("outline-style", "solid");
+  // El aviso nunca bloquea: el botón de confirmar sigue activo.
+  await expect(page.locator('[data-testid="confirm-despiece"]')).toBeEnabled();
+});
+
+test("vigía — sin avisos no se dibuja nada", async ({ page }) => {
+  await gotoLoaded(page);
+  await expect(page.locator('[data-testid="vigia-alerta"]')).toHaveCount(0);
 });

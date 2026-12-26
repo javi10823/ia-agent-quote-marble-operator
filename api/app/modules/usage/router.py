@@ -28,12 +28,23 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)):
         # Get monthly total — use naive datetime for DB compatibility
         month_start_naive = month_start.replace(tzinfo=None)
         result = await db.execute(
-            text("SELECT COALESCE(SUM(cost_usd), 0), COUNT(*) FROM token_usage WHERE created_at >= :start"),
+            text("SELECT COALESCE(SUM(cost_usd), 0), COUNT(*) FROM token_usage WHERE created_at >= :start "
+                 "AND (origen = 'agente' OR origen IS NULL)"),
             {"start": month_start_naive},
         )
         row = result.first()
         spent = float(row[0]) if row else 0.0
         requests = int(row[1]) if row else 0
+
+        # Todo lo que cuesta la IA este mes, por parte del sistema (no cuenta para el tope: solo 'agente' cuenta)
+        por_origen: dict[str, float] = {}
+        _po = await db.execute(
+            text("SELECT COALESCE(origen, 'agente'), COALESCE(SUM(cost_usd), 0) FROM token_usage "
+                 "WHERE created_at >= :start GROUP BY COALESCE(origen, 'agente')"),
+            {"start": month_start_naive},
+        )
+        for _o, _c in _po.all():
+            por_origen[str(_o)] = round(float(_c), 4)
 
         # Config — read DIRECTLY from DB (not cached — multi-worker stale cache issue)
         limit = 300.0
@@ -83,6 +94,7 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)):
         "requests": requests,
         "alert": alert,
         "enable_hard_limit": _hard_limit_enabled,
+        "por_origen": por_origen,
     }
 
 

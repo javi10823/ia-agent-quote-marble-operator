@@ -18,7 +18,9 @@ import { useCalculo } from "@/lib/hooks/useCalculo";
 import { useAuditMode } from "@/lib/hooks/useAuditMode";
 import { IaAuditBanner } from "@/components/observability/IaAuditBanner";
 import { CalcBanner } from "./CalcBanner";
+import { VigiaAlertas } from "../despiece/VigiaAlertas";
 import { CalcChatPanel } from "./CalcChatPanel";
+import { CalcLinesEditor } from "./CalcLinesEditor";
 import { CalcConfirmBar } from "./CalcConfirmBar";
 import { CalcSectionFlete } from "./CalcSectionFlete";
 import { CalcSectionLabor } from "./CalcSectionLabor";
@@ -36,7 +38,7 @@ interface Props {
 }
 
 export function CalculoView({ quoteId }: Props) {
-  const { data, state, error, toggles, recalculate, refresh, applyFix, setToggle } = useCalculo(quoteId);
+  const { data, state, error, toggles, recalculate, refresh, applyFix, applyResult, setToggle } = useCalculo(quoteId);
   const [chatOpen, setChatOpen] = useState(false);
   const router = useRouter();
 
@@ -119,6 +121,9 @@ export function CalculoView({ quoteId }: Props) {
 
         <IaAuditBanner quoteId={quoteId} />
 
+        {/* Avisos del vigía: los amarillos informan; los rojos se corrigen o se confirman acá. En Cálculo no hay fila de pieza a la que ir, así que van como texto. */}
+        <VigiaAlertas alertas={data.alertas ?? []} quoteId={quoteId} onRefresh={refresh} />
+
         {isPatchError && data.patchError ? (
           <PatchErrorBanner
             traceId={data.patchError.traceId}
@@ -128,6 +133,16 @@ export function CalculoView({ quoteId }: Props) {
           />
         ) : (
           <CalcBanner summary={data.bannerSummary} adjustments={data.bannerAdjustments} />
+        )}
+
+        {data.editsLost && (
+          <div className="missing-required" role="alert" data-testid="calc-edits-lost">
+            <div className="mr-title">⚠ Se perdieron tus correcciones a mano</div>
+            <div className="mr-text">
+              El cálculo se rehízo (cambió el despiece o las opciones del presupuesto), así que las líneas
+              que habías editado volvieron al valor calculado. Revisalas y corregí de nuevo si hace falta.
+            </div>
+          </div>
         )}
 
         <CalcSectionMaterial
@@ -146,6 +161,10 @@ export function CalculoView({ quoteId }: Props) {
         <CalcSectionFlete flete={data.flete} auditOn={auditOn} />
 
         <GrandTotal totals={data.totals} />
+
+        {data.lines && data.lines.length > 0 && !isPatchError && (
+          <CalcLinesEditor quoteId={quoteId} lines={data.lines} onChange={applyResult} />
+        )}
 
         {/* Maqueta: en producción no hace nada, se oculta: el bloque dice que va al PDF y no es cierto. */}
         {!IS_REAL_API && !isPatchError && <DatosPdfDetails defaults={data.datosPdf} />}

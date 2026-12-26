@@ -74,6 +74,8 @@ class QuoteDetailResponse(QuoteListResponse):
 
 class QuoteCompareItem(BaseModel):
     id: str
+    # Nombre del presupuesto («Cocina + Isla opción 1»): la pantalla del Paso 2 lo muestra en la lista del pedido.
+    project: Optional[str] = None
     material: Optional[str]
     total_ars: Optional[float]
     total_usd: Optional[float]
@@ -145,6 +147,91 @@ class QuotePatchRequest(BaseModel):
     # del PR #436 (en `update_quote` del agent) cubría solo la ruta
     # de chat con Sonnet.
     delivery_days: Optional[str] = Field(None, max_length=200)
+
+
+class AmbienteServiciosIn(BaseModel):
+    """Lo que contestó el operador para UN ambiente (cocina, baño…): su pileta, zócalo y anafe."""
+    clave: str = Field(..., max_length=50)
+    pileta: Optional[str] = Field(None, max_length=50)
+    pileta_qty: Optional[int] = Field(None, ge=1, le=20)
+    zocalo: Optional[str] = Field(None, max_length=100)
+    anafe: Optional[bool] = None
+
+
+class ContextAmbientesRequest(BaseModel):
+    """Respuestas por ambiente que el operador va contestando en el Paso 2 (se guardan al tocar, sin confirmar)."""
+    ambientes: list[AmbienteServiciosIn] = Field(..., max_length=12)
+
+
+class PedidoObraIn(BaseModel):
+    valor: str = Field(..., max_length=500)
+    origen: Optional[str] = Field(None, pattern=r"^(cliente_localidad|editado|brief)$")
+
+
+class PedidoDatosIn(BaseModel):
+    """Datos generales del pedido (se guardan en TODOS sus presupuestos). `obra` puede ser un texto (queda «editada»)
+    o {valor, origen}; con origen «cliente_localidad» y el valor de la plantilla sigue siendo la obra por defecto."""
+    cliente: Optional[str] = Field(None, max_length=500)
+    telefono: Optional[str] = Field(None, max_length=100)
+    email: Optional[str] = Field(None, max_length=200)
+    localidad: Optional[str] = Field(None, max_length=200)
+    plazo: Optional[str] = Field(None, max_length=200)
+    obra: Optional[PedidoObraIn | str] = None
+
+
+class PedidoAmbienteIn(BaseModel):
+    """Respuestas de UN ambiente del riel (`clave` = la del GET /pedido): pileta, zocalo, anafe, borde. null borra."""
+    clave: str = Field(..., max_length=60)
+    respuestas: dict[str, Optional[str | bool]] = Field(..., max_length=6)
+
+
+class PedidoPatchRequest(BaseModel):
+    datos: Optional[PedidoDatosIn] = None
+    ambientes: Optional[list[PedidoAmbienteIn]] = Field(None, max_length=20)
+
+
+class PedidoConfirmarRequest(BaseModel):
+    """Confirma TODO el pedido de una vez. `datos` y `ambientes` son lo último que tocó el operador (como el PATCH):
+    se validan y se guardan junto con la confirmación."""
+    datos: Optional[PedidoDatosIn] = None
+    ambientes: Optional[list[PedidoAmbienteIn]] = Field(None, max_length=20)
+
+
+class PedidoMaterialIn(BaseModel):
+    """Agrega material(es) a un ambiente: `material` (uno del catálogo) o `copiar_de` (clave de otro ambiente)."""
+    material: Optional[str] = Field(None, max_length=500)
+    copiar_de: Optional[str] = Field(None, max_length=60)
+
+
+class PedidoPresupuestoPatch(BaseModel):
+    """Elige el material de un presupuesto que lo tiene que elegir («dos opciones de mármol»)."""
+    material: str = Field(..., min_length=1, max_length=500)
+
+
+class PedidoMedidaIn(BaseModel):
+    """Carga la medida de una pieza que el pedido nombró sin medida (largo × ancho, en mm)."""
+    descripcion: str = Field(..., min_length=1, max_length=200)
+    largo_mm: float = Field(..., gt=0, le=20000)
+    ancho_mm: float = Field(..., gt=0, le=20000)
+
+
+class ContextConfirmRequest(BaseModel):
+    """Datos del Paso 2 (contexto). Lo que no viene se toma de lo ya guardado en el presupuesto."""
+    client_name: Optional[str] = Field(None, max_length=500)
+    project: Optional[str] = Field(None, max_length=500)
+    material: Optional[str] = Field(None, max_length=500)
+    localidad: Optional[str] = Field(None, max_length=200)
+    anafe: Optional[bool] = None
+    colocacion: Optional[bool] = None
+    pileta: Optional[str] = Field(None, max_length=50)
+    zocalo: Optional[str] = Field(None, max_length=100)
+    plazo: Optional[str] = Field(None, max_length=200)
+    forma_pago: Optional[str] = Field(None, max_length=200)
+    tipo_obra: Optional[str] = Field(None, pattern=r"^(particular|edificio)$")
+    # Con 2+ ambientes: una respuesta por ambiente (reemplaza a `pileta`, `zocalo` y, si corresponde, `anafe`).
+    ambientes: Optional[list[AmbienteServiciosIn]] = None
+    # Otros materiales para las MISMAS piezas: cada uno genera su propio presupuesto (hasta 4 extra).
+    materiales_extra: Optional[list[str]] = Field(None, max_length=4)
 
 
 class DeriveMaterialRequest(BaseModel):
@@ -261,6 +348,8 @@ class PieceSchema(BaseModel):
     edited: bool = False
     needs_review: bool = False
     review_reason: Optional[str] = None
+    ambiente: Optional[str] = None  # sector del despiece; con varios, la tabla va en secciones
+    ambiente_etiqueta: Optional[str] = None
 
 
 class PieceEditRequest(BaseModel):
@@ -278,6 +367,20 @@ class PieceAddRequest(BaseModel):
     width_mm: float = Field(..., gt=0, le=20000)
     depth_mm: Optional[float] = Field(None, gt=0, le=20000)
     quantity: int = Field(1, ge=1, le=999)
+    ambiente: Optional[str] = Field(None, max_length=80)
+
+
+class PendingAnswerItem(BaseModel):
+    id: str = Field(..., max_length=60)
+    value: str = Field(..., max_length=60)
+    label: Optional[str] = Field(None, max_length=200)
+    detail: Optional[str] = Field(None, max_length=200)
+
+
+class PendingAnswersRequest(BaseModel):
+    """Respuestas del operador a las preguntas pendientes del despiece."""
+    answers: list[PendingAnswerItem] = Field(default_factory=list, max_length=20)
+    note: Optional[str] = Field(None, max_length=500)  # texto libre para el taller (no cambia el cálculo)
 
 
 class QuoteOptionsRequest(BaseModel):
@@ -296,6 +399,10 @@ class PieceListResponse(BaseModel):
     status: str  # "pending" | "inferring" | "done" | "failed"
     timeline: list = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    # Resumen del despiece (qué detectó, qué falta, preguntas). Opcional: presupuestos viejos y mocks no lo traen.
+    summary: Optional[dict] = None
+    # Avisos del vigía (medidas raras). Solo informan: nunca bloquean. Campo aparte de `warnings`.
+    alertas: list[dict] = Field(default_factory=list)
 
 
 # ── Calculation Response · sub-PR sprint-4/calculation-real-wire ──────────
@@ -408,3 +515,15 @@ class CalculationResponse(BaseModel):
     totals: GrandTotalsSchema
     patchError: Optional[dict] = None
     datosPdf: DatosPdfDefaultsSchema
+    # Correcciones a mano del operador (paso 4): líneas editables + estado de las ediciones.
+    lines: list[dict] = Field(default_factory=list)
+    hasEdits: bool = False
+    editsLost: bool = False  # había ediciones y un recálculo posterior las descartó
+    # Avisos del vigía (medidas raras, precio lejos del catálogo). Solo informan: nunca bloquean.
+    alertas: list[dict] = Field(default_factory=list)
+
+
+class CalcLineEditRequest(BaseModel):
+    """Corrección a mano de una línea del cálculo: eliminar, cambiar precio o cantidad."""
+    action: str  # "set_price" | "set_qty" | "delete"
+    value: Optional[float] = None

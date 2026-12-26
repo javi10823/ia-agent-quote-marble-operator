@@ -1,0 +1,250 @@
+{
+ "id": "quote-015",
+ "fuente": {
+  "archivo": "api/examples/quote-015-munge-purazen.md",
+  "lineas": "L3-L80"
+ },
+ "fecha": "10/03/2026",
+ "perfiles": [
+  "sintetico_con_merma",
+  "pileta_vendida",
+  "anafe"
+ ],
+ "entrada": {
+  "client_name": "Estudio Munge",
+  "project": "Catamarca 3228",
+  "material": "Gris Zen",
+  "pieces": [
+   {
+    "description": "Mesada",
+    "largo": 2.89,
+    "prof": 0.62
+   },
+   {
+    "description": "Zócalo",
+    "largo": 3.49,
+    "alto": 0.07
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_johnson",
+  "anafe": true,
+  "plazo": "20/30 días",
+  "pileta_sku": "LUXORMINI",
+  "date": "10.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "10.03.2026",
+   "cita": "L6: - **Fecha:** 10/03/2026"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-purastone",
+   "item": {
+    "sku": "PURAZEN",
+    "name": "PURASTONE GRIS ZEN",
+    "material_type": "purastone",
+    "category": "cuarzo",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 454.54
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 59767,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "ANAFE",
+    "name": "ANAFE",
+    "task": "ANAFE",
+    "price_ars": 39538,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 55170,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 45000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [
+   {
+    "sku": "LUXORMINI",
+    "name": "PILETA JOHNSON LUXOR MINI",
+    "category": "sink",
+    "price_ars": 211532,
+    "price_includes_vat": true,
+    "sold_by_dangelo": true,
+    "sink_type": "empotrada"
+   }
+  ],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "pileta",
+   "clave": "luxor mini",
+   "sku": "LUXORMINI",
+   "descripcion": "Pileta Johnson Luxor Mini",
+   "cantidad": 1,
+   "unitario": 211532,
+   "total": 211532
+  },
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "agujero y pegado de pileta",
+   "cantidad": 1,
+   "unitario": 59767,
+   "total": 59767
+  },
+  {
+   "tipo": "mo",
+   "clave": "anafe",
+   "sku": "ANAFE",
+   "descripcion": "agujero anafe",
+   "cantidad": 1,
+   "unitario": 39538,
+   "total": 39538
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "flete + toma de medidas Rosario",
+   "cantidad": 1,
+   "unitario": 45000,
+   "total": 45000
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "colocacion (min 1m2)",
+   "cantidad": 2.03,
+   "unitario": 55170,
+   "total": 111995.1
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 2.03,
+  "unitario": 550,
+  "total": 1116,
+  "sobrante": {
+   "m2": 1.085,
+   "unitario": 550,
+   "total": 597
+  },
+  "descuento": null
+ },
+ "total_ars": 467832.1,
+ "total_usd": 1713,
+ "excepciones": [
+  {
+   "concepto": "material",
+   "campo": "m2",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "2,89×0,62 + 3,49×0,07 = 2,0361 → 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "cantidad",
+   "aprobado": 2.03,
+   "calculado": 2.04,
+   "delta": 0.01,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "misma suma: 2,04",
+   "derivacion_expr": "round2(2.89*0.62+3.49*0.07)"
+  },
+  {
+   "concepto": "colocación",
+   "campo": "total",
+   "aprobado": 111995.1,
+   "calculado": 112547,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04; el taller además muestra centavos",
+   "derivacion": "2,04 × 55.170 = 112.546,8 → 112.547",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
+  },
+  {
+   "concepto": "total_ars",
+   "campo": "total",
+   "aprobado": 467832.1,
+   "calculado": 468384,
+   "delta": 551.9,
+   "causa": "el taller redondeó cada pieza (1,79 + 0,24 = 2,03); la regla decidida suma lo exacto (1,7918 + 0,2443 = 2,0361) y redondea el total: 2,04",
+   "derivacion": "211.532 + 59.767 + 39.538 + 45.000 + 112.547 = 468.384",
+   "derivacion_expr": "211532+59767+39538+45000+redondeo(round2(2.89*0.62+3.49*0.07)*55170)"
+  },
+  {
+   "concepto": "material",
+   "campo": "unitario",
+   "aprobado": 550,
+   "calculado": 549,
+   "delta": -1,
+   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549",
+   "derivacion": "floor(454,54 × 1,21) = floor(549,9934) = 549",
+   "derivacion_expr": "floor(454.54*1.21)"
+  },
+  {
+   "concepto": "material",
+   "campo": "total",
+   "aprobado": 1116,
+   "calculado": 1120,
+   "delta": 4,
+   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549; y m² 2,04",
+   "derivacion": "2,04 × 549 = 1.119,96 → 1.120",
+   "derivacion_expr": "redondeo(round2(2.89*0.62+3.49*0.07)*floor(454.54*1.21))"
+  },
+  {
+   "concepto": "sobrante",
+   "campo": "m2",
+   "aprobado": 1.085,
+   "calculado": 1.08,
+   "delta": -0.005,
+   "causa": "con m² 2,04 el desperdicio es 4,20 − 2,04 = 2,16 y el sobrante 1,08 (el taller tenía 2,03 → 1,085)",
+   "derivacion": "(4,20 − 2,04) / 2 = 1,08",
+   "derivacion_expr": "round2((4.20-round2(2.89*0.62+3.49*0.07))*0.5)"
+  },
+  {
+   "concepto": "sobrante",
+   "campo": "total",
+   "aprobado": 597,
+   "calculado": 593,
+   "delta": -4,
+   "causa": "el taller puso USD 550 a mano (redondeo manual); la regla da floor(454,54 × 1,21) = floor(549,99) = 549; y sobrante 1,08",
+   "derivacion": "1,08 × 549 = 592,92 → 593",
+   "derivacion_expr": "redondeo(1.08*floor(454.54*1.21))"
+  }
+ ],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

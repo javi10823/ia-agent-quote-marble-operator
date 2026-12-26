@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
+import { RichText } from "@/components/chat/RichText";
 import { ChatAuditNote } from "@/components/observability/ChatAuditNote";
 
 interface Props {
@@ -85,7 +86,7 @@ export function PdfChatPanel({ quoteId, onClose }: Props) {
           ) : (
             <div className="msg v" key={m.id} data-testid="chat-msg-valentina">
               <div className="name">Valentina</div>
-              <div className="body">{m.content}</div>
+              <div className="body"><RichText text={m.content} /></div>
             </div>
           ),
         )}

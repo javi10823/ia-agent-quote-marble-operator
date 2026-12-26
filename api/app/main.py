@@ -63,14 +63,19 @@ async def _cache_keepalive_loop():
         try:
             if time.time() - _last_chat_activity < ACTIVITY_WINDOW:
                 # Only send the stable cached block — no conditional content or examples
-                from app.modules.agent.agent import _get_stable_text
+                # Mismo prefijo que el agente (herramientas → system estable): si no, el ping escribe
+                # y mantiene viva una entrada de caché que el agente nunca lee.
+                from app.modules.agent.agent import TOOLS, _get_stable_text
                 system = [{"type": "text", "text": _get_stable_text(), "cache_control": {"type": "ephemeral"}}]
-                await client.messages.create(
+                _ping = await client.messages.create(
                     model=settings.ANTHROPIC_MODEL,
                     max_tokens=1,
                     system=system,
+                    tools=TOOLS,
                     messages=[{"role": "user", "content": "ping"}],
                 )
+                from app.modules.usage.registro import registrar_uso
+                await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(_ping, "usage", None), "keepalive")
                 logger.info("Cache keep-alive ping sent")
             else:
                 logger.debug("Cache keep-alive skipped — no recent activity")
@@ -78,6 +83,19 @@ async def _cache_keepalive_loop():
             logger.warning(f"Cache keep-alive failed: {e}")
         interval = int(os.environ.get("CACHE_KEEPALIVE_SECONDS", "240"))
         await asyncio.sleep(interval)
+
+
+async def _barrido_casos_inicial():
+    """Registra hasta N presupuestos validated/sent sin caso. Varios workers pueden correrlo a la vez: es idempotente."""
+    try:
+        await asyncio.sleep(20)   # que el arranque termine primero
+        from app.modules.quote_engine.casos_ia import barrer_casos, BARRIDO_LIMITE_ARRANQUE
+        r = await barrer_casos(BARRIDO_LIMITE_ARRANQUE)
+        logger.info(f"[casos_ia] barrido de arranque: {r}")
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # noqa: BLE001 — el barrido nunca debe tirar el servicio
+        logger.warning(f"[casos_ia] barrido de arranque falló: {type(e).__name__}: {e}")
 
 
 @asynccontextmanager
@@ -91,8 +109,11 @@ async def lifespan(app: FastAPI):
     logger.info(f"CORS_ORIGINS: {settings.CORS_ORIGINS}")
     # Start cache keep-alive background task
     keepalive_task = asyncio.create_task(_cache_keepalive_loop())
+    # Casos de la IA: pone al día un lote de presupuestos viejos sin bloquear el arranque.
+    barrido_task = asyncio.create_task(_barrido_casos_inicial())
     yield
     keepalive_task.cancel()
+    barrido_task.cancel()
 
 
 app = FastAPI(
@@ -198,8 +219,12 @@ app.include_router(observability_router, prefix="/api")
 # PR #398 — endpoint público de reglas de negocio v0 para el bot web.
 from app.modules.business_rules.router import router as business_rules_router
 from app.modules.business_rules.overview_router import router as business_rules_overview_router
+from app.modules.config_ui.router import router as config_ui_router
 app.include_router(business_rules_router, prefix="/api")
 app.include_router(business_rules_overview_router, prefix="/api")
+app.include_router(config_ui_router, prefix="/api")
+from app.modules.analytics.vigia_calibracion import router as vigia_calibracion_router
+app.include_router(vigia_calibracion_router, prefix="/api")
 from app.modules.gmail.router import router as gmail_router
 app.include_router(gmail_router, prefix="/api")
 # Authenticated file serving (replaces unauthenticated StaticFiles mount)

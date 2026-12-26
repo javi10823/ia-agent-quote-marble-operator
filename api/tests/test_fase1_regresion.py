@@ -160,11 +160,11 @@ class TestFase1EdificioESH:
         # Edificio → no merma
         assert result["merma"]["aplica"] is False, f"Edificio NO debe tener merma: {result['merma']}"
         # 18% descuento material
-        assert result["discount_pct"] == 18
-        # Flete: 25 piezas / 6 per trip = 5 fletes
+        assert bool(result.get("edificio_descuento"))
+        # Flete de edificio: 4 viajes por defecto (config building.fletes_por_defecto), no ceil(piezas/6)
         flete_item = next((m for m in result["mo_items"] if "flete" in m["description"].lower()), None)
         assert flete_item is not None
-        assert flete_item["quantity"] == 5, f"Flete debe ser 5, got {flete_item['quantity']}"
+        assert flete_item["quantity"] == 4, f"Flete debe ser 4 por defecto, got {flete_item['quantity']}"
         # La leyenda "SE REALIZA EN 2 TRAMOS" NO debe aparecer
         labels = result["sectors"][0]["pieces"]
         assert not any("2 TRAMOS" in l for l in labels), (
@@ -372,8 +372,8 @@ class TestVentusEdificioEndToEnd:
         """Sin pasar discount_pct, edificio con ≥15 m² debe aplicar 18%."""
         result = calculate_quote(self._ventus_input())
         assert result["ok"] is True
-        assert result["discount_pct"] == 18, (
-            f"Auto edificio discount expected 18%, got {result['discount_pct']}"
+        assert bool(result.get("edificio_descuento")), (
+            f"Auto edificio discount expected ÷1,18, got {result.get('edificio_descuento')}"
         )
 
     def test_anafe_qty_25(self):
@@ -385,21 +385,13 @@ class TestVentusEdificioEndToEnd:
         assert anafe_item["quantity"] == 25
 
     def test_flete_5_for_25_pieces(self):
-        """25 piezas físicas / 6 per trip = ceil(25/6) = 5 fletes."""
-        # NOTE: physical pieces for flete exclude zócalos. With qty:
-        # 2+2+2+6+6+6+8+8+1+1+6+6+6+1 = 61 mesadas físicas → ceil(61/6)=11
-        # The operator said 5 fletes in the message, but that was HIS estimate.
-        # The calculator now counts 61 pieces correctly.
+        """Sin override, el flete de edificio es el default de la config (4), aunque haya 61 piezas físicas."""
+        # Antes: ceil(61/6)=11. Decisión del dueño 18/12/2026: conservador, 4 siempre; el operador edita.
         result = calculate_quote(self._ventus_input())
         flete_item = next((m for m in result["mo_items"]
                            if "flete" in m["description"].lower()), None)
         assert flete_item is not None
-        # 61 mesadas / 6 = ceil 11 fletes (correcto con quantity)
-        import math
-        expected = math.ceil(61 / 6)
-        assert flete_item["quantity"] == expected, (
-            f"Expected ceil(61/6)={expected}, got {flete_item['quantity']}"
-        )
+        assert flete_item["quantity"] == 4, f"Esperaba 4 por defecto, got {flete_item['quantity']}"
 
     def test_flete_not_discounted(self):
         """Flete NUNCA lleva ÷1.05 ni mo_discount."""
@@ -426,9 +418,8 @@ class TestVentusEdificioEndToEnd:
         result = calculate_quote(self._ventus_input(flete_qty=0))
         flete_item = next((m for m in result["mo_items"]
                            if "flete" in m["description"].lower()), None)
-        # Cálculo automático: 61 piezas / 6 = ceil 11
-        import math
-        assert flete_item["quantity"] == math.ceil(61 / 6)
+        # Cálculo automático: default de la config (antes ceil(61/6) = 11)
+        assert flete_item["quantity"] == 4
 
     def test_empotrada_johnson_without_sku_does_not_add_sink(self):
         """Si pileta=empotrada_johnson pero no hay pileta_sku, NO debe agregar

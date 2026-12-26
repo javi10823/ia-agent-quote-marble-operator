@@ -1,0 +1,31 @@
+{
+ "caso": "c13",
+ "capturado": "2026-12-04",
+ "origen": "calculador local (calculate_quote) con los inputs reales de producción + notas del plano, código de #699/#700. No incluye el paso del modelo que arma los inputs.",
+ "mo_items": [
+  {
+   "description": "Agujero y pegado pileta",
+   "quantity": 1
+  },
+  {
+   "description": "Agujero pileta apoyo",
+   "quantity": 2
+  },
+  {
+   "description": "Colocación",
+   "quantity": 3.24
+  },
+  {
+   "description": "Armado frentín",
+   "quantity": 1.4
+  },
+  {
+   "description": "Buña",
+   "quantity": 1.4
+  },
+  {
+   "description": "Flete + toma medidas Rosario",
+   "quantity": 1
+  }
+ ]
+}

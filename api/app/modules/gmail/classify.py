@@ -10,6 +10,8 @@ import json
 import logging
 import re
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 30.0
@@ -66,6 +68,7 @@ async def classify_message(msg: dict, model: str | None = None) -> dict | None:
             ),
             timeout=TIMEOUT_SECONDS,
         )
+        await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "gmail")
         return parse_classification("".join(getattr(b, "text", "") for b in response.content))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[gmail] clasificación falló ({type(e).__name__})")

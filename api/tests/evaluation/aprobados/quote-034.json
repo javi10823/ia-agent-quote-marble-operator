@@ -1,0 +1,164 @@
+{
+ "id": "quote-034",
+ "fuente": {
+  "archivo": "api/examples/quote-034-alejandro-gavilan-negro-brasil.md",
+  "lineas": "L6-L82"
+ },
+ "fecha": "27/03/2026",
+ "perfiles": [
+  "natural",
+  "sin_merma"
+ ],
+ "entrada": {
+  "client_name": "Alejandro Gavilán",
+  "project": "Cocina + Isla + Parrilla",
+  "material": "Negro Brasil Extra",
+  "pieces": [
+   {
+    "description": "Parrilla",
+    "largo": 1.387,
+    "prof": 0.77
+   },
+   {
+    "description": "Zócalo parrilla",
+    "largo": 2.93,
+    "alto": 0.05
+   },
+   {
+    "description": "Isla",
+    "largo": 1.9,
+    "prof": 0.8
+   },
+   {
+    "description": "Zócalo isla",
+    "largo": 0.25,
+    "alto": 0.05
+   },
+   {
+    "description": "Cocina A",
+    "largo": 2.59,
+    "prof": 0.6
+   },
+   {
+    "description": "Cocina B",
+    "largo": 0.65,
+    "prof": 0.6
+   },
+   {
+    "description": "Cocina suelta",
+    "largo": 0.6,
+    "prof": 0.6
+   },
+   {
+    "description": "Zócalo cocina",
+    "largo": 5.03,
+    "alto": 0.05
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_cliente",
+  "anafe": false,
+  "plazo": "30 días",
+  "pileta_qty": 2,
+  "date": "27.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "27.03.2026",
+   "cita": "L9: - **Fecha:** 27/03/2026"
+  },
+  {
+   "campo": "pileta_qty",
+   "valor": 2,
+   "cita": "L4: **PARTICULAR** — 3 sectores en 1 presupuesto (cocina en L + isla + parrilla), múltiples zócalos explícitos, 2 piletas empotradas, sin merma (Negro Brasil)"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-granito-importado",
+   "item": {
+    "sku": "GRANITONEGROBRASIL",
+    "name": "GRANITO NEGRO BRASIL EXTRA",
+    "material_type": "granito",
+    "category": "piedra_natural",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_usd": 228
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 65147,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 60135,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [
+   {
+    "sku": "ENVIOROS",
+    "name": "ENVIOROS",
+    "task": "ENVIOROS",
+    "price_ars": 52000,
+    "price_includes_vat": true
+   }
+  ],
+  "piletas": [],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta x u",
+   "cantidad": 2,
+   "unitario": 65147,
+   "total": 130294
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación x m²",
+   "cantidad": 5.3,
+   "unitario": 60135,
+   "total": 318716
+  },
+  {
+   "tipo": "mo",
+   "clave": "flete",
+   "sku": "ENVIOROS",
+   "descripcion": "Flete + toma medidas Rosario x u",
+   "cantidad": 1,
+   "unitario": 52000,
+   "total": 52000
+  }
+ ],
+ "material": {
+  "moneda": "USD",
+  "m2": 5.3,
+  "unitario": 275,
+  "total": 1458,
+  "sobrante": null,
+  "descuento": null
+ },
+ "total_ars": 501010,
+ "total_usd": 1458,
+ "excepciones": [],
+ "notas": [],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

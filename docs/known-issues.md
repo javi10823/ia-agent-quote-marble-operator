@@ -9,6 +9,92 @@ Reglas:
 
 ## Issues abiertos
 
+### banco-agente-07-12-2026 · MAJOR · Pulido y turno automático "Paso 2" (c13, c05)
+
+Medido con `bench_agente.py` (c13 y c05, 5 corridas): ya no hay corridas sin calcular, pero quedan dos hallazgos de producto que **decide Javi con el taller**:
+- **Pulido:** `api/rules/plan-reading.md:96` y `:399` dicen que "borde/frente pulido" del plano se cobra como PUL. En c13 y c05 el taller no lo cobró (2 de 2). El agente pregunta los metros todos los turnos y, a veces, los inventa. Propuesta: si el plano dice pulido es terminación incluida; PUL solo si el operador lo pide, con metros. Falta confirmar con el taller cuándo cobran PUL.
+- **Turno automático "Paso 2"** (`DespieceView.tsx:189-201`): se manda sin que el operador vea las preguntas del turno 1. En 2 de 5 corridas de c13 el agente calculó ahí y cobró anafe (el taller no): puntaje 90-92,5 en vez de 100.
+- **c05** cobra siempre "Agujero y pegado pileta" (`defaults.sin_pileta_cobra_agujero`): es la pregunta abierta del caso Marina, más arriba.
+
+### banco-05-12-2026 · MAJOR · c03 y c11: reglas del taller sin confirmar (esperan respuesta del taller)
+
+**Origen:** presupuesto del taller de c03 (ECIC Palos Verdes, 27/11) y notas de c11. Estado del banco el 05/12: c03 38,7 %, c11 91,4 % (global 94,3 %). Lo que sigue **no se implementa hasta que el taller responda**; las preguntas ya se las pasó Javi. Cuando respondan, Javi pasa las respuestas y se fijan reglas + varas con el skill `efectividad-lectura-planos`.
+
+**c03 (vivienda: cocina, 2 baños, lavadero, quincho):** la vara se corrigió a 10,46 m² (2 baños + cocina completa). El sistema deja en blanco la pata superior de la cocina por regla («no adivinar», se ve en 8 de 10 corridas) y el taller la cobró como 2,46 × 0,60 (= 1,16 + 1,30, sumando cotas). Preguntas al taller:
+1. ¿De dónde sale el 2,46 (suma de cotas del plano, medida en obra, otra regla)? Recomendada: «la sumamos de las cotas y la confirmamos en la toma de medidas».
+2. ¿Donde hay alzada no va zócalo del mismo lado? (alzadas 0,60×0,65 y 1,16×0,65 aparte; zócalos 1,30 y 2,70). Recomendada: sí.
+3. ¿El faldón (1,60×0,04 por baño) va siempre al frente de toda mesada de baño? Recomendada: sí, siempre.
+4. ¿Qué lados llevan zócalo en el lavadero (5,63 ml = 4,43 + 0,60 + 0,60)? Recomendada: los que dan contra pared.
+**Si el taller confirma el punto 1:** proponer la pata completa marcada VERIFICAR en vez de dejarla en blanco (medir con c03 N=10 y vigilar c01/c12/c13). **Si no responde:** c03 queda como decisión de producto abierta.
+
+**c11 (cocina, 3 baños y toilette):** falta el zócalo derecho de la cocina (0,60 ml) y lo que el taller agregó en el toilette (pieza 0,40×0,30, 1,40 ml de laterales, faldón 1,30×0,50; material «A DEFINIR» cotizado como Ivory). Preguntas al taller:
+1. ¿Zócalo en todo lado de la mesada contra pared aunque el plano no lo dibuje? Recomendada: sí.
+2. ¿La pieza y los laterales del toilette son medida fija o tomada en obra? Recomendada: en obra.
+3. ¿Faldón siempre en mesadas de toilette? Recomendada: sí.
+4. ¿Si el plano no define material, cotizan con el de la cocina? Recomendada: sí.
+**Si no responde:** c11 queda en 91 %.
+
+**Quién decide:** el taller (reglas) y Javi (cuánto se infiere en silencio frente a marcar VERIFICAR).
+
+### planos-02-12-2026 · FEATURE v2 · Varios planos → un solo presupuesto
+
+**Origen:** obra real Mastrodicasa (presupuesto N° 6751, 15/09/2026): 3 planos (baño H, M y C) cotizados en UN presupuesto. Hoy el brief acepta un archivo (`web/src/components/brief/BriefForm.tsx`: `maxFiles: 1`, `multiple: false`) y `_run_dual_read` (`api/app/modules/agent/agent.py`) lee un plano por llamada. El operador tendría que armar 3 presupuestos y el flete saldría 3 veces.
+
+**Propuesta v2:**
+- **Front:** dropzone con varios PDF/imágenes (hasta 6), lista de archivos con nombre editable ("Baño H") y orden; "Reemplazar" y "Quitar" por archivo.
+- **Lectura:** cada plano se lee por separado con su propio flujo actual (cotas, validación contra SUS cotas, m² impresos, memoria por hash de ESE plano). Se corren en paralelo con límite (2-3) y una falla no frena a los otros: queda avisada en el despiece.
+- **Unión:** un solo `dual_read_result` con los sectores de todos los planos, cada uno con `origen_plano` (archivo y página) e ids con prefijo por plano para que no choquen. Nunca se mezclan las cotas de dos planos en una misma validación.
+- **Despiece:** agrupado por plano ("Baño H · 7 piezas"); el chat de pieza sabe de qué plano sale.
+- **Cálculo:** un presupuesto, un material (la regla de siempre; con varios materiales siguen las familias), servicios sumados (2 piletas integradas + 3 agujeros de apoyo) y **flete una sola vez**.
+- **Archivos:** todos en `files_v2` y en Drive.
+- **Verificar antes:** qué pasa hoy con un PDF de varias páginas (si solo se lee la primera, entra en este mismo cambio: cada página es un plano).
+- **Tests:** 3 planos → 1 despiece con 3 grupos; el mismo plano dos veces se detecta; un plano ilegible + dos buenos → dos grupos y un aviso; flete 1 vez.
+- **Hecho cuando:** el caso Mastrodicasa (3 planos) da un presupuesto con 3 grupos, flete una vez y se compara con el N° 6751.
+
+**Quién decide:** Javi (alcance y límite de archivos).
+
+### planos-02-12-2026 · MAJOR · Lectura de planos reales: el lector visual decide las piezas en PDF con texto
+
+**Medido el 02/12** con 11 planos reales del taller (`docs/qa-runs/2026-12-02-planos-escaneados.md`): solo ~2 de 10 dieron piezas razonables. En PDF con texto las piezas las decide el lector multi-recorte (visión); las cotas exactas solo marcan VERIFICAR.
+
+**Hecho:** PR 641 (cota entera "1" = 1,00 m), PR 642 (cotas verticales apiladas en la misma columna se separan, números con m² fuera de los largos, memoria de lecturas con versión). COT 01 pasó de 136×60 + 153×60 a 136×60 + 98×60 (falta 119×60).
+
+**Pendiente (orden recomendado, revisado con una consulta técnica externa):**
+1. Set de evaluación con planos reales y el despiece del taller (hoy 2: Marina N° 7209, Mastrodicasa N° 6751). Meta: 40.
+2. Armado por cotas también en PDF con texto (el que dio 21/24 en escaneados), aceptado solo si cada medida existe entre las cotas y cierra con los m² impresos; si no, lector viejo.
+3. Geometría del PDF (líneas de cota y bordes) para saber qué borde mide cada cota: total vs parcial.
+
+**Casos abiertos:**
+- `04.M1920`: pasó de 55×60 a 0×60 tras PR 642 (regresión sin causa todavía).
+- `Plano de marmolería 01/02`: los números son trazos, no texto: 0 cotas; deberían ir por el camino de escaneados y salen 909×0.
+- Bachas armadas (pileta integrada): el taller agrega piezas propias (120×58, 90×25, 50×10 ×2, 40×50) que no están dibujadas; definir si el sistema las propone desde una regla o las agrega el operador.
+
+**Quién decide:** Javi (prioridad); el set de evaluación necesita presupuestos finales con su plano.
+
+### planos-02-12-2026 · DEUDA-PREGUNTA · "Sin pileta" en un baño sin pileta dibujada
+
+**Caso Marina** (N° 7209): el presupuesto real no cobra pileta. En la prueba el brief decía "Sin pileta ni anafe" (frase mía, no del cliente) y se cobró "Agujero y pegado pileta" ($65.147). Es la regla configurada (`defaults.sin_pileta_cobra_agujero = true`: "sin pileta" a secas = la trae el cliente), no un error del código.
+**Pregunta para Javi:** cuando el plano no dibuja pileta y el pedido no la menciona, ¿se cobra algo? Sin mención, hoy el sistema pregunta.
+
+### planos-02-12-2026 · MINOR · Flete y colocación contra presupuestos reales
+
+Caso Marina: flete Rosario $63.000 en el real vs $52.000 en el sistema; colocación $63.142 vs $60.135. Revisar si los precios del catálogo están al día.
+
+
+### planos-03-12-2026 · MAJOR · Foto de CAD: cocina en L + lavadero + isla (3 opciones de material)
+
+Medido en producción contra un presupuesto real del taller (03/12/2026). Los datos del cliente no se guardan en el repo.
+
+- **Arreglado (este PR):** el recuadro "revestimiento símil madera" de la isla entraba como faldón 0,97 × 0,78 (+0,76 m² de piedra que no existe). Ahora se descarta si el plano nombra un revestimiento (el lateral de isla se conserva).
+- **Resuelto (PR "falta cota") · L con un brazo sin cota:** el plano no acotaba el largo del brazo horizontal y el sistema lo inventaba restando cotas de otro eje. Ahora la pata sin cota propia queda en blanco con el aviso "falta la cota del largo en el plano, cargala a mano". Pendiente (no hecho): sugerir el largo por escala del dibujo.
+- **Abierto 2 · Zócalos dibujados como barras finas fuera del contorno:** el lector no los detectó (PR #647 solo toma zócalos nombrados en el texto o dibujados pegados a la pieza). El taller cobró 5,22 ml + 2,09 ml. Es decisión de negocio si el zócalo se asume por defecto (5 cm) cuando el plano dibuja las barras sin rotularlas.
+- **Cierre (corridas 16 y 17, post #658 y #663):** el lateral de isla (0,71 × 0,90) entra, el falso zócalo de espesor ya no aparece y el revestimiento no entra. Zócalos: lavadero 2,06 ml (taller 2,09), cocina 2,71 ml (taller 5,22) porque falta el brazo horizontal de la L, sin cota en el plano: queda en blanco con aviso y el operador carga su largo (y su zócalo). Pendiente, no hecho: sugerir ese largo por escala del dibujo (riesgo de inventar). Con brief de un solo material, las otras opciones del plano no se crean (el Material único confirmado las desactiva); si el plano debe ganar sobre el brief, es un ajuste aparte.
+- **Análisis del brazo horizontal sin cota (corrida 17) · propuesta, no implementada:** se revisó si el largo sale de cotas del plano sin inventar. Cotas leídas: 0,55 · 0,05 · 1,54 · 2,16 · 0,55 · 0,62 · 0,05 · 1,44 · 0,71 · 0,99 · 0,71 · 0,90 · 0,90 · 0,78 · 0,97 · 1,01, y el plano no trae ningún m² impreso. (1) `complete_missing_leg` necesita la superficie impresa de la mesada: acá no hay, y además hoy no corre si una pata ya quedó en blanco. (2) Cotas seguidas por afuera: no hay ninguna que recorra el eje horizontal del brazo; 2,16 y 1,54 son del eje vertical (una por afuera y otra por adentro de la misma pata). (3) `menos`: sin una cota exterior horizontal no hay nada de qué restar. Ninguna combinación de las cotas leídas da el ~1,90 que usó el taller (el único camino es la escala del dibujo). Conclusión: con las cotas del plano el largo NO se puede determinar, así que queda en blanco con aviso (nunca falsear). Propuesta si se quiere sugerirlo: medir el brazo en píxeles contra una cota del mismo plano (escala = 2,16 m / alto en px del brazo vertical), mostrarlo solo como SUGERENCIA en el campo (nunca como valor confirmado), con estado UNANCHORED, aviso con el método y la tolerancia (±5 cm en una foto) y que el operador lo confirme; requiere decisión de negocio sobre aceptar medidas por escala y validar con más planos reales antes de activarlo.
+- **Decidido por el taller (03/12) · Pata lateral de isla y pulido interno:** la "patita" de 10 cm es una pata lateral porque ahí va una pared que no cubre esos 10 cm. Es una decisión de diseño: a veces la isla la tiene y a veces no. No hay regla ni fórmula: el pulido interno de esos 10 cm se cobra a ojo (referencia ~$40.000), se decide en el momento. **Consecuencia para el sistema:** NO se infiere sola; es una pieza opcional que carga el operador a mano (pieza + ítem PUL con precio libre).
+- **Abierto 4 · Lavadero 1,44 vs 1,49:** el taller sumó los 0,05 dibujados al costado. Decisión del operador, no regla.
+- **Abierto 5 · Tres opciones de material:** el plano pide cotizar Prima / Paloma / Travertino; el sistema hace una sola. Se resuelve con "Recotizar con otro material".
+- **Infra:** el formulario de producción todavía no acepta JPEG (PR #646); la corrida usó la foto convertida a PDF.
+
 ### cierre-27-11-2026 · DEUDA-PREGUNTA · Refuerzo MDF en sinterizados con frentín
 
 **Pregunta para Marina/Javi:** ¿el refuerzo MDF (SKU `MDF`, $167.628, 1 por trabajo) se cobra **automáticamente** cuando hay frentín en Dekton/Neolith/Puraprima/Laminatto, o lo agrega el operador a mano?
@@ -337,6 +423,47 @@ El handoff fue diseñado asumiendo desktop ≥1440. El target real (operador usa
 
 ## Resueltos
 
+### planos-02-12-2026 · Corte 45 = doble de los metros de faldón (decidido)
+Javi lo confirmó el 02/12 con el presupuesto real N° 6751 (faldón 3,79 ml → corte 45 7,58 ml). Ya era lo que hacía el calculador; quedó en `docs/reglas-de-negocio.md`.
+
+
 - **(parcial)** El issue Sprint 2 "operator-shared.css con min-width: 1440px global rompe layouts <1440" queda **mitigado** por el fix-up #2 del PR #465 (min global ahora 1200, no 1440). El plan Sprint 5 (eliminar `min-width` global) sigue pendiente como mejora futura si target se expande a tablet/mobile.
 
+### planos-03-12-2026 · Opciones de material: un presupuesto por opción (decidido)
+Javi 03/12: el plano que pide «opción 1/2/3» genera presupuestos DISTINTOS e independientes (id, cálculo y PDF propios), sin `parent_quote_id` (borrar uno no borra los otros); se agrupan con `comparison_group_id` y se ven con el selector «Variantes» actual, sin cambiar la UI. Se crean solos tras el primer cálculo (`material_options.py`). Una opción fuera del catálogo no se procesa.
 
+
+**Limitaciones conocidas de las opciones de material (menores, no bloquean):**
+- Las opciones se calculan con `calculate_quote` directo, sin el postproceso del agente (`_paso2_rendered`, guardrails). Abrirlas deja el chat vacío; no copian `pieces`/`sink_type`/`notes` como `derive-material`.
+- Son `obra_material`: el botón «PDF comparativo» queda oculto y `/compare/pdf` busca por `parent_quote_id`, no por grupo.
+- `/compare` con `comparison_group_id` ignora variantes hechas por `derive-material` desde una opción.
+- Falsos positivos residuales del detector («opción 1: …» que no es un material) terminan en un aviso «no procesadas», sin crear nada.
+- Si la creación falla a mitad, el aviso de «no procesadas» puede repetirse en el siguiente cálculo (no duplica presupuestos).
+
+**Limitaciones menores del editor de líneas del cálculo (paso 4):**
+- Si el operador tipea justo después de un Tab mientras el guardado anterior sigue en curso, esos caracteres se descartan (el input es `readOnly` durante el guardado).
+- Un valor menor a 0,00005 se muestra como «0» (formato a 4 decimales).
+## Paso 4 · correcciones a mano (notas de revisión PR #659)
+- Un segundo `PATCH /options` seguido del primero pierde la marca «se perdieron tus correcciones» (`edits_discarded` da False): el aviso solo se ve tras el primer cambio.
+- `calc_edits` descartado conserva `base` y `edits` (peso en el JSON del breakdown) hasta la próxima corrección.
+- Cambiar el despiece descarta las correcciones sin cartel posterior.
+
+## Paso 4 · presupuesto enviado (notas de revisión PR #655)
+- Bloquear la edición de un presupuesto ENVIADO devuelve 409 `presupuesto_enviado`; el editor lo explica, pero no dice dónde se vuelve a «Generado» en la UI (el operador debe saber que existe esa transición).
+- `ApiError.code` ahora trae el `detail` del backend en editar/deshacer línea; el resto de los endpoints del cálculo todavía muestra solo `HTTP <status>`.
+
+## Revisión del plano de Silvina Paloma (03/12/2026)
+- **Zócalos dibujados sin texto (decidido 03/12, revierte #666):** una barra dibujada sin texto entra como zócalo de 5 cm (VERIFICAR); si su lado no tiene cota, entra con largo 0 para completar a mano y no se cotiza hasta entonces. Costo aceptado: en ECIC vuelven los zócalos de más (10-11 contra unos pocos reales en r50/r51), que el operador borra. Alzadas y faldones siguen necesitando texto.
+- **Lavadero 1,44 vs 1,49 del taller:** no se suma el 0,05 dibujado al largo de la mesada. En el mismo plano el taller sumó 5 cm en el lavadero y restó 5 cm en el brazo vertical (1,56 contra 2,16 − 0,55 = 1,61): es criterio del taller, no una cota. El zócalo del lavadero el taller lo hizo de 4 cm; el default es 5.
+- **Brazo horizontal de la L (sin cota de largo):** queda en blanco con aviso (no se inventa, ver #665); el aviso ahora dice que va sin la esquina del tramo 1. La pantalla de despiece lo muestra como «0» + VERIFICAR (`_serialize_dual_read_to_pieces`) y el total (3,42 m²) no lo incluye; la web debería mostrar «—» en vez de «0».
+- **Opciones de material en plano en una sola línea:** si el texto transcripto trae «_ opción 1: A _ opción 2: B» el nombre quedaba con «_» al final (corregido en la revisión); «TRAVERTINO» es ambiguo en el catálogo (mármol clásico/rústico/turco, Laminatto): la opción puede salir en «no procesadas».
+- **Faldón lateral de isla:** se cobra como pieza (71×90) y es correcto (el taller cobra pata 90×71); el nombre «Faldón» es solo la etiqueta del despiece. La tira de 10 cm y su pulido siguen siendo decisión del operador.
+- **Medición en producción tras #670 (r70, 03/12):** Leo: 3 zócalos, 8,01 ml × 10 cm, igual al taller. ECIC: 8 zócalos, 16,1 ml con los 2 baños, contra 15,1 ml del taller (antes de #670 eran 12,8 ml). Sobra el zócalo de la galería (2,5 ml) y el alto sale 5 cm en todo, cuando el taller usó 15 cm en baños y lavadero y 7 en cocina. Silvina: 3 zócalos de 3,33 ml más el del brazo en 0; falta el trasero del lavadero (1,44), que tiene barra dibujada.
+- **Zócalo trasero del lavadero de Silvina (probado y revertido, #672 → #673):** el prompt agregó que la barra puede estar separada del contorno y que el largo se toma del lado opuesto. En r80 Silvina leyó el 1,44 en las 2 corridas, pero Leo sumó un zócalo falso de 4,37 en el frente de la U (11,08 ml contra 8,01) y una corrida de Silvina armó el brazo con 0,99 (cota de la isla). Se revirtió. Si se reintenta, la regla del lado opuesto tiene que excluir los lados libres (frente) y medirse en varias corridas de Leo.
+- **Zócalos calculados por código + armado de piezas en Sonnet 5.5 (03/12):** el modelo solo dice de qué lado está la barra (trasero/cabecera); el largo lo calcula el código (trasero = largo del tramo + la esquina, cabecera = ancho, frente se descarta). El armado de piezas pasa a `PLANOS_MODEL=claude-sonnet-5-5` (el agente sigue en `ANTHROPIC_MODEL`). Banco (`scripts/bench_planos.py`, 2+ corridas): Silvina exacto (2,78 m², 5,32 ml); ECIC 9,34 m² (−2 %), zócalo +0,3 a +0,9 ml; Leo 4,19 m² exacto, zócalo 8,01 o 6,81 (falta el trasero del tramo 2 en la mitad de las corridas); Miriam sin zócalos en 12 de 13 corridas (1 corrida agregó 4,95 ml de zócalos que el plano no tiene). Sonnet 5.5 no acepta `temperature=0`: hay variación entre corridas. La etapa 1 (`vision_cotas`) sigue en `ANTHROPIC_MODEL` y no se midió en 5.5.
+- **Banco con planos con texto (03/12):** el banco suma Marina y los baños H/M/C de Mastrodicasa (PDF de CAD, lector de varios recortes). Marina sale exacto (0,79 m²). Mastrodicasa sale mal en las 2 corridas: H 2,0×0,6 (taller 1,76 m², faldón 165×25 y zócalo 0,45), M 1,8×0,6 (taller 1,59 m²), C 1,0×0,6 (taller 0,53 m²); ningún faldón ni zócalo. Causa probable: `extract_cotas_from_drawing` no levanta las medidas en cm del plano (120, 45, 104…) y solo pasa números de referencias y rótulos (1, 2, 3…, 0,6, 1,25, 1,8, 2,0), así que el lector arma la mesada con esas cotas. Sin arreglar.
+- **PDF con texto → armado de piezas (03/12, resuelve lo anterior):** el extractor ahora lee planos acotados en cm (enteros de 2-3 cifras que dominan sobre los decimales; los decimales sueltos se descartan como rótulos) y el texto girado en sentido horario (antes «45» salía «54»). Los PDF con texto y sin planilla pasan primero por el armado de piezas (Sonnet 5.5) con las cotas del texto; si no arma, sigue el lector de recortes. Banco: Mastrodicasa H/M/C 1,20×0,45 / 1,04×0,45 / 1,17×0,45, iguales a la mesada del taller; Marina exacta en 9 de 10 corridas (1 armó 1,00×0,27 + 0,92 en blanco). Pendiente: los faldones de Mastrodicasa no salen (las leyendas «faldón», «zócalo 40cm» no llegan como notas: `extract_specs_from_table` devuelve palabras sueltas), y el lector de recortes queda solo como respaldo. Sin presupuesto real, en COT_01 el armado da los 2,12 m² que dice el plano (recortes: 1,40) y en mesada-1 arma la L de 3,56 (recortes: 0,81).
+
+## Lectura de planos: respaldo cuando fallan las regiones
+- Con `multi_crop` activo, un plano donde fallan todas las regiones ahora corre además el lector viejo de dos modelos (llamadas pagas extra, solo en el camino de falla).
+- El despiece armado a mano tras una lectura fallida usa el ambiente que pida la pieza o el del presupuesto; si ninguno lo dice (hoy la pantalla no lo manda), queda en cocina.

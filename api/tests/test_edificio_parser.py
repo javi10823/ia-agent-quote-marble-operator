@@ -291,9 +291,9 @@ class TestComputeEdificioAggregates:
 
     def test_flete(self):
         _, _, summary = _get_full_pipeline()
-        physical = summary["totals"]["pieces_physical_total"]
-        # flete_mesadas_per_trip changed from 8 to 6 (operator's rule)
-        assert summary["totals"]["flete_qty"] == math.ceil(physical / 6)
+        # Decisión del dueño 18/12/2026: en edificio el flete por defecto es siempre building.fletes_por_defecto (4),
+        # ya no ceil(piezas/6). Las piezas físicas se siguen contando (otro test las verifica).
+        assert summary["totals"]["flete_qty"] == 4
 
     def test_escalones_quantity(self):
         _, norm, summary = _get_full_pipeline()

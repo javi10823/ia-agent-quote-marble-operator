@@ -9,14 +9,16 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useContextForm } from "@/lib/hooks/useContextForm";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
+import { usePedido } from "@/lib/hooks/usePedido";
 import { getValentinaBriefSummary, IS_REAL_API } from "@/lib/api";
 import { ReadPlansBanner } from "./ReadPlansBanner";
 import { ContextForm, GROUPS } from "./ContextForm";
 import { formatForDisplay } from "./ContextField";
 import { ChatPanel } from "./ChatPanel";
+import { PasoContexto } from "./ambientes/PasoContexto";
 import {
   registerSnapshot,
   unregisterSnapshot,
@@ -28,8 +30,13 @@ interface Props {
 }
 
 export function ContextView({ quoteId }: Props) {
-  const { context, state, error, fieldError, updateField, isDirty, editedCount } = useContextForm(quoteId);
+  const { context, state, error, fieldError, updateField, isDirty, editedCount } =
+    useContextForm(quoteId);
   const chat = useChatScoped(quoteId, "contexto");
+  // Vista nueva (por ambiente): solo si el backend la ofrece y la llave está prendida.
+  // Solo si el backend dice «vieja» se muestra la pantalla de siempre. Mientras carga no se pinta
+  // nada editable, y si el GET falla se avisa con «Reintentar» (no se cae a la vieja en silencio).
+  const pedido = usePedido(quoteId);
   const chatOpen = chat.panelState !== "closed";
   // Texto que se carga en el chat al tocar «corregir con Valentina» en una fila: nombra el campo
   // y el valor actual, así Valentina sabe exactamente qué dato se corrige (no lo adivina).
@@ -78,7 +85,60 @@ export function ContextView({ quoteId }: Props) {
     return () => unregisterSnapshot(quoteId);
   }, [quoteId, context]);
 
-  if (state === "loading" && !context) {
+  if (pedido.status === "nueva" && pedido.pedido) {
+    return (
+      <div
+        data-testid="context-view"
+        data-vista="ambientes"
+        data-chat-open={chatOpen ? "true" : "false"}
+        style={{
+          display: "grid",
+          gridTemplateColumns: chatOpen ? "1fr 480px" : "1fr",
+          gap: 24,
+          minHeight: 0,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
+          <Suspense fallback={null}>
+            <PasoContexto
+              pedido={pedido.pedido}
+              p={pedido}
+              onOpenChat={chat.open}
+              chatOpen={chatOpen}
+            />
+          </Suspense>
+        </div>
+        {chatOpen && (
+          <ChatPanel
+            messages={chat.messages}
+            panelState={chat.panelState}
+            editedCount={0}
+            onSend={chat.send}
+            onClose={chat.close}
+            initialDraft={chatDraft}
+            onDraftUsed={() => setChatDraft("")}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (pedido.status === "error") {
+    return (
+      <div className="col" data-testid="pedido-error" role="alert">
+        <div className="section-head">
+          <h2>No pude cargar el contexto</h2>
+        </div>
+        <p style={{ fontSize: 13 }}>{pedido.errorCarga ?? "No se pudo cargar el contexto."}</p>
+        <button type="button" className="pa-btn is-on" data-testid="pedido-reintentar" onClick={pedido.recargar}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+
+  if ((state === "loading" && !context) || pedido.status === "loading") {
     return (
       <div className="col" data-testid="context-loading">
         <div className="section-head">
@@ -114,6 +174,7 @@ export function ContextView({ quoteId }: Props) {
   return (
     <div
       data-testid="context-view"
+      data-vista="vieja"
       data-chat-open={chatOpen ? "true" : "false"}
       style={{
         display: "grid",
@@ -123,19 +184,19 @@ export function ContextView({ quoteId }: Props) {
       }}
     >
       <div style={{ minWidth: 0 }}>
-      {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
-      <ContextForm
-        quoteId={quoteId}
-        context={context}
-        briefSummary={briefSummary}
-        isDirty={isDirty}
-        editedCount={editedCount}
-        saving={state === "saving"}
-        fieldError={fieldError}
-        onUpdateField={updateField}
-        onOpenChat={chat.open}
-        chatOpen={chatOpen}
-      />
+        {IS_REAL_API && <ReadPlansBanner quoteId={quoteId} />}
+        <ContextForm
+          quoteId={quoteId}
+          context={context}
+          briefSummary={briefSummary}
+          isDirty={isDirty}
+          editedCount={editedCount}
+          saving={state === "saving"}
+          fieldError={fieldError}
+          onUpdateField={updateField}
+          onOpenChat={chat.open}
+          chatOpen={chatOpen}
+        />
       </div>
       {chatOpen && (
         <ChatPanel

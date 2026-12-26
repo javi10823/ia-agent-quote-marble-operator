@@ -242,3 +242,155 @@ class TestFallbackAndFormatting:
         ]
         out = format_cotas_for_prompt(cotas)
         assert "prefix=Z" in out
+
+
+class _FakePage:
+    height = 1000
+    width = 1000
+
+    def __init__(self, words):
+        self._w = words
+
+    def extract_words(self, use_text_flow=True):
+        return [dict(w) for w in self._w]
+
+    @property
+    def chars(self):
+        return []
+
+
+def _w(text, x0, top):
+    return {"text": text, "x0": x0, "x1": x0 + 6 * len(text), "top": top, "bottom": top + 10}
+
+
+class TestCotaEnteraEnMetros:
+    """Caso Mesada de Marina: el largo total estaba escrito "1" (=1,00 m) y se perdía."""
+
+    BASE = [_w("0,92", 200, 300), _w("0,40", 100, 400), _w("0,65", 400, 300), _w("0,60", 300, 200)]
+
+    def test_entero_suelto_se_toma_como_metros(self):
+        page = _FakePage(self.BASE + [_w("1", 250, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.0 in valores
+
+    def test_entero_dentro_de_una_frase_no_es_cota(self):
+        frase = [_w("espesor:", 100, 600), _w("2", 160, 600), _w("cm", 170, 600)]
+        page = _FakePage(self.BASE + frase)
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 2.0 not in valores
+
+    def test_con_pocas_cotas_decimales_no_se_toman_enteros(self):
+        page = _FakePage([_w("0,92", 200, 300), _w("1", 250, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.0 not in valores
+
+
+class TestSuperficieNoEsLargo:
+    """COT 01: "1,53 m2" se leyó como un largo de 153 cm."""
+
+    BASE = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400), _w("1,36", 400, 400)]
+
+    def test_numero_con_m2_al_lado_se_excluye(self):
+        page = _FakePage(self.BASE + [_w("1,53", 500, 500), _w("m2", 530, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 1.53 not in valores and 1.36 in valores
+
+    def test_mismo_numero_sin_m2_si_es_cota(self):
+        page = _FakePage(self.BASE + [_w("0,59", 500, 500), _w("m2", 530, 500), _w("0,59", 150, 600)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert valores.count(0.59) == 1
+
+    def test_superindice_m_cuadrado(self):
+        page = _FakePage(self.BASE + [_w("2,12", 500, 500), _w("m²", 530, 500)])
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 2.12 not in valores
+
+
+class _PageConChars(_FakePage):
+    def __init__(self, chars):
+        super().__init__([])
+        self._chars = chars
+
+    @property
+    def chars(self):
+        return self._chars
+
+
+def _vertical(texto, x0, top_inicial, paso=5.0):
+    """Texto girado: los caracteres bajan en 'top' a medida que se leen hacia arriba."""
+    out = []
+    t = top_inicial
+    for ch in texto:
+        out.append({"text": ch, "x0": x0, "x1": x0 + 6, "top": t, "bottom": t + 4.5, "upright": False})
+        t -= paso
+    return out
+
+
+class TestCotasVerticalesEnLaMismaColumna:
+    """COT 01: tres cotas giradas (0,59 / 0,98 / 0,60) en la misma columna se pegaban en un solo texto."""
+
+    def test_se_separan_por_el_hueco_vertical(self):
+        chars = _vertical("0,59", 404, 250) + _vertical("0,98", 404, 450) + _vertical("0,60", 404, 340)
+        horiz = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400)]
+        page = _PageConChars(chars)
+        page._w = horiz
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert 0.59 in valores and 0.98 in valores and valores.count(0.6) == 2
+
+
+class TestPlanoEnCentimetros:
+    """Caso Mastrodicasa: la mesada acotada en cm (120, 45, 58…) y los únicos decimales eran
+    el rótulo de una ventana (2,20 / 1,80 / 0,60), que el lector tomaba como mesada."""
+
+    CM = [_w("120", 100, 300), _w("45", 300, 300), _w("58", 500, 300), _w("35", 100, 500),
+          _w("50", 300, 500), _w("90", 500, 500)]
+
+    def test_enteros_en_cm_pasan_a_metros_y_se_descartan_los_rotulos_decimales(self):
+        page = _FakePage(self.CM + [_w("2.20", 700, 300), _w("0.60", 700, 500)])
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert valores == [0.35, 0.45, 0.5, 0.58, 0.9, 1.2]
+
+    def test_plano_en_metros_con_algunos_enteros_no_cambia(self):
+        page = _FakePage([_w("0,92", 200, 300), _w("0,40", 100, 400), _w("0,65", 400, 300),
+                          _w("15", 600, 600), _w("80", 600, 700)])
+        valores = sorted(c.value for c in extract_cotas_from_drawing(page, table_x0=900))
+        assert valores == [0.4, 0.65, 0.92]
+
+    def test_pocos_enteros_no_alcanzan_para_decidir_cm(self):
+        # Con menos de 4 enteros no se decide cm (antes el mínimo era 6; ver planos sintéticos v03/v13/v18).
+        page = _FakePage(self.CM[:3])
+        assert extract_cotas_from_drawing(page, table_x0=900) == []
+
+
+class TestTextoGiradoEnSentidoHorario:
+    """En sentido horario (matriz b < 0) el texto se lee de arriba hacia abajo: «4» arriba y
+    «5» abajo es 45, no 54."""
+
+    def _horario(self, texto, x0, top):
+        return [{"text": ch, "x0": x0, "x1": x0 + 6, "top": top + i * 5.0, "bottom": top + i * 5.0 + 4.5,
+                 "upright": False, "matrix": (0.0, -0.12, 0.12, 0.0, 0, 0)} for i, ch in enumerate(texto)]
+
+    def test_se_lee_de_arriba_hacia_abajo(self):
+        page = _PageConChars(self._horario("0,45", 404, 250))
+        page._w = [_w("0,60", 300, 200), _w("0,64", 200, 300), _w("0,42", 100, 400)]
+        valores = [c.value for c in extract_cotas_from_drawing(page, table_x0=900)]
+        assert 0.45 in valores and 54.0 not in valores
+
+
+def test_la_negacion_de_la_izquierda_forma_parte_de_la_nota():
+    """«SIN ZÓCALO» llegaba como «ZÓCALO»: la palabra clave perdía el «SIN» que está a su izquierda."""
+    from app.modules.quote_engine.cotas_extractor import extract_specs_from_table
+
+    def w(t, x0, x1, top=100):
+        return {"text": t, "x0": x0, "x1": x1, "top": top, "bottom": top + 8}
+
+    class Pagina:
+        height, width, chars = 800, 600, []
+        def __init__(self, ws): self._ws = ws
+        def extract_words(self, **kw): return self._ws
+
+    assert extract_specs_from_table(Pagina([w("SIN", 135, 150), w("ZÓCALO", 153, 191)]), 10**9) == ["SIN ZÓCALO"]
+    # una palabra lejana no se pega
+    assert extract_specs_from_table(Pagina([w("SIN", 20, 35), w("ZÓCALO", 153, 191)]), 10**9) == ["ZÓCALO"]
+    # sin negación, igual que antes
+    assert extract_specs_from_table(Pagina([w("ZOCALOS", 108, 167), w("DE", 171, 188), w("15", 191, 205)]), 10**9) == ["ZOCALOS DE 15"]

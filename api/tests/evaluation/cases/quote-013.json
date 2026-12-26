@@ -53,5 +53,12 @@
     ],
     "total_usd_gt": 1200,
     "total_ars_gt": 250000
-  }
+  },
+  "known_issues": [
+    {
+      "test": "test_total_usd_in_range",
+      "reason": "El piso de 1200 USD sale del ejemplo 013 (19/02/2026, PALOMA a USD 408 c/IVA). El catálogo actual la tiene a USD 286 s/IVA (346 c/IVA) desde #89 (13/04/2026), un cambio de lista de precios a propósito, no un defecto del cálculo.",
+      "retire_when": "PR 3: catálogo congelado a la fecha del ejemplo con importes aprobados por el responsable del negocio."
+    }
+  ]
 }

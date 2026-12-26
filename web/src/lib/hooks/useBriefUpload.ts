@@ -19,13 +19,20 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, createDraftQuote } from "../api";
-import type { BriefFormData, BriefUploadState } from "../types";
+import type { BriefFormData, BriefProgressItem, BriefUploadState } from "../types";
 
 export function useBriefUpload() {
   const router = useRouter();
   const [state, setState] = useState<BriefUploadState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<BriefProgressItem[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const startedAtRef = useRef(0);
+
+  const onProgress = (text: string) => {
+    const atSec = Math.round((Date.now() - startedAtRef.current) / 1000);
+    setProgress((prev) => (prev[prev.length - 1]?.text === text ? prev : [...prev, { text, atSec }]));
+  };
 
   async function submit(form: BriefFormData) {
     // Sprint 4 paso-1-chips-brief-libre: planFile YA NO es required ·
@@ -33,6 +40,8 @@ export function useBriefUpload() {
     // (cliente+ambiente). El componente CTA controla la habilitación.
     setState("submitting");
     setError(null);
+    setProgress([]);
+    startedAtRef.current = Date.now();
     abortRef.current = new AbortController();
 
     try {
@@ -45,7 +54,7 @@ export function useBriefUpload() {
           ambiente: form.ambiente || undefined,
           plazo: form.plazo || undefined,
         },
-        { signal: abortRef.current.signal },
+        { signal: abortRef.current.signal, onProgress },
       );
       router.push(`/quotes/${result.id}/contexto`);
     } catch (err) {
@@ -71,11 +80,13 @@ export function useBriefUpload() {
   async function submitManual() {
     setState("submitting");
     setError(null);
+    setProgress([]);
+    startedAtRef.current = Date.now();
     abortRef.current = new AbortController();
     try {
       const result = await createDraftQuote(
         { planFile: null, briefText: "(carga manual sin brief)" },
-        { signal: abortRef.current.signal },
+        { signal: abortRef.current.signal, onProgress },
       );
       router.push(`/quotes/${result.id}/contexto`);
     } catch (err) {
@@ -97,5 +108,5 @@ export function useBriefUpload() {
     setState("idle");
   }
 
-  return { state, error, submit, submitManual, cancel, reset };
+  return { state, error, progress, submit, submitManual, cancel, reset };
 }

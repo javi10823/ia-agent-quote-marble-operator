@@ -108,7 +108,7 @@ def _sum_piece_details(pieces: Iterable[dict]) -> float:
         if not isinstance(p, dict):
             continue
         try:
-            m2 = float(p.get("m2") or 0)
+            m2 = float(p.get("m2_exacto") if p.get("m2_exacto") is not None else (p.get("m2") or 0))
             qty = int(p.get("quantity") or 1)
             total += m2 * qty
         except (TypeError, ValueError):

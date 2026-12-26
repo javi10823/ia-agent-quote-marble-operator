@@ -548,6 +548,13 @@ body { min-width: 1200px; }
 }
 .confirm-bar .summary strong { color: var(--ink); font-weight: 600; }
 
+/* Celular: el aviso arriba con todo su texto y los botones uno debajo del otro, a lo ancho y de 44 px. */
+@media (max-width: 640px) {
+  .confirm-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .confirm-bar .summary { white-space: normal; overflow: visible; text-overflow: clip; }
+  .confirm-bar .btn { width: 100%; min-height: 44px; margin-left: 0 !important; white-space: normal; }
+}
+
 /* Status bar (loading) */
 .status-bar {
   margin-top: 12px;
@@ -2587,6 +2594,16 @@ body[data-empty-prev] .stepper .step.pending.done .n::before,
   border-color: oklch(0.78 0.06 220 / 0.35);
   font-weight: 500;
 }
+
+/* Campo de texto suelto del Paso 2 (localidad, material a agregar): mismo look oscuro que el resto de la pantalla */
+.ctx-input {
+  font: inherit; color: var(--ink);
+  background: var(--surface-2, #1d232c);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 12px; min-height: 44px; width: 100%; max-width: 420px; box-sizing: border-box;
+}
+.ctx-input::placeholder { color: var(--ink-mute); }
+.ctx-input:focus-visible { outline: 2px solid var(--accent, #4ade80); outline-offset: 1px; border-color: transparent; }
 
 /* ctx-grouped · header tipográfico de cada grupo de etable en paso 2 */
 .ctx-group-head {
@@ -5137,3 +5154,29 @@ body[data-audit="on"] .audit-tray { display: grid; }
     padding: 10mm 15mm 12mm 15mm;
   }
 }
+
+/* Datos obligatorios que faltan para pasar al paso siguiente (y preguntas de Valentina
+   que frenan la confirmación): naranja, a la vista, nunca recortado ni tapado por el chat. */
+.missing-required {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid oklch(from var(--warn) l c h / 0.55);
+  border-left: 4px solid var(--warn);
+  background: oklch(from var(--warn) l c h / 0.10);
+  border-radius: var(--r-md);
+  color: var(--ink);
+}
+.missing-required .mr-title {
+  flex: 1 1 100%;
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 600; color: var(--warn);
+}
+.missing-required .mr-text { flex: 1 1 100%; font-size: 14px; }
+.missing-required .input { flex: 1 1 200px; min-width: 0; }
+
+/* Dato pendiente de Valentina: el botón del chat titila 3 veces y deja el globo «1» hasta que se responde. */
+.btn.chat-blink { animation: chat-blink 1.2s ease-in-out 3; position: relative; }
+.chat-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 8px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; }
+@keyframes chat-blink { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .btn.chat-blink { animation: none; } }

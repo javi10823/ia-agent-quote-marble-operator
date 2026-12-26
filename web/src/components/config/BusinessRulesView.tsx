@@ -29,8 +29,9 @@ export function BusinessRulesView() {
     <div data-testid="business-rules" style={{ display: "grid", gap: 20, maxWidth: 860 }}>
       <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: 0, lineHeight: 1.5 }}>
         Todo lo que el sistema aplica al armar un presupuesto, en un solo lugar. Los números se leen de la
-        configuración vigente. <strong>Valor configurable</strong>: se puede ajustar sin tocar el cálculo.{" "}
-        <strong>Regla fija</strong>: está en el código y se cambia con una modificación del sistema.
+        configuración vigente. <strong>Editable en pantalla</strong>: lo cambiás vos en «Defaults operativos».{" "}
+        <strong>Solo en archivo</strong>: es un valor configurable, pero todavía no tiene pantalla (se cambia pidiéndolo).{" "}
+        <strong>Fijo en el código</strong>: se cambia con una modificación del sistema.
       </p>
       {sections.map((s) => (
         <section key={s.id} data-testid={`rules-${s.id}`} style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
@@ -53,10 +54,10 @@ export function BusinessRulesView() {
                   style={{
                     flex: "none", fontSize: 10, letterSpacing: "0.05em", textTransform: "uppercase", padding: "3px 8px",
                     borderRadius: 99, border: "1px solid var(--line)",
-                    color: r.kind === "valor" ? "var(--accent, #a9c1d6)" : "var(--ink-mute)",
+                    color: r.kind === "pantalla" ? "var(--accent, #a9c1d6)" : "var(--ink-mute)",
                   }}
                 >
-                  {r.kind === "valor" ? "Valor configurable" : "Regla fija"}
+                  {r.kind === "pantalla" ? "Editable en pantalla" : r.kind === "fijo" ? "Fijo en el código" : "Solo en archivo"}
                 </span>
               </li>
             ))}

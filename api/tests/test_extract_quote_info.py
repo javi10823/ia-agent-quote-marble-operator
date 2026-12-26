@@ -247,3 +247,68 @@ class TestExtractColumnUpdatesFromAnalysis:
         updates = _extract_column_updates_from_analysis(analysis, quote)
         assert updates == {"client_name": "Nuevo"}
 
+
+
+# ── chips vacíos de «Nuevo presupuesto» ─────────────────────────────────────
+def test_chips_con_cliente_y_plazo_vacios_no_ensucian_el_cliente():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info(
+        "Cliente: · Ambiente: cocina y baño · Plazo:\r\n\r\nquiero mesada de cocina de 2,5 x 0,60 en gris mara, con colocacion"
+    )
+    assert not info.get("client_name"), info
+    assert info.get("project") == "cocina y baño"
+    assert not info.get("plazo")
+
+
+def test_chips_completos_siguen_andando():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("Cliente: Laura Benitez · Ambiente: cocina · Plazo: 30 días\n\nmesada 2 x 0,6 en silestone blanco norte")
+    assert info["client_name"] == "Laura Benitez" and info["project"] == "cocina" and info["plazo"] == "30 días"
+
+
+def test_solo_el_cliente_lleno():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("Cliente: Juan Pérez · Ambiente: · Plazo:\n\nmesada de 2 x 0,6")
+    assert info["client_name"] == "Juan Pérez"
+
+
+def test_chips_vacios_pegados_al_texto_sin_linea_en_blanco():
+    """El separador de secciones deja «Cliente: · Ambiente: X · Plazo:» pegado al texto con un solo salto."""
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("Cliente: · Ambiente: cocina y baño · Plazo:\r\nquiero mesada de cocina de 2,5 x 0,60 en Granito Gris Mara Extra 2 Esp")
+    assert not info.get("client_name"), info
+    assert info.get("project") == "cocina y baño"
+    assert "Gris Mara" in (info.get("material") or "")
+
+
+def test_chips_completos_pegados_al_texto():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("Cliente: Laura Benitez · Ambiente: cocina · Plazo: 30 días\nmesada 2 x 0,6 en silestone blanco norte")
+    assert info["client_name"] == "Laura Benitez" and info["project"] == "cocina"
+
+
+def test_cliente_en_una_linea_clasico_no_cambia():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("Cliente: Juan Pérez, Obra: Casa Laprida\nmesada de 2 x 0,6 en silestone blanco norte")
+    assert info["client_name"] == "Juan Pérez" and info["project"] == "Casa Laprida"
+
+
+def test_el_cliente_de_la_tarde_no_es_un_nombre():
+    from app.modules.agent.agent import _extract_quote_info
+
+    info = _extract_quote_info("pasame presu para el cliente de la tarde (no le pedi el nombre, despues lo agrego)\ncocina: 2,75 x 0,65 en granito negro")
+    assert not info.get("client_name"), info
+
+
+def test_nombres_reales_con_cliente_siguen_andando():
+    from app.modules.agent.agent import _extract_quote_info
+
+    assert _extract_quote_info("cliente Juan Pérez mesada 2 x 0,6 en silestone blanco norte")["client_name"] == "Juan Pérez"
+    assert _extract_quote_info("Cliente: Del Valle Construcciones\nmesada 2 x 0,6")["client_name"] == "Del Valle Construcciones"
+    assert _extract_quote_info("clienta: Ana De La Vega, mesada 2 x 0,6")["client_name"] == "Ana De La Vega"

@@ -8,12 +8,24 @@ import math
 import logging
 from dataclasses import dataclass, field
 
+from app.core import company_config
 from app.core.company_config import get as _cfg
+from app.modules.quote_engine.pileta_tipo import es_integrada, etiqueta_integrada
 
-_IVA = _cfg("iva.multiplier", 1.21)
-_SINTETICOS = set(
-    _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
-)
+def _iva() -> float:
+    """IVA vigente (config viva): el validador no puede discutir con un valor viejo."""
+    return float(_cfg("iva.multiplier", 1.21) or 1.21)
+
+
+def _sinteticos() -> set:
+    return set(
+        _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+    )
+
+
+def _umbral_merma() -> float:
+    """Desperdicio mínimo que genera sobrante (`merma.small_piece_threshold_m2`, editable en Configuración)."""
+    return float(_cfg("merma.small_piece_threshold_m2", 1.0) or 1.0)
 
 
 @dataclass
@@ -24,6 +36,33 @@ class ValidationResult:
 
 
 # ── Public entry point ──────────────────────────────────────────────────────
+
+
+def _anomalias_sin_confirmar(qdata: dict) -> list[str]:
+    """Anomalías del vigía con severidad «confirmar» que el operador todavía no confirmó (ver vigia.anomalias_para_emitir).
+    Si el vigía se cae, no inventa un bloqueo."""
+    try:
+        from app.modules.quote_engine.vigia import anomalias_para_emitir
+
+        return [f"{a['texto']} Confirmá la medida antes de emitir." for a in anomalias_para_emitir(qdata)]
+    except Exception as exc:  # noqa: BLE001
+        logging.warning(f"vigia: no se pudo evaluar para emitir: {exc}")
+        return []
+
+
+def errores_que_bloquean_emision(qdata: dict | None, enviado: bool = False) -> list[str]:
+    """Errores comerciales críticos que impiden emitir. LA compuerta: la usan todas las vías (validar, generar,
+    regenerar, enviar, y la herramienta del chat). Con `emision.bloqueo_por_errores_activo` apagado no bloquea:
+    registra los errores en el log (`[emision-sombra]`) y devuelve vacío.
+    `enviado`: el cliente ya lo tiene; una integrada cobrada como antes («agujero y pegado») queda como está."""
+    if not qdata:
+        return []
+    errores = list(validate_despiece({**qdata, "_enviado": enviado}).errors)
+    errores += _anomalias_sin_confirmar(qdata)
+    if errores and not _cfg("emision.bloqueo_por_errores_activo", True):
+        logging.warning("[emision-sombra] bloqueo apagado en la config; se habría frenado por: %s", errores)
+        return []
+    return errores
 
 
 def validate_despiece(qdata: dict) -> ValidationResult:
@@ -43,14 +82,24 @@ def validate_despiece(qdata: dict) -> ValidationResult:
         _check_regrueso_consistency,  # PR #419 — detecta double-count
         _check_products_only_consistency,  # PR #424 — modo solo producto
         _check_grand_total,  # total general = suma de sus partes
+        _check_ml_sin_respaldo,  # PR 2 — errores comerciales críticos: bloquean la EMISIÓN, no el guardado
+        _check_piezas_sin_medida,
+        _check_servicios_confirmados,
+        _check_calculo_desactualizado,
+        _check_datos_validos,  # un número que no es número (NaN, texto, negativo) o una pieza que no es pieza: no se emite
     ):
         try:
             errors, warnings = check(qdata)
             all_errors.extend(errors)
             all_warnings.extend(warnings)
         except Exception as exc:
+            # Decisión del dueño (PR 7): un chequeo que no puede leer el desglose NO se traga como advertencia:
+            # el desglose tiene un dato inválido y no se emite hasta corregirlo.
             logging.warning(f"Validation check {check.__name__} crashed: {exc}")
-            all_warnings.append(f"Check {check.__name__} no pudo ejecutarse: {exc}")
+            all_errors.append(
+                f"El desglose tiene datos inválidos: no se pudo verificar ({check.__name__}: {type(exc).__name__}). "
+                "Recalculá el presupuesto antes de emitir."
+            )
 
     return ValidationResult(
         ok=len(all_errors) == 0,
@@ -60,6 +109,124 @@ def validate_despiece(qdata: dict) -> ValidationResult:
 
 
 # ── Sub-validators ──────────────────────────────────────────────────────────
+
+# Campos numéricos del desglose que nunca pueden ser NaN, infinitos, texto ni negativos (los importes con descuento
+# se guardan en positivo y se restan: calculator.py `discount_amount`, `mo_discount_amount`).
+_CAMPOS_NUMERICOS = (
+    "material_m2", "material_total", "material_total_bruto", "material_price_unit", "material_price_base",
+    "total_ars", "total_usd", "total_mo_ars", "discount_pct", "discount_amount", "mo_discount_pct", "mo_discount_amount",
+    "sobrante_m2", "sobrante_total", "regrueso_ml", "frentin_ml", "pileta_qty", "anafe_qty",
+)
+_CAMPOS_MO = ("quantity", "unit_price", "base_price", "total")
+_CAMPOS_PIEZA = ("largo", "dim2", "m2", "m2_exacto", "quantity")
+
+
+def _numero_invalido(v) -> str | None:
+    """Por qué `v` no sirve como número del desglose, o None si sirve (None = campo ausente: lo ven otros chequeos)."""
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return f"no es un número ({v!r})"
+    if not math.isfinite(v):
+        return f"no es un número finito ({v!r})"
+    if v < 0:
+        return f"es negativo ({v!r})"
+    return None
+
+
+def _check_datos_validos(qdata: dict) -> tuple[list[str], list[str]]:
+    """Los números del desglose son números (no NaN/infinito/texto/negativos) y cada fila es un dict. Bloquea la emisión."""
+    errors: list[str] = []
+    for campo in _CAMPOS_NUMERICOS:
+        if campo in qdata and (motivo := _numero_invalido(qdata[campo])):
+            errors.append(f"Dato inválido en el desglose: «{campo}» {motivo}.")
+    for lista, campos, nombre in (("mo_items", _CAMPOS_MO, "mano de obra"), ("piece_details", _CAMPOS_PIEZA, "pieza"),
+                                  ("sinks", ("quantity", "unit_price", "total"), "pileta")):
+        filas = qdata.get(lista)
+        if filas is None:
+            continue
+        if not isinstance(filas, list):
+            errors.append(f"Dato inválido en el desglose: «{lista}» no es una lista.")
+            continue
+        for i, fila in enumerate(filas, 1):
+            if not isinstance(fila, dict):
+                errors.append(f"Dato inválido en el desglose: la fila {i} de {nombre} no es una fila válida.")
+                continue
+            for campo in campos:
+                if campo in fila and (motivo := _numero_invalido(fila[campo])):
+                    errors.append(f"Dato inválido en el desglose: {nombre} {i} («{fila.get('description', '?')}»): «{campo}» {motivo}.")
+    return errors, []
+
+
+def _check_ml_sin_respaldo(qdata: dict) -> tuple[list[str], list[str]]:
+    """Regrueso o frentín cobrados con el 1 ml por defecto (sin pieza ni metros declarados): no se emite."""
+    errors: list[str] = []
+    for clave, nombre in (("regrueso", "regrueso"), ("frentin", "frentín")):
+        if qdata.get(clave) and qdata.get(f"{clave}_ml_sin_respaldo"):
+            errors.append(
+                f"El {nombre} se cobró con 1 ml por defecto, sin pieza ni metros declarados. "
+                f"Cargá los metros del {nombre} (o sacalo) antes de emitir."
+            )
+    return errors, []
+
+
+def _check_piezas_sin_medida(qdata: dict) -> tuple[list[str], list[str]]:
+    """Hay un importe calculado pero alguna pieza del pedido sigue sin medida: no se emite un presupuesto con huecos."""
+    if not qdata.get("mo_items"):
+        return [], []
+    faltan: list[str] = []
+    for sec in ((qdata.get("dual_read_result") or {}).get("sectores")) or []:
+        if isinstance(sec, dict):
+            faltan.extend(str(x) for x in sec.get("piezas_sin_medida") or [])
+    if not faltan:
+        return [], []
+    return [f"Faltan las medidas de: {', '.join(faltan)}. Cargalas antes de emitir."], []
+
+
+def _check_servicios_confirmados(qdata: dict) -> tuple[list[str], list[str]]:
+    """Lo que el operador confirmó en el Paso 2 (pileta, anafe, regrueso) tiene que estar cobrado, con su ×N."""
+    spa = qdata.get("servicios_por_ambiente")
+    mo = qdata.get("mo_items") or []
+    errors: list[str] = []
+    if spa and mo:
+        from app.modules.quote_engine.context_requirements import servicios_confirmados
+
+        esperado = servicios_confirmados(qdata)
+
+        def cobrado(texto: str) -> int:
+            return sum(int(m.get("quantity") or 0) for m in mo if texto in str(m.get("description", "")).lower())
+
+        if esperado.get("pileta") in ("empotrada_cliente", "empotrada_johnson") and cobrado("pegado pileta") < int(esperado.get("pileta_qty") or 0):
+            errors.append(
+                f"Se confirmaron {esperado['pileta_qty']} piletas con pegado pero se cobran {cobrado('pegado pileta')}. "
+                "Recalculá el presupuesto."
+            )
+        integradas = dict(esperado.get("pileta_integradas") or {})
+        if es_integrada(esperado.get("pileta")):
+            integradas[esperado["pileta"]] = integradas.get(esperado["pileta"], 0) + int(esperado.get("pileta_qty") or 0)
+        n_integradas = sum(integradas.values())
+        faltan = cobrado("pileta integrada") < n_integradas or any(  # sin variante nombrada vale cualquiera
+            c != "integrada" and cobrado(f"pileta {etiqueta_integrada(c).lower()}") < n for c, n in integradas.items())
+        if faltan and not qdata.get("_enviado"):
+            detalle = ", ".join(f"{n} {etiqueta_integrada(c).lower()}" for c, n in integradas.items())
+            errors.append(
+                f"Se confirmó pileta integrada ({detalle}) y no está cobrada así. Recalculá el presupuesto, o cambiá la "
+                "pileta en el Paso 2 si ya no es integrada."
+            )
+        if esperado.get("anafe") and cobrado("agujero anafe") < int(esperado.get("anafe_qty") or 0):
+            errors.append(
+                f"Se confirmaron {esperado['anafe_qty']} anafes pero se cobran {cobrado('agujero anafe')}. Recalculá el presupuesto."
+            )
+    if mo and "regrueso" in (qdata.get("borde_paso2_marcas") or []) and not any("regrueso" in str(m.get("description", "")).lower() for m in mo):
+        errors.append("El Paso 2 confirmó regrueso pero no se cobra mano de obra de regrueso. Recalculá el presupuesto.")
+    return errors, []
+
+
+def _check_calculo_desactualizado(qdata: dict) -> tuple[list[str], list[str]]:
+    """El operador cambió una respuesta (servicios, localidad, medida) después de calcular: el importe es viejo."""
+    if qdata.get("calculo_desactualizado"):
+        return ["El presupuesto cambió después de calcular (servicios, localidad o medidas). Recalculá antes de emitir."], []
+    return [], []
 
 
 def _check_iva_material(qdata: dict) -> tuple[list[str], list[str]]:
@@ -75,13 +242,13 @@ def _check_iva_material(qdata: dict) -> tuple[list[str], list[str]]:
         return errors, warnings
 
     if currency == "USD":
-        expected = math.floor(base * _IVA)
+        expected = math.floor(base * _iva())
     else:
-        expected = round(base * _IVA)
+        expected = round(base * _iva())
 
     if unit != expected:
         errors.append(
-            f"IVA material inconsistente: price_base={base} × {_IVA} → "
+            f"IVA material inconsistente: price_base={base} × {_iva()} → "
             f"esperado={expected}, actual={unit} ({currency})"
         )
     return errors, warnings
@@ -131,13 +298,13 @@ def _check_iva_mo(qdata: dict) -> tuple[list[str], list[str]]:
             continue
 
         if has_edif_disc:
-            expected = round(bp * _IVA / 1.05)
+            expected = round(bp * _iva() / company_config.divisor_mano_de_obra_edificio())
         else:
-            expected = round(bp * _IVA)
+            expected = round(bp * _iva())
         if abs(up - expected) > 1:
             errors.append(
-                f"IVA MO inconsistente en '{desc}': base={bp} × {_IVA}"
-                f"{' ÷ 1.05' if has_edif_disc else ''} → "
+                f"IVA MO inconsistente en '{desc}': base={bp} × {_iva()}"
+                f"{f' ÷ {company_config.divisor_mano_de_obra_edificio():g}' if has_edif_disc else ''} → "
                 f"esperado={expected}, actual={up}"
             )
     return errors, warnings
@@ -184,15 +351,16 @@ def _check_merma_rules(qdata: dict) -> tuple[list[str], list[str]]:
     if "negro brasil" in mat and merma.get("aplica"):
         errors.append("Negro Brasil NUNCA lleva merma — merma.aplica debe ser False")
 
-    # Synthetic without merma = warning (might be valid if desperdicio < 1.0 m²)
+    # Synthetic without merma = warning (might be valid if desperdicio < umbral de merma)
     mat_type = (qdata.get("material_type") or "").lower()
-    is_synthetic = mat_type in _SINTETICOS or any(s in mat for s in _SINTETICOS)
+    is_synthetic = mat_type in _sinteticos() or any(s in mat for s in _sinteticos())
     if is_synthetic and not merma.get("aplica"):
         desperdicio = merma.get("desperdicio", 0)
-        if desperdicio >= 1.0:
+        umbral = _umbral_merma()
+        if desperdicio >= umbral:
             warnings.append(
                 f"Material sintético ({qdata.get('material_name')}) con desperdicio={desperdicio} m² "
-                f"debería llevar merma (umbral: 1.0 m²)"
+                f"debería llevar merma (umbral: {umbral} m²)"
             )
 
     # Natural stone with merma = warning
@@ -223,7 +391,7 @@ def _check_pegadopileta(qdata: dict) -> tuple[list[str], list[str]]:
     pileta_mo_count = 0
     for mo in qdata.get("mo_items", []):
         desc = (mo.get("description") or "").lower()
-        if "pileta" in desc or "pegado" in desc:
+        if "pileta integrada" not in desc and ("pileta" in desc or "pegado" in desc):
             pileta_mo_count += 1
 
     if pileta_mo_count == 0:
@@ -265,7 +433,9 @@ def _check_piece_m2(qdata: dict) -> tuple[list[str], list[str]]:
                     f"Pieza '{p.get('description', '?')}': m2={m2} pero "
                     f"largo={largo} × dim2={dim2} = {expected_m2:.4f}"
                 )
-        total_m2 += m2 * qty
+        # Suma EXACTA (m2_exacto): el `m2` por pieza va redondeado solo para mostrar. Un cálculo viejo
+        # guardado sin `m2_exacto` cae al `m2` (así se sumaba entonces).
+        total_m2 += (p.get("m2_exacto") if p.get("m2_exacto") is not None else m2) * qty
 
     # El calculador suma a propósito regrueso_ml × 0.05 m² al material cuando el regrueso está
     # declarado SIN piezas de regrueso en el despiece (caso #417). Sin descontarlo acá, todo
@@ -274,7 +444,7 @@ def _check_piece_m2(qdata: dict) -> tuple[list[str], list[str]]:
         from app.modules.quote_engine.regrueso_detect import sum_regrueso_pieces_m2
 
         if sum_regrueso_pieces_m2(pieces) < 0.001:
-            total_m2 += round(qdata["regrueso_ml"] * 0.05, 4)
+            total_m2 += round(qdata["regrueso_ml"] * company_config.regrueso_alto_m(), 4)
 
     declared_m2 = qdata.get("material_m2")
     if declared_m2 is not None:
@@ -342,13 +512,14 @@ def _check_mo_item_totals(qdata: dict) -> tuple[list[str], list[str]]:
 
 
 def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
-    """If colocacion=True, colocacion MO qty should be max(material_m2, 1.0)."""
+    """If colocacion=True, colocacion MO qty should be max(material_m2, mínimo de colocación de la config)."""
     errors, warnings = [], []
     if not qdata.get("colocacion"):
         return errors, warnings
 
     m2 = qdata.get("material_m2", 0)
-    expected_qty = max(m2, 1.0)
+    min_qty = float(_cfg("colocacion.min_quantity", 1.0) or 1.0)
+    expected_qty = max(m2, min_qty)
 
     for mo in qdata.get("mo_items", []):
         desc = (mo.get("description") or "").lower()
@@ -357,7 +528,7 @@ def _check_colocacion_qty(qdata: dict) -> tuple[list[str], list[str]]:
             if abs(actual_qty - expected_qty) > 0.01:
                 warnings.append(
                     f"Colocación qty={actual_qty} pero material_m2={m2} → "
-                    f"esperado max({m2}, 1.0) = {expected_qty}"
+                    f"esperado max({m2}, {min_qty:g}) = {expected_qty}"
                 )
             return errors, warnings
 
@@ -434,7 +605,7 @@ def _check_regrueso_consistency(qdata: dict) -> tuple[list[str], list[str]]:
         # contra qué comparar — confiamos en el declarado.
         return errors, warnings
 
-    expected_m2 = round(regrueso_ml * 0.05, 4)
+    expected_m2 = round(regrueso_ml * company_config.regrueso_alto_m(), 4)
     # Redondeo a 4 decimales del delta antes de comparar — sin esto el
     # boundary `delta == 0.05` es indeterminado por float imprecision
     # (`abs(0.25 - 0.2)` da 0.04999999999999998 en Python). Con round
@@ -448,7 +619,7 @@ def _check_regrueso_consistency(qdata: dict) -> tuple[list[str], list[str]]:
         errors.append(
             f"Inconsistencia regrueso: piezas con 'regrueso' en "
             f"description suman {pieces_regrueso_m2:.4f} m² pero "
-            f"regrueso_ml={regrueso_ml} × 0.05 = {expected_m2:.4f} m². "
+            f"regrueso_ml={regrueso_ml} × {company_config.regrueso_alto_m():g} = {expected_m2:.4f} m². "
             f"Delta {delta:.4f} m² supera tolerancia "
             f"{_REGRUESO_CONSISTENCY_TOLERANCE_M2}. "
             f"O faltan piezas regrueso en el despiece, o regrueso_ml "

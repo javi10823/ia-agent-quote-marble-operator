@@ -4,7 +4,9 @@
  */
 "use client";
 
-import type { Piece } from "@/lib/api";
+import { Fragment } from "react";
+
+import { piecesTotalM2, type Piece } from "@/lib/api";
 import { PieceRow } from "./PieceRow";
 
 interface Props {
@@ -13,7 +15,8 @@ interface Props {
   onUpdatePiece: (pieceId: string, partial: Partial<Piece>) => void;
   onDeletePiece: (pieceId: string) => void;
   onOpenPieceChat: (pieceId: string) => void;
-  onAddPiece: () => void;
+  /** Con varios ambientes llega el de la sección donde se tocó «agregar». */
+  onAddPiece: (ambiente?: string) => void;
   /** Sprint 3 error-states (mockup 15) · cuando true, tabla se renderea
    * `.discarded` con tag "descartado" en el header de Pieza · interacciones
    * deshabilitadas (sin add-row, sin onUpdate, sin onDelete). */
@@ -34,6 +37,42 @@ export function DespieceTable({
   discarded = false,
   chatRefPieceId,
 }: Props) {
+  const ambientes = new Map<string, string>();
+  for (const p of pieces) {
+    if (p.ambiente) ambientes.set(p.ambiente, p.ambiente_etiqueta || p.ambiente);
+  }
+  const porAmbiente = ambientes.size > 1;
+
+  const fila = (piece: Piece) => (
+    <PieceRow
+      key={piece.id}
+      piece={piece}
+      focused={focusedPieceId === piece.id}
+      chatRef={chatRefPieceId === piece.id}
+      onUpdate={onUpdatePiece}
+      onDelete={onDeletePiece}
+      onOpenChat={onOpenPieceChat}
+    />
+  );
+
+  const agregar = (ambiente?: string, etiqueta?: string) => (
+    <div
+      className="add-row"
+      role="button"
+      tabIndex={0}
+      data-testid={ambiente ? `despiece-add-row-${ambiente}` : "despiece-add-row"}
+      onClick={() => onAddPiece(ambiente)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onAddPiece(ambiente);
+        }
+      }}
+    >
+      {etiqueta ? `+ agregar pieza en ${etiqueta}` : "+ agregar pieza manualmente"}
+    </div>
+  );
+
   return (
     <div
       className={`etable cols-despiece mb-16${discarded ? " discarded" : ""}`}
@@ -61,35 +100,25 @@ export function DespieceTable({
         <div />
       </div>
 
-      {pieces.map((piece) => (
-        <PieceRow
-          key={piece.id}
-          piece={piece}
-          focused={focusedPieceId === piece.id}
-          chatRef={chatRefPieceId === piece.id}
-          onUpdate={onUpdatePiece}
-          onDelete={onDeletePiece}
-          onOpenChat={onOpenPieceChat}
-        />
-      ))}
-
-      {!discarded && (
-        <div
-          className="add-row"
-          role="button"
-          tabIndex={0}
-          data-testid="despiece-add-row"
-          onClick={onAddPiece}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onAddPiece();
-            }
-          }}
-        >
-          + agregar pieza manualmente
-        </div>
-      )}
+      {porAmbiente
+        ? Array.from(ambientes).map(([id, etiqueta]) => {
+            const propias = pieces.filter((p) => p.ambiente === id);
+            return (
+              <Fragment key={id}>
+                <div className="colh" data-testid={`despiece-ambiente-${id}`} style={{ display: "block" }}>
+                  {etiqueta} · {piecesTotalM2(propias).toFixed(2)} m²
+                </div>
+                {propias.map(fila)}
+                {!discarded && agregar(id, etiqueta)}
+              </Fragment>
+            );
+          })
+        : (
+          <>
+            {pieces.map(fila)}
+            {!discarded && agregar()}
+          </>
+        )}
     </div>
   );
 }

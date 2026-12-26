@@ -9,6 +9,10 @@ class PiletaType(str, Enum):
     EMPOTRADA_CLIENTE = "empotrada_cliente"
     EMPOTRADA_JOHNSON = "empotrada_johnson"
     APOYO = "apoyo"
+    INTEGRADA = "integrada"  # con la variante de la configuración
+    INTEGRADA_RECTA = "integrada_recta"
+    INTEGRADA_A45 = "integrada_a45"
+    INTEGRADA_DESAGUE_OCULTO = "integrada_desague_oculto"
 
 
 class SinkTypeInput(BaseModel):

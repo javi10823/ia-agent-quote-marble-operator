@@ -18,6 +18,8 @@ import {
   ApiError,
   type ChatScope,
   type ChatStreamChunk,
+  type ContextConfirmInput,
+  ContextIncompleteError,
   type CreateDraftQuoteInput,
   type CreateDraftQuoteResponse,
   type DashboardQuote,
@@ -84,14 +86,16 @@ interface RealQuoteListItem {
   updated_at?: string | null;
   source?: string | null;
   is_read?: boolean | null;
+  /** Marca liviana del vigía: cantidad de avisos + primeros textos. null = todavía no se calculó. */
+  vigia?: { n?: number; textos?: string[]; at?: string } | null;
 }
 
 /** Los estados reales del backend se muestran tal cual (antes "pending" y "validated" salían
  * como "Borrador"). Lo desconocido cae en borrador. */
 function adaptStatus(s: string): DashboardStatus {
-  return (["draft", "pending", "validated", "sent", "expired", "lost"].includes(s)
-    ? s
-    : "draft") as DashboardStatus;
+  return (
+    ["draft", "pending", "validated", "sent", "expired", "lost"].includes(s) ? s : "draft"
+  ) as DashboardStatus;
 }
 
 /** Días desde la última actividad (updated_at, o created_at si falta). */
@@ -105,7 +109,7 @@ function daysSince(iso: string | null | undefined): number | null {
 /** El backend no expone m2/actividad/vigencia → degradación a em dash. */
 const EM_DASH = "—" as unknown as number; // el componente lo renderiza como string; ver known-issues
 
-function adaptListItem(item: RealQuoteListItem): DashboardQuote {
+export function adaptListItem(item: RealQuoteListItem): DashboardQuote {
   const currency: "ARS" | "USD" = (item.total_usd ?? 0) > 0 ? "USD" : "ARS";
   const amount = currency === "USD" ? (item.total_usd ?? 0) : (item.total_ars ?? 0);
   return {
@@ -125,6 +129,8 @@ function adaptListItem(item: RealQuoteListItem): DashboardQuote {
     lastActivityDays: (daysSince(item.updated_at ?? item.created_at) ?? EM_DASH) as number,
     daysToExpire: EM_DASH, // sin policy de vigencia en backend
     sentDate: null,
+    alertas: item.vigia && Number(item.vigia.n) > 0 ? Number(item.vigia.n) : undefined,
+    alertasTexto: item.vigia && Number(item.vigia.n) > 0 ? item.vigia.textos?.[0] : undefined,
   } as unknown as DashboardQuote;
 }
 
@@ -249,6 +255,8 @@ export async function getQuoteMetadata(
       material: detail.material || "—",
       m2: deriveM2(detail),
       status: adaptStatus(detail.status) as QuoteHeader["status"],
+      clientName: (detail.client_name || "").trim(),
+      project: (detail.project || "").trim(),
     };
   } catch (error) {
     // SSR sin cookie → degradación graceful (no crashea el Server Component).
@@ -271,7 +279,14 @@ export function streamChat(
   quoteId: string,
   message: string,
   _scope: ChatScope,
-  options?: { signal?: AbortSignal; targetPieceId?: string; planFiles?: File[] },
+  options?: {
+    signal?: AbortSignal;
+    targetPieceId?: string;
+    planFiles?: File[];
+    /** true = turno del flujo del presupuesto (botones «Confirmar»): el agente completo, con herramientas.
+     *  Sin esto, el scope manda al chat de AYUDA del paso, que explica y no ejecuta. */
+    flow?: boolean;
+  },
 ): ReadableStream<ChatStreamChunk> {
   return new ReadableStream<ChatStreamChunk>({
     async start(controller) {
@@ -280,8 +295,12 @@ export function streamChat(
         // Chat enfocado en una pieza: el servidor necesita saber cuál (si no, responde como
         // si fuera el flujo entero).
         const focused = _scope === "despiece" && options?.targetPieceId;
-        form.append("message", focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message);
+        form.append(
+          "message",
+          focused ? `[PIEZA_CHAT:${options?.targetPieceId}] ${message}` : message,
+        );
         for (const f of options?.planFiles ?? []) form.append("plan_files", f);
+        if (!options?.flow) form.append("scope", _scope);
 
         const response = await apiFetch(
           `/api/quotes/${encodeURIComponent(quoteId)}/chat`,
@@ -291,7 +310,10 @@ export function streamChat(
         if (!response.ok || !response.body) {
           controller.enqueue({
             type: "error",
-            content: `Chat falló: ${response.status}`,
+            content:
+              response.status === 429
+                ? "Se llegó al tope de uso del mes. Avisale a Javi."
+                : "Valentina no pudo responder ahora. Probá de nuevo en un momento.",
           });
           controller.enqueue({ type: "done", error: true });
           controller.close();
@@ -361,9 +383,14 @@ interface RealCreateQuoteResponse {
 
 export async function createDraftQuote(
   input: CreateDraftQuoteInput,
-  options?: { signal?: AbortSignal; bearerToken?: string | null },
+  options?: {
+    signal?: AbortSignal;
+    bearerToken?: string | null;
+    /** Recibe cada aviso `action` del agente ("📐 Leyendo medidas…") para mostrarlo en vivo. */
+    onProgress?: (text: string) => void;
+  },
 ): Promise<CreateDraftQuoteResponse> {
-  const { signal, bearerToken } = options ?? {};
+  const { signal, bearerToken, onProgress } = options ?? {};
 
   // ── Paso 1) POST /api/quotes → quote_id
   // Body opcional `{status}` se omite · backend default = "draft".
@@ -458,6 +485,9 @@ export async function createDraftQuote(
           const chunk = JSON.parse(json) as ChatStreamChunk;
           if (chunk.type === "error") {
             streamError = chunk.content ?? chunk.message ?? "El agente reportó un error.";
+          }
+          if (chunk.type === "action" && chunk.content) {
+            onProgress?.(chunk.content);
           }
           if (chunk.type === "done") {
             if (chunk.error) {
@@ -602,7 +632,10 @@ function fillMissingFromQuote(
     // Material solo completa lo que falta: el análisis lo trae más completo.
     if (key === "material" && ctx[key].origin !== "FALTA") continue;
     if (ctx[key].value !== saved) {
-      filled[key] = { value: saved, origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin };
+      filled[key] = {
+        value: saved,
+        origin: ctx[key].origin === "FALTA" ? "BRIEF" : ctx[key].origin,
+      };
     }
   }
   if ((bd.anafe === true || detail.anafe === true) && !ctx.anafe.value) {
@@ -631,7 +664,7 @@ function fillMissingFromQuote(
    3 invalidaciones de cache module-level en el worker actual · caveat
    multi-worker: otros workers tardan unos segundos. */
 
-import type { CatalogConfig } from "./types";
+import { ConfigCamposError, type CatalogConfig, type ConfigCampos, type ConfigValor, type IaMetricas, type VigiaCalibracion } from "./types";
 
 export async function getCatalogConfig(options?: {
   signal?: AbortSignal;
@@ -914,6 +947,11 @@ async function _readErrorBody(response: Response): Promise<string> {
   try {
     const data = await response.json();
     if (typeof data?.detail === "string") return data.detail;
+    // El backend corta la emisión con 422 y una LISTA de motivos (errores comerciales críticos): se muestran todos.
+    if (Array.isArray(data?.detail)) {
+      const motivos = data.detail.filter((x: unknown): x is string => typeof x === "string" && x.trim() !== "");
+      if (motivos.length > 0) return motivos.join(" · ");
+    }
     if (typeof data?.error === "string") return data.error;
   } catch {
     /* response no es JSON · cae al statusText */
@@ -1015,7 +1053,6 @@ export async function getPdfGeneratedInfo(
   return _adaptToPdfInfo(quote);
 }
 
-
 /* ─── listPiecesForQuote · Sprint 4 despiece-real-wire ───────────────────
    GET /api/quotes/{id}/pieces · backend serializa desde
    `quote_breakdown.dual_read_result.sectores[].tramos[]`. */
@@ -1026,10 +1063,10 @@ export async function listPiecesForQuote(
   quoteId: string,
   options?: { signal?: AbortSignal; bearerToken?: string | null },
 ): Promise<PieceList> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/pieces`,
-    { signal: options?.signal, bearerToken: options?.bearerToken ?? null },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/pieces`, {
+    signal: options?.signal,
+    bearerToken: options?.bearerToken ?? null,
+  });
   if (!response.ok) {
     throw new ApiError(
       "LIST_PIECES_FAILED",
@@ -1037,9 +1074,9 @@ export async function listPiecesForQuote(
       response.status,
     );
   }
-  return (await response.json()) as PieceList;
+  const data = await response.json();
+  return { ...data, alertas: data.alertas ?? [] } as PieceList;
 }
-
 
 /* ─── despiece mutations ─────────────────────────────────────────────────
    Editar, agregar y eliminar piezas va por endpoints REST que aplican el cambio por código
@@ -1088,6 +1125,55 @@ async function _piecesRequest(
     status: data.status ?? "done",
     timeline: data.timeline ?? [],
     warnings: data.warnings ?? [],
+    alertas: data.alertas ?? [],
+    summary: data.summary ?? null,
+  } as PieceList;
+}
+
+/** Responde preguntas pendientes del despiece: se aplican por código (sin modelo ni releer el plano). */
+export async function answerPendingQuestions(
+  quoteId: string,
+  answers: Array<{ id: string; value: string; label?: string; detail?: string }>,
+  options?: { signal?: AbortSignal; note?: string },
+): Promise<PieceList> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/pending-answers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers, ...(options?.note ? { note: options.note } : {}) }),
+      signal: options?.signal,
+    },
+    30_000,
+  );
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const err = await response.json();
+      if (typeof err?.detail === "string") detail = err.detail;
+    } catch {
+      /* respuesta sin cuerpo */
+    }
+    const friendly: Record<string, string> = {
+      pregunta_no_encontrada: "Esa pregunta ya no está pendiente: recargá el despiece.",
+      respuesta_invalida: "Esa respuesta no es una de las opciones.",
+      patas_sin_piezas: "No se pudieron armar las patas: revisá las medidas de la isla o agregalas a mano.",
+      despiece_pendiente: "El despiece todavía no está listo.",
+    };
+    throw new ApiError(
+      "PENDING_ANSWER_FAILED",
+      friendly[detail] ?? "No se pudo guardar la respuesta.",
+      response.status,
+    );
+  }
+  const data = await response.json();
+  return {
+    pieces: data.pieces ?? [],
+    status: data.status ?? "done",
+    timeline: data.timeline ?? [],
+    warnings: data.warnings ?? [],
+    alertas: data.alertas ?? [],
+    summary: data.summary ?? null,
   } as PieceList;
 }
 
@@ -1102,9 +1188,16 @@ export async function updatePieceForQuote(
   for (const k of ["label", "width_mm", "depth_mm", "quantity", "type"] as const) {
     if (k in partial && partial[k] !== undefined) body[k] = partial[k];
   }
-  const after = await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "PATCH", body, options?.signal);
+  const after = await _piecesRequest(
+    quoteId,
+    `/${encodeURIComponent(pieceId)}`,
+    "PATCH",
+    body,
+    options?.signal,
+  );
   const found = after.pieces.find((p) => p.id === pieceId);
-  if (!found) throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
+  if (!found)
+    throw new ApiError("PIECE_NOT_FOUND", `Pieza ${pieceId} no existe en ${quoteId}`, 404);
   return found;
 }
 
@@ -1126,6 +1219,7 @@ export async function addPieceForQuote(
       width_mm: piece.width_mm,
       depth_mm: piece.depth_mm,
       quantity: piece.quantity || 1,
+      ambiente: piece.ambiente ?? undefined,
     },
     options?.signal,
   );
@@ -1142,7 +1236,6 @@ export async function deletePieceForQuote(
 ): Promise<void> {
   await _piecesRequest(quoteId, `/${encodeURIComponent(pieceId)}`, "DELETE", null, options?.signal);
 }
-
 
 /* ─── derive material · Sprint 4 derive-material-ui-wire ────────────────
    Carga los 9 catálogos materiales en paralelo + POST al endpoint backend
@@ -1178,9 +1271,9 @@ const _MATERIAL_CATALOGS = [
   "materials-marmol",
 ];
 
-export async function getMaterialsList(
-  options?: { signal?: AbortSignal },
-): Promise<MaterialOption[]> {
+export async function getMaterialsList(options?: {
+  signal?: AbortSignal;
+}): Promise<MaterialOption[]> {
   const results = await Promise.all(
     _MATERIAL_CATALOGS.map(async (name) => {
       try {
@@ -1251,6 +1344,8 @@ export async function deriveMaterialForQuote(
    404 = no hay variantes todavía → lista vacía (no es error). */
 export interface QuoteVariant {
   id: string;
+  /** Nombre del presupuesto dentro del pedido («Cocina + Isla opción 1»). */
+  project?: string;
   material: string;
   total_ars: number;
   total_usd: number;
@@ -1273,7 +1368,7 @@ export async function fetchComparePdf(quoteId: string): Promise<Blob> {
 }
 
 export interface DespieceFeedbackPayload {
-  action: "edit" | "add" | "delete";
+  action: "edit" | "add" | "delete" | "calc_edit" | "calc_delete";
   reason: string;
   piece_id: string;
   piece_label: string;
@@ -1287,27 +1382,77 @@ export async function sendDespieceFeedback(
   quoteId: string,
   payload: DespieceFeedbackPayload,
 ): Promise<void> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/despiece-feedback`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/despiece-feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
   if (!response.ok) {
     throw new ApiError("DESPIECE_FEEDBACK_FAILED", `HTTP ${response.status}`, response.status);
   }
+}
+
+export type CalcLineAction = "set_price" | "set_qty" | "delete";
+
+/** Corrige a mano una línea del cálculo; el backend recalcula todo por código. */
+export async function editCalculationLine(
+  quoteId: string,
+  key: string,
+  action: CalcLineAction,
+  value?: number,
+): Promise<CalculationResult> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/calculation/lines/${encodeURIComponent(key)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, value: value ?? null }),
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.json().then(
+      (j) => (typeof j?.detail === "string" ? j.detail : null),
+      () => null,
+    );
+    throw new ApiError(
+      detail ?? "EDIT_CALC_LINE_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
+  }
+  return withAlertas(await response.json());
+}
+
+/** Deshace la corrección de una línea (o `all`) y vuelve al valor calculado. */
+export async function restoreCalculationLine(
+  quoteId: string,
+  key: string,
+): Promise<CalculationResult> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/calculation/lines/${encodeURIComponent(key)}`,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    const detail = await response.json().then(
+      (j) => (typeof j?.detail === "string" ? j.detail : null),
+      () => null,
+    );
+    throw new ApiError(
+      detail ?? "RESTORE_CALC_LINE_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
+  }
+  return withAlertas(await response.json());
 }
 
 export async function listQuoteVariants(
   quoteId: string,
   options?: { signal?: AbortSignal },
 ): Promise<QuoteVariant[]> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/compare`,
-    { signal: options?.signal },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/compare`, {
+    signal: options?.signal,
+  });
   if (response.status === 404) return [];
   if (!response.ok) {
     throw new ApiError("VARIANTS_FAILED", `HTTP ${response.status}`, response.status);
@@ -1315,6 +1460,7 @@ export async function listQuoteVariants(
   const data = (await response.json()) as { quotes?: Array<Record<string, unknown>> };
   return (data.quotes ?? []).map((q) => ({
     id: String(q.id ?? ""),
+    project: typeof q.project === "string" ? q.project : undefined,
     material: typeof q.material === "string" ? q.material : "",
     total_ars: typeof q.total_ars === "number" ? q.total_ars : 0,
     total_usd: typeof q.total_usd === "number" ? q.total_usd : 0,
@@ -1339,9 +1485,50 @@ export async function patchQuoteProject(
 
 export interface BusinessRule {
   text: string;
-  /** «valor»: dato configurable · «codigo»: regla fija del código. */
-  kind: "valor" | "codigo";
+  /** «pantalla»: se edita en Configuración · «archivo»: está en el archivo de configuración pero la
+   * pantalla todavía no lo muestra · «fijo»: regla escrita en el código. */
+  kind: "pantalla" | "archivo" | "fijo";
+  /** Rutas de config.json de las que sale la regla (vacío si es fija). */
+  claves?: string[];
 }
+/* ─── Campos editables · GET/PATCH /api/config/campos ─────────────────── */
+
+export async function getConfigCampos(options?: { signal?: AbortSignal }): Promise<ConfigCampos> {
+  const response = await apiFetch(`/api/config/campos`, { signal: options?.signal }, 15_000);
+  if (!response.ok) {
+    throw new ApiError("CONFIG_LOAD_FAILED", `GET /api/config/campos falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as ConfigCampos;
+}
+
+/** Lo que dicen los presupuestos buenos de los últimos N meses sobre los rangos del vigía (solo lectura). */
+export async function getVigiaCalibracion(meses = 12, options?: { signal?: AbortSignal }): Promise<VigiaCalibracion> {
+  const response = await apiFetch(`/api/admin/vigia/calibracion?meses=${encodeURIComponent(String(meses))}`, { signal: options?.signal }, 30_000);
+  if (!response.ok) {
+    throw new ApiError("VIGIA_CALIBRACION_FAILED", `GET /api/admin/vigia/calibracion falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as VigiaCalibracion;
+}
+
+/** Guarda solo las rutas que cambiaron. Si el backend rechaza (422) lanza ConfigCamposError con un mensaje por ruta. */
+export async function saveConfigCampos(
+  cambios: Record<string, ConfigValor>,
+): Promise<{ ok: boolean; guardados: string[] }> {
+  const response = await apiFetch(
+    `/api/config/campos`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cambios }) },
+    20_000,
+  );
+  if (response.status === 422) {
+    const body = (await response.json().catch(() => ({}))) as { detail?: { errores?: Record<string, string> } };
+    throw new ConfigCamposError(body.detail?.errores ?? {});
+  }
+  if (!response.ok) {
+    throw new ApiError("CONFIG_SAVE_FAILED", `PATCH /api/config/campos falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as { ok: boolean; guardados: string[] };
+}
+
 export interface BusinessRulesSection {
   id: string;
   title: string;
@@ -1352,7 +1539,11 @@ export interface BusinessRulesSection {
 export async function getBusinessRulesOverview(): Promise<BusinessRulesSection[]> {
   const response = await apiFetch("/api/reglas-de-negocio");
   if (!response.ok) {
-    throw new ApiError("BUSINESS_RULES_FAILED", `GET /api/reglas-de-negocio ${response.status}`, response.status);
+    throw new ApiError(
+      "BUSINESS_RULES_FAILED",
+      `GET /api/reglas-de-negocio ${response.status}`,
+      response.status,
+    );
   }
   const data = (await response.json()) as { sections: BusinessRulesSection[] };
   return data.sections;
@@ -1372,31 +1563,47 @@ export async function saveContextNote(id: string, label: string, value: string):
 /** El presupuesto tal como lo devuelve el backend (para el reporte de copiar todo). */
 export async function getQuoteRaw(id: string): Promise<Record<string, unknown>> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new ApiError("QUOTE_RAW_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("QUOTE_RAW_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as Record<string, unknown>;
 }
 
 /** Planos que el cliente adjuntó y si el pedido ya tiene cálculo (para el botón «Leer planos»). */
 export async function getPlansStatus(id: string): Promise<{ files: number; hasCalc: boolean }> {
   const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new ApiError("PLANS_STATUS_FAILED", `HTTP ${response.status}`, response.status);
-  const q = (await response.json()) as { source_files?: unknown[] | null; quote_breakdown?: unknown };
-  return { files: Array.isArray(q.source_files) ? q.source_files.length : 0, hasCalc: !!q.quote_breakdown };
+  if (!response.ok)
+    throw new ApiError("PLANS_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  const q = (await response.json()) as {
+    source_files?: unknown[] | null;
+    quote_breakdown?: unknown;
+  };
+  return {
+    files: Array.isArray(q.source_files) ? q.source_files.length : 0,
+    hasCalc: !!q.quote_breakdown,
+  };
 }
 
 /** Le pide a Valentina que lea los planos adjuntos (corre en segundo plano). Lanza con el motivo si no se puede. */
 export async function readPlans(id: string): Promise<void> {
-  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read-plans`, { method: "POST" });
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read-plans`, {
+    method: "POST",
+  });
   if (!response.ok) {
-    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
+    const detail = await response
+      .json()
+      .then((j) => j?.detail as string)
+      .catch(() => "");
     throw new ApiError("READ_PLANS_FAILED", detail || `HTTP ${response.status}`, response.status);
   }
 }
 
 /** Marca un presupuesto/pedido como visto por el equipo (PATCH /api/quotes/{id}/read). */
 export async function markQuoteRead(id: string): Promise<void> {
-  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, { method: "PATCH" });
-  if (!response.ok) throw new ApiError("MARK_READ_FAILED", `HTTP ${response.status}`, response.status);
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(id)}/read`, {
+    method: "PATCH",
+  });
+  if (!response.ok)
+    throw new ApiError("MARK_READ_FAILED", `HTTP ${response.status}`, response.status);
 }
 
 /**
@@ -1478,6 +1685,129 @@ export async function patchQuoteFields(
   }
 }
 
+/* ─── reopenContext · vuelve al Paso 2 para completar datos (POST /reopen-context) ─── */
+export async function reopenContext(quoteId: string): Promise<void> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/reopen-context`,
+    { method: "POST" },
+    30_000,
+  );
+  if (response.ok) return;
+  let detail = `HTTP ${response.status}`;
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === "string" && body.detail) detail = body.detail;
+  } catch {
+    /* sin cuerpo */
+  }
+  throw new ApiError("REOPEN_CONTEXT_FAILED", detail, response.status);
+}
+
+/* ─── confirmarAnomalias · el operador confirma medidas raras del vigía (POST /anomalias/confirmar) ───
+   422 anomalia_no_abierta → la medida cambió y la alerta ya no es esa (hay que recargar). 409 → presupuesto enviado. */
+export async function confirmarAnomalias(quoteId: string, claves: string[]): Promise<void> {
+  const response = await apiFetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/anomalias/confirmar`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claves }) },
+    30_000,
+  );
+  if (response.ok) return;
+  let detail: unknown = null;
+  try {
+    detail = (await response.json())?.detail;
+  } catch {
+    /* sin cuerpo */
+  }
+  if (response.status === 409) throw new ApiError("PRESUPUESTO_ENVIADO", "presupuesto_enviado", 409);
+  if (response.status === 422 && detail && typeof detail === "object" && (detail as { code?: string }).code === "anomalia_no_abierta")
+    throw new ApiError("ANOMALIA_NO_ABIERTA", "anomalia_no_abierta", 422);
+  throw new ApiError("CONFIRMAR_ANOMALIAS_FAILED", typeof detail === "string" ? detail : `HTTP ${response.status}`, response.status);
+}
+
+/* ─── confirmContext · Paso 2 ─────────────────────────────────────────
+   POST /api/quotes/{id}/context/confirm. 422 contexto_incompleto → ContextIncompleteError
+   con la lista de faltantes (el backend no guarda nada a medias). */
+/** PATCH /quotes/{id}/context/ambientes · guarda al tocar lo contestado por ambiente y lo pasa a los otros
+ * presupuestos del pedido. No confirma nada; un error acá no frena al operador (queda en el navegador). */
+export async function saveContextAmbientes(
+  quoteId: string,
+  ambientes: Array<{ clave: string; pileta?: string; zocalo?: string; anafe?: boolean }>,
+): Promise<void> {
+  await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/context/ambientes`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ambientes }),
+  });
+}
+
+export async function confirmContext(
+  quoteId: string,
+  data: ContextConfirmInput,
+  options?: { signal?: AbortSignal },
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await apiFetch(
+      `/api/quotes/${encodeURIComponent(quoteId)}/context/confirm`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        signal: options?.signal,
+      },
+      30_000,
+    );
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new ApiError(
+        "CONTEXT_CONFIRM_FAILED",
+        "No se pudo confirmar el contexto. Revisá tu conexión.",
+        0,
+      );
+    }
+    throw err;
+  }
+  if (response.ok) return;
+  let body: {
+    detail?: { code?: string; faltantes?: ContextIncompleteError["faltantes"] } | string;
+  } | null = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  const d = body?.detail;
+  if (response.status === 422 && d && typeof d === "object" && d.code === "contexto_incompleto") {
+    throw new ContextIncompleteError(d.faltantes ?? []);
+  }
+  throw new ApiError(
+    "CONTEXT_CONFIRM_FAILED",
+    typeof d === "string" && d ? d : `HTTP ${response.status}`,
+    response.status,
+  );
+}
+
+/** Materiales del catálogo parecidos a lo que escribe el operador (nunca inventa). */
+export async function suggestMaterials(
+  q: string,
+  options?: { signal?: AbortSignal },
+): Promise<string[]> {
+  const texto = q.trim();
+  if (texto.length < 2) return [];
+  try {
+    const response = await apiFetch(
+      `/api/materials/suggest?q=${encodeURIComponent(texto)}`,
+      { signal: options?.signal },
+      10_000,
+    );
+    if (!response.ok) return [];
+    const data = (await response.json()) as { opciones?: string[] };
+    return data.opciones ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /* ─── getCalculationForQuote · Sprint 4 calculation-real-wire ────────────
    GET /api/quotes/{id}/calculation · backend serializa `quote_breakdown`
    al shape `CalculationResult` (residential top-level · edificio out-of-scope
@@ -1486,14 +1816,19 @@ export async function patchQuoteFields(
 
 import type { CalculationResult } from "./types";
 
+/** Garantiza `alertas` (el backend viejo no lo manda). */
+function withAlertas(data: CalculationResult): CalculationResult {
+  return { ...data, alertas: data.alertas ?? [] };
+}
+
 export async function getCalculationForQuote(
   quoteId: string,
   options?: { signal?: AbortSignal; bearerToken?: string | null },
 ): Promise<CalculationResult> {
-  const response = await apiFetch(
-    `/api/quotes/${encodeURIComponent(quoteId)}/calculation`,
-    { signal: options?.signal, bearerToken: options?.bearerToken ?? null },
-  );
+  const response = await apiFetch(`/api/quotes/${encodeURIComponent(quoteId)}/calculation`, {
+    signal: options?.signal,
+    bearerToken: options?.bearerToken ?? null,
+  });
   if (!response.ok) {
     throw new ApiError(
       "GET_CALCULATION_FAILED",
@@ -1501,9 +1836,8 @@ export async function getCalculationForQuote(
       response.status,
     );
   }
-  return (await response.json()) as CalculationResult;
+  return withAlertas(await response.json());
 }
-
 
 /* ─── Gmail (conectar la casilla de pedidos) ─────────────────────────── */
 
@@ -1515,22 +1849,24 @@ export interface GmailStatus {
 
 export async function getGmailStatus(): Promise<GmailStatus> {
   const response = await apiFetch("/api/gmail/status");
-  if (!response.ok) throw new ApiError("GMAIL_STATUS_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_STATUS_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as GmailStatus;
 }
 
 /** URL de Google a la que hay que mandar al navegador. */
 export async function getGmailConnectUrl(): Promise<string> {
   const response = await apiFetch("/api/gmail/connect");
-  if (!response.ok) throw new ApiError("GMAIL_CONNECT_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_CONNECT_FAILED", `HTTP ${response.status}`, response.status);
   return ((await response.json()) as { url: string }).url;
 }
 
 export async function disconnectGmail(): Promise<void> {
   const response = await apiFetch("/api/gmail/disconnect", { method: "POST" });
-  if (!response.ok) throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_DISCONNECT_FAILED", `HTTP ${response.status}`, response.status);
 }
-
 
 export interface GmailRequest {
   id: string;
@@ -1554,7 +1890,8 @@ export interface GmailSyncResult {
 
 export async function listGmailRequests(): Promise<GmailRequest[]> {
   const response = await apiFetch("/api/gmail/requests");
-  if (!response.ok) throw new ApiError("GMAIL_REQUESTS_FAILED", `HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError("GMAIL_REQUESTS_FAILED", `HTTP ${response.status}`, response.status);
   return (await response.json()) as GmailRequest[];
 }
 
@@ -1562,17 +1899,26 @@ export async function listGmailRequests(): Promise<GmailRequest[]> {
 export async function syncGmail(): Promise<GmailSyncResult> {
   const response = await apiFetch("/api/gmail/sync", { method: "POST" }, 120_000);
   if (!response.ok) {
-    const detail = await response.json().then((j) => j?.detail as string).catch(() => "");
-    throw new ApiError(detail === "reconectar" ? "GMAIL_RECONNECT" : "GMAIL_SYNC_FAILED", `HTTP ${response.status}`, response.status);
+    const detail = await response
+      .json()
+      .then((j) => j?.detail as string)
+      .catch(() => "");
+    throw new ApiError(
+      detail === "reconectar" ? "GMAIL_RECONNECT" : "GMAIL_SYNC_FAILED",
+      `HTTP ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as GmailSyncResult;
 }
 
 export async function dismissGmailRequest(id: string): Promise<void> {
-  const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
-  if (!response.ok) throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
+  const response = await apiFetch(`/api/gmail/requests/${encodeURIComponent(id)}/dismiss`, {
+    method: "POST",
+  });
+  if (!response.ok)
+    throw new ApiError("GMAIL_DISMISS_FAILED", `HTTP ${response.status}`, response.status);
 }
-
 
 /* ─── Gmail → presupuesto ─────────────────────────────────────────────
    Baja el texto y los adjuntos del mail y los pasa por el mismo camino que
@@ -1583,7 +1929,11 @@ export async function createQuoteFromGmail(id: string): Promise<string> {
   const base = `/api/gmail/requests/${encodeURIComponent(id)}`;
   const briefRes = await apiFetch(`${base}/brief`, {}, 60_000);
   if (!briefRes.ok) {
-    throw new ApiError(briefRes.status === 409 ? "GMAIL_RECONNECT" : "GMAIL_BRIEF_FAILED", `HTTP ${briefRes.status}`, briefRes.status);
+    throw new ApiError(
+      briefRes.status === 409 ? "GMAIL_RECONNECT" : "GMAIL_BRIEF_FAILED",
+      `HTTP ${briefRes.status}`,
+      briefRes.status,
+    );
   }
   const brief = (await briefRes.json()) as {
     brief_text: string;
@@ -1642,7 +1992,11 @@ export async function getQuoteOptions(
     20_000,
   );
   if (!response.ok) {
-    throw new ApiError("OPTIONS_LOAD_FAILED", "No se pudieron cargar las opciones.", response.status);
+    throw new ApiError(
+      "OPTIONS_LOAD_FAILED",
+      "No se pudieron cargar las opciones.",
+      response.status,
+    );
   }
   return (await response.json()) as QuoteOptionsResponse;
 }
@@ -1690,4 +2044,161 @@ export async function patchQuoteOptions(
     throw new ApiError("OPTIONS_SAVE_FAILED", friendly[detail] ?? detail, response.status);
   }
   return await response.json();
+}
+
+/** Métricas mensuales de la IA y veredicto «¿conviene un modelo propio?» (solo lectura). */
+export async function getIaMetricas(meses = 6, options?: { signal?: AbortSignal }): Promise<IaMetricas> {
+  const response = await apiFetch(`/api/admin/ia-metricas?meses=${encodeURIComponent(String(meses))}`, { signal: options?.signal }, 30_000);
+  if (!response.ok) {
+    throw new ApiError("IA_METRICAS_FAILED", `GET /api/admin/ia-metricas falló (${response.status})`, response.status);
+  }
+  return (await response.json()) as IaMetricas;
+}
+
+/* ─── Paso 2 por ambiente · /api/quotes/{id}/pedido… ─────────────────────
+   Todos devuelven el pedido completo (el backend es la fuente de verdad). Los errores
+   vienen como `detail:{code,…}` → PedidoApiError; el 422 de confirmar → PedidoIncompletoError. */
+import {
+  PedidoApiError,
+  PedidoIncompletoError,
+  type PedidoApi,
+  type PedidoApiRespuesta,
+  type PedidoConfirmarRespuesta,
+  type PedidoMedidaInput,
+  type PedidoPatchInput,
+} from "./types";
+
+const pedidoPath = (quoteId: string, resto = "") =>
+  `/api/quotes/${encodeURIComponent(quoteId)}/pedido${resto}`;
+
+async function pedidoFetch<T>(
+  path: string,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+  options?: { signal?: AbortSignal },
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await apiFetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options?.signal,
+    });
+  } catch (err) {
+    if (err instanceof TypeError)
+      throw new PedidoApiError("sin_conexion", "No hay conexión. Revisá tu internet.", 0);
+    throw err;
+  }
+  if (response.ok) return (await response.json()) as T;
+  let data: { detail?: unknown } | null = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  const d = data?.detail;
+  if (Array.isArray(d)) {
+    // 422 de validación (lista de pydantic): se dice qué dato está mal, no «HTTP 422».
+    throw new PedidoApiError("validacion", mensajeValidacion(d), response.status);
+  }
+  if (d && typeof d === "object") {
+    const det = d as Record<string, unknown>;
+    if (response.status === 422 && det.code === "pedido_incompleto")
+      throw new PedidoIncompletoError((det.faltantes as never) ?? []);
+    throw new PedidoApiError(
+      String(det.code ?? "error"),
+      String(det.mensaje ?? det.message ?? det.code ?? `HTTP ${response.status}`),
+      response.status,
+      det,
+    );
+  }
+  throw new PedidoApiError(
+    "error",
+    typeof d === "string" && d ? d : `HTTP ${response.status}`,
+    response.status,
+  );
+}
+
+const CAMPOS_VALIDACION: Record<string, string> = {
+  largo_mm: "el largo",
+  ancho_mm: "el ancho",
+  descripcion: "la descripción",
+  material: "el material",
+};
+
+/** `detail` de pydantic (lista de `{loc, msg}`) → una frase en castellano. */
+export function mensajeValidacion(detail: unknown[]): string {
+  const campos: string[] = [];
+  for (const it of detail) {
+    const loc = (it as { loc?: unknown[] } | null)?.loc;
+    const ultimo = Array.isArray(loc) ? String(loc[loc.length - 1] ?? "") : "";
+    const nombre = CAMPOS_VALIDACION[ultimo] ?? (ultimo && !/^\d+$/.test(ultimo) ? ultimo : "");
+    if (nombre && !campos.includes(nombre)) campos.push(nombre);
+  }
+  const medidas = campos.some((c) => c === "el largo" || c === "el ancho");
+  if (medidas) return "La medida no es válida: va en metros, mayor que 0 y hasta 20 m. Revisá el largo y el ancho.";
+  return campos.length ? `Revisá estos datos: ${campos.join(", ")}.` : "Hay datos que no son válidos. Revisalos y probá de nuevo.";
+}
+
+export const getPedido = (quoteId: string, options?: { signal?: AbortSignal }) =>
+  pedidoFetch<PedidoApiRespuesta>(pedidoPath(quoteId), "GET", undefined, options);
+
+export const patchPedido = (quoteId: string, input: PedidoPatchInput) =>
+  pedidoFetch<PedidoApi>(pedidoPath(quoteId), "PATCH", input);
+
+export const addPedidoMaterial = (
+  quoteId: string,
+  clave: string,
+  input: { material: string } | { copiar_de: string },
+) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/ambientes/${encodeURIComponent(clave)}/materiales`),
+    "POST",
+    input,
+  );
+
+export const setPedidoMaterial = (quoteId: string, presupuestoId: string, material: string) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/presupuestos/${encodeURIComponent(presupuestoId)}`),
+    "PATCH",
+    { material },
+  );
+
+export const deletePedidoPresupuesto = (quoteId: string, presupuestoId: string) =>
+  pedidoFetch<PedidoApi & { eliminado?: string; quote_id_actual?: string }>(
+    pedidoPath(quoteId, `/presupuestos/${encodeURIComponent(presupuestoId)}`),
+    "DELETE",
+  );
+
+export const addPedidoMedida = (quoteId: string, clave: string, input: PedidoMedidaInput) =>
+  pedidoFetch<PedidoApi>(
+    pedidoPath(quoteId, `/ambientes/${encodeURIComponent(clave)}/medidas`),
+    "POST",
+    input,
+  );
+
+export const confirmarPedido = (quoteId: string, input: PedidoPatchInput = {}) =>
+  pedidoFetch<PedidoConfirmarRespuesta>(pedidoPath(quoteId, "/confirmar"), "POST", input);
+
+/** Avisa a Valentina que un presupuesto del pedido tiene el contexto confirmado (como la pantalla vieja).
+ * Devuelve el texto de rechazo si el agente contestó «Faltan datos del contexto…».
+ * Si el chat falla (error HTTP, tope de uso, corte), LANZA: no es «confirmado». */
+export async function enviarContextoConfirmado(quoteId: string): Promise<string | null> {
+  const stream = streamChat(quoteId, `[CONTEXT_CONFIRMED]${JSON.stringify({ answers: [] })}`, "contexto", {
+    flow: true,
+  });
+  const reader = stream.getReader();
+  let rechazo: string | null = null;
+  let fallo: string | null = null;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value?.type === "text" && value.content?.startsWith("Faltan datos del contexto"))
+      rechazo = value.content;
+    if (value?.type === "error") fallo = value.content || fallo || "Valentina no pudo responder.";
+    if (value?.type === "done" && value.error) fallo = fallo || "Valentina no pudo responder.";
+  }
+  if (fallo) throw new Error(fallo);
+  return rechazo;
 }

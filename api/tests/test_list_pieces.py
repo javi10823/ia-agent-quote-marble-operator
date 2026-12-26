@@ -20,9 +20,9 @@ class TestListPieces:
 
         assert result["ok"]
 
-        # Total = suma de displays half-up (PR consistencia m²):
-        # 2.67 (2.665 up) + 1.82 + 0.35 (0.345 up) = 4.84
-        assert result["total_m2"] == 4.84, f"Expected 4.84, got {result['total_m2']}"
+        # Total = suma EXACTA redondeada una vez (regla del dueño 18/12/2026):
+        # 2.665 + 1.82 + 0.345 = 4.83 (antes 4.84 sumando lo redondeado por pieza)
+        assert result["total_m2"] == 4.83, f"Expected 4.83, got {result['total_m2']}"
 
         # Check each piece label
         labels = [p["label"] for p in result["pieces"]]
@@ -140,7 +140,7 @@ class TestListPiecesToolDispatch:
         )
 
         assert result["ok"]
-        assert result["total_m2"] == 4.84
+        assert result["total_m2"] == 4.83
 
         labels = [p["label"] for p in result["pieces"]]
         zocalo = [l for l in labels if "ZOC" in l]
@@ -478,7 +478,7 @@ class TestFaldonSumaMaterialComoDux:
             {"description": "Faldón", "largo": 1.40, "alto": 0.21},
             {"description": "Pieza", "largo": 0.60, "prof": 0.19},
         ])
-        assert total == 0.7                       # sin faldón serían 0,41
+        assert total == 0.71                      # 0,142+0,1568+0,294+0,114 = 0,7068 exacto; sin faldón serían 0,41
 
     def test_dinale_dux_7254_con_cantidades(self):
         from app.modules.quote_engine.calculator import calculate_m2
@@ -497,7 +497,7 @@ class TestFaldonSumaMaterialComoDux:
             {"description": "Mesada", "largo": 2.96, "prof": 0.6},
             {"description": "Zócalo", "largo": 4.16, "alto": 0.1},
         ])
-        assert total == 14.87                     # Dux cobra 15,2; sin faldones serían 11,75
+        assert total == 14.85                     # suma exacta 14,846; Dux cobra 15,2; sin faldones serían 11,75
 
     def test_el_faldon_sigue_cobrando_mano_de_obra(self):
         from app.modules.quote_engine.calculator import calculate_quote

@@ -27,6 +27,7 @@ import { SessionSync } from "@/components/auth/SessionSync";
 import "./operator-shared.css";
 import "./globals.css";
 import "./responsive.css";
+import "./redesign.css";
 
 // Fuentes locales (variable, subset latin): el build no depende de bajar
 // Google Fonts, que fallaba de forma intermitente en Vercel/CI.
@@ -39,8 +40,8 @@ const fraunces = localFont({
   display: "swap",
 });
 
-const interTight = localFont({
-  src: "./fonts/inter-tight-latin-wght-normal.woff2",
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
   weight: "100 900",
   variable: "--font-sans",
   display: "swap",
@@ -62,7 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="es"
-      className={`${fraunces.variable} ${interTight.variable} ${jetbrainsMono.variable}`}
+      className={`${fraunces.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-bg text-ink">
         <AuthGuard>{children}</AuthGuard>

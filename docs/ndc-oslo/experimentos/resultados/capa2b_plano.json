@@ -1,0 +1,113 @@
+{
+ "CONTROL": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 2.4,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": false,
+  "razon_de_revision": null
+ },
+ "C_24m_plano": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 24.0,
+  "largo_status": "UNANCHORED",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": true,
+  "razon_de_revision": "24.0m no está en las cotas del plano"
+ },
+ "D_2.20_plano": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 2.2,
+  "largo_status": "UNANCHORED",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": true,
+  "razon_de_revision": "2.2m no está en las cotas del plano"
+ },
+ "A_1.75_inventada_plano": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 2.4,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "UNANCHORED",
+  "requires_human_review": true,
+  "razon_de_revision": "1.75m no está en las cotas del plano"
+ },
+ "E_240_como_metros_plano": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 240.0,
+  "largo_status": "UNANCHORED",
+  "ancho_status": "UNANCHORED",
+  "requires_human_review": true,
+  "razon_de_revision": "240.0m no está en las cotas del plano"
+ },
+ "F_modelo_elige_2.20_del_brief": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6,
+   2.2,
+   0.6
+  ],
+  "largo_valor": 2.2,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": false,
+  "razon_de_revision": null
+ },
+ "F_modelo_elige_2.40_del_plano": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6,
+   2.2,
+   0.6
+  ],
+  "largo_valor": 2.4,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": false,
+  "razon_de_revision": null
+ },
+ "G_escaneado_sin_cotas_24m": {
+  "cotas_de_referencia": [],
+  "largo_valor": 24.0,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": false,
+  "razon_de_revision": null
+ },
+ "G_circular_transcripcion_24": {
+  "cotas_de_referencia": [
+   24.0,
+   0.6
+  ],
+  "largo_valor": 24.0,
+  "largo_status": "CONFIRMADO",
+  "ancho_status": "CONFIRMADO",
+  "requires_human_review": false,
+  "razon_de_revision": null
+ },
+ "G_confianza_0.3_dudoso": {
+  "cotas_de_referencia": [
+   2.4,
+   0.6
+  ],
+  "largo_valor": 2.4,
+  "largo_status": "DUDOSO",
+  "ancho_status": "DUDOSO",
+  "requires_human_review": false,
+  "razon_de_revision": "La IA no estaba segura de esta medida"
+ }
+}

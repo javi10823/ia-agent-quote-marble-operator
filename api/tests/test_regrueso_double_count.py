@@ -348,8 +348,9 @@ class TestCalculatorDoubleCountFix:
         assert result.get("ok") is True, f"calc falló: {result.get('error')}"
         material_m2 = result["material_m2"]
         # Suma manual de pieces (m2 × qty para cada uno).
+        # (con el m² EXACTO por pieza: el de `m2` va redondeado solo para mostrar)
         sum_pieces = sum(
-            (p["m2"] or 0) * (p["quantity"] or 1)
+            (p["m2_exacto"] or 0) * (p["quantity"] or 1)
             for p in result["piece_details"]
         )
         delta = abs(material_m2 - sum_pieces)

@@ -34,6 +34,7 @@ import { GmailInbox } from "@/components/gmail/GmailInbox";
 import { FilterChips } from "./FilterChips";
 import { QuoteListItem } from "./QuoteListItem";
 import { QuoteTable } from "./QuoteTable";
+import { agruparPorClienteYFecha, formatActivity } from "./format";
 import { WebRequestsInbox } from "./WebRequestsInbox";
 
 export function DashboardView() {
@@ -67,7 +68,9 @@ export function DashboardView() {
       return next;
     });
   const toggleAll = () =>
-    setSelected((prev) => (quotes.every((q) => prev.has(q.id)) ? new Set() : new Set(quotes.map((q) => q.id))));
+    setSelected((prev) =>
+      quotes.every((q) => prev.has(q.id)) ? new Set() : new Set(quotes.map((q) => q.id)),
+    );
   const stopSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -98,7 +101,15 @@ export function DashboardView() {
   }
 
   // Counts seguros para los chips mientras KPIs cargan (evita layout shift)
-  const counts = realCounts ?? { all: 0, draft: 0, pending: 0, validated: 0, sent: 0, expired: 0, lost: 0 };
+  const counts = realCounts ?? {
+    all: 0,
+    draft: 0,
+    pending: 0,
+    validated: 0,
+    sent: 0,
+    expired: 0,
+    lost: 0,
+  };
 
   return (
     <section data-testid="dashboard" className="dashboard-v2">
@@ -189,7 +200,12 @@ export function DashboardView() {
         {IS_REAL_API && quotes.length > 0 && (
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {selecting && (
-              <button type="button" className="btn ghost sm" onClick={toggleAll} data-testid="select-all-btn">
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={toggleAll}
+                data-testid="select-all-btn"
+              >
                 {quotes.every((q) => selected.has(q.id)) ? "Quitar todos" : "Seleccionar todos"}
               </button>
             )}
@@ -206,7 +222,11 @@ export function DashboardView() {
       </div>
 
       {deleteMsg && (
-        <div role="status" data-testid="delete-msg" style={{ padding: "0 var(--dash-px, 24px) 8px", fontSize: 13, color: "var(--ink-soft)" }}>
+        <div
+          role="status"
+          data-testid="delete-msg"
+          style={{ padding: "0 var(--dash-px, 24px) 8px", fontSize: 13, color: "var(--ink-soft)" }}
+        >
           {deleteMsg}
         </div>
       )}
@@ -215,8 +235,15 @@ export function DashboardView() {
         <div
           data-testid="delete-bar"
           style={{
-            margin: "0 var(--dash-px, 24px) 12px", padding: "12px 14px", border: "1px solid var(--line)", borderRadius: 10,
-            background: "var(--surface)", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center",
+            margin: "0 var(--dash-px, 24px) 12px",
+            padding: "12px 14px",
+            border: "1px solid var(--line)",
+            borderRadius: 10,
+            background: "var(--surface)",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 10,
+            alignItems: "center",
           }}
         >
           {!confirming ? (
@@ -238,11 +265,20 @@ export function DashboardView() {
             </>
           ) : (
             <>
-              <span style={{ fontSize: 13, flex: 1, minWidth: 220 }} data-testid="delete-confirm-text">
-                ¿Borrar {selected.size} presupuesto{selected.size === 1 ? "" : "s"}? Si alguno tiene otros materiales
-                de la misma obra, también se borran. No se puede deshacer. Los archivos de Drive no se tocan.
+              <span
+                style={{ fontSize: 13, flex: 1, minWidth: 220 }}
+                data-testid="delete-confirm-text"
+              >
+                ¿Borrar {selected.size} presupuesto{selected.size === 1 ? "" : "s"}? Si alguno tiene
+                otros materiales de la misma obra, también se borran. No se puede deshacer. Los
+                archivos de Drive no se tocan.
               </span>
-              <button type="button" className="btn ghost" onClick={() => setConfirming(false)} disabled={deleting}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => setConfirming(false)}
+                disabled={deleting}
+              >
                 No, volver
               </button>
               <button
@@ -285,12 +321,30 @@ export function DashboardView() {
             No hay presupuestos que cumplan con los filtros.
           </p>
         )}
-        {quotes.map((q) => (
-          <QuoteListItem
-            key={q.id}
-            quote={q}
-            selecting={selecting ? { checked: selected.has(q.id), onToggle: () => toggleOne(q.id) } : undefined}
-          />
+        {agruparPorClienteYFecha(quotes).map((g) => (
+          <div key={g.key}>
+            {g.items.length > 1 && (
+              <div
+                data-testid="quote-group-head"
+                className="font-mono"
+                style={{ padding: "12px 16px 4px", fontSize: 11, color: "var(--ink-soft)" }}
+              >
+                <strong style={{ color: "var(--ink)" }}>{g.client}</strong> · {g.items.length}{" "}
+                presupuestos · {formatActivity(g.days)}
+              </div>
+            )}
+            {g.items.map((q) => (
+              <QuoteListItem
+                key={q.id}
+                quote={q}
+                selecting={
+                  selecting
+                    ? { checked: selected.has(q.id), onToggle: () => toggleOne(q.id) }
+                    : undefined
+                }
+              />
+            ))}
+          </div>
         ))}
       </div>
 

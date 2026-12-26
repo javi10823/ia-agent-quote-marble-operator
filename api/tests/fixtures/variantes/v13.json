@@ -1,0 +1,72 @@
+{
+ "cotas_m": [
+  2.9,
+  0.62,
+  1.6,
+  0.62
+ ],
+ "no_son_cotas": [
+  "R15",
+  "R15",
+  "20"
+ ],
+ "piezas": [
+  {
+   "nombre": "Tramo pileta",
+   "largo_m": 2.9,
+   "ancho_m": 0.62
+  },
+  {
+   "nombre": "Tramo anafe",
+   "largo_m": 0.98,
+   "ancho_m": 0.62
+  }
+ ],
+ "m2_mesadas": 2.4056,
+ "zocalo_ml": 0.0,
+ "descripcion": "A4 vertical visible, mediabox apaisado + /Rotate 90; cocina con anafe y pileta dibujados, esquinas 'R15' (radio, no cota) y cotas en cm.",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": false,
+  "rotate": 90,
+  "ancho_pt": 595,
+  "alto_pt": 842
+ },
+ "_textos": [
+  {
+   "s": "290",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "62",
+   "rot": 90,
+   "kind": "cota"
+  },
+  {
+   "s": "160",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "62",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "R15",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "R15",
+   "rot": 0,
+   "kind": "no"
+  },
+  {
+   "s": "PURASTONE GRIS 20 mm  SIN ZÓCALO",
+   "rot": 0,
+   "kind": null
+  }
+ ]
+}

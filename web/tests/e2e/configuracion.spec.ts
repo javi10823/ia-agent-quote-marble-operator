@@ -17,8 +17,8 @@ test.describe("Configuración · render base", () => {
     for (const key of [
       "default_zocalo_height",
       "default_alzada_height",
+      "default_faldon_height",
       "default_depth",
-      "delivery_zone_sku",
       "forma_pago",
       "colocacion_particulares",
       "sin_pileta_cobra_agujero",
@@ -32,6 +32,18 @@ test.describe("Configuración · render base", () => {
     const input = page.locator('[data-testid="config-input-default_zocalo_height"]');
     await expect(input).toHaveValue("0.05");
     await expect(page.locator('[data-testid="config-helper-default_zocalo_height"]')).toContainText(
+      "5cm",
+    );
+  });
+
+  test("faldón arranca en 0.05 y el helper dice '5cm' (regla del taller 11/12)", async ({
+    page,
+  }) => {
+    await page.goto("/configuracion");
+    await expect(page.locator('[data-testid="config-input-default_faldon_height"]')).toHaveValue(
+      "0.05",
+    );
+    await expect(page.locator('[data-testid="config-helper-default_faldon_height"]')).toContainText(
       "5cm",
     );
   });
@@ -158,6 +170,20 @@ test.describe("Configuración · accordion · secciones nuevas", () => {
     await expect(page.locator('[data-testid="config-save"]')).toBeEnabled();
   });
 
+  test("lista de materiales: se edita con comas, el diff la muestra y no se puede dejar vacía", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-section-toggle-materiales"]').click();
+    const input = page.locator('[data-testid="config-input-materiales_merma_media_placa"]');
+    await expect(input).toHaveValue("silestone");
+    await input.fill("silestone, granito");
+    await expect(page.locator('[data-testid="config-save"]')).toBeEnabled();
+    await page.locator('[data-testid="config-save"]').click();
+    await expect(page.getByText("silestone, granito")).toBeVisible(); // diff modal: valor nuevo
+    await page.keyboard.press("Escape");
+    await input.fill("");
+    await expect(page.locator('[data-testid="config-save"]')).toBeDisabled();
+  });
+
   test("sección Costing arranca colapsada", async ({ page }) => {
     await page.goto("/configuracion");
     const section = page.locator('[data-testid="config-section-costing"]');
@@ -220,5 +246,67 @@ test.describe("Configuración · accordion · secciones nuevas", () => {
     await expect(
       page.locator('[data-testid="config-helper-discount_national_percentage"]'),
     ).toContainText(/arquitecto/i);
+  });
+});
+
+test.describe("Configuración · vigía: lo que dicen tus presupuestos", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("el bloque de solo lectura se ve dentro de la sección del vigía", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-section-toggle-vigia"]').click();
+    const bloque = page.locator('[data-testid="vigia-calibracion"]');
+    await expect(bloque).toBeVisible();
+    await expect(bloque).toContainText("Lo que dicen tus presupuestos");
+    await expect(page.locator('[data-testid="vigia-calibracion-tabla"]')).toBeVisible();
+    // cocina con datos: rango sugerido y % con aviso
+    const cocina = page.locator('[data-testid="vigia-calibracion-fila-cocina"]');
+    await expect(cocina).toContainText("41");
+    await expect(cocina).toContainText("1,50 a 8,00 m²");
+    await expect(cocina).toContainText("2,10 a 6,90 m²");
+    await expect(cocina).toContainText("2,4 %");
+    // con pocos datos no se sugiere nada
+    await expect(page.locator('[data-testid="vigia-calibracion-sugerido-bano"]')).toHaveText("Pocos datos todavía");
+    await expect(page.locator('[data-testid="vigia-calibracion-sugerido-lavadero"]')).toHaveText("Pocos datos todavía");
+    // solo lectura: sin botones de aplicar, y el selector de meses mide al menos 44 px
+    await expect(bloque.getByRole("button")).toHaveCount(0);
+    const caja = await page.locator('[data-testid="vigia-calibracion-meses"]').boundingBox();
+    expect(caja!.height).toBeGreaterThanOrEqual(44);
+    if (process.env.VIGIA_CAPTURA) await bloque.screenshot({ path: process.env.VIGIA_CAPTURA });
+  });
+
+  test("cerrada la sección no se pide nada ni se muestra el bloque", async ({ page }) => {
+    await page.goto("/configuracion");
+    await expect(page.locator('[data-testid="config-form"]')).toBeVisible();
+    await expect(page.locator('[data-testid="vigia-calibracion"]')).toHaveCount(0);
+  });
+});
+
+test.describe("Configuración · pestaña «Datos de la IA»", () => {
+  test.use({ viewport: { width: 1440, height: 1300 } });
+
+  test("se ve el semáforo, la tabla por mes, los motivos y el botón de descarga", async ({ page }) => {
+    await page.goto("/configuracion");
+    await page.locator('[data-testid="config-tab-datos_ia"]').click();
+    const pestana = page.locator('[data-testid="datos-ia"]');
+    await expect(pestana).toBeVisible();
+    await expect(page.locator('[data-testid="datos-ia-veredicto"]')).toHaveText("Todavía no conviene");
+    await expect(page.locator('[data-testid="datos-ia-condicion-0"]')).toContainText("Hay 67 presupuestos verificados y hacen falta 400");
+    await expect(page.locator('[data-testid="datos-ia-tabla"]')).toBeVisible();
+    const nov = page.locator('[data-testid="datos-ia-fila-2026-11"]');
+    await expect(nov).toContainText("noviembre 2026");
+    await expect(nov).toContainText("24,6 %");
+    await expect(page.locator('[data-testid="datos-ia-fila-2026-10"]')).toContainText("no cuenta");
+    await expect(page.locator('[data-testid="datos-ia-motivos"]')).toContainText("Medida mal leída: 38");
+    // descarga: link a planos=no; la casilla lo pasa a planos=si; todo mide al menos 44 px
+    const boton = page.locator('[data-testid="datos-ia-descargar"]');
+    await expect(boton).toContainText("Descargar datos (anonimizados)");
+    await expect(boton).toHaveAttribute("href", /\/api\/admin\/casos\/export\?planos=no$/);
+    await page.locator('[data-testid="datos-ia-con-planos"]').check();
+    await expect(boton).toHaveAttribute("href", /\/api\/admin\/casos\/export\?planos=si$/);
+    expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await page.locator('[data-testid="config-tab-datos_ia"]').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.locator('[data-testid="datos-ia-con-planos"]').uncheck();
+    if (process.env.DATOS_IA_CAPTURA) await page.screenshot({ path: process.env.DATOS_IA_CAPTURA, fullPage: true });
   });
 });

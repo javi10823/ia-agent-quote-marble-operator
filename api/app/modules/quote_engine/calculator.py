@@ -2,12 +2,16 @@
 
 import math
 import re
+import unicodedata
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.modules.agent.tools.catalog_tool import catalog_lookup
 from app.core.company_config import get as cfg
+from app.core.company_config import localidad_por_defecto as _localidad_defecto
+from app.core import company_config
+from app.modules.quote_engine.pileta_tipo import VARIANTES_INTEGRADA, es_integrada, variante_integrada
 
 
 def _is_faldon_desc(desc) -> bool:
@@ -43,6 +47,8 @@ def _round_half_up(value: float, decimals: int = 2) -> float:
     """
     if value is None:
         return 0.0
+    if isinstance(value, Decimal):
+        return float(value.quantize(Decimal("1").scaleb(-decimals), rounding=ROUND_HALF_UP))
     quant = Decimal("1").scaleb(-decimals)  # ej: 0.01 para decimals=2
     return float(Decimal(str(value)).quantize(quant, rounding=ROUND_HALF_UP))
 
@@ -82,6 +88,9 @@ _AMBIENTE_KEYWORDS = {
     "lavadero": "Lavadero",
     "baño": "Baño",
     "bano": "Baño",
+    "toilette": "Baño",
+    "toilete": "Baño",
+    "toilet": "Baño",
     "vanitory": "Vanitory",
     # «isla» NO es un ambiente: es una pieza de la cocina. Contarla partía la colocación en
     # «cocina» + «isla» (prueba 30/11: 8,69 m² en dos líneas en vez de 9,02 en una).
@@ -103,10 +112,23 @@ def _set(path: str, default: list) -> set:
     val = cfg(path)
     return set(val) if val else set(default)
 
-SINTERIZADOS = _set("materials.sinterizados", ["dekton", "neolith", "puraprima", "laminatto"])
-SINTETICOS = _set("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
-MERMA_MEDIA_PLACA = _set("materials.merma_media_placa", ["silestone"])
-MERMA_PLACA_ENTERA = _set("materials.merma_placa_entera", ["purastone", "puraprima", "dekton", "neolith", "laminatto"])
+# Se leen de la config EN CADA USO (antes eran constantes al importar: editar Configuración no cambiaba
+# nada hasta reiniciar el servidor). Los nombres en mayúscula siguen existiendo para quien los importe
+# (PEP 562, módulo `__getattr__`), pero devuelven el valor vigente.
+def sinterizados() -> set:
+    return _set("materials.sinterizados", ["dekton", "neolith", "puraprima", "laminatto"])
+
+
+def sinteticos() -> set:
+    return _set("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+
+
+def merma_media_placa() -> set:
+    return _set("materials.merma_media_placa", ["silestone"])
+
+
+def merma_placa_entera() -> set:
+    return _set("materials.merma_placa_entera", ["purastone", "puraprima", "dekton", "neolith", "laminatto"])
 
 def _build_plate_sizes() -> dict[str, float]:
     """Build material→m2 map from config plate_sizes + material_map."""
@@ -118,7 +140,21 @@ def _build_plate_sizes() -> dict[str, float]:
         result[material] = plate.get("m2", 4.20)
     return result
 
-PLATE_SIZES = _build_plate_sizes()
+def plate_sizes() -> dict[str, float]:
+    return _build_plate_sizes()
+
+
+_NOMBRES_VIVOS = {
+    "SINTERIZADOS": sinterizados, "SINTETICOS": sinteticos, "MERMA_MEDIA_PLACA": merma_media_placa,
+    "MERMA_PLACA_ENTERA": merma_placa_entera, "PLATE_SIZES": plate_sizes,
+}
+
+
+def __getattr__(nombre: str):
+    f = _NOMBRES_VIVOS.get(nombre)
+    if f is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
+    return f()
 
 # Zone aliases — loaded from config.json
 # Supports both old format (str) and new format ({"sku": str, "pulido_extra": bool})
@@ -144,10 +180,10 @@ def _detect_material_type(catalog_result: dict) -> str:
     mat_type = catalog_result.get("material_type", "").lower()
     name = catalog_result.get("name", "").lower()
 
-    for s in SINTERIZADOS:
+    for s in sinterizados():
         if s in mat_type or s in name:
             return s
-    for s in SINTETICOS:
+    for s in sinteticos():
         if s in mat_type or s in name:
             return s
     return mat_type or "granito"
@@ -396,6 +432,29 @@ def _top_suggestions(
     return out
 
 
+def _palabra_sin_parecido(pedido: str, nombre_material: str) -> tuple[str, int] | None:
+    """Primera palabra del pedido que no se parece a ninguna del material elegido, con su mejor puntaje.
+
+    El puntaje fuzzy del nombre completo no separa «Ivory Desert» (que NO está) de un error de tipeo: una sola
+    palabra en común alcanza para pasarlo. Se exige parecido POR PALABRA (umbral en config
+    `materials.fuzzy_min_similitud_por_palabra`). Sin tildes ni familia, sin números ni relleno."""
+    from thefuzz import fuzz
+    from app.modules.quote_engine.material_resolver import _RUIDO, _norm
+
+    minimo = float(cfg("materials.fuzzy_min_similitud_por_palabra", 70) or 0)
+    def palabras(t: str) -> list[str]:
+        crudas = re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()).split()
+        # «pura stone» se une a «purastone» en _norm: se conservan las dos formas para comparar.
+        todas = _norm(t).split() + crudas
+        return [w for w in todas if w not in _RUIDO and not any(c.isdigit() for c in w)]
+    del_material = palabras(nombre_material)
+    for w in palabras(pedido):
+        mejor = max((fuzz.ratio(w, m) for m in del_material), default=0)
+        if mejor < minimo:
+            return w, int(mejor)
+    return None
+
+
 def _find_material(material_name: str) -> dict:
     """Search for material across all catalogs with fuzzy fallback."""
     from app.modules.agent.tools.catalog_tool import _load_catalog
@@ -619,6 +678,22 @@ def _find_material(material_name: str) -> dict:
                         break
 
         if match:
+            _palabra_mala = _palabra_sin_parecido(_fuzzy_input, matched_name)
+            if _palabra_mala:
+                # Acierto «de casualidad»: una palabra del pedido no está en el material elegido. No se cotiza.
+                _w, _w_score = _palabra_mala
+                return {
+                    "found": False,
+                    "family": detected_family,
+                    "error": (
+                        f"«{material_name}» no está en el catálogo; el más parecido es «{matched_name}» "
+                        f"(puntaje {int(match[1])}, pero «{_w}» no se parece a ninguna palabra de ese material). "
+                        "Confirmá el material."
+                    ),
+                    "suggestions": _top_suggestions(_clean_input, working_scope, top_k=3),
+                    "fuzzy_rechazado": {"material_pedido": material_name, "elegido": matched_name,
+                                        "palabra": _w, "similitud_palabra": _w_score, "puntaje": int(match[1])},
+                }
             _, score = match
             # matched_name + matched_cat ya resueltos arriba.
             result = catalog_lookup(matched_cat, matched_name)
@@ -743,10 +818,42 @@ def compute_mo_totals(
     }
 
 
+_ZONA_ABREV = {"gral": "general", "cap": "capitan", "grl": "general", "pto": "puerto", "sta": "santa", "sn": "san"}
+_ZONA_RUIDO = {"pueblo", "ciudad", "localidad", "barrio", "zona", "centro", "de", "del", "la", "el", "en", "a", "villa"}
+
+
+def _zona_clave(localidad: str, aliases: dict) -> str:
+    """Clave de zona para una localidad escrita como la escribe un operador («Roldán», «Gral Lagos», «Pueblo Esther»).
+
+    Primero el nombre tal cual; después sin tildes ni puntuación; y por último buscando un alias completo
+    dentro del texto («rosario centro» → rosario, «cap bermudez» → bermudez), el más largo primero.
+    Solo devuelve zonas que existen en zone_aliases: nunca inventa un flete.
+    """
+    import re
+    import unicodedata
+
+    crudo = (localidad or "").lower().strip()
+    if crudo in aliases:
+        return crudo
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", crudo) if unicodedata.category(c) != "Mn")
+    toks = [_ZONA_ABREV.get(t, t) for t in re.sub(r"[^a-z0-9]+", " ", sin_tildes).split()]
+    limpio = " ".join(toks)
+    if limpio in aliases:
+        return limpio
+    sin_ruido = " ".join(t for t in toks if t not in _ZONA_RUIDO)
+    if sin_ruido in aliases:
+        return sin_ruido
+    for key in sorted(aliases, key=lambda k: -len(k)):
+        kt = key.split()
+        if any(toks[i:i + len(kt)] == kt for i in range(len(toks) - len(kt) + 1)):
+            return key
+    return crudo
+
+
 def _find_flete(localidad: str) -> dict:
     """Find flete price for a zone using exact match from config.json zone_aliases."""
-    zone_key = localidad.lower().strip()
     aliases = _load_zone_aliases()
+    zone_key = _zona_clave(localidad, aliases)
     zone_info = aliases.get(zone_key)
     if zone_info:
         result = catalog_lookup("delivery-zones", zone_info["sku"])
@@ -777,6 +884,12 @@ def _has_alzada_piece(pieces: list) -> bool:
     return False
 
 
+def _sku_mo(servicio: str, sinterizado: bool = False) -> str:
+    """Código de mano de obra de un servicio, de la config viva (`labor_skus`)."""
+    from app.core.company_config import sku_mano_de_obra
+    return sku_mano_de_obra(servicio, sinterizado)
+
+
 def _get_mo_price(sku: str) -> tuple:
     """Get MO price with IVA and base price from labor.json.
     Returns (price_with_iva, price_base).
@@ -800,12 +913,15 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
     zócalo/frente y D'Angelo cotiza sin recalcular. El detail entry conserva
     `override=True` para que el renderer del PDF marque la fila con *.
 
-    Rounding policy (BUG-045):
-    - Per piece: NO rounding (sum raw values)
-    - Total: round to 2 decimals
-    - Display per piece: 4 decimals (for traceability only)
+    Política de redondeo (decisión del dueño, 18/12/2026):
+    - Por pieza: NO se redondea para cobrar. El total es la suma EXACTA de largo × prof × cantidad.
+    - Total: se redondea UNA vez a `redondeo.m2_total_decimales` decimales (config, 2), mitad hacia
+      arriba (Decimal ROUND_HALF_UP sobre la suma exacta; no el redondeo al par de Python):
+      39,475 → 39,48 como el taller.
+    - El m² por pieza de `piece_details["m2"]` va redondeado SOLO para mostrar; el valor exacto está en
+      `m2_exacto`. Material, colocación, merma y sobrante usan el total, nunca la suma de lo mostrado.
     """
-    total = 0.0
+    total = Decimal(0)  # suma exacta (Decimal sobre la repr del float: 1.31 × 0.5 = 0.655 justo)
     raw_details = []
     for p in pieces:
         largo = p.get("largo", 0)
@@ -841,20 +957,23 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
             or _desc_head.startswith("frentín")
             or _desc_head.startswith("frentin")
         )
-        # m² por pieza con half-up a 2 decimales (lo que el operador ve en la
-        # columna m²). Sumamos al total el valor ya redondeado para que el
-        # total coincida con la suma visual — antes total_m2 usaba los raw
-        # floats (1.5749...), generando inconsistencias entre display (5.34)
-        # y precio calculado (5.33 × USD → cobraba menos de lo mostrado).
+        # m² por pieza: el detalle muestra half-up a 2 decimales (solo display); el TOTAL suma el valor
+        # exacto. Decisión del dueño 18/12/2026 (antes se sumaba lo redondeado por pieza y el total
+        # se corría 0,01 m² respecto de los presupuestos emitidos).
         _cuenta_m2 = (not is_frentin_piece) or _faldon_suma_material()
         m2_piece_2d = _round_half_up(raw_m2, 2) if _cuenta_m2 else 0
+        if used_override:
+            _exacto = Decimal(str(raw_m2))
+        else:
+            _exacto = Decimal(str(largo)) * Decimal(str(dim2))
         if _cuenta_m2:
-            total += m2_piece_2d * qty_in  # respect input quantity
+            total += _exacto * qty_in  # respect input quantity
         raw_details.append({
             "description": p.get("description", ""),
             "largo": largo,
             "dim2": dim2,
-            "m2": m2_piece_2d,
+            "m2": m2_piece_2d,         # solo para mostrar (half-up a 2 decimales)
+            "m2_exacto": float(_exacto) if _cuenta_m2 else 0,
             "quantity": qty_in,        # preserve explicit qty
             "override": used_override, # renderer uses this to add '*' mark
             "_is_frentin": is_frentin_piece,
@@ -875,7 +994,8 @@ def calculate_m2(pieces: list) -> tuple[float, list[dict]]:
         else:
             seen[key] = dict(d)
             details.append(seen[key])
-    return round(total, 2), details
+    _dec = int(cfg("redondeo.m2_total_decimales", 2))
+    return _round_half_up(total, _dec), details
 
 
 def list_pieces(pieces: list, is_edificio: bool = False) -> dict:
@@ -917,7 +1037,7 @@ def list_pieces(pieces: list, is_edificio: bool = False) -> dict:
             label = f"{pd['largo']:.2f}ML FALDON"
         else:
             label = f"{desc} — {pd['largo']:.2f} x {pd['dim2']:.2f}"
-            if pd["largo"] >= 3.0 and not is_edificio:
+            if pd["largo"] >= company_config.dos_tramos_desde_m() and not is_edificio:
                 label += " (SE REALIZA EN 2 TRAMOS)"
 
         m2_display = _round_half_up(pd["m2"] * qty, 2)
@@ -1011,8 +1131,15 @@ def build_deterministic_paso1(
     return "\n".join(lines)
 
 
-def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False) -> dict:
+def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = False,
+                    familia: str | None = None) -> dict:
     """Calculate merma for synthetic materials.
+
+    `familia` es el `material_type` del catálogo de origen (p. ej. "purastone"). Si viene, manda sobre
+    el nombre: hay ítems del catálogo cuyo nombre no contiene la familia ("PURASTINE CREMA PISA",
+    "PURA STONE BLANCO CANA") y por nombre se trataban como piedra natural. Las familias sintéticas y
+    las de media placa / placa entera salen de la config (materials.*). Sin `familia` se decide por
+    nombre, como antes.
 
     Edificios NEVER apply merma — the operator handles piece cutting
     per tipología manually. Only residential quotes have merma logic.
@@ -1028,13 +1155,17 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Negro Brasil — nunca merma"}
 
     # Natural stone: no merma
-    is_synthetic = any(s in mat_lower for s in SINTETICOS)
+    fam = (familia or "").lower().strip()
+    clave = fam or mat_lower
+    is_synthetic = (fam in sinteticos()) if fam else any(s in mat_lower for s in sinteticos())
     if not is_synthetic:
         return {"aplica": False, "desperdicio": 0, "sobrante_m2": 0, "motivo": "Piedra natural — sin merma"}
 
     # Get reference size
-    if mat_lower in MERMA_MEDIA_PLACA or any(s in mat_lower for s in MERMA_MEDIA_PLACA):
-        plate_m2 = PLATE_SIZES.get("silestone", 4.20)
+    _media = merma_media_placa()
+    _placas = plate_sizes()
+    if clave in _media or any(s in clave for s in _media):
+        plate_m2 = _placas.get("silestone", 4.20)
         m2_ref = plate_m2 / 2  # media placa
         ref_label = f"media placa ({m2_ref} m²)"
         # How many half plates needed
@@ -1043,8 +1174,8 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
     else:
         # Find plate size for this material type
         plate_m2 = 4.20  # default
-        for key, size in PLATE_SIZES.items():
-            if key in mat_lower:
+        for key, size in _placas.items():
+            if key in clave:
                 plate_m2 = size
                 break
         m2_ref = plate_m2  # placa entera
@@ -1063,7 +1194,7 @@ def calculate_merma(m2_needed: float, material_type: str, is_edificio: bool = Fa
             "motivo": f"Desperdicio {desperdicio} m² < {merma_threshold} → sin sobrante (ref: {ref_label})",
         }
     else:
-        sobrante = round(desperdicio / 2, 2)
+        sobrante = round(desperdicio * company_config.fraccion_sobrante(), 2)
         return {
             "aplica": True,
             "desperdicio": desperdicio,
@@ -1316,13 +1447,21 @@ def calculate_quote(input_data: dict) -> dict:
 
     material_name = input_data["material"]
     pieces = input_data["pieces"]
-    localidad = input_data.get("localidad") or "rosario"  # Default Rosario if empty
+    localidad = input_data.get("localidad") or _localidad_defecto()  # zona por defecto del taller (config)
     skip_flete = input_data.get("skip_flete", False)
     colocacion = input_data.get("colocacion", True)
     is_edificio = input_data.get("is_edificio", False)
     pileta = input_data.get("pileta")
     pileta_qty = input_data.get("pileta_qty", 1)
     pileta_sku = input_data.get("pileta_sku")
+    # Integrada: la arma el taller y cobra su propio renglón. `pileta_integradas` = las que van ADEMÁS de `pileta`.
+    if es_integrada(pileta):
+        pileta = f"integrada_{variante_integrada(pileta)}"
+    integradas_extra: dict[str, int] = {}
+    for _k, _n in (input_data.get("pileta_integradas") or {}).items():
+        if int(_n or 0) > 0:
+            _v = variante_integrada(_k)
+            integradas_extra[_v] = integradas_extra.get(_v, 0) + int(_n)
     # Varios modelos de pileta (ej. Dinale: 17 O340L + 2 E50/18): los pegados son el TOTAL de
     # piletas y cada modelo se cotiza con el precio del catálogo. Lo declarado por el modelo
     # (pileta_qty) no manda: manda la suma de los modelos.
@@ -1394,6 +1533,7 @@ def calculate_quote(input_data: dict) -> dict:
                 for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
                 if any(kw in (p.get("description") or "").lower() for kw in _kw_pileta)
             )
+            auto_pileta_count -= sum(integradas_extra.values())  # tienen su propio renglón
             if auto_pileta_count > 1:
                 pileta_qty = auto_pileta_count
                 logging.info(
@@ -1464,7 +1604,8 @@ def calculate_quote(input_data: dict) -> dict:
     # 1. Find material
     mat_result = _find_material(material_name)
     if not mat_result.get("found"):
-        return {"ok": False, "error": mat_result.get("error", f"Material '{material_name}' no encontrado")}
+        return {"ok": False, "error": mat_result.get("error", f"Material '{material_name}' no encontrado"),
+                "material_no_encontrado": True, "suggestions": mat_result.get("suggestions", [])}
 
     # Surface variant negation: operador pidió "NO Extra 2" / "sin Fiamatado"
     # pero el catálogo solo tiene esa variante → el sistema la devuelve igual
@@ -1478,7 +1619,7 @@ def calculate_quote(input_data: dict) -> dict:
         )
 
     mat_type = _detect_material_type(mat_result)
-    is_sint = any(s in mat_type for s in SINTERIZADOS)
+    is_sint = any(s in mat_type for s in sinterizados())
     currency = mat_result.get("currency", "USD")
 
     if currency == "USD":
@@ -1494,6 +1635,8 @@ def calculate_quote(input_data: dict) -> dict:
     # Ver rules/calculation-formulas.md:83-88 ("SI suma m²: ml_total × alto").
     regrueso = input_data.get("regrueso", False)
     regrueso_ml = input_data.get("regrueso_ml", 0)
+    # El 1 ml por defecto NO es un dato: se marca para que ni el recálculo ni la emisión lo tomen por declarado.
+    regrueso_ml_sin_respaldo = bool(input_data.get("regrueso_ml_sin_respaldo")) and regrueso_ml > 0
     if regrueso and regrueso_ml <= 0:
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):
             desc = (p.get("description") or "").lower()
@@ -1501,6 +1644,7 @@ def calculate_quote(input_data: dict) -> dict:
                 regrueso_ml += p.get("largo", 0)
         if regrueso_ml <= 0:
             regrueso_ml = 1
+            regrueso_ml_sin_respaldo = True
             warnings.append(
                 "⚠️ Regrueso sin metros lineales declarados: se cotizó 1 ml por defecto. "
                 "Confirmá los metros (regrueso_ml)."
@@ -1529,14 +1673,15 @@ def calculate_quote(input_data: dict) -> dict:
             # Caso #417 original: regrueso declarado SIN piezas en el
             # despiece → sumar el extra para que afecte material total,
             # merma y discount edificio.
-            regrueso_m2 = round(regrueso_ml * 0.05, 4)
+            regrueso_m2 = round(regrueso_ml * company_config.regrueso_alto_m(), 4)
             total_m2 = round(total_m2 + regrueso_m2, 4)
         # else: piezas regrueso ya en piece_details → total_m2 las
         # incluye. La validación de consistencia es responsabilidad
         # del validator (ruidoso, no acá).
 
     # 3. Merma
-    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio)
+    merma = calculate_merma(total_m2, mat_result.get("name", material_name), is_edificio=is_edificio,
+                            familia=mat_result.get("material_type"))
 
     # 4. Auto-apply architect discount if detected
     if input_data.get("_auto_architect_discount") and not discount_pct:
@@ -1558,15 +1703,32 @@ def calculate_quote(input_data: dict) -> dict:
         except (TypeError, ValueError):
             _otros_m2 = 0.0
         edificio_total_m2 = round(total_m2 + _otros_m2, 2)
-    if is_edificio and not discount_pct:
+    # Descuento de edificio (decisión del dueño 18/12/2026): se DIVIDE el unitario por 1,18 (como los
+    # presupuestos emitidos 019, 020 y 023), no se resta 18 % del total. Un `discount_pct` explícito igual al
+    # porcentaje de edificio, en una obra de edificio, es ese mismo descuento.
+    edificio_descuento = None
+    _bpct = cfg("discount.building_percentage", 18)
+    if is_edificio and discount_pct and float(discount_pct) == float(_bpct):
+        discount_pct = 0
+        edificio_total_m2 = edificio_total_m2 if edificio_total_m2 is not None else total_m2
+        _aplica_edificio = True
+    elif is_edificio and not discount_pct:
         _bmin = cfg("discount.building_min_m2_threshold", 15)
-        _bpct = cfg("discount.building_percentage", 18)
-        if edificio_total_m2 > _bmin:
-            discount_pct = _bpct
+        _aplica_edificio = edificio_total_m2 > _bmin
+        if _aplica_edificio:
             logging.info(
-                f"Applied auto edificio discount: {discount_pct}% "
+                f"Applied auto edificio discount: unitario ÷ {company_config.divisor_descuento_edificio()} "
                 f"(total de la obra {edificio_total_m2} m² > {_bmin})"
             )
+    else:
+        _aplica_edificio = False
+    if _aplica_edificio:
+        _unit_sin = price_unit
+        price_unit = company_config.precio_unitario_edificio(price_unit, currency)
+        edificio_descuento = {
+            "pct": _bpct, "divisor": company_config.divisor_descuento_edificio(),
+            "unitario_sin_descuento": _unit_sin, "unitario_con_descuento": price_unit,
+        }
 
     # 4c. Auto-apply cantidad discount (sub-PR 22.W · Regla 14 master).
     #
@@ -1576,7 +1738,7 @@ def calculate_quote(input_data: dict) -> dict:
     # > min_m2_threshold (default 6). USD → imported_percentage (5%),
     # ARS → national_percentage (8%). Mismo scope que arquitecto: solo
     # sobre material (NO mo, NO flete). Decisión Agos OPCIÓN A 12.06.
-    if not discount_pct:
+    if not discount_pct and not edificio_descuento:
         _qmin = cfg("discount.min_m2_threshold", 6)
         if total_m2 > _qmin:
             _qpct = (
@@ -1616,17 +1778,36 @@ def calculate_quote(input_data: dict) -> dict:
     if pileta and pileta_qty > 0:
         qty = max(1, pileta_qty)
         if pileta in ("empotrada_cliente", "empotrada_johnson"):
-            sku = "PILETADEKTON/NEOLITH" if is_sint else "PEGADOPILETA"
+            sku = _sku_mo("pegadopileta", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({"description": "Agujero y pegado pileta", "quantity": qty, "unit_price": price, "base_price": base, "total": round(price * qty)})
         elif pileta == "apoyo":
-            sku = "PILETAAPOYODEKTON/NEO" if is_sint else "AGUJEROAPOYO"
+            sku = _sku_mo("pileta_apoyo", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({"description": "Agujero pileta apoyo", "quantity": qty, "unit_price": price, "base_price": base, "total": round(price * qty)})
 
+    # Agujeros de pileta de apoyo EXTRA (una bacha de apoyo por baño, además de la pileta principal).
+    _apoyo_extra = int(input_data.get("pileta_apoyo_extra") or 0)
+    if _apoyo_extra > 0:
+        sku = _sku_mo("pileta_apoyo", is_sint)
+        price, base = _get_mo_price(sku)
+        mo_items.append({"description": "Agujero pileta apoyo", "quantity": _apoyo_extra, "unit_price": price, "base_price": base, "total": round(price * _apoyo_extra)})
+
+    # Piletas integradas: un renglón por variante, con su código (no es «agujero y pegado»).
+    integradas = dict(integradas_extra)
+    if es_integrada(pileta) and pileta_qty > 0:
+        _v = variante_integrada(pileta)
+        integradas[_v] = integradas.get(_v, 0) + pileta_qty
+    for _v, _n in integradas.items():
+        sku = _sku_mo(f"pileta_integrada_{_v}", is_sint)
+        price, base = _get_mo_price(sku)
+        if not price:
+            warnings.append(f"⚠️ La pileta integrada {VARIANTES_INTEGRADA[_v]} no tiene precio (código {sku}): revisá el catálogo de mano de obra.")
+        mo_items.append({"description": f"Armado pileta integrada {VARIANTES_INTEGRADA[_v]}", "quantity": _n, "unit_price": price, "base_price": base, "total": round(price * _n)})
+
     # Anafe (respects anafe_qty for edificio multi-tipología)
     if anafe:
-        sku = "ANAFEDEKTON/NEOLITH" if is_sint else "ANAFE"
+        sku = _sku_mo("anafe", is_sint)
         price, base = _get_mo_price(sku)
         mo_items.append({
             "description": "Agujero anafe",
@@ -1636,51 +1817,25 @@ def calculate_quote(input_data: dict) -> dict:
             "total": round(price * anafe_qty),
         })
 
-    # Colocación — split por ambiente cuando se detectan varios.
-    # Si las piezas tienen keywords "cocina", "lavadero", "baño", etc., emitimos
-    # una línea de colocación por ambiente. Cada uno respeta el mínimo de 1m².
-    # Si todas las piezas son del mismo ambiente (o no se detecta ninguno),
-    # se mantiene la línea única "Colocación" como antes.
+    # Colocación — UNA línea con el total de m² (como la cobra el taller, Javi 04/12), con el
+    # mínimo de 1 m². Antes se partía por ambiente y descartaba piezas sin ambiente (toilette).
     if colocacion:
-        sku = "COLOCACIONDEKTON/NEOLITH" if is_sint else "COLOCACION"
+        sku = _sku_mo("colocacion", is_sint)
         price, base = _get_mo_price(sku)
         min_qty = cfg("colocacion.min_quantity", 1.0)
-
-        # Agrupar m² por ambiente leyendo descriptions de las piezas finales
-        ambientes_m2: dict[str, float] = {}
-        for pd in piece_details:
-            if pd.get("_is_frentin") and not _faldon_suma_material():
-                continue
-            amb = _detect_ambiente(pd.get("description", ""))
-            if amb is None:
-                continue
-            qty_p = pd.get("quantity", 1) or 1
-            ambientes_m2[amb] = ambientes_m2.get(amb, 0) + (pd.get("m2", 0) * qty_p)
-
-        # Decidir: split solo si hay >= 2 ambientes detectados; si no, línea única.
-        if len(ambientes_m2) >= 2:
-            for amb, m2_amb in ambientes_m2.items():
-                qty = max(m2_amb, min_qty)
-                mo_items.append({
-                    "description": f"Colocación {amb.lower()}",
-                    "quantity": _round_half_up(qty, 2),
-                    "unit_price": price,
-                    "base_price": base,
-                    "total": round(price * qty),
-                })
-        else:
-            qty = max(total_m2, min_qty)
-            mo_items.append({
-                "description": "Colocación",
-                "quantity": _round_half_up(qty, 2),
-                "unit_price": price,
-                "base_price": base,
-                "total": round(price * qty),
-            })
+        qty = max(total_m2, min_qty)
+        mo_items.append({
+            "description": "Colocación",
+            "quantity": _round_half_up(qty, 2),
+            "unit_price": price,
+            "base_price": base,
+            "total": round(price * qty),
+        })
 
     # Frentín/faldón — MO is charged per METRO LINEAL, not per piece
     # frentin_ml = total metros lineales of faldón/frentín pieces
     frentin_ml = input_data.get("frentin_ml", 0)
+    frentin_ml_sin_respaldo = bool(input_data.get("frentin_ml_sin_respaldo")) and (frentin_ml or 0) > 0
     # Los metros del faldón salen de las piezas (largo × cantidad), no de lo que mande el
     # modelo: en Dux 7254 (Dinale) mandó 4,72 (los largos sin la cantidad) y eran 12,38.
     _faldon_ml_piezas = round(sum(
@@ -1695,6 +1850,7 @@ def calculate_quote(input_data: dict) -> dict:
                 f"({_faldon_ml_piezas} ml): se usaron los de las piezas."
             )
         frentin_ml = _faldon_ml_piezas
+        frentin_ml_sin_respaldo = False  # ahora salen de las piezas: hay respaldo
     if frentin and frentin_ml <= 0:
         # Auto-calculate from pieces that look like faldón/frentín
         for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces):
@@ -1703,13 +1859,14 @@ def calculate_quote(input_data: dict) -> dict:
                 frentin_ml += p.get("largo", 0) * (p.get("quantity") or 1)
         if frentin_ml <= 0:
             frentin_ml = 1  # Fallback: at least 1 ml
+            frentin_ml_sin_respaldo = True
             warnings.append(
                 "⚠️ Frentín sin metros lineales declarados: se cotizó 1 ml por defecto. "
                 "Confirmá los metros (frentin_ml)."
             )
     if frentin and frentin_ml > 0:
         # Pegado/armado faldón: ml × precio por ml
-        sku = "FALDONDEKTON/NEOLITH" if is_sint else "FALDON"
+        sku = _sku_mo("faldon", is_sint)
         price, base = _get_mo_price(sku)
         ml = round(frentin_ml, 2)
         mo_items.append({"description": "Armado frentín", "quantity": ml, "unit_price": price, "base_price": base, "total": round(price * ml)})
@@ -1720,11 +1877,15 @@ def calculate_quote(input_data: dict) -> dict:
                 "ℹ️ Sinterizado con frentín: según las reglas corresponde el refuerzo "
                 "MDF (SKU MDF, 1 por trabajo). No se incluyó: agregalo si aplica."
             )
-        if inglete or _corte45_siempre_con_faldon():
+        if input_data.get("buna"):
+            # Faldón recto con buña (terminación pedida en el plano): MOLBUÑA por ml del faldón.
+            price_b, base_b = _get_mo_price(_sku_mo("buna"))
+            mo_items.append({"description": "Buña", "quantity": ml, "unit_price": price_b, "base_price": base_b, "total": round(price_b * ml)})
+        if inglete or (_corte45_siempre_con_faldon() and not input_data.get("faldon_recto")):
             # Corte 45: ml × 2 × precio por ml (cut on both sides). Dux lo cobra siempre
             # junto con el faldón (7219-7254); `frentin.corte45_siempre=false` lo deja
             # solo cuando el pedido marca `inglete`.
-            sku_45 = "CORTE45DEKTON/NEOLITH" if is_sint else "CORTE45"
+            sku_45 = _sku_mo("corte45", is_sint)
             price_45, base_45 = _get_mo_price(sku_45)
             ml_45 = round(frentin_ml * 2, 2)
             mo_items.append({"description": "Corte 45", "quantity": ml_45, "unit_price": price_45, "base_price": base_45, "total": round(price_45 * ml_45)})
@@ -1738,7 +1899,7 @@ def calculate_quote(input_data: dict) -> dict:
     except (TypeError, ValueError):
         pulido_ml = 0
     if pulido and pulido_ml > 0:
-        price, base = _get_mo_price("PUL2" if is_sint else "PUL")
+        price, base = _get_mo_price(_sku_mo("pulido", is_sint))
         ml = round(pulido_ml, 2)
         mo_items.append({
             "description": "Pulido de cantos x ml",
@@ -1756,7 +1917,7 @@ def calculate_quote(input_data: dict) -> dict:
     # PR #401 — Regrueso MO. La resolución de `regrueso_ml` se hace arriba
     # (antes del cálculo de total_m2) porque también consume material.
     if regrueso and regrueso_ml > 0:
-        price, base = _get_mo_price("REGRUESO")
+        price, base = _get_mo_price(_sku_mo("regrueso"))
         ml = round(regrueso_ml, 2)
         # PR #403 — label canónico del repo. El ejemplo validado
         # `examples/quote-030-juan-carlos-negro-brasil.md:49` usa
@@ -1777,11 +1938,11 @@ def calculate_quote(input_data: dict) -> dict:
         logging.info(f"Flete skipped: skip_flete=True (cliente retira en fábrica)")
     else:
         flete_result = _find_flete(localidad)
-        # Fallback to Rosario if zone not found
-        if not flete_result.get("found") and localidad.lower().strip() != "rosario":
-            warnings.append(f"⚠️ Zona '{localidad}' no encontrada en zone_aliases. Usando flete Rosario como fallback. Agregar alias en config.json si es una zona válida.")
-            logging.warning(f"Flete: zona '{localidad}' no encontrada, usando fallback Rosario")
-            flete_result = _find_flete("rosario")
+        # Zona no encontrada → flete de la zona por defecto del taller (config), avisando
+        if not flete_result.get("found") and localidad.lower().strip() != _localidad_defecto():
+            warnings.append(f"⚠️ Zona '{localidad}' no encontrada en zone_aliases. Usando flete {_localidad_defecto().title()} como fallback. Agregar alias en config.json si es una zona válida.")
+            logging.warning(f"Flete: zona '{localidad}' no encontrada, usando fallback {_localidad_defecto()}")
+            flete_result = _find_flete(_localidad_defecto())
         if flete_result.get("found"):
             flete_price = flete_result.get("price_ars", 0)
             flete_base = flete_result.get("price_ars_base", 0)
@@ -1794,25 +1955,10 @@ def calculate_quote(input_data: dict) -> dict:
                 flete_qty = int(_operator_flete_qty)
                 logging.info(f"Flete override by operator: {flete_qty} fletes (no auto-calc)")
             elif is_edificio:
-                # Sum quantity per piece, not just len() — a DC-04 × 8 is 8 physical pieces, not 1.
-                # Also exclude zócalos (they travel with mesadas, not as separate pieces).
-                physical_pieces = [
-                    p for p in (pp if isinstance(pp, dict) else pp.model_dump() for pp in pieces)
-                    if not any(kw in (p.get("description") or "").lower()
-                               for kw in ["faldón", "faldon", "frentín", "frentin", "zócalo", "zocalo"])
-                ]
-                num_pieces = sum(int(p.get("quantity", 1) or 1) for p in physical_pieces)
-                _per_trip = cfg("building.flete_mesadas_per_trip", 6)
-                flete_qty = math.ceil(num_pieces / _per_trip)
-                flete_qty = max(1, flete_qty)
-                # Sanity cap: very high values are usually a bug (double counting).
-                # Log a warning but don't silently correct — operator must see it.
-                if flete_qty > 20:
-                    logging.warning(
-                        f"[flete-sanity] Unusually high flete_qty={flete_qty} for {num_pieces} pieces. "
-                        f"Verify the input doesn't double-count quantities."
-                    )
-                logging.info(f"Edificio flete: {num_pieces} piezas físicas ÷ {_per_trip} = {flete_qty} fletes")
+                # Edificio: SIEMPRE los viajes por defecto de la config (4), no ceil(piezas/6). Es el piso
+                # conservador que decidió el dueño (18/12/2026); el operador lo edita con `flete_qty`.
+                flete_qty = company_config.fletes_edificio_por_defecto()
+                logging.info(f"Edificio flete: {flete_qty} viajes por defecto (config building.fletes_por_defecto)")
             else:
                 flete_qty = 1
             # PR #415 — propagar el flag price_includes_vat del catálogo
@@ -1835,10 +1981,11 @@ def calculate_quote(input_data: dict) -> dict:
 
             # Pulido de cantos extra: if zone has pulido_extra=true AND colocación is on
             if colocacion and flete_result.get("pulido_extra", False):
-                pulido_extra_price = round(flete_price / 2)
-                pulido_extra_base = round(flete_base / 2)
+                _frac_pulido = company_config.fraccion_pulido_extra()
+                pulido_extra_price = round(flete_price * _frac_pulido)
+                pulido_extra_base = round(flete_base * _frac_pulido)
                 mo_items.append({"description": "Pulido de cantos", "quantity": 1, "unit_price": pulido_extra_price, "base_price": pulido_extra_base, "total": pulido_extra_price})
-                logging.info(f"Pulido cantos extra for {localidad}: ${pulido_extra_price} (flete/2)")
+                logging.info(f"Pulido cantos extra for {localidad}: ${pulido_extra_price} (flete × {_frac_pulido:g})")
         else:
             warnings.append(f"⚠️ FLETE NO INCLUIDO: zona '{localidad}' no encontrada ni con fallback Rosario. El presupuesto NO tiene flete.")
             logging.warning(f"Flete not found for '{localidad}' (even after fallback)")
@@ -1862,7 +2009,7 @@ def calculate_quote(input_data: dict) -> dict:
     tomas_qty = input_data.get("tomas_qty")
     if tomas_qty and int(tomas_qty) > 0:
         if has_alzada:
-            sku = "TOMASDEKTON/NEO" if is_sint else "TOMAS"
+            sku = _sku_mo("tomas", is_sint)
             price, base = _get_mo_price(sku)
             mo_items.append({
                 "description": "Agujero toma corriente",
@@ -1949,6 +2096,7 @@ def calculate_quote(input_data: dict) -> dict:
 
     # Edificio: MO ÷1.05 (except flete — flete NEVER discounted)
     if is_edificio:
+        divisor_mo = company_config.divisor_mano_de_obra_edificio()
         for item in mo_items:
             if "flete" not in item["description"].lower():
                 # Redondear unit_price primero, luego recomputar total =
@@ -1958,10 +2106,10 @@ def calculate_quote(input_data: dict) -> dict:
                 # 1-3 pesos entre el "unit × qty" que muestra el PDF y el
                 # total_ars que suma el grand total. Esta versión garantiza
                 # que unit × qty == total siempre.
-                item["unit_price"] = round(item["unit_price"] / 1.05)
+                item["unit_price"] = round(item["unit_price"] / divisor_mo)
                 item["total"] = round(item["unit_price"] * item["quantity"])
                 item["edificio_discount"] = True
-        logging.info(f"Edificio MO ÷1.05 applied (except flete)")
+        logging.info(f"Edificio MO ÷{divisor_mo:g} applied (except flete)")
 
     # Optional commercial MO discount + totals: misma fórmula que usa
     # patch_quote_mo (compute_mo_totals) para que ambos caminos den lo mismo.
@@ -1978,7 +2126,7 @@ def calculate_quote(input_data: dict) -> dict:
     raw_labels = []
     has_m2_override = False
     for pd in piece_details:
-        if pd["m2"] > 0:
+        if pd.get("m2_exacto", pd["m2"]) > 0:
             desc_lower = (pd["description"] or "").lower().lstrip()
             # Pure zócalo pieces have descriptions that START with "zócalo"
             # (e.g. "Zócalo 1.50 × 0.05"). Pieces like "Mesada recta c/zócalo
@@ -2015,7 +2163,7 @@ def calculate_quote(input_data: dict) -> dict:
                 label = f'{dim2_label} {_clean_desc}'
                 # "SE REALIZA EN 2 TRAMOS" only for residential — edificios
                 # already list many pieces by tipología, legend adds noise.
-                if pd["largo"] >= 3.0 and not is_edificio:
+                if pd["largo"] >= company_config.dos_tramos_desde_m() and not is_edificio:
                     label += " (SE REALIZA EN 2 TRAMOS)"
             # Mark rows whose m² came from operator-declared Planilla de
             # Cómputo. Renderer looks for the trailing '*' to apply footnote.
@@ -2085,6 +2233,7 @@ def calculate_quote(input_data: dict) -> dict:
         "discount_pct": discount_pct,
         "discount_amount": discount_amount,
         **({"edificio_total_m2": edificio_total_m2} if edificio_total_m2 is not None else {}),
+        **({"edificio_descuento": edificio_descuento} if edificio_descuento else {}),
         "mo_discount_pct": mo_discount_pct,
         "mo_discount_amount": mo_discount_amount,
         "merma": merma,
@@ -2108,12 +2257,19 @@ def calculate_quote(input_data: dict) -> dict:
         "pileta": pileta,
         "pileta_qty": pileta_qty,
         "anafe": anafe,
+        # Cuántos agujeros de anafe y de apoyo extra se cobraron: se guardan para que un recálculo
+        # (editar una pieza, cambiar el material) no los pierda.
+        "anafe_qty": anafe_qty if anafe else 0,
+        "pileta_apoyo_extra": _apoyo_extra,
+        **({"pileta_integradas": integradas_extra} if integradas_extra else {}),
         "frentin": frentin,
         "frentin_ml": frentin_ml,
+        **({"frentin_ml_sin_respaldo": True} if frentin and frentin_ml_sin_respaldo else {}),
         # PR #401 — regrueso. Persistir en el output para patch mode
         # (re-cálculo con el mismo regrueso sin perderlo).
         "regrueso": regrueso,
         "regrueso_ml": regrueso_ml,
+        **({"regrueso_ml_sin_respaldo": True} if regrueso and regrueso_ml_sin_respaldo else {}),
         "inglete": inglete,
         "pulido": pulido,
         "skip_flete": skip_flete,
@@ -2129,7 +2285,7 @@ def calculate_quote(input_data: dict) -> dict:
             "flete_qty": next((m["quantity"] for m in mo_items if "flete" in m["description"].lower()), 0),
             "flete_calculo": f"{next((m['quantity'] for m in mo_items if 'flete' in m['description'].lower()), 0)} fletes",
             "mo_dividido_1_05": True,
-            "descuento_18": discount_pct == 18,
+            "descuento_18": bool(edificio_descuento),
             "total_m2": total_m2,
             "pileta_qty": pileta_qty if pileta else 0,
             "frentin_ml": frentin_ml if frentin else 0,
@@ -2392,7 +2548,7 @@ def build_deterministic_paso2(calc: dict) -> str:
 
     lines.append("**MANO DE OBRA**")
     if is_edificio:
-        lines.append("| Item | Cant | Base s/IVA | ÷1.05 | Total c/IVA |")
+        lines.append(f"| Item | Cant | Base s/IVA | ÷{company_config.divisor_mano_de_obra_edificio():g} | Total c/IVA |")
         lines.append("|---|---|---|---|---|")
         for mo in mo_items:
             base = mo.get("base_price", 0)

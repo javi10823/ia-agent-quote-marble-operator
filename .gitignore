@@ -17,3 +17,9 @@ __pycache__/
 .claude/worktrees/
 AUDIT.md
 .DS_Store
+
+# Banco de regresión de planos: planos de clientes, nunca al repo
+bench-planos/resultados/
+
+# Reportes del runner con el modelo real (valores estructurados, pero son locales)
+api/tests/real/reportes/

@@ -16,12 +16,26 @@
  */
 "use client";
 
+import { RichText } from "@/components/chat/RichText";
+import {
+  PENDING_ACK,
+  PENDING_PREFILL,
+  clearPending,
+  confirmTurn2,
+  loadPending,
+  pendingGreeting,
+  savePending,
+  type PendingInput,
+} from "@/lib/pendingInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   getCalculationForQuote,
+  getQuoteMetadata,
+  patchQuoteFields,
   piecesTotalM2,
   sendDespieceFeedback,
+  reopenContext,
   streamChat,
   IS_REAL_API,
   type Piece,
@@ -29,12 +43,15 @@ import {
 import { useDespiece } from "@/lib/hooks/useDespiece";
 import { useChatScoped } from "@/lib/hooks/useChatScoped";
 import { DESPIECE_LOADING_TIMELINE } from "@/lib/mocks/canonicalQuote";
+import { copyText, despieceToText } from "@/lib/despieceText";
 import { DespieceTable } from "./DespieceTable";
 import { DespieceTimeline } from "./DespieceTimeline";
 import { DespieceEmptyState } from "./DespieceEmptyState";
 import { DespieceChatPanel } from "./DespieceChatPanel";
 import { DespieceEmptyChat } from "./DespieceEmptyChat";
 import { RecoveryBlock } from "./RecoveryBlock";
+import { DespieceSummaryPanel } from "./DespieceSummaryPanel";
+import { VigiaAlertas } from "./VigiaAlertas";
 import { SessionInfoBanner } from "./SessionInfoBanner";
 import { CorrectionReason } from "./CorrectionReason";
 import type { CorrectionAction } from "@/lib/despieceReasons";
@@ -58,6 +75,18 @@ function NewPieceDefaults(): Omit<Piece, "id" | "origin" | "confidence" | "extra
   };
 }
 
+/** Salta a la fila de una pieza y la resalta 2 segundos. */
+function goToPiece(pieceId: string) {
+  const row = document.querySelector<HTMLElement>(`[data-testid="piece-row-${pieceId}"]`);
+  if (!row) return;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  const prev = row.style.outline;
+  row.style.outline = "2px solid var(--warn)";
+  window.setTimeout(() => {
+    row.style.outline = prev;
+  }, 2000);
+}
+
 export function DespieceView({ quoteId }: Props) {
   const router = useRouter();
   const {
@@ -75,6 +104,11 @@ export function DespieceView({ quoteId }: Props) {
     rejected,
     chatFlagged,
     warnings,
+    alertas,
+    refreshAlertas,
+    summary,
+    summaryCheck,
+    answerQuestions,
   } = useDespiece(quoteId);
 
   const [focusedPieceId, setFocusedPieceId] = useState<string | null>(null);
@@ -124,7 +158,20 @@ export function DespieceView({ quoteId }: Props) {
   // Si el cálculo sigue pendiente (Valentina pidió un dato) nos quedamos acá
   // con el chat abierto.
   const [confirming, setConfirming] = useState(false);
+  const [reopeningContext, setReopeningContext] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Dato que Valentina pidió y falta para calcular: sobrevive a ir al Paso 2 y volver.
+  const [pending, setPending] = useState<PendingInput | null>(null);
+  const [replyMode, setReplyMode] = useState(false);
+  useEffect(() => {
+    setPending(loadPending(quoteId));
+  }, [quoteId]);
+  const [copied, setCopied] = useState<"ok" | "error" | null>(null);
+  // Cliente y obra son obligatorios para calcular (regla de negocio): si faltan, se piden
+  // acá mismo. Antes Valentina respondía «¿Cliente y proyecto?» detrás del panel de
+  // ayuda y el despiece quedaba trabado sin dónde contestar (bug 03/12/2026).
+  const [faltan, setFaltan] = useState<{ cliente: string; obra: string } | null>(null);
+  const [guardandoFaltan, setGuardandoFaltan] = useState(false);
   // Evita setState / router.push si el usuario se fue de la vista mientras
   // esperábamos el stream o el cálculo.
   const mountedRef = useRef(true);
@@ -137,7 +184,7 @@ export function DespieceView({ quoteId }: Props) {
   }, []);
   // Un turno del chat: drena el stream y devuelve lo que dijo Valentina.
   async function runChatTurn(message: string): Promise<string> {
-    const reader = streamChat(quoteId, message, "despiece").getReader();
+    const reader = streamChat(quoteId, message, "despiece", { flow: true }).getReader();
     let failed = false;
     let text = "";
     while (true) {
@@ -152,10 +199,29 @@ export function DespieceView({ quoteId }: Props) {
     return text;
   }
 
+  async function handleCopy() {
+    const ok = await copyText(despieceToText(pieces, warnings));
+    setCopied(ok ? "ok" : "error");
+    setTimeout(() => setCopied(null), 2500);
+  }
+
   async function handleConfirm() {
     setConfirming(true);
     setConfirmError(null);
     try {
+      try {
+        const meta = await getQuoteMetadata(quoteId);
+        const sinCliente = meta.clientName !== undefined && !meta.clientName;
+        const sinObra = meta.project !== undefined && !meta.project;
+        if (sinCliente || sinObra) {
+          if (!mountedRef.current) return;
+          setFaltan({ cliente: meta.clientName ?? "", obra: meta.project ?? "" });
+          setConfirming(false);
+          return;
+        }
+      } catch {
+        // Si no se puede leer el presupuesto, se sigue como antes.
+      }
       // Turno 1: confirma las medidas. El agente responde con el resumen del
       // Paso 1 y pide confirmar las piezas (no calcula todavía).
       let valentinaText = await runChatTurn("[DUAL_READ_CONFIRMED]{}");
@@ -167,7 +233,7 @@ export function DespieceView({ quoteId }: Props) {
         // Turno 2: es la confirmación que el operador escribiría después del
         // resumen del Paso 1; con eso el agente corre calculate_quote.
         valentinaText =
-          (await runChatTurn("Confirmo las piezas y medidas. Seguí con el Paso 2.")) ||
+          (await runChatTurn(confirmTurn2(loadPending(quoteId)?.answers ?? []))) ||
           valentinaText;
         calc = await getCalculationForQuote(quoteId);
         if (!mountedRef.current) return;
@@ -178,12 +244,20 @@ export function DespieceView({ quoteId }: Props) {
           router.push(`/quotes/${quoteId}/calculo`);
           return;
         }
-        setConfirmError(question.slice(-400));
-        setFocusedPieceId(null);
-        chat.open();
+        // La pregunta queda a la vista en la barra, con un botón para contestarla en el chat.
+        const shown = question.length > 600 ? `${question.slice(0, 600).trimEnd()}…` : question;
+        const next: PendingInput = {
+          question: shown,
+          answers: [],
+          createdAt: new Date().toISOString(),
+        };
+        savePending(quoteId, next);
+        setPending(next);
         setConfirming(false);
         return;
       }
+      clearPending(quoteId);
+      setPending(null);
       router.push(`/quotes/${quoteId}/calculo`);
       // El encabezado (m², material) viene del server layout: sin refresh
       // mostraría los valores previos al cálculo.
@@ -195,9 +269,46 @@ export function DespieceView({ quoteId }: Props) {
     }
   }
 
+  async function guardarFaltanYConfirmar() {
+    if (!faltan) return;
+    setGuardandoFaltan(true);
+    try {
+      await patchQuoteFields(quoteId, {
+        client_name: faltan.cliente.trim(),
+        project: faltan.obra.trim(),
+      });
+      if (!mountedRef.current) return;
+      setFaltan(null);
+      router.refresh();
+      await handleConfirm();
+    } catch {
+      if (mountedRef.current) setConfirmError("No se pudieron guardar cliente y obra. Reintentá.");
+    } finally {
+      if (mountedRef.current) setGuardandoFaltan(false);
+    }
+  }
+
   function openStepChat() {
     setFocusedPieceId(null);
     chat.open();
+  }
+  // «Responder en el chat»: abre el panel con el mensaje de Valentina ya escrito y la respuesta
+  // precargada. Lo que escribe el operador se anota (sin modelo) y viaja con «Confirmar y seguir».
+  function openReplyChat() {
+    if (!pending) return;
+    setFocusedPieceId(null);
+    setReplyMode(true);
+    chat.openWith(pendingGreeting(pending.question));
+  }
+  function sendFromPanel(text: string) {
+    if (replyMode && pending) {
+      const next = { ...pending, answers: [...pending.answers, text] };
+      savePending(quoteId, next);
+      setPending(next);
+      chat.addLocalExchange(text, PENDING_ACK);
+      return;
+    }
+    chat.send(text);
   }
   function openPieceChat(pieceId: string) {
     setFocusedPieceId(pieceId);
@@ -205,6 +316,7 @@ export function DespieceView({ quoteId }: Props) {
   }
   function closeChat() {
     chat.close();
+    setReplyMode(false);
     setFocusedPieceId(null);
   }
 
@@ -297,6 +409,11 @@ export function DespieceView({ quoteId }: Props) {
             <h2>Despiece de piezas</h2>
           </div>
         </div>
+        {warnings.map((w) => (
+          <div key={w} className="despiece-warning" data-testid="despiece-warning">
+            {w}
+          </div>
+        ))}
         <DespieceEmptyState
           onProcessWithAI={() => router.push(`/quotes/${quoteId}/contexto`)}
           onCompleteManual={() => setManualMode(true)}
@@ -373,8 +490,9 @@ export function DespieceView({ quoteId }: Props) {
             pieceCount={pieces.length}
             editedCount={editedCount}
             focusedPiece={focusedPiece}
-            onSend={chat.send}
+            onSend={sendFromPanel}
             onClose={closeChat}
+            composerPrefill={replyMode ? PENDING_PREFILL : ""}
           />
         )}
       </div>
@@ -384,8 +502,23 @@ export function DespieceView({ quoteId }: Props) {
   /* ── A / B / C / manual ────────────────────────────────────────────── */
   const showTimeline = timeline.length > 0 && status !== "failed";
   const symbolsCount = pieces.reduce((n, p) => n + (p.detected_symbols?.length ?? 0), 0);
+  const faltantesContexto = summary?.contexto_incompleto ?? [];
+  const contextoIncompleto = faltantesContexto.length > 0;
   const canConfirm =
-    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming;
+    pieces.length > 0 && state !== "regenerating" && state !== "saving" && !confirming && !contextoIncompleto &&
+    summaryCheck !== "loading" && summaryCheck !== "failed";
+
+  async function completarContexto() {
+    setReopeningContext(true);
+    setConfirmError(null);
+    try {
+      // Presupuesto todavía sin confirmar el Paso 2: alcanza con ir al formulario.
+      await reopenContext(quoteId).catch(() => undefined);
+      router.push(`/quotes/${quoteId}/contexto`);
+    } finally {
+      setReopeningContext(false);
+    }
+  }
 
   return (
     <div
@@ -577,6 +710,56 @@ export function DespieceView({ quoteId }: Props) {
           />
         )}
 
+        {summaryCheck === "loading" && (
+          <div className="despiece-warning" role="status">
+            Revisando si faltan datos del Paso 2…
+          </div>
+        )}
+        {summaryCheck === "failed" && (
+          <div className="despiece-warning" role="alert" data-testid="resumen-fallido">
+            No pude revisar si faltan datos del Paso 2, así que todavía no se puede confirmar.{" "}
+            <button
+              type="button"
+              className="btn ghost"
+              data-testid="resumen-reintentar"
+              onClick={() => void refreshAlertas()}
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        {contextoIncompleto && (
+          <section
+            role="alert"
+            className="missing-required"
+            data-testid="despiece-contexto-incompleto"
+            style={{ display: "grid", gap: 8 }}
+          >
+            <div className="mr-title">⚠ Faltan datos del Paso 2</div>
+            <div className="mr-text">
+              Para calcular necesito: {faltantesContexto.map((f) => f.etiqueta).join(", ")}. Hasta completarlos no se
+              puede confirmar el despiece.
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn primary"
+                style={{ minHeight: 44 }}
+                data-testid="completar-contexto"
+                disabled={reopeningContext}
+                onClick={() => void completarContexto()}
+              >
+                {reopeningContext ? "Abriendo…" : "Completar contexto"}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {summary && <DespieceSummaryPanel summary={summary} onGoToPiece={goToPiece} onAnswer={answerQuestions} busy={confirming || state === "saving"} />}
+
+        <VigiaAlertas alertas={alertas} onGoToPiece={goToPiece} quoteId={quoteId} onRefresh={refreshAlertas} />
+
         {warnings.map((w) => (
           <div key={w} className="despiece-warning" data-testid="despiece-warning">
             {w}
@@ -610,9 +793,15 @@ export function DespieceView({ quoteId }: Props) {
               return result;
             }}
             onOpenPieceChat={openPieceChat}
-            onAddPiece={() => {
+            onAddPiece={(ambiente) => {
               if (confirming) return;
-              void addPiece(NewPieceDefaults()).then((created) => {
+              const nueva = NewPieceDefaults();
+              // La fila nueva queda en la sección donde se tocó «agregar».
+              if (ambiente) {
+                nueva.ambiente = ambiente;
+                nueva.ambiente_etiqueta = pieces.find((p) => p.ambiente === ambiente)?.ambiente_etiqueta;
+              }
+              void addPiece(nueva).then((created) => {
                 if (created) setPendingReason({ action: "add", piece: created });
               });
             }}
@@ -626,6 +815,68 @@ export function DespieceView({ quoteId }: Props) {
             <span className="hint-end">
               si querés que lo intente de nuevo, usá ↻ Re-generar arriba
             </span>
+          </div>
+        )}
+
+        {faltan && (
+          <div className="missing-required" role="alert" data-testid="confirm-missing">
+            <div className="mr-title">
+              ⚠ Faltan datos obligatorios para calcular:{" "}
+              {[!faltan.cliente && "cliente", !faltan.obra && "obra"].filter(Boolean).join(" y ")}
+            </div>
+            <input
+              className="input"
+              aria-label="Cliente"
+              placeholder="Cliente"
+              data-testid="confirm-missing-cliente"
+              value={faltan.cliente}
+              onChange={(e) => setFaltan({ ...faltan, cliente: e.target.value })}
+            />
+            <input
+              className="input"
+              aria-label="Obra"
+              placeholder="Obra / proyecto (ej. Cocina)"
+              data-testid="confirm-missing-obra"
+              value={faltan.obra}
+              onChange={(e) => setFaltan({ ...faltan, obra: e.target.value })}
+            />
+            <button
+              type="button"
+              className="btn primary"
+              data-testid="confirm-missing-save"
+              disabled={!faltan.cliente.trim() || !faltan.obra.trim() || guardandoFaltan}
+              onClick={guardarFaltanYConfirmar}
+            >
+              {guardandoFaltan ? "Guardando…" : "Guardar y confirmar →"}
+            </button>
+          </div>
+        )}
+
+        {(confirmError || pending) && (
+          <div className="missing-required" role="alert" data-testid="confirm-error">
+            <div className="mr-title">
+              {pending ? "⚠ Valentina necesita un dato antes de calcular" : "⚠ Valentina necesita algo antes de seguir"}
+            </div>
+            <div className="mr-text">
+              <RichText text={pending ? pending.question : (confirmError ?? "")} />
+            </div>
+            {pending && (
+              <>
+                <div className="mr-text" style={{ fontSize: 13 }}>
+                  Respondeme esto por el chat y después apretá «Confirmar y seguir →».
+                  {pending.answers.length > 0 && ` (Respuesta anotada: ${pending.answers.length})`}
+                </div>
+                <button
+                  type="button"
+                  className="btn primary"
+                  data-testid="pending-reply-btn"
+                  style={{ minHeight: 44 }}
+                  onClick={openReplyChat}
+                >
+                  💬 Responder en el chat
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -646,21 +897,26 @@ export function DespieceView({ quoteId }: Props) {
           <button
             type="button"
             className="btn ghost"
+            data-testid="despiece-copy"
+            disabled={pieces.length === 0}
+            onClick={handleCopy}
+          >
+            {copied === "ok" ? "✓ Copiado" : copied === "error" ? "No se pudo copiar" : "📋 Copiar despiece"}
+          </button>
+          <button
+            type="button"
+            className={`btn ghost${pending ? " chat-blink" : ""}`}
             data-testid="despiece-open-chat"
-            onClick={openStepChat}
+            data-pending={pending ? "true" : "false"}
+            onClick={pending ? openReplyChat : openStepChat}
           >
             💬 Ayuda con esta sección
+            {pending && (
+              <span className="chat-badge" data-testid="pending-badge" aria-label="1 dato pendiente">
+                1
+              </span>
+            )}
           </button>
-          {confirmError && (
-            <div
-              className="summary t-human"
-              role="alert"
-              data-testid="confirm-error"
-              style={{ whiteSpace: "pre-wrap" }}
-            >
-              {confirmError}
-            </div>
-          )}
           <button
             type="button"
             className="btn primary"
@@ -681,9 +937,10 @@ export function DespieceView({ quoteId }: Props) {
           pieceCount={pieces.length}
           editedCount={editedCount}
           focusedPiece={focusedPiece}
-          onSend={chat.send}
+          onSend={sendFromPanel}
           onClose={closeChat}
           flaggedPreset={chatFlagged}
+          composerPrefill={replyMode ? PENDING_PREFILL : ""}
         />
       )}
     </div>

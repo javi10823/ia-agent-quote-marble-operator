@@ -21,6 +21,8 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Optional
 
+from app.core import company_config
+
 # ── Constants ──────────────────────────────────────────────────────────────────
 
 CATALOG_DIR = Path(__file__).parent.parent.parent.parent / "catalog"
@@ -480,11 +482,8 @@ def compute_visual_geometry(
         total_backsplash += backsplash_m2_total
         total_pieces += pieces_total
 
-    if total_pieces > 0:
-        flete_qty = math.ceil(total_pieces / 6)
-    else:
-        logging.warning("[geometry] total_physical_pieces=0 — using fallback flete=1")
-        flete_qty = 1
+    # Edificio: viajes por defecto de la config (4), no ceil(piezas/6) — decisión del dueño 18/12/2026.
+    flete_qty = company_config.fletes_edificio_por_defecto()
 
     return GeometrySummary(
         tipologias=results,
@@ -1034,7 +1033,7 @@ def render_visual_building_step1(
     lines.append(f"- Colocación: NO (edificio)")
     lines.append(f"- PEGADOPILETA: ×{services.pegadopileta_qty}")
     lines.append(f"- ANAFE: ×{services.anafe_qty}")
-    lines.append(f"- Flete + toma medidas: {services.flete_qty} viaje(s) (ceil({geometry.total_physical_pieces} piezas / 6))")
+    lines.append(f"- Flete + toma medidas: {services.flete_qty} viaje(s) (por defecto de la config, editable)")
 
     # Pending questions
     if pending:
@@ -1373,7 +1372,7 @@ def render_final_paso1(
     lines.append(f"- Colocación: NO (edificio)")
     lines.append(f"- PEGADOPILETA: ×{services.pegadopileta_qty}")
     lines.append(f"- ANAFE: ×{services.anafe_qty}")
-    flete_qty = math.ceil(total_pieces / 6) if total_pieces > 0 else 1
+    flete_qty = company_config.fletes_edificio_por_defecto()
     lines.append(f"- Flete + toma medidas: {flete_qty} viaje(s)")
 
     if pending_questions:

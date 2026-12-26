@@ -10,7 +10,13 @@ import { useRouter } from "next/navigation";
 import { deleteQuotes, markQuoteRead, type DashboardQuote } from "@/lib/api";
 import { entryPath } from "@/lib/quoteProgress";
 
-export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQuote[]; onChanged: () => void }) {
+export function WebRequestsInbox({
+  requests,
+  onChanged,
+}: {
+  requests: DashboardQuote[];
+  onChanged: () => void;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -29,7 +35,12 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
   };
 
   const discard = async (q: DashboardQuote) => {
-    if (!window.confirm(`¿Descartar el pedido de ${q.client}? Se borra del sistema (los archivos de Drive quedan).`)) return;
+    if (
+      !window.confirm(
+        `¿Descartar el pedido de ${q.client}? Se borra del sistema (los archivos de Drive quedan).`,
+      )
+    )
+      return;
     setBusy(q.id);
     const r = await deleteQuotes([q.id]);
     setBusy(null);
@@ -38,10 +49,7 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
   };
 
   return (
-    <section
-      data-testid="web-requests-inbox"
-      className="review-sec"
-    >
+    <section data-testid="web-requests-inbox" className="review-sec">
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div className="eyebrow">Pedidos del chatbot · {requests.length}</div>
         {note && (
@@ -56,7 +64,13 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
             key={q.id}
             data-testid="web-request"
             className="review-item"
-            style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 12,
+              alignItems: "flex-start",
+              flexWrap: "wrap",
+            }}
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14 }}>
@@ -68,10 +82,21 @@ export function WebRequestsInbox({ requests, onChanged }: { requests: DashboardQ
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-              <button type="button" className="btn sm" onClick={() => open(q)} disabled={busy !== null} data-testid="web-request-open">
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => open(q)}
+                disabled={busy !== null}
+                data-testid="web-request-open"
+              >
                 {busy === q.id ? "Abriendo…" : "Abrir pedido"}
               </button>
-              <button type="button" className="btn ghost sm" onClick={() => discard(q)} disabled={busy !== null}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => discard(q)}
+                disabled={busy !== null}
+              >
                 Descartar
               </button>
             </div>

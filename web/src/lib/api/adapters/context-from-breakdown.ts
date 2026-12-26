@@ -27,7 +27,7 @@
  *
  * Pure function · vitest-testable · sin side effects.
  */
-import type { ContextField, ContextOrigin, ContextResponse } from "../types";
+import type { AmbienteContexto, ContextField, ContextOrigin, ContextResponse } from "../types";
 
 // ─── Tipos del breakdown que consumimos ───────────────────────────────
 
@@ -36,6 +36,8 @@ interface BreakdownEntry {
   value: string;
   source: string;
   note?: string;
+  /** Materiales del catálogo más parecidos, cuando no se pudo decidir cuál es. */
+  candidatos?: string[];
 }
 
 interface ContextAnalysis {
@@ -48,6 +50,8 @@ interface ContextAnalysis {
   // NO en top-level del breakdown. Tipado explícito acá para que las
   // fixtures de tests no requieran castings.
   _brief_analysis_raw?: BriefAnalysisRaw;
+  /** Ambientes del pedido (solo cuando hay 2 o más): el backend decide qué se pregunta en cada uno. */
+  ambientes?: Array<{ clave: string; etiqueta: string; servicios: string[]; piezas?: string[] }>;
 }
 
 interface BriefAnalysisRaw {
@@ -245,6 +249,12 @@ export function breakdownToContext(
 
   // ── Material
   const material = resolveString(verified, pending, "Material", raw.material);
+  const materialEntry = findEntry(verified, "Material") ?? findEntry(pending, "Material");
+  if (materialEntry?.candidatos?.length) {
+    // No se pudo decidir cuál es el material: se le pide que elija entre los más parecidos.
+    material.opciones = materialEntry.candidatos;
+    material.origin = "FALTA";
+  }
 
   // ── Tipología · derivada de work_types[] del raw (eg "cocina, baño")
   let tipologia: ContextField<string | null>;
@@ -300,7 +310,8 @@ export function breakdownToContext(
   } else if (raw.pileta_type) {
     pileta = field<string | null>(raw.pileta_type, "BRIEF");
   } else if (raw.pileta_mentioned === true) {
-    pileta = field<string | null>("mencionada", "BRIEF");
+    // «con pileta» sin decir de qué tipo: no se adivina, se pregunta.
+    pileta = field<string | null>(null, "FALTA");
   } else {
     pileta = field<string | null>(null, "FALTA");
   }
@@ -315,6 +326,16 @@ export function breakdownToContext(
   } else {
     zocalo = field<string | null>(null, "FALTA");
   }
+
+  // Lo que el operador ya confirmó en este presupuesto (o se copió de su hermano) manda sobre el análisis
+  // del brief: sin esto, al volver a abrirlo la pantalla mostraba «—» aunque la pileta y el zócalo
+  // estuvieran guardados y el cálculo los usara.
+  const guardado = (k: "pileta" | "zocalo"): string | null => {
+    const v = (breakdown as Record<string, unknown> | null)?.[k];
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  };
+  if (guardado("pileta")) pileta = field<string | null>(guardado("pileta"), "EDITADO");
+  if (guardado("zocalo")) zocalo = field<string | null>(guardado("zocalo"), "EDITADO");
 
   // ── Frentín / Regrueso · UI combina ambos en 1 row (label "Frentín
   // / Regrueso" mapeado al field `regrueso` de ContextData).
@@ -350,15 +371,42 @@ export function breakdownToContext(
   // valor". El fix requiere migrar a `boolean | null` + refactor
   // de la UI row anafe — scope separado coordinado con maqueta.
   let anafe: ContextField<boolean>;
-  if (raw.anafe_mentioned === true) {
+  if (raw.anafe_count === 0) {
+    // «sin anafe» dicho en el brief: decisión explícita, no se vuelve a preguntar ni se cobra.
+    anafe = { value: false, origin: "BRIEF" };
+  } else if (raw.anafe_mentioned === true) {
     anafe = { value: true, origin: "BRIEF" };
   } else if (raw.anafe_mentioned === false) {
-    anafe = { value: false, origin: "DEFAULT" };
+    // Cocina sin una palabra sobre el anafe: se pregunta (es obligatorio). En otros ambientes, «No» por defecto.
+    // El sector de ESTE presupuesto manda: un baño que salió de un brief con cocina no pregunta anafe.
+    const sectores = (breakdown as { dual_read_result?: { sectores?: Array<{ tipo?: string }> } } | null | undefined)
+      ?.dual_read_result?.sectores;
+    const esCocina = sectores?.length
+      ? sectores.some((x) => String(x.tipo ?? "").toLowerCase() === "cocina")
+      : (raw.work_types ?? []).some((w) => String(w).toLowerCase().includes("cocina"));
+    anafe = esCocina ? { value: false, origin: "FALTA" } : { value: false, origin: "DEFAULT" };
   } else {
     anafe = { value: false, origin: "FALTA" };
   }
 
+  // ── Ambientes: con 2 o más, pileta/zócalo (y anafe) se contestan por ambiente.
+  const ambs = (verified?.ambientes ?? pending?.ambientes ?? []).filter((a) => a && a.clave);
+  const respondido = (breakdown as { servicios_por_ambiente?: Record<string, AmbienteContexto["respuestas"]> } | null)
+    ?.servicios_por_ambiente;
+  const ambientes: AmbienteContexto[] | undefined = ambs.length
+    ? ambs.map((a) => ({
+        clave: a.clave,
+        etiqueta: a.etiqueta,
+        servicios: a.servicios.filter((x): x is "pileta" | "zocalo" | "anafe" =>
+          x === "pileta" || x === "zocalo" || x === "anafe",
+        ),
+        piezas: a.piezas ?? [],
+        respuestas: respondido?.[a.clave] ?? {},
+      }))
+    : undefined;
+
   return {
+    ...(ambientes ? { ambientes } : {}),
     cliente,
     project,
     contacto,

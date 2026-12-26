@@ -1,0 +1,240 @@
+{
+ "id": "quote-033",
+ "fuente": {
+  "archivo": "api/examples/quote-033-yanet-moggia-isla-negro-leather.md",
+  "lineas": "L6-L82"
+ },
+ "fecha": "25/03/2026",
+ "perfiles": [
+  "natural",
+  "pileta_vendida"
+ ],
+ "entrada": {
+  "client_name": "Yanet Moggia",
+  "project": "Isla Galería",
+  "material": "Negro Boreal Leather",
+  "pieces": [
+   {
+    "description": "Tapa",
+    "largo": 1.7,
+    "prof": 0.64
+   },
+   {
+    "description": "Pata lat izq",
+    "largo": 0.64,
+    "alto": 0.95
+   },
+   {
+    "description": "Pata lat der",
+    "largo": 0.64,
+    "alto": 0.95
+   },
+   {
+    "description": "Pata frontal",
+    "largo": 1.7,
+    "alto": 0.95
+   }
+  ],
+  "localidad": "Rosario",
+  "colocacion": true,
+  "pileta": "empotrada_johnson",
+  "anafe": false,
+  "plazo": "40 días hábiles",
+  "pileta_sku": "E44/15",
+  "skip_flete": true,
+  "pulido": true,
+  "pulido_ml": 4.68,
+  "inglete": true,
+  "date": "25.03.2026"
+ },
+ "complementos_entrada": [
+  {
+   "campo": "date",
+   "valor": "25.03.2026",
+   "cita": "L9: - **Fecha:** 25/03/2026"
+  },
+  {
+   "campo": "pileta_sku",
+   "valor": "E44/15",
+   "cita": "L94: 6. **Pileta E44/15** → cotizar con precio de sinks.json + PEGADOPILETA por separado"
+  },
+  {
+   "campo": "skip_flete",
+   "valor": true,
+   "cita": "L78: > Sin flete — caso especial acordado con el cliente."
+  },
+  {
+   "campo": "pulido_ml",
+   "valor": 4.68,
+   "cita": "L65: (1.70 + 0.64) × 2 = **4.68 ml** — explícito en plano \"bordes pulidos\""
+  },
+  {
+   "campo": "inglete",
+   "valor": true,
+   "cita": "L89: 1. **\"INGLETE\" en plano** = unión a 45° = CORTE45 en MO"
+  }
+ ],
+ "precios_congelados": {
+  "material": {
+   "catalogo": "materials-granito-nacional",
+   "item": {
+    "sku": "BOREALEATHER",
+    "name": "GRANITO NEGRO BOREAL LEATHER",
+    "material_type": "granito",
+    "category": "piedra_natural",
+    "thickness_mm": 20,
+    "unit": "m2",
+    "price_includes_vat": false,
+    "price_ars": 236735.59
+   }
+  },
+  "mano_de_obra": [
+   {
+    "sku": "PEGADOPILETA",
+    "name": "PEGADOPILETA",
+    "task": "PEGADOPILETA",
+    "price_ars": 65147,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "PUL",
+    "name": "PUL",
+    "task": "PUL",
+    "price_ars": 6515,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "CORTE45",
+    "name": "CORTE45",
+    "task": "CORTE45",
+    "price_ars": 7423,
+    "price_includes_vat": true
+   },
+   {
+    "sku": "COLOCACION",
+    "name": "COLOCACION",
+    "task": "COLOCACION",
+    "price_ars": 60135,
+    "price_includes_vat": true
+   }
+  ],
+  "flete": [],
+  "piletas": [
+   {
+    "sku": "E44/15",
+    "name": "PILETA JOHNSON E44 (15 PROF)",
+    "category": "sink",
+    "price_ars": 91047,
+    "price_includes_vat": true,
+    "sold_by_dangelo": true,
+    "sink_type": "empotrada"
+   }
+  ],
+  "arquitecto": null
+ },
+ "conceptos": [
+  {
+   "tipo": "pileta",
+   "clave": "e44",
+   "sku": "E44/15",
+   "descripcion": "Pileta Johnson E44/15 Acero Inox. x u",
+   "cantidad": 1,
+   "unitario": 91047,
+   "total": 91047
+  },
+  {
+   "tipo": "mo",
+   "clave": "pegado pileta",
+   "sku": "PEGADOPILETA",
+   "descripcion": "Agujero y pegado de pileta x u",
+   "cantidad": 1,
+   "unitario": 65147,
+   "total": 65147
+  },
+  {
+   "tipo": "mo",
+   "clave": "pulido",
+   "sku": "PUL",
+   "descripcion": "Pulido cantos x ml",
+   "cantidad": 4.68,
+   "unitario": 6515,
+   "total": 30490
+  },
+  {
+   "tipo": "mo",
+   "clave": "corte 45",
+   "sku": "CORTE45",
+   "descripcion": "Corte a 45 x ml",
+   "cantidad": 9.76,
+   "unitario": 7423,
+   "total": 72448
+  },
+  {
+   "tipo": "mo",
+   "clave": "colocación",
+   "sku": "COLOCACION",
+   "descripcion": "Colocación x m²",
+   "cantidad": 3.92,
+   "unitario": 60135,
+   "total": 235729
+  }
+ ],
+ "material": {
+  "moneda": "ARS",
+  "m2": 3.92,
+  "unitario": 286450,
+  "total": 1122884,
+  "sobrante": null,
+  "descuento": null
+ },
+ "total_ars": 1617745,
+ "total_usd": 0,
+ "excepciones": [
+  {
+   "concepto": "corte 45",
+   "campo": "cantidad",
+   "aprobado": 9.76,
+   "calculado": 0,
+   "delta": -9.76,
+   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml)",
+   "derivacion": "el taller: 9,76 ml × 7.423 = 72.448,5 → 72.448; el calculador no emite el concepto (0)",
+   "derivacion_expr": "0"
+  },
+  {
+   "concepto": "corte 45",
+   "campo": "unitario",
+   "aprobado": 7423,
+   "calculado": 0,
+   "delta": -7423,
+   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml)",
+   "derivacion": "el taller: 9,76 ml × 7.423 = 72.448,5 → 72.448; el calculador no emite el concepto (0)",
+   "derivacion_expr": "0"
+  },
+  {
+   "concepto": "corte 45",
+   "campo": "total",
+   "aprobado": 72448,
+   "calculado": 0,
+   "delta": -72448,
+   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml)",
+   "derivacion": "el taller: 9,76 ml × 7.423 = 72.448,5 → 72.448; el calculador no emite el concepto (0)",
+   "derivacion_expr": "0"
+  },
+  {
+   "concepto": "total_ars",
+   "campo": "total",
+   "aprobado": 1617745,
+   "calculado": 1545297,
+   "delta": -72448,
+   "causa": "corte 45 del inglete NO expresable: el calculador no genera CORTE45 por inglete entre piezas sueltas (el taller cobró 9,76 ml = 5 juntas × 2 ml)",
+   "derivacion": "1.122.884 + 91.047 + 65.147 + 30.490 + 235.729 = 1.545.297 (falta solo el corte 45)",
+   "derivacion_expr": "redondeo(3.92*286450)+91047+65147+redondeo(4.68*6515)+redondeo(3.92*60135)"
+  }
+ ],
+ "notas": [
+  "El .md ofrece 2 opciones de material (Boreal Leather ARS / Brasil Leather USD): se aprueba la opción 1 (la del caso); son presupuestos distintos."
+ ],
+ "aprobado_por": "Javi (dueño)",
+ "aprobado_el": "2026-12-18",
+ "alcance_aprobacion": "aprobó el conjunto propuesto; los importes son los del presupuesto emitido (.md), sin revisión caso por caso"
+}

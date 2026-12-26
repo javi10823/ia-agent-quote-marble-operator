@@ -33,6 +33,28 @@
         "description": "Isla",
         "largo": 2.3,
         "prof": 1.2
+      },
+      {
+        "description": "Pata lateral exterior",
+        "largo": 0.95,
+        "prof": 1.2,
+        "quantity": 2
+      },
+      {
+        "description": "Pata lateral interior",
+        "largo": 0.95,
+        "prof": 0.35,
+        "quantity": 2
+      },
+      {
+        "description": "Frentín isla",
+        "largo": 6.22,
+        "alto": 0.05
+      },
+      {
+        "description": "Frentín laterales pata",
+        "largo": 3.8,
+        "alto": 0.08
       }
     ],
     "localidad": "Funes",
@@ -42,13 +64,15 @@
     "plazo": "30 días"
   },
   "expected": {
-    "material_m2_approx": 3.79,
+    "material_m2_approx": 7.475,
     "material_currency": "USD",
     "mo_items_must_have": [
       "pegado pileta",
       "anafe",
       "flete",
-      "colocación"
+      "colocación",
+      "frentín",
+      "corte 45"
     ],
     "mo_items_must_not_have": [],
     "total_usd_gt": 1200,

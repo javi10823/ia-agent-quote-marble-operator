@@ -1,0 +1,109 @@
+{
+ "_comentario": "Casos del banco de 34 ejemplos SIN importe aprobado verificable. Cada uno lleva el dato que falta. Los 9 verificables están en quote-NNN.json.",
+ "faltantes": [
+  {
+   "id": "quote-005",
+   "dato_pendiente": "precio y SKU aprobados del material (Ivory), que no está en el catálogo"
+  },
+  {
+   "id": "quote-006",
+   "dato_pendiente": "precio y SKU aprobados del material (Limestone), que no está en el catálogo"
+  },
+  {
+   "id": "quote-003",
+   "dato_pendiente": "decisión de merma y m² del Gris Mara"
+  },
+  {
+   "id": "quote-018",
+   "dato_pendiente": "dato de stock (retazos usados) del presupuesto"
+  },
+  {
+   "id": "quote-022",
+   "dato_pendiente": "dato de stock (retazos usados) del presupuesto"
+  },
+  {
+   "id": "quote-026",
+   "dato_pendiente": "dato de stock (retazos usados) del presupuesto"
+  },
+  {
+   "id": "quote-029",
+   "dato_pendiente": "dato de stock (retazos usados) del presupuesto"
+  },
+  {
+   "id": "quote-031",
+   "dato_pendiente": "dato de stock (retazos usados) del presupuesto"
+  }
+ ],
+ "excluidos": [
+  {
+   "id": "quote-017",
+   "motivo": "es una simulación, no un presupuesto emitido"
+  }
+ ],
+ "inconsistentes": [
+  {
+   "id": "quote-001",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-002",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-004",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-007",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-008",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-009",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-010",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-011",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-012",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-013",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-014",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-019",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-020",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-024",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-025",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  },
+  {
+   "id": "quote-027",
+   "dato_pendiente": "el .md trae cifras que no cierran entre sí: el dueño debe elegir cuál es la aprobada"
+  }
+ ]
+}

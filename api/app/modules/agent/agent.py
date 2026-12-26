@@ -15,11 +15,14 @@ from app.core.config import settings
 from app.models.quote import Quote, QuoteStatus
 from app.modules.observability import log_event as _audit
 from app.modules.agent.discount_authority import wants_discount_removed
+from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
+from app.modules.quote_engine.operator_negations import aplicar_negaciones, pileta_negada, simular_negaciones
 from app.modules.agent.tools.catalog_tool import catalog_lookup, catalog_batch_lookup, check_stock, check_architect, get_ai_config
 from app.modules.agent.tools.plan_tool import read_plan, save_plan_to_temp
 from app.modules.agent.tools.document_tool import generate_documents
 from app.modules.agent.tools.drive_tool import upload_to_drive
 from app.modules.quote_engine.calculator import calculate_quote, list_pieces
+from app.modules.quote_engine.pileta_tipo import es_integrada, habla_de_integrada, integrada_vigente
 from app.modules.quote_engine.project_inference import is_placeholder_project
 from app.modules.agent.tools.validation_tool import validate_despiece
 
@@ -27,7 +30,11 @@ BASE_DIR = Path(__file__).parent.parent.parent.parent
 
 # Materials that MUST have merma
 from app.core.company_config import get as _cfg
-_SYNTHETIC_MATERIALS = _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
+from app.core.company_config import sku_mano_de_obra as _sku_mano_de_obra
+from app.core.company_config import forma_pago_por_defecto as _forma_pago_defecto, plazo_por_defecto as _plazo_defecto
+def _synthetic_materials():
+    """Materiales sintéticos vigentes (config viva; antes era una constante al importar)."""
+    return _cfg("materials.sinteticos", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"])
 
 
 # update_quote: qué campos puede tocar el LLM. Los montos y el material NUNCA:
@@ -53,6 +60,21 @@ def _operator_text(conversation_history, current_user_message: str) -> str:
                     parts.append(b.get("text", ""))
     parts.append(current_user_message or "")
     return " ".join(parts)
+
+
+def _textos_op_lista(conversation_history, current_user_message: str) -> list[str]:
+    """Mensajes del operador en orden (el actual al final), uno por elemento."""
+    out: list[str] = []
+    for m in conversation_history or []:
+        if m.get("role") != "user":
+            continue
+        c = m.get("content", "")
+        if isinstance(c, str):
+            out.append(c)
+        elif isinstance(c, list):
+            out.extend(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    out.append(current_user_message or "")
+    return out
 
 
 def _check_update_quote_fields(updates: dict) -> dict | None:
@@ -151,7 +173,7 @@ def _validate_quote_data(qdata: dict) -> tuple[list[str], list[str]]:
         warnings.append("Negro Brasil NUNCA lleva merma — verificar")
 
     # Synthetic materials SHOULD have merma
-    if any(s in mat for s in _SYNTHETIC_MATERIALS) and not merma.get("aplica"):
+    if any(s in mat for s in _synthetic_materials()) and not merma.get("aplica"):
         warnings.append(f"Material sintético ({qdata.get('material_name')}) debería llevar merma")
 
     # MO items with $0 price
@@ -291,6 +313,10 @@ def _validate_plan_pieces(pieces: list[dict]) -> list[str]:
     return errors
 
 
+REPARTO_YA_TRABAJADO = ("Este pedido ya tiene presupuestos confirmados o emitidos, uno por material: no lo vuelvo a "
+                        "leer para no pisarlos. Para un plano nuevo, empezá un presupuesto nuevo.")
+
+
 async def _run_dual_read(
     db,
     quote_id: str,
@@ -304,6 +330,9 @@ async def _run_dual_read(
     user_message: str = "",
     plan_filename: str = "",
     plan_hash: str | None = None,
+    plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
+    plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
+    plan_pagina: dict | None = None,  # texto por recuadro (`plano_ambientes.leer_pagina`); None en fotos y escaneos
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -332,6 +361,9 @@ async def _run_dual_read(
     import hashlib as _hashlib
     import time as _t_audit_dr
     chunks: list[dict] = []
+    # Lo que falla durante la lectura: se muestra en el despiece.
+    _avisos: list[str] = []
+    _de_respaldo = False
 
     # Sprint 4 audit-text-only-instrumentation · Bug 2 fix (path: plan flow).
     # Antes: `_run_dual_read` corría vision + brief analyzer + context analyzer
@@ -480,7 +512,7 @@ async def _run_dual_read(
                 "discount_pct", "total_ars", "total_usd", "mo_items", "sectors",
                 "sinks", "piece_details", "mo_discount_amount", "mo_discount_pct",
                 "total_mo_ars", "sobrante_m2", "sobrante_total", "paso1_pieces",
-                "paso1_total_m2",
+                "paso1_total_m2", "lectura_fallida",
             ):
                 _bd_cleaned.pop(_stale, None)
             await db.execute(
@@ -501,34 +533,67 @@ async def _run_dual_read(
         # las cotas y los m² impresos; el lector asigna roles y el código chequea.
         _sin_texto = not extracted_cota_values
         _plan_areas: list[float] = []
+        _plan_notas: list[str] = []
         _sp_debug: dict = {}
         if _sin_texto and not extracted_cotas:
+            # Fotos y escaneos pueden venir girados: se endereza antes de leer (si no, los
+            # números se leen dados vuelta, ej. «62» como «29»). El resto del flujo usa la
+            # imagen ya derecha.
+            from app.modules.quote_engine.plan_orientation import exif_upright, upright
+            draw_bytes = exif_upright(draw_bytes)
+            _err_giro: list[str] = []
+            draw_bytes, _giro = await upright(draw_bytes, errores=_err_giro)
+            if _err_giro:
+                _avisos.append(
+                    f"No se pudo chequear si el plano está derecho ({lectura_fallas.motivo_llano(_err_giro[0])}). "
+                    "Si las medidas salen raras, subí la foto derecha."
+                )
+            if _giro:
+                chunks.append({"type": "action", "content": f"🔄 Plano girado {_giro}° para leerlo derecho"})
             from app.modules.quote_engine.vision_cotas import transcribe_cotas
-            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes)
+            _err_cotas: list[str] = []
+            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas, errores=_err_cotas)
+            if _err_cotas:  # sin números pero sin error (croquis, render) no es una falla
+                _de_respaldo = True
+                _avisos.append(
+                    "No se pudieron leer las medidas escritas en el plano "
+                    f"({lectura_fallas.motivo_llano(_err_cotas[0])}): verificá cada pieza contra el plano."
+                )
             if _vis_cotas:
                 extracted_cotas = _vis_cotas
                 extracted_cota_values = [c.value for c in _vis_cotas]
                 logging.info(
                     f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
                 )
-        # Plano sin texto con cotas transcriptas: se arman las piezas con esas cotas
-        # (o sumas de ellas) y se valida contra los m² impresos. Si no sirve, sigue
-        # el lector de siempre.
-        if _sin_texto and extracted_cota_values:
+        # Plano con cotas (transcriptas de una foto o de la capa de texto de un PDF sin
+        # planilla): se arman las piezas con esas cotas (o sumas de ellas) y se valida
+        # contra los m² impresos. Si no sirve, sigue el lector de siempre. En PDFs con
+        # texto rinde más que el de recortes (banco: Mastrodicasa, COT_01, mesada-1).
+        _pdf_con_texto = not _sin_texto and crop_label == "plano" and planilla_m2 is None
+        if extracted_cota_values and (_sin_texto or _pdf_con_texto):
             from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
             _sp = await propose_pieces(
                 draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
+                notas=_plan_notas if _sin_texto else (plan_notas or []),
             )
             if acceptable(_sp, _plan_areas):
                 _dual_result = _sp
                 logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
             else:
+                if _sp_debug.get("error"):
+                    _de_respaldo = True
+                    _avisos.append(
+                        f"Falló el primer lector del plano ({lectura_fallas.motivo_llano(_sp_debug['error'])}): "
+                        "las piezas las leyó el de respaldo."
+                    )
                 _sp_debug["descartado"] = True
                 logging.info(f"[scanned-pieces] descartado: {str(_sp_debug)[:400]}")
         # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
         # Feature flag apagado por default; cuando se enciende, cae al pipeline
         # legacy si la fase global falla (sin resultado o timeout).
+        _multi_vacio = None  # lectura por regiones sin ninguna medida: queda si nada más funciona
         if _multi_crop_enabled and _dual_result is None:
+            _falla_multi = None
             try:
                 from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
                 _multi_result = await read_plan_multi_crop(
@@ -539,16 +604,24 @@ async def _run_dual_read(
                     quote_id=quote_id,
                     db=db,
                 )
-                if not _multi_result.get("error"):
+                if _multi_result.get("todas_las_regiones_fallaron"):
+                    _multi_vacio = _multi_result
+                    _falla_multi = "no pudo medir ninguna mesada"
+                elif not _multi_result.get("error"):
                     _dual_result = _multi_result
                     logging.info(f"[multi-crop] used multi_crop pipeline, source={_multi_result.get('source')}")
                 else:
+                    _falla_multi = lectura_fallas.motivo_llano(_multi_result.get("error"))
                     logging.warning(
                         f"[multi-crop] failed ({_multi_result.get('error')}) — "
                         "fallback to legacy dual_read pipeline"
                     )
             except Exception as _e_mc:
                 logging.warning(f"[multi-crop] exception ({_e_mc}) — fallback to legacy")
+                _falla_multi = lectura_fallas.motivo_llano(_e_mc)
+            if _falla_multi:
+                _de_respaldo = True
+                _avisos.append(f"Falló el lector por regiones ({_falla_multi}): se probó con el de respaldo.")
 
         # Legacy dual_read path (Sonnet + Opus fallback), usado cuando
         # multi-crop está off o devolvió error.
@@ -563,17 +636,68 @@ async def _run_dual_read(
             )
         if _dual_result.get("error"):
             logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
-            return (False, chunks)
+            if _multi_vacio is None:
+                _motivo = lectura_fallas.motivo_llano(
+                    _dual_result.get("opus_error") or _dual_result.get("sonnet_error") or _dual_result["error"]
+                )
+                _avisos.append(
+                    f"No se pudo leer el plano ({_motivo}). Cargá las piezas a mano o volvé a subirlo."
+                )
+                await _anotar_lectura_fallida(db, quote_id, _avisos)
+                chunks.append({"type": "action", "content": f"⚠️ {_avisos[-1]}"})
+                return (False, chunks)
+            _dual_result = _multi_vacio
+        if _de_respaldo:
+            lectura_fallas.marcar_dudoso(_dual_result)
+        for _aviso in _avisos:
+            lectura_fallas.avisar(_dual_result, _aviso)
+        for _aviso in _dual_result.get(lectura_fallas.CLAVE_AVISOS) or []:
+            chunks.append({"type": "action", "content": f"⚠️ {_aviso}"})
+        try:
+            from app.modules.quote_engine import plano_ambientes
+            if plano_ambientes.activo():
+                from app.modules.quote_engine.notas_servicios import decodificar_cid
+                # un PDF con texto trae sus notas en `plan_notas`; una foto, en `_plan_notas`
+                _sueltos = [decodificar_cid(str(n)) for n in [*(plan_notas or []), *_plan_notas]]
+                plano_ambientes.separar_sectores(_dual_result, plan_pagina, _sueltos, [user_message or ""])
+        except Exception:  # noqa: BLE001 — sin separar queda como antes
+            logging.exception(f"[plano-ambientes] {quote_id}")
+        # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
+        try:
+            _sects = _dual_result.get("sectores") or []
+            _tramos = sum(len(sc.get("tramos") or []) for sc in _sects)
+            if _tramos:
+                chunks.append({
+                    "type": "action",
+                    "content": f"🧩 Leí {_tramos} tramo{'s' if _tramos != 1 else ''} en {len(_sects)} sector{'es' if len(_sects) != 1 else ''}",
+                })
+        except Exception:  # noqa: BLE001 — el aviso nunca debe romper la lectura
+            pass
 
         # Anchor validator — rechaza medidas que el VLM emitió sin respaldo
         # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
         # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
         # UNANCHORED y el operador las corrige con dbl-click en la card.
+        if not _sin_texto and plan_notas:
+            from app.modules.quote_engine.notas_servicios import decodificar_cid
+            _dual_result["notas_texto_plano"] = [decodificar_cid(str(n)) for n in plan_notas]
+        try:
+            from app.modules.quote_engine.precarga_rotulo import leer_rotulo
+            _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
+            if plan_pagina:  # celda por celda: «Cliente: … Obra: …» en un mismo renglón salen separados
+                _celdas = leer_rotulo(plan_pagina.get("renglones"))
+                _rotulo.update({k: v for k, v in _celdas.items() if k in ("client_name", "project")})
+            if _rotulo:
+                _dual_result["rotulo_plano"] = _rotulo
+        except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
+            logging.exception(f"[precarga-rotulo] {quote_id}")
         if _sin_texto:
             # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
             _dual_result["sin_texto_en_plano"] = True
             if _plan_areas:
                 _dual_result["plan_areas_m2"] = _plan_areas
+            if _plan_notas:
+                _dual_result["notas_del_plano"] = _plan_notas
             if extracted_cota_values:
                 _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
             if _sp_debug.get("descartado"):
@@ -615,13 +739,14 @@ async def _run_dual_read(
             # Cargamos snapshot del quote para que los detectores de campos
             # obligatorios (material, localidad) puedan ver datos ya salvos.
             _quote_snapshot = None
+            from app.modules.agent.material_siblings import localidad_para_completar
             try:
                 _pq_q = await db.execute(select(Quote).where(Quote.id == quote_id))
                 _pq_quote = _pq_q.scalar_one_or_none()
                 if _pq_quote:
                     _quote_snapshot = {
                         "material": _pq_quote.material,
-                        "localidad": _pq_quote.localidad,
+                        "localidad": _pq_quote.localidad or localidad_para_completar(user_message, _pq_quote.client_name),
                         "client_name": _pq_quote.client_name,
                         "project": _pq_quote.project,
                     }
@@ -636,6 +761,21 @@ async def _run_dual_read(
                 )
         except Exception as _e_pq:
             logging.warning(f"[dual-read] pending_questions detection failed (non-fatal): {_e_pq}")
+
+        # Las patas de la isla escritas en el plano o en el pedido se cargan solas.
+        try:
+            from app.modules.quote_engine.despiece_summary import cargar_patas_escritas
+            _q_patas = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+            _dichos_patas = [
+                m["content"] if isinstance(m.get("content"), str) else
+                " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
+                for m in (_q_patas.messages if _q_patas else None) or [] if m.get("role") == "user"
+            ]
+            cargar_patas_escritas(
+                _dual_result, [t for t in [*_dichos_patas, user_message] if t and not t.startswith("[")]
+            )
+        except Exception:  # noqa: BLE001 — sin carga se pregunta, como antes
+            logging.exception(f"[patas-escritas] {quote_id}")
 
         # Save crop for Opus retry
         try:
@@ -665,6 +805,16 @@ async def _run_dual_read(
         except Exception as _e_ctx_q:
             logging.warning(f"[context-analysis] quote lookup failed: {_e_ctx_q}")
 
+        if _ck_quote:
+            try:
+                from app.modules.agent.material_siblings import reparto_tocado
+                if _no_releer := await reparto_tocado(db, _ck_quote):
+                    chunks.append({"type": "text", "content": _no_releer})
+                    chunks.append({"type": "done", "content": ""})
+                    return (True, chunks)
+            except Exception:  # noqa: BLE001
+                logging.exception(f"[reparto-plano] {quote_id}")
+
         if not _context_already_confirmed:
             # Construir y emitir context_analysis
             try:
@@ -675,14 +825,15 @@ async def _run_dual_read(
                     # de ai_engine.* vía get_ai_config → la key no existe ahí →
                     # caía SIEMPRE al fallback hardcodeado (bug financiero · cerrado #501).
                     "default_zocalo_height": _cfg("measurements.default_zocalo_height", 0.05),
-                    "default_payment": "Contado",
-                    "default_delivery_days": "30 días",
+                    "default_payment": _forma_pago_defecto(),
+                    "default_delivery_days": _plazo_defecto(),
                 }
                 _ctx_quote = {
                     "client_name": _ck_quote.client_name if _ck_quote else None,
                     "project": _ck_quote.project if _ck_quote else None,
                     "material": _ck_quote.material if _ck_quote else None,
-                    "localidad": _ck_quote.localidad if _ck_quote else None,
+                    # La de defecto no tapa la que diga este pedido.
+                    "localidad": (_ck_quote.localidad if _ck_quote and _ck_bd.get("localidad_source") != "defecto" else None),
                     "is_building": _ck_quote.is_building if _ck_quote else False,
                 } if _ck_quote else None
                 _context = await build_context_analysis(
@@ -692,11 +843,21 @@ async def _run_dual_read(
                 # confirmar contexto) pero NO lo emitimos aún al frontend.
                 try:
                     _bd2 = dict(_ck_bd)
+                    _bd2.pop(lectura_fallas.CLAVE_FALLIDA, None)
                     _bd2["dual_read_result"] = _dual_result
                     _bd2["dual_read_plan_hash"] = _plan_hash
+                    guardar_lectura_ia(_bd2, _dual_result, _plan_hash, "plano")
                     _bd2["dual_read_planilla_m2"] = planilla_m2
                     _bd2["dual_read_crop_label"] = crop_label
                     _bd2["context_analysis_pending"] = _context
+                    # Un pedido con plano también va a la pantalla por ambiente (antes caía en la vista vieja).
+                    # Respeta la llave `vista_por_ambientes` de la config: apagada, el plano sigue con la pantalla de siempre.
+                    from app.modules.quote_engine.context_requirements import vista_por_ambientes_activa as _vista_amb
+                    if not _bd2.get("ambiente") and _vista_amb():
+                        from app.modules.agent.material_siblings import ambiente_de_plano
+                        _amb_plano = ambiente_de_plano(_dual_result)
+                        if _amb_plano:
+                            _bd2["ambiente"] = _amb_plano
                     # PR #374 — Persistir análisis crudo del brief para que
                     # el handler DUAL_READ_CONFIRMED arme commercial_attrs
                     # con precedencia brief > dual_read (sin re-correr
@@ -724,6 +885,59 @@ async def _run_dual_read(
                     _col_updates = _extract_column_updates_from_analysis(
                         _brief_raw or {}, _ck_quote,
                     )
+                    # Sin localidad en el brief ni en el presupuesto: la de defecto de Configuración, marcada.
+                    if _col_updates.get("localidad") and _bd2.get("localidad_source") == "defecto":
+                        _bd2["localidad"] = _col_updates["localidad"]
+                        _bd2.pop("localidad_source")
+                    elif _ck_quote and not _col_updates.get("localidad") and not (_ck_quote.localidad or "").strip():
+                        from app.modules.agent.material_siblings import localidad_para_completar
+                        _loc_def = localidad_para_completar(user_message, _col_updates.get("client_name") or _ck_quote.client_name)
+                        if _loc_def:
+                            _col_updates["localidad"] = _loc_def
+                            _bd2["localidad"] = _loc_def
+                            _bd2["localidad_source"] = "defecto"
+                    # Lo que ya está escrito en el plano o en el pedido se carga solo.
+                    _antes = [
+                        m["content"] if isinstance(m.get("content"), str) else
+                        " ".join(b.get("text", "") for b in m.get("content") or [] if isinstance(b, dict))
+                        for m in (_ck_quote.messages if _ck_quote else None) or [] if m.get("role") == "user"
+                    ]
+                    _dichos = [t for t in [*_antes, user_message] if t and not t.startswith("[")]
+                    try:
+                        from app.modules.quote_engine.precarga_rotulo import aplicar_rotulo
+                        if _ck_quote:
+                            _rot = dict(_dual_result.get("rotulo_plano") or {})
+                            if any(_extract_quote_info(t).get("material") for t in _dichos):
+                                _rot.pop("material", None)  # «cotizar en negro brasil»: manda lo que escribió el operador
+                            aplicar_rotulo(_bd2, _col_updates, _ck_quote, _rot, _dichos,
+                                           _brief_raw if isinstance(_brief_raw, dict) else None)
+                    except Exception:  # noqa: BLE001
+                        logging.exception(f"[precarga-rotulo] {quote_id}")
+                    # El plazo del chip (o «Plazo:») también vale cuando el pedido entra con plano.
+                    _pz_nuevo = _extract_quote_info(user_message or "").get("plazo")
+                    _pz = _pz_nuevo or (None if _bd2.get("plazo") else next(
+                        (p for t in reversed(_dichos) if (p := _extract_quote_info(t).get("plazo"))), None))
+                    if _pz:
+                        from app.modules.agent.material_siblings import poner_plazo_del_operador
+                        poner_plazo_del_operador(_bd2, _pz)
+                    from app.modules.quote_engine import plano_ambientes as _pa
+                    if _bd2.get("ambiente") and _pa.activo() and _ck_quote:
+                        try:  # lo que el operador contestó sobre una lectura anterior no se pierde al releer
+                            from app.modules.agent.material_siblings import respuestas_del_reparto
+                            _previas = await respuestas_del_reparto(db, _ck_quote)
+                            if _previas:
+                                _spa = {k: dict(v) for k, v in (_bd2.get("servicios_por_ambiente") or {}).items()}
+                                for _k, _v in _previas.items():
+                                    _spa.setdefault(_k, {}).update(_v)
+                                _bd2["servicios_por_ambiente"] = _spa
+                        except Exception:  # noqa: BLE001
+                            logging.exception(f"[reparto-plano] {quote_id}")
+                    if _bd2.get("ambiente"):
+                        try:
+                            from app.modules.quote_engine.precarga_plano import precargar
+                            precargar(_bd2, _col_updates, _dichos)
+                        except Exception:  # noqa: BLE001 — sin precarga se pregunta, como antes
+                            logging.exception(f"[precarga-plano] {quote_id}")
                     # Project sugerido (cliente + material, o tipo de trabajo)
                     # si ni el brief ni el quote lo traen. Marcado "inferred".
                     from app.modules.quote_engine.project_inference import (
@@ -747,6 +961,29 @@ async def _run_dual_read(
                         _col_updates["project"] = _pj_res[0]
                         if _pj_res[1] == "inferred":
                             _bd2["project_source"] = "inferred"
+                    # Materiales distintos por ambiente en el plano: un presupuesto por material.
+                    if _ck_quote and _pa.activo() and _bd2.get("ambiente"):
+                        try:
+                            from app.modules.agent.material_siblings import crear_hermanos_de_plano
+                            from app.modules.quote_engine.pending_questions import detect_pending_questions as _dpq
+
+                            def _preguntas(card, material, _q=_ck_quote, _c=_col_updates):
+                                return _dpq(user_message or "", card, quote={
+                                    "material": material, "localidad": _c.get("localidad") or _q.localidad,
+                                    "client_name": _c.get("client_name") or _q.client_name,
+                                    "project": _c.get("project") or _q.project,
+                                })
+
+                            _bd2, _col_updates, _context, _n_presu = await crear_hermanos_de_plano(
+                                db, _ck_quote, _bd2, _col_updates, _context, _dichos,
+                                build_context=build_context_analysis, detect_questions=_preguntas, cfg=_cfg_defaults,
+                            )
+                            _dual_result = _bd2["dual_read_result"]
+                            if _n_presu > 1:
+                                chunks.append({"type": "action", "content":
+                                               f"🧩 El plano tiene {_n_presu} materiales: armo un presupuesto por cada uno"})
+                        except Exception:  # noqa: BLE001 — sin repartir queda un presupuesto, como antes
+                            logging.exception(f"[reparto-plano] {quote_id}")
                     if _col_updates:
                         await db.execute(
                             update(Quote)
@@ -873,12 +1110,12 @@ async def _run_dual_read(
             _q = _qr.scalar_one_or_none()
             if _q:
                 _bd = dict(_q.quote_breakdown or {})
+                _bd.pop(lectura_fallas.CLAVE_FALLIDA, None)
                 _bd["dual_read_result"] = _dual_result
                 # Copia de la lectura original de la IA: base para medir
                 # cuánto corrige el operador (despiece_accuracy). Se renueva
                 # solo si cambia el plano.
-                if _bd.get("dual_read_plan_hash") != _plan_hash or "dual_read_ai_original" not in _bd:
-                    _bd["dual_read_ai_original"] = json.loads(json.dumps(_dual_result, default=str))
+                guardar_lectura_ia(_bd, _dual_result, _plan_hash, "plano")
                 _bd["dual_read_plan_hash"] = _plan_hash
                 _bd["dual_read_planilla_m2"] = planilla_m2
                 _bd["dual_read_crop_label"] = crop_label
@@ -923,7 +1160,25 @@ async def _run_dual_read(
 
     except Exception as e:
         logging.error(f"[dual-read] Exception: {e}", exc_info=True)
+        await _anotar_lectura_fallida(db, quote_id, [*_avisos, AVISO_PLANO_NO_LEIDO])
         return (False, chunks)
+
+
+AVISO_PLANO_NO_LEIDO = "No se pudo leer el plano. Cargá las piezas a mano o volvé a subirlo."
+
+
+async def _anotar_lectura_fallida(db, quote_id: str, avisos: list[str]) -> None:
+    """Guarda que el plano no se pudo leer, para que se vea en el despiece."""
+    try:
+        q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+        if q is None:
+            return
+        bd = dict(q.quote_breakdown or {})
+        bd[lectura_fallas.CLAVE_FALLIDA] = list(avisos)
+        await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+        await db.commit()
+    except Exception:  # noqa: BLE001 — anotar la falla nunca corta el turno
+        logging.exception(f"[dual-read] no se pudo anotar la lectura fallida de {quote_id}")
 
 
 def _backfill_material_price_base(quotes_data: list[dict]) -> None:
@@ -987,6 +1242,7 @@ def _backfill_material_price_base(quotes_data: list[dict]) -> None:
 _CALC_PRESERVED_KEYS = (
     "dual_read_result", "verified_measurements", "verified_context",
     "dual_read_planilla_m2", "dual_read_crop_label", "files_v2", "project_source",
+    "lectura_fallida",
 )
 
 
@@ -1373,7 +1629,48 @@ _stable_text_cache: str | None = None
 _conditional_file_cache: dict[str, str] = {}
 
 
-def _get_stable_text() -> str:
+from app.modules.quote_engine import lectura_fallas
+from app.modules.usage.registro import _PRECIOS_USD, _costo_usd_vuelta, registrar_uso, quote_id_actual  # noqa: E402,F401
+
+
+def _usar_opus(needs_vision: bool, vuelta: int, vuelta_previa_visual: bool, despiece_confirmado: bool,
+               ai_cfg: dict) -> bool:
+    """Opus en la vuelta 0 con plano de dibujo, o después de una herramienta visual (read_plan).
+    Con el despiece ya confirmado (verified_context) y `use_opus_after_despiece` en False, la
+    vuelta 0 va con el modelo del agente: las medidas ya llegan como texto. Default True =
+    comportamiento de siempre. Medido con scripts/bench_agente.py antes de cambiarlo."""
+    if not (needs_vision and (vuelta == 0 or vuelta_previa_visual) and ai_cfg.get("use_opus_for_plans", True)):
+        return False
+    if vuelta == 0 and not vuelta_previa_visual and despiece_confirmado:
+        return bool(ai_cfg.get("use_opus_after_despiece", True))
+    return True
+
+
+def _con_cache_en_historial(messages: list[dict]) -> list[dict]:
+    """Marca el último bloque del último mensaje para que el historial entre en el caché de
+    prompt (las vueltas siguientes lo leen a 0,1×). No cambia lo que ve el modelo. Usa un solo
+    breakpoint: el system ya usa hasta 2 y el tope es 4."""
+    if not messages:
+        return messages
+    ultimo = messages[-1]
+    contenido = ultimo.get("content")
+    if isinstance(contenido, str):
+        if not contenido.strip():
+            return messages
+        bloques = [{"type": "text", "text": contenido}]
+    elif isinstance(contenido, list) and contenido:
+        bloques = [dict(b) if isinstance(b, dict) else b for b in contenido]
+        if not isinstance(bloques[-1], dict) or bloques[-1].get("type") in ("thinking", "redacted_thinking"):
+            return messages
+    else:
+        return messages
+    bloques[-1] = {**bloques[-1], "cache_control": {"type": "ephemeral"}}
+    return [*messages[:-1], {**ultimo, "content": bloques}]
+
+
+def _get_stable_text_base() -> str:
+    """Parte fija del prompt (CONTEXT.md + reglas + ejemplos), leída una vez. Lo que se edita en
+    Configuración entra en `_get_stable_text()`, que se arma en cada pedido."""
     global _stable_text_cache
     if _stable_text_cache is not None:
         return _stable_text_cache
@@ -1409,19 +1706,27 @@ def _get_stable_text() -> str:
         if matches:
             core_rules.append(f"## Ejemplo: {matches[0].stem}\n\n{matches[0].read_text(encoding='utf-8')}")
 
-    # Inject config.json values so Valentina has the real defaults (not hardcoded)
-    try:
-        import json as _json
-        _config = _json.loads((BASE_DIR / "catalog" / "config.json").read_text(encoding="utf-8"))
-        _delivery = _config.get("delivery_days", {}).get("display", "30 dias desde la toma de medidas")
-        config_block = f"## Valores actuales de config.json\n\n- **Plazo de entrega default:** {_delivery}\n- SIEMPRE usar este valor cuando el operador no especifica plazo. NUNCA inventar otro."
-        core_rules.append(config_block)
-    except Exception:
-        pass
-
     _stable_text_cache = "\n\n---\n\n".join([context] + core_rules)
     logging.info(f"System prompt stable text cached ({len(_stable_text_cache)} chars, includes 5 core examples)")
     return _stable_text_cache
+
+
+def _con_divisor_vivo(texto: str) -> str:
+    """El «÷1.05» de edificios que escriben las reglas se cambia por el divisor vigente
+    (`building.divisor_mano_de_obra`). Con el valor de siempre el texto queda idéntico."""
+    from app.core.company_config import divisor_mano_de_obra_edificio
+    d = divisor_mano_de_obra_edificio()
+    if d == 1.05:
+        return texto
+    return re.sub(r"(?<![\d.])1\.05(?!\d)", f"{d:g}", texto)
+
+
+def _get_stable_text() -> str:
+    """Prompt estable: la parte fija + lo vigente de Configuración (plazo y divisor de edificios)."""
+    plazo = _cfg("delivery_days.display", None) or "30 dias desde la toma de medidas"
+    bloque = (f"## Valores actuales de Configuración\n\n- **Plazo de entrega default:** {plazo}\n"
+              "- SIEMPRE usar este valor cuando el operador no especifica plazo. NUNCA inventar otro.")
+    return _con_divisor_vivo(_get_stable_text_base()) + "\n\n---\n\n" + bloque
 
 
 def _read_cached_file(path) -> str:
@@ -1446,7 +1751,7 @@ def build_system_prompt(has_plan: bool = False, is_building: bool = False, user_
     if is_building:
         bldg_path = rules_dir / "quote-process-buildings.md"
         if bldg_path.exists():
-            conditional_parts.append(f"## {bldg_path.stem}\n\n{_read_cached_file(bldg_path)}")
+            conditional_parts.append(f"## {bldg_path.stem}\n\n{_con_divisor_vivo(_read_cached_file(bldg_path))}")
 
     if has_plan:
         # PR #25 — plan-reader-v1.md es el prompt canónico de lectura de
@@ -1509,7 +1814,7 @@ TOOLS = [
     {"name": "read_plan", "description": "AUXILIAR — zoom táctico en zonas de un plano. NO usar para análisis inicial (usá visión nativa sobre el PDF/imagen adjunto). Solo para: cotas chicas, detalles ilegibles, subregiones específicas. LÍMITE: máximo 2 crops por llamada. Si necesitás más, analizá los primeros 2 y después llamá de nuevo.", "input_schema": {"type": "object", "properties": {"filename": {"type": "string"}, "crop_instructions": {"type": "array", "maxItems": 2, "items": {"type": "object", "properties": {"label": {"type": "string"}, "x1": {"type": "integer"}, "y1": {"type": "integer"}, "x2": {"type": "integer"}, "y2": {"type": "integer"}}}}}, "required": ["filename"]}},
     {"name": "generate_documents", "description": "Genera PDF+Excel. 1 quote por material.", "input_schema": {"type": "object", "properties": {"quotes": {"type": "array", "items": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "date": {"type": "string"}, "delivery_days": {"type": "string"}, "material_name": {"type": "string"}, "material_m2": {"type": "number"}, "material_price_unit": {"type": "number"}, "material_currency": {"type": "string", "enum": ["USD", "ARS"]}, "discount_pct": {"type": "number"}, "sectors": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "string"}}}}}, "sinks": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "quantity": {"type": "integer"}, "unit_price": {"type": "number"}}}}, "mo_items": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "quantity": {"type": "number"}, "unit_price": {"type": "number"}, "total": {"type": "number"}}}}, "total_ars": {"type": "number"}, "total_usd": {"type": "number"}}, "required": ["client_name", "material_name"]}}}, "required": ["quotes"]}},
     {"name": "update_quote", "description": "Actualiza client_name/project/status/delivery_days en DB sin recalcular. NO modifica montos ni material: para cambios estructurales (piezas/MO/material) usar calculate_quote.", "input_schema": {"type": "object", "properties": {"quote_id": {"type": "string"}, "updates": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "status": {"type": "string", "enum": ["draft", "validated", "sent"]}, "delivery_days": {"type": "string", "description": "Plazo/demora — ej: '30 días', '60 días', '4 meses'. Se persiste en quote_breakdown.delivery_days. Para cambiar SOLO la demora sin re-cotizar, usar este campo (no llamar a calculate_quote)."}}}}, "required": ["quote_id", "updates"]}},
-    {"name": "calculate_quote", "description": "Calcula m², MO, totales. SIEMPRE usar para cálculos.", "input_schema": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "material": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "largo": {"type": "number"}, "prof": {"type": "number"}, "alto": {"type": "number"}, "quantity": {"type": "integer", "description": "Cantidad de unidades físicas de esta pieza (para edificios con tipologías repetidas). Default 1 si no se pasa."}, "m2_override": {"type": "number", "description": "Usar SOLO cuando el operador declara el m² de la pieza en una Planilla de Cómputo (ej: edificios con valores pre-calculados que incluyen zócalos/frentes). Si se pasa, el calculador NO computa largo×prof — usa directamente este valor. No activar 'fallback de profundidades inversas'."}}, "required": ["description", "largo"]}}, "localidad": {"type": "string"}, "colocacion": {"type": "boolean"}, "is_edificio": {"type": "boolean"}, "pileta": {"type": "string", "enum": ["empotrada_cliente", "empotrada_johnson", "apoyo"]}, "pileta_qty": {"type": "integer"}, "pileta_sku": {"type": "string"}, "pileta_modelos": {"type": "array", "description": "Solo con 2+ modelos de pileta: [{sku, quantity}]", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}, "required": ["sku", "quantity"]}}, "anafe": {"type": "boolean"}, "anafe_qty": {"type": "integer", "description": "Cantidad de anafes (para edificios con N tipologías). Default 1."}, "frentin": {"type": "boolean"}, "frentin_ml": {"type": "number"}, "regrueso": {"type": "boolean"}, "regrueso_ml": {"type": "number"}, "inglete": {"type": "boolean"}, "pulido": {"type": "boolean"}, "pulido_ml": {"type": "number", "description": "Metros lineales de pulido de cantos, declarados por el operador. Sin esto, pulido=true no cobra nada."}, "tomas_qty": {"type": "integer", "description": "Agujeros de toma corriente. REQUIERE alzada en pieces + pedido explícito del operador ('Agujero de toma × N'). NO inferir por anafe/zócalo/revestimiento. Sin alzada el calculator lo ignora con warning."}, "skip_flete": {"type": "boolean", "description": "true SOLO si el cliente retira en fábrica. Default false — siempre cobrar flete."}, "flete_qty": {"type": "integer", "description": "Cantidad de fletes declarada por el operador (ej: '× 5 fletes'). Override del cálculo automático. Usar SOLO cuando el operador lo dice explícito en el enunciado."}, "plazo": {"type": "string"}, "discount_pct": {"type": "number"}, "mo_discount_pct": {"type": "number", "description": "Descuento comercial % sobre MO (excluye flete). Usar SOLO si operador lo pide explícito (ej: '5% sobre MO')."}}, "required": ["client_name", "project", "material", "pieces", "localidad", "plazo"]}},
+    {"name": "calculate_quote", "description": "Calcula m², MO, totales. SIEMPRE usar para cálculos.", "input_schema": {"type": "object", "properties": {"client_name": {"type": "string"}, "project": {"type": "string"}, "material": {"type": "string"}, "pieces": {"type": "array", "items": {"type": "object", "properties": {"description": {"type": "string"}, "largo": {"type": "number"}, "prof": {"type": "number"}, "alto": {"type": "number"}, "quantity": {"type": "integer", "description": "Cantidad de unidades físicas de esta pieza (para edificios con tipologías repetidas). Default 1 si no se pasa."}, "m2_override": {"type": "number", "description": "Usar SOLO cuando el operador declara el m² de la pieza en una Planilla de Cómputo (ej: edificios con valores pre-calculados que incluyen zócalos/frentes). Si se pasa, el calculador NO computa largo×prof — usa directamente este valor. No activar 'fallback de profundidades inversas'."}}, "required": ["description", "largo"]}}, "localidad": {"type": "string"}, "colocacion": {"type": "boolean"}, "is_edificio": {"type": "boolean"}, "pileta": {"type": "string", "enum": ["empotrada_cliente", "empotrada_johnson", "apoyo", "integrada", "integrada_recta", "integrada_a45", "integrada_desague_oculto"]}, "pileta_qty": {"type": "integer"}, "pileta_integradas": {"type": "object", "description": "Integradas además de `pileta`: {recta|a45|desague_oculto: n}"}, "pileta_sku": {"type": "string"}, "pileta_modelos": {"type": "array", "description": "Solo con 2+ modelos de pileta: [{sku, quantity}]", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}, "required": ["sku", "quantity"]}}, "anafe": {"type": "boolean"}, "anafe_qty": {"type": "integer", "description": "Cantidad de anafes (para edificios con N tipologías). Default 1."}, "frentin": {"type": "boolean"}, "frentin_ml": {"type": "number"}, "regrueso": {"type": "boolean"}, "regrueso_ml": {"type": "number"}, "inglete": {"type": "boolean"}, "pulido": {"type": "boolean"}, "pulido_ml": {"type": "number", "description": "Metros lineales de pulido de cantos, declarados por el operador. Sin esto, pulido=true no cobra nada."}, "tomas_qty": {"type": "integer", "description": "Agujeros de toma corriente. REQUIERE alzada en pieces + pedido explícito del operador ('Agujero de toma × N'). NO inferir por anafe/zócalo/revestimiento. Sin alzada el calculator lo ignora con warning."}, "skip_flete": {"type": "boolean", "description": "true SOLO si el cliente retira en fábrica. Default false — siempre cobrar flete."}, "flete_qty": {"type": "integer", "description": "Cantidad de fletes declarada por el operador (ej: '× 5 fletes'). Override del cálculo automático. Usar SOLO cuando el operador lo dice explícito en el enunciado."}, "plazo": {"type": "string"}, "discount_pct": {"type": "number"}, "mo_discount_pct": {"type": "number", "description": "Descuento comercial % sobre MO (excluye flete). Usar SOLO si operador lo pide explícito (ej: '5% sobre MO')."}}, "required": ["client_name", "project", "material", "pieces", "localidad", "plazo"]}},
     {"name": "patch_quote_mo", "description": "Modifica MO. Cambiar cant flete: add_flete+flete_qty.", "input_schema": {"type": "object", "properties": {"remove_items": {"type": "array", "items": {"type": "string"}}, "add_colocacion": {"type": "boolean"}, "add_flete": {"type": "string"}, "flete_qty": {"type": "integer"}}, "required": []}},
 ]
 
@@ -1569,8 +1874,12 @@ def _extract_column_updates_from_analysis(
         ("material", analysis.get("material")),
         ("localidad", analysis.get("localidad")),
     ]
+    _loc_defecto = (getattr(current_quote, "quote_breakdown", None) or {}) if current_quote else {}
+    _loc_defecto = isinstance(_loc_defecto, dict) and _loc_defecto.get("localidad_source") == "defecto"
     for field, raw_value in candidates:
-        if not _is_empty(getattr(current_quote, field, None)):
+        if field == "localidad" and _loc_defecto:
+            pass  # la puso el sistema: la del pedido la reemplaza
+        elif not _is_empty(getattr(current_quote, field, None)):
             # Operador o flujo anterior ya seteó valor — no pisar.
             continue
         cleaned = _clean(raw_value)
@@ -1612,16 +1921,24 @@ def _extract_quote_info(user_message: str) -> dict:
     «X · Ambiente:». El ambiente del chip es la obra salvo que el texto traiga «Obra:» / «Proyecto:».
     """
     import re as _re
-    msg = (user_message or "").strip()
+    # El navegador manda los saltos de línea del textarea como \r\n: sin normalizarlos, la línea en
+    # blanco que separa los chips del brief no se reconoce y «Ambiente»/«Plazo» se pegan al cliente.
+    msg = (user_message or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     chips: dict = {}
+    # Un chip puede venir vacío («Cliente: · Ambiente: cocina · Plazo:»): el operador no lo completó. Sigue siendo
+    # la línea de chips; el dato vacío queda sin cargar (el Paso 2 lo pide), no se confunde con el siguiente rótulo.
     # La pantalla separa los chips del brief con una línea en blanco. Sin ella (formato clásico
     # «Cliente: X, Obra: Y» en una línea) no son chips. Y un valor con otro rótulo adentro tampoco.
     first, sep, rest = msg.partition("\n\n")
+    if "\n" in first and " · " in first.split("\n", 1)[0]:
+        # El separador de secciones (varios materiales) deja los chips pegados al texto, sin línea en blanco.
+        first, _, resto_linea = first.partition("\n")
+        sep, rest = "\n\n", (resto_linea + ("\n\n" + rest if rest else "")).strip()
     segs = [x.strip() for x in first.split(" · ")]
     if (
         sep
         and "\n" not in first
-        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):\s*\S", x) for x in segs)
+        and all(_re.match(r"(?i)^(cliente|ambiente|plazo):(\s*\S.*)?$", x) for x in segs)
         and not _re.search(r"(?i)\b(obra|proyecto|material|tel|tel[eé]fono|e-?mail)\s*:", first.split(":", 1)[1])
     ):
         for x in segs:
@@ -1631,10 +1948,18 @@ def _extract_quote_info(user_message: str) -> dict:
     info = _extract_quote_info_raw(msg)
     if chips.get("cliente"):
         info["client_name"] = chips["cliente"]
-    if chips.get("ambiente") and not info.get("project"):
-        info["project"] = chips["ambiente"]
+    if chips.get("ambiente"):
+        # «la obra es en Rosario…» no es un título: solo un rótulo explícito «Obra:» / «Proyecto:» le gana al chip.
+        explicito = _re.search(r"(?i)\b(obra|proyecto)\s*:", msg)
+        if not info.get("project") or not explicito:
+            info["project"] = chips["ambiente"]
     if chips.get("plazo"):
         info["plazo"] = chips["plazo"]
+    elif not info.get("plazo"):
+        # «Plazo: 3 semanas» escrito como renglón del brief (sin chips): también es del operador.
+        m_pz = _re.search(r"(?im)^\s*plazo\s*:[ \t]*(\S[^\n]*)$", msg)
+        if m_pz:
+            info["plazo"] = m_pz.group(1).strip()
     return info
 
 
@@ -1707,7 +2032,15 @@ def _extract_quote_info_raw(user_message: str) -> dict:
         msg, re.IGNORECASE,
     )
     if match:
-        info["client_name"] = _preserve_case(match.group(1))
+        # «el cliente de la tarde (no le pedí el nombre)» habla del cliente, no lo nombra: sin dos puntos, una
+        # preposición o la palabra «nombre» después de «cliente» no es un nombre.
+        crudo = match.group(1).strip()
+        con_dos_puntos = ":" in msg[match.start():match.start(1)]
+        no_es_nombre = "nombre" in crudo.lower() or (
+            not con_dos_puntos and re.match(r"(?i)(de|del|que|q|para|nuevo|nueva|y|o)\b", crudo)
+        )
+        if not no_es_nombre:
+            info["client_name"] = _preserve_case(crudo)
 
     # 2) "Proyecto: Y" / "Obra: Y" (ambos aceptados).
     # PR #410 — cortar también por `material:` (mismo bug de header
@@ -1759,7 +2092,7 @@ def _extract_quote_info_raw(user_message: str) -> dict:
             start = max(0, msg.rfind(" ", 0, idx) + 1)
             # Limit start to at most 10 chars before idx (avoid capturing
             # markdown headers like "**MATERIAL:**" or prior lines).
-            start = max(start, idx - 10)
+            start = max(start, idx - 10, msg.rfind("\n", 0, idx) + 1)  # nunca cruza al renglón anterior
             # End: prefer newline/comma/" con ", fallback to +40 chars
             candidates = []
             for delim in ["\n", "\r", ",", " con ", " — ", " - "]:
@@ -1773,7 +2106,19 @@ def _extract_quote_info_raw(user_message: str) -> dict:
             # frase. Sin esto la coma decimal de "2,40" partía la frase y
             # quedaba "Silestone Blanco Norte 20mm. Mesada en L: tramo 1 de 2".
             from app.modules.quote_engine.brief_analyzer import _clean_material
-            info["material"] = _clean_material(msg[start:end].strip()) or msg[start:end].strip()
+            _mat_raw = msg[start:end].strip()
+            # «silestone blanco norte de 2 x 0,60»: las medidas no son parte del nombre del material.
+            _mat_raw = re.sub(r"(?i)\s+(?:de\s+)?\d[\d.,]*\s*(?:x|×|por)\b.*$", "", _mat_raw).strip()
+            _mat_raw = re.sub(r"(?i)\s+de\s+\d*$", "", _mat_raw).strip() or _mat_raw
+            # «silestone blanco zeus mesada 2»: lo que sigue ya es la descripción de una pieza, no el material.
+            _mat_raw = re.sub(
+                r"(?i)\s+(?:mesadas?|isla|alzada|pileta|bacha|anafe|z[oó]calos?|frent[ií]n|regrueso|tramo|pata|patas|"
+                r"tomas?|ba[ñn]os?|cocina|lavadero|quincho|vanitory)\b.*$", "", _mat_raw,
+            ).strip() or _mat_raw
+            # «granito negro boreal y» (la pieza que sigue ya se cortó): los conectores finales no son del nombre.
+            from app.modules.quote_engine.brief_splitter import quitar_conectores_finales
+            _mat_raw = quitar_conectores_finales(_mat_raw) or _mat_raw
+            info["material"] = _clean_material(_mat_raw) or _mat_raw
             break
 
     return info
@@ -2023,7 +2368,15 @@ def _serialize_content(content) -> list:
     result = []
     for block in content:
         if hasattr(block, "model_dump"):
-            result.append(block.model_dump())
+            d = block.model_dump()
+            # Los modelos 5.x devuelven bloques de pensamiento con campos de más: la API los rechaza al reenviarlos.
+            if d.get("type") == "thinking":
+                if not d.get("thinking"):
+                    continue  # pensamiento omitido (vacío): la API no lo acepta de vuelta
+                d = {k: d[k] for k in ("type", "thinking", "signature") if k in d}
+            elif d.get("type") == "redacted_thinking":
+                d = {k: d[k] for k in ("type", "data") if k in d}
+            result.append(d)
         elif isinstance(block, dict):
             result.append(block)
         else:
@@ -2157,6 +2510,7 @@ class AgentService:
         extra_files: Optional[list] = None,
         db: AsyncSession = None,
         request=None,  # FastAPI Request — opcional, usado por audit log_event.
+        scope: str = "flujo",
     ) -> AsyncGenerator[dict, None]:
         # PR #385 — traza de entrada al loop agéntico. Sabemos qué llega
         # del frontend (mensaje, adjuntos) y qué estado del breakdown
@@ -2179,6 +2533,7 @@ class AgentService:
             _bd_enter = (_q_enter.scalar_one_or_none() or Quote()).quote_breakdown or {}
         except Exception:
             _bd_enter = {}
+        quote_id_actual.set(quote_id)  # las lecturas de plano y demás registran su costo contra este presupuesto
         log_stream_enter(
             quote_id=quote_id,
             user_message=user_message,
@@ -2228,11 +2583,44 @@ class AgentService:
                     system=_PQ_SYSTEM,
                     messages=[{"role": "user", "content": f"{_pq_ctx}\n\nPREGUNTA DEL OPERADOR: {_pq_question}"}],
                 )
+                await registrar_uso(quote_id, settings.ANTHROPIC_MODEL, getattr(_pq_resp, "usage", None), "agente_aux")
                 _pq_text = "".join(b.text for b in _pq_resp.content if getattr(b, "type", "") == "text").strip()
                 yield {"type": "text", "content": _pq_text or "No pude armar la respuesta. Probá de nuevo."}
             except Exception as _e_pq:  # noqa: BLE001
                 logging.warning(f"[piece-chat] {quote_id}/{_pq_id}: {_e_pq}")
                 yield {"type": "text", "content": "No pude responder sobre esta pieza ahora. Probá de nuevo en un momento."}
+            yield {"type": "done", "content": ""}
+            return
+
+        # ── Chat de ayuda de un paso (Contexto, Despiece, Cálculo, PDF): explica, no ejecuta.
+        # SIN herramientas, sin plano y sin tocar `quote.messages` ni el breakdown.
+        from app.modules.agent import help_chat as _hc
+        if _hc.es_scope_ayuda(scope) and not plan_bytes and not extra_files:
+            _hc_scope = scope.strip().lower()
+            _hc_kind = _hc.clasificar(user_message)
+            if _hc_kind == "avanzar":
+                yield {"type": "text", "content": _hc.texto_avanzar(_hc_scope)}
+            elif _hc_kind == "cambio":
+                yield {"type": "text", "content": _hc.texto_cambio(_hc_scope)}
+            else:
+                try:
+                    _hc_quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                    _hc_bd = (_hc_quote.quote_breakdown or {}) if _hc_quote else {}
+                    _hc_ctx = _hc.build_help_context(_hc_scope, _hc_quote, _hc_bd.get("brief_original"))
+                    _hc_resp = await self.client.messages.create(
+                        model=settings.ANTHROPIC_MODEL,
+                        max_tokens=500,
+                        system=_hc.SYSTEM,
+                        messages=[{"role": "user", "content": f"{_hc_ctx}\n\nPREGUNTA DEL OPERADOR: {user_message}"}],
+                    )
+                    await registrar_uso(quote_id, settings.ANTHROPIC_MODEL, getattr(_hc_resp, "usage", None), "agente_aux")
+                    _hc_text = "".join(b.text for b in _hc_resp.content if getattr(b, "type", "") == "text").strip()
+                    yield {"type": "text", "content": _hc_text or "No pude armar la respuesta. Probá de nuevo."}
+                except Exception as _e_hc:  # noqa: BLE001
+                    logging.warning(f"[help-chat] {quote_id}/{_hc_scope}: {_e_hc}")
+                    yield {"type": "error", "content": "No pude responder ahora. Probá de nuevo en un momento."}
+                    yield {"type": "done", "content": "", "error": True}
+                    return
             yield {"type": "done", "content": ""}
             return
 
@@ -2288,6 +2676,20 @@ class AgentService:
                     )
                 _qr = await db.execute(select(Quote).where(Quote.id == quote_id))
                 _q_ctx = _qr.scalar_one_or_none()
+                # Segunda defensa del Paso 2: sin todos los datos de contexto no se pasa al despiece.
+                # Interruptor `contexto.bloqueo_activo` (apagado hasta que el formulario avise los
+                # faltantes): apagado solo registra, para medir cuántos presupuestos quedarían frenados.
+                if _q_ctx is not None:
+                    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes as _ctx_faltantes
+                    _ctx_falta = _ctx_faltantes(contexto_desde_quote(_q_ctx))
+                    if not _ctx_falta["ok"]:
+                        _cods = [f["code"] for f in _ctx_falta["faltantes"]]
+                        if _cfg("contexto.bloqueo_activo", False):
+                            logging.warning(f"[contexto-bloqueo:{quote_id}] faltan {_cods}")
+                            yield {"type": "text", "content": "Faltan datos del contexto: " + "; ".join(f["mensaje"] for f in _ctx_falta["faltantes"])}
+                            yield {"type": "done", "content": ""}
+                            return
+                        logging.warning(f"[contexto-sombra:{quote_id}] faltan {_cods}")
                 _bd_ctx_pre = dict((_q_ctx.quote_breakdown or {}) if _q_ctx else {})
                 _bd_ctx = dict(_bd_ctx_pre)
                 _saved_dual = dict(_bd_ctx.get("dual_read_result") or {})
@@ -2345,23 +2747,15 @@ class AgentService:
                 try:
                     if _is_text_dispiece:
                         raise _PR402SkipMerges()
-                    from app.modules.quote_engine.dual_reader import (
-                        build_derived_isla_pieces,
-                        merge_derived_pieces_into_dual_read,
-                        merge_alzada_tramos_into_dual_read,
-                    )
-                    _ctx_derived, _ctx_derived_warn = build_derived_isla_pieces(
-                        operator_answers=_answers,
-                        verified_measurements=_saved_dual,
-                    )
+                    from app.modules.quote_engine.despiece_summary import _materializar_patas
+                    from app.modules.quote_engine.dual_reader import merge_alzada_tramos_into_dual_read
+                    # Sin respuesta de patas (ni acá ni antes) las del despiece quedan como están.
+                    _ctx_derived = _materializar_patas(_saved_dual, _answers)
                     log_build_derived_isla_pieces(
                         quote_id,
                         flow="context-confirmed",
                         pieces=_ctx_derived,
-                        warnings=_ctx_derived_warn,
-                    )
-                    _saved_dual = merge_derived_pieces_into_dual_read(
-                        _saved_dual, _ctx_derived,
+                        warnings=[],
                     )
                     # PR #388 — materializar alzada como tramo por sector
                     # (1 tramo: "Alzada cocina" largo=perímetro × alto).
@@ -2536,7 +2930,6 @@ class AgentService:
                 from app.modules.quote_engine.dual_reader import (
                     build_verified_context,
                     build_commercial_attrs,
-                    build_derived_isla_pieces,
                 )
                 # PR #374 — Juntar atributos comerciales con precedencia
                 # explícita (operator_answer > brief > dual_read > default)
@@ -2598,10 +2991,7 @@ class AgentService:
                 # de verdad; si el operador editó item derivado (ej: alto
                 # de pata), ese cambio se pierde — debe editar la answer
                 # vía reopen-context.
-                from app.modules.quote_engine.dual_reader import (
-                    merge_derived_pieces_into_dual_read,
-                    merge_alzada_tramos_into_dual_read,
-                )
+                from app.modules.quote_engine.dual_reader import merge_alzada_tramos_into_dual_read
                 if _op_answers_ctx:
                     try:
                         _dr_before_re = json.loads(json.dumps(_confirmed_json, default=str))
@@ -2633,23 +3023,18 @@ class AgentService:
                     f"alzada active={_alzada_active_final} alto_m={_alzada_alto_final}"
                 )
 
-                # Materializar patas de isla con el largo actual de la isla
-                # y las answers finales (replace por `_derived_kind="isla_pata"`).
-                # Llamamos siempre — incluso con _derived_pieces=[] el merge
-                # limpia las patas viejas si el operador cambió a "no patas".
-                _derived_pieces, _derived_warnings = build_derived_isla_pieces(
-                    operator_answers=_op_answers,
-                    verified_measurements=_confirmed_json,
-                )
-                log_build_derived_isla_pieces(
-                    quote_id,
-                    flow="dual-read-confirmed",
-                    pieces=_derived_pieces,
-                    warnings=_derived_warnings,
-                )
-                _confirmed_json = merge_derived_pieces_into_dual_read(
-                    _confirmed_json, _derived_pieces,
-                )
+                # Materializar patas de isla con el largo actual de la isla y las
+                # answers finales (replace por `_derived_kind="isla_pata"`). Solo si
+                # alguna habla de patas («no» las borra); si no, las del despiece
+                # —cargadas solas, contestadas ahí o editadas— quedan como están.
+                if any(a.get("id") == "isla_patas" for a in _op_answers):
+                    from app.modules.quote_engine.despiece_summary import _materializar_patas
+                    log_build_derived_isla_pieces(
+                        quote_id,
+                        flow="dual-read-confirmed",
+                        pieces=_materializar_patas(_confirmed_json, _op_answers),
+                        warnings=[],
+                    )
                 # PR #386 — NO pasar `derived_pieces` a build_verified_context.
                 # Las patas ya están como tramos del sector isla y se renderizan
                 # naturalmente bajo `SECTOR: ISLA` en el verified_context text.
@@ -2697,13 +3082,24 @@ class AgentService:
                 # ni "proyecto" literal (la regex matchea "cliente[:\s]+…"
                 # y "proyecto[:\s]+…"). Fix A adicional: en este turno se
                 # salta la extracción de todos modos (defensa en profundidad).
-                user_message = (
-                    "El operador acaba de confirmar las medidas del plano. "
-                    "Tenés las medidas verificadas en tu system prompt. "
-                    "Seguí con el flujo: si falta algún dato comercial, "
-                    "pedilo; si ya están todos, avanzá al Paso 2 "
-                    "(búsqueda de precios y cálculo)."
-                )
+                if _bd0.get("verified_context_analysis"):
+                    # El Paso 2 (formulario) ya se contestó: los datos comerciales están en el system prompt
+                    # («DATOS CONFIRMADOS EN EL PASO 2»). Antes este texto decía «si falta algún dato comercial,
+                    # pedilo» y el agente volvía a preguntar pileta, zócalo y localidad.
+                    user_message = (
+                        "El operador acaba de confirmar las medidas. "
+                        "Tenés las medidas verificadas y los datos comerciales ya contestados en tu system prompt "
+                        "(sección DATOS CONFIRMADOS EN EL PASO 2). No vuelvas a preguntar nada de eso. "
+                        "Avanzá directo al cálculo (búsqueda de precios y calculate_quote)."
+                    )
+                else:
+                    user_message = (
+                        "El operador acaba de confirmar las medidas del plano. "
+                        "Tenés las medidas verificadas en tu system prompt. "
+                        "Seguí con el flujo: si falta algún dato comercial, "
+                        "pedilo; si ya están todos, avanzá al Paso 2 "
+                        "(búsqueda de precios y cálculo)."
+                    )
                 # NOTA: NO limpiamos plan_bytes — Claude necesita el plano +
                 # planilla (material, pileta, ubicación) para el Paso 2. Sin
                 # eso alucina (ej: reporta Silestone cuando el plano es
@@ -2727,6 +3123,7 @@ class AgentService:
             if (
                 not _just_confirmed_dual_read
                 and user_message
+                and not is_pure_question(user_message)
                 and is_card_modification_message(user_message)
             ):
                 _cm_q = await db.execute(select(Quote).where(Quote.id == quote_id))
@@ -3193,13 +3590,26 @@ class AgentService:
                 # se queda con la primera sección; las demás se crean más abajo.
                 _mm_split = None
                 _mm_original = user_message
+                _plazo_operador = None
+                _sibs: list = []
                 try:
-                    from app.modules.quote_engine.brief_splitter import split_brief
-                    _mm_split = await split_brief(user_message)
+                    from app.modules.quote_engine.brief_splitter import RepartoInvalido, split_pedido
+                    # Por material/ambiente si se puede; si no, UN ambiente con todo el brief (nunca la pantalla de antes).
+                    _mm_split = await split_pedido(user_message)
+                except RepartoInvalido:
+                    # El modelo no pudo repartir los renglones por material: no se cotiza NADA (el baño no puede salir con el
+                    # material de la cocina). El operador aclara y vuelve a mandar.
+                    yield {"type": "text", "content": (
+                        "No pude separar el pedido por material con seguridad, así que no cotizo nada todavía. "
+                        "Escribime qué renglones van con cada material (por ejemplo «cocina en Silestone Blanco Norte, "
+                        "baño en Granito Negro Brasil») y lo armo.")}
+                    yield {"type": "done", "content": ""}
+                    return
                 except Exception as _e_split:  # noqa: BLE001
                     logging.warning(f"[brief-splitter] no se pudo evaluar: {_e_split}")
                 if _mm_split is not None:
                     user_message = _mm_split.section_text(0)
+                if _mm_split is not None and len(_mm_split.secciones) > 1:
                     yield {
                         "type": "action",
                         "content": f"🧩 El pedido tiene {len(_mm_split.secciones)} materiales: armo un presupuesto por cada uno...",
@@ -3207,7 +3617,22 @@ class AgentService:
                 try:
                     from app.modules.quote_engine.text_parser import parse_brief_to_card
                     _info_hint = _extract_quote_info(user_message)
-                    if _mm_split is not None and _mm_split.secciones[0].nombre:
+                    # El plazo y el cliente vienen del pedido entero (los chips están en el texto original; la
+                    # sección 0 puede haberlos perdido).
+                    _info_pedido = _extract_quote_info(_mm_original) if _mm_split is not None else _info_hint
+                    _plazo_operador = _info_pedido.get("plazo") or _info_hint.get("plazo")
+                    _obra_explicita_tp = bool(re.search(r"(?i)\b(obra|proyecto)\s*:", _mm_original or ""))
+                    if _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
+                        # Pedido por ambiente: la obra es la del pedido («{cliente} - {localidad}»), nunca el nombre de
+                        # la sección ni el chip «Ambiente» del Paso 1. Se resuelve al guardar, con la localidad leída.
+                        if not _obra_explicita_tp:
+                            _info_hint.pop("project", None)
+                        # El material de la sección ya viene resuelto contra el catálogo: manda sobre lo que la
+                        # extracción por texto saque del renglón («granito negro boreal y» con la «y» pegada).
+                        if _mm_split.secciones[0].material:
+                            _info_hint["material"] = _mm_split.secciones[0].material
+                    # Una «Obra:» / «Proyecto:» escrita por el operador no se pisa con el título del sector.
+                    elif _mm_split is not None and _mm_split.secciones[0].nombre and not _obra_explicita_tp:
                         _info_hint["project"] = _mm_split.secciones[0].nombre
                     await _audit(
                         db=db,
@@ -3265,21 +3690,25 @@ class AgentService:
                         error_message=str(_e_tp)[:500],
                     )
 
-                if _text_card and _mm_split is not None:
+                if not _text_card and _mm_split is not None and _mm_split.secciones[0].ambiente_clave:
+                    # El primer ambiente del brief no trae medidas («vanitory, después te paso la medida»): no se pierde.
+                    from app.modules.agent.material_siblings import card_sin_medidas
+                    _text_card = card_sin_medidas(_mm_split.secciones[0])
+                if _text_card and _mm_split is not None and len(_mm_split.secciones) > 1:
                     try:
                         from app.modules.agent.material_siblings import create_material_siblings
                         from app.modules.quote_engine.context_analyzer import build_context_analysis as _bca
                         _sib_cfg = {
                             "default_zocalo_height": _cfg("measurements.default_zocalo_height", 0.05),
-                            "default_payment": "Contado",
-                            "default_delivery_days": "30 días",
+                            "default_payment": _forma_pago_defecto(),
+                            "default_delivery_days": _plazo_defecto(),
                         }
                         yield {"type": "action", "content": "🧩 Armando los presupuestos de los otros materiales..."}
                         _sibs, _sibs_failed = await create_material_siblings(
                             db, _mm_split,
                             {"id": quote_id, "client_name": _info_hint.get("client_name") or _tp_quote.client_name,
                              "project": _info_hint.get("project"), "localidad": getattr(_tp_quote, "localidad", None),
-                             "source": getattr(_tp_quote, "source", None)},
+                             "source": getattr(_tp_quote, "source", None), "plazo": _plazo_operador},
                             original_text=_mm_original,
                             parse_card=parse_brief_to_card, build_context=_bca,
                             extract_info=_extract_quote_info, cfg=_sib_cfg,
@@ -3331,8 +3760,8 @@ class AgentService:
                                 "default_zocalo_height": _cfg(
                                     "measurements.default_zocalo_height", 0.05
                                 ),
-                                "default_payment": "Contado",
-                                "default_delivery_days": "30 días",
+                                "default_payment": _forma_pago_defecto(),
+                                "default_delivery_days": _plazo_defecto(),
                             }
                             _ctx_quote_tp = {
                                 "client_name": _persist_update.get("client_name")
@@ -3382,9 +3811,15 @@ class AgentService:
                             try:
                                 _persist_bd = dict(_tp_bd)
                                 _persist_bd["dual_read_result"] = _text_card
+                                _persist_bd.pop(lectura_fallas.CLAVE_FALLIDA, None)  # ya hay piezas
+                                guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                                 _persist_bd["context_analysis_pending"] = _context_tp
                                 if _mm_split is not None:
                                     _persist_bd["brief_original"] = _mm_original
+                                # El plazo que escribió el operador (chip del Paso 1 o «Plazo:» del brief) manda sobre
+                                # el del taller y sobre lo que invente el modelo (#596). Vale para todo el pedido.
+                                from app.modules.agent.material_siblings import poner_plazo_del_operador
+                                poner_plazo_del_operador(_persist_bd, _plazo_operador)
                                 # Project sugerido: el brief de solo texto no
                                 # persiste analysis.project y el calculator
                                 # rechaza project vacío. Marcado "inferred".
@@ -3392,7 +3827,8 @@ class AgentService:
                                     resolve_project_for_persist,
                                 )
                                 _brief_tp = _context_tp.get("_brief_analysis_raw") or {}
-                                _pj_res = resolve_project_for_persist(
+                                _por_ambiente = _mm_split is not None and bool(_mm_split.secciones[0].ambiente_clave)
+                                _pj_res = None if _por_ambiente else resolve_project_for_persist(
                                     _brief_tp,
                                     current_project=_tp_quote.project,
                                     pending_project=_persist_update.get("project"),
@@ -3414,6 +3850,47 @@ class AgentService:
                                     _persist_update["project"] = _pj_res[0]
                                     if _pj_res[1] == "inferred":
                                         _persist_bd["project_source"] = "inferred"
+                                # La localidad del pedido: la que ya tiene el presupuesto (la escribió el operador) manda;
+                                # si no, la que el análisis del brief encontró («Colocación en Rosario»). Se guarda como
+                                # dato (columna + bd) y alimenta el flete; si el análisis no la encuentra, no se inventa.
+                                from app.modules.agent.material_siblings import localidad_del_pedido
+                                _loc_pedido = localidad_del_pedido(
+                                    getattr(_tp_quote, "localidad", None), _tp_bd, _context_tp, _sibs)
+                                _loc_es_defecto = False
+                                if not _loc_pedido:
+                                    from app.modules.agent.material_siblings import localidad_para_completar
+                                    _loc_pedido = localidad_para_completar(
+                                        _mm_original if _mm_split is not None else user_message,
+                                        _persist_update.get("client_name") or _tp_quote.client_name)
+                                    _loc_es_defecto = bool(_loc_pedido)
+                                if _loc_pedido and (_por_ambiente or _loc_es_defecto):
+                                    _reemplaza = _tp_bd.get("localidad_source") == "defecto"
+                                    if _reemplaza or not (getattr(_tp_quote, "localidad", None) or "").strip():
+                                        _persist_update["localidad"] = _loc_pedido
+                                    _persist_bd["localidad"] = _loc_pedido
+                                    if _loc_es_defecto:
+                                        _persist_bd["localidad_source"] = "defecto"
+                                    else:
+                                        _persist_bd.pop("localidad_source", None)
+                                if _por_ambiente:
+                                    # Pedido por ambiente: la obra es la del pedido (`{cliente} - {localidad}`), igual que en
+                                    # sus hermanos. Nunca «cliente - material».
+                                    from app.modules.agent.material_siblings import ambiente_bd, aplicar_obra_del_pedido
+                                    _persist_bd["ambiente"] = ambiente_bd(_mm_split.secciones[0])
+                                    aplicar_obra_del_pedido(
+                                        _persist_update, _persist_bd, _mm_original, _info_hint,
+                                        {"client_name": _persist_update.get("client_name") or _tp_quote.client_name,
+                                         "localidad": _loc_pedido},
+                                        _context_tp,
+                                    )
+                                    # Una obra que ya tenía el presupuesto (la puso el operador) no se pisa con la
+                                    # del pedido: ahora TODO pedido nuevo pasa por acá, también el de un solo ambiente.
+                                    _obra_previa = (_tp_quote.project or "").strip()
+                                    if _obra_previa and _tp_bd.get("project_source") != "inferred":
+                                        from app.modules.agent.material_siblings import poner_obra_en_contexto
+                                        _persist_update["project"] = _obra_previa
+                                        _persist_bd.pop("project_source", None)
+                                        poner_obra_en_contexto(_context_tp, _obra_previa)
                                 _persist_update["quote_breakdown"] = _persist_bd
                                 # PR #379 — JSON real en content para que el
                                 # chat reconstruya la card al reabrir.
@@ -3436,6 +3913,9 @@ class AgentService:
                                     .where(Quote.id == quote_id)
                                     .values(**_persist_update)
                                 )
+                                if _por_ambiente and _loc_pedido and _sibs:
+                                    from app.modules.agent.material_siblings import guardar_localidad_en_hermanos
+                                    await guardar_localidad_en_hermanos(db, quote_id, _loc_pedido, _loc_es_defecto)
                                 await db.commit()
                                 await _audit(
                                     db=db,
@@ -3508,6 +3988,8 @@ class AgentService:
                     try:
                         _persist_bd = dict(_tp_bd)
                         _persist_bd["dual_read_result"] = _text_card
+                        _persist_bd.pop(lectura_fallas.CLAVE_FALLIDA, None)  # ya hay piezas
+                        guardar_lectura_ia(_persist_bd, _text_card, None, "texto")
                         _persist_update["quote_breakdown"] = _persist_bd
                         # PR #379 — JSON real de la card para reconstrucción
                         # al reabrir el quote.
@@ -3581,6 +4063,16 @@ class AgentService:
                 pass
 
         system_prompt = build_system_prompt(has_plan=has_plan, is_building=is_building, user_message=user_message, conversation_history=messages)
+        # Lo que el operador ya contestó en el Paso 2 (localidad, pileta, zócalo por ambiente…): que no se repregunte.
+        try:
+            from app.modules.quote_engine.context_requirements import bloque_datos_confirmados
+
+            _q_ctx = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+            _bloque = bloque_datos_confirmados(_q_ctx) if _q_ctx is not None else ""
+            if _bloque:
+                system_prompt = [*system_prompt, {"type": "text", "text": _bloque}]
+        except Exception as _e_bc:  # noqa: BLE001
+            logging.warning(f"[datos-confirmados] no se pudo armar el bloque: {_e_bc}")
 
         # ── Operator web: 1 material / 1 presupuesto guardrail ──
         # If the fresh brief mentions 2+ distinct canonical materials (and the
@@ -3640,10 +4132,14 @@ class AgentService:
             logging.warning(f"[multi-material] detector error (fail-open): {_e_mm}")
 
         # ── Inject verified measurements if available ──
+        # Con el despiece confirmado, las medidas llegan como texto (verified_context): la
+        # vuelta 0 no necesita leer el plano. Ver `use_opus_after_despiece` en el loop.
+        _despiece_confirmado = False
         try:
             _qr_vm = await db.execute(select(Quote).where(Quote.id == quote_id))
             _q_vm = _qr_vm.scalar_one_or_none()
             if _q_vm and _q_vm.quote_breakdown and _q_vm.quote_breakdown.get("verified_context"):
+                _despiece_confirmado = True
                 _vc = _q_vm.quote_breakdown["verified_context"]
                 # Append to system prompt as additional context block
                 system_prompt.append({"type": "text", "text": _vc, "cache_control": {"type": "ephemeral"}})
@@ -4571,7 +5067,8 @@ class AgentService:
                         try:
                             from pdf2image import convert_from_bytes as _cfb
                             from app.modules.quote_engine.planilla_parser import crop_drawing_from_page
-                            _plan_dpi = (ai_cfg if 'ai_cfg' in dir() else get_ai_config()).get("plan_rasterization_dpi", 300)
+                            from app.modules.quote_engine.plan_raster import dpi_para_pdf as _dpi_pdf
+                            _plan_dpi = _dpi_pdf(plan_bytes, (ai_cfg if 'ai_cfg' in dir() else get_ai_config()).get("plan_rasterization_dpi", 300))
                             _raster_pages = _cfb(plan_bytes, dpi=_plan_dpi, first_page=1, last_page=1)
                             if _raster_pages:
                                 _drawing_img = crop_drawing_from_page(_raster_pages[0], _planilla_data, dpi=_plan_dpi)
@@ -4628,6 +5125,7 @@ class AgentService:
                                     _dr_chunks = []
                                 else:
                                     _extracted_cota_values_pl = [c.value for c in _cotas] if _cotas else []
+                                    yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                                     _handled, _dr_chunks = await _run_dual_read(
                                         db,
                                         quote_id,
@@ -4689,7 +5187,8 @@ class AgentService:
                         try:
                             from pdf2image import convert_from_bytes as _cfb_nopl
                             import io as _io_nopl
-                            _plan_dpi_nopl = get_ai_config().get("plan_rasterization_dpi", 200)
+                            from app.modules.quote_engine.plan_raster import dpi_para_pdf as _dpi_pdf_nopl
+                            _plan_dpi_nopl = _dpi_pdf_nopl(plan_bytes, get_ai_config().get("plan_rasterization_dpi", 200))
                             _pages_nopl = _cfb_nopl(plan_bytes, dpi=_plan_dpi_nopl, first_page=1, last_page=1)
                             if _pages_nopl:
                                 _buf_nopl = _io_nopl.BytesIO()
@@ -4702,10 +5201,14 @@ class AgentService:
                                 # principal de errores tipo "1.75 / 2.35 inventados".
                                 _cotas_nopl_text = None
                                 _cotas_nopl_values: list[float] = []
+                                _notas_nopl: list[str] = []
+                                _texto_nopl = ""
+                                _pagina_nopl = None
                                 try:
                                     import pdfplumber as _pp_nopl
                                     from app.modules.quote_engine.cotas_extractor import (
                                         extract_cotas_from_drawing,
+                                        extract_specs_from_table,
                                         format_cotas_for_prompt,
                                     )
                                     with _pp_nopl.open(_io_nopl.BytesIO(plan_bytes)) as _pdf_nopl:
@@ -4717,6 +5220,15 @@ class AgentService:
                                                 table_x0=_page_w,  # full width — no planilla
                                                 dpi=_plan_dpi_nopl,
                                             )
+                                            _notas_nopl = extract_specs_from_table(_page_nopl, table_x0=_page_w)
+                                            from app.modules.quote_engine.notas_servicios import decodificar_cid as _cid_nopl
+                                            _texto_nopl = _cid_nopl(_page_nopl.extract_text() or "")
+                                            from app.modules.quote_engine import plano_ambientes
+                                            if plano_ambientes.activo():
+                                                try:
+                                                    _pagina_nopl = plano_ambientes.leer_pagina(_page_nopl)
+                                                except Exception:  # noqa: BLE001 — sin recuadros se lee como antes
+                                                    logging.exception(f"[plano-ambientes] {quote_id}")
                                             if _cotas_nopl:
                                                 _cotas_nopl_text = format_cotas_for_prompt(_cotas_nopl)
                                                 _cotas_nopl_values = [c.value for c in _cotas_nopl]
@@ -4726,6 +5238,7 @@ class AgentService:
                                                 )
                                 except Exception as _e_cot:
                                     logging.warning(f"[cotas/single-cocina] extraction failed (non-fatal): {_e_cot}")
+                                yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                                 _handled_nopl, _chunks_nopl = await _run_dual_read(
                                     db,
                                     quote_id,
@@ -4738,6 +5251,9 @@ class AgentService:
                                     user_message=user_message,
                                     plan_filename=plan_filename,
                                     plan_hash=_raw_plan_hash,
+                                    plan_notas=_notas_nopl,
+                                    plan_texto=_texto_nopl,
+                                    plan_pagina=_pagina_nopl,
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc
@@ -4745,6 +5261,7 @@ class AgentService:
                                     return
                         except Exception as _e_nopl:
                             logging.warning(f"[dual-read] PDF sin planilla: rasterize fallback failed: {_e_nopl}")
+                            await _anotar_lectura_fallida(db, quote_id, [AVISO_PLANO_NO_LEIDO])
                 else:
                     logging.info(f"PDF is text-only (no images) — skipping vision pass, using extracted text only")
             else:
@@ -4773,6 +5290,7 @@ class AgentService:
                         _buf_img = _io_img.BytesIO()
                         _img.save(_buf_img, format="JPEG", quality=85)
                         _draw_bytes_img = _buf_img.getvalue()
+                        yield {"type": "action", "content": "🔎 Reconociendo mesadas y cotas del plano..."}
                         _handled_img, _chunks_img = await _run_dual_read(
                             db,
                             quote_id,
@@ -4790,6 +5308,7 @@ class AgentService:
                             return
                     except Exception as _e_img:
                         logging.warning(f"[dual-read] Imagen: conversión fallback failed: {_e_img}")
+                        await _anotar_lectura_fallida(db, quote_id, [AVISO_PLANO_NO_LEIDO])
                 # Also send a 90° rotated version to catch margin text (configurable)
                 if get_ai_config().get("rotate_plan_images", True):
                     try:
@@ -4975,6 +5494,8 @@ class AgentService:
         _total_output_tokens = 0
         _total_cache_read = 0
         _total_cache_write = 0
+        _total_cost_usd = 0.0
+        _modelos_usados: set[str] = set()
         _loop_iterations = 0
         # Notify operator about processing mode
         # Detect edificio for action message
@@ -5043,16 +5564,16 @@ class AgentService:
             # Model selection:
             # - Opus: first iteration with plan, OR iteration after visual tool call
             # - Sonnet: everything else (prices, MO, docs)
-            OPUS_MODEL = "claude-opus-4-6"
-            VISUAL_TOOLS = {"read_plan"}  # Tools that need visual context preserved
             ai_cfg = get_ai_config()
+            OPUS_MODEL = ai_cfg.get("opus_vuelta0_model") or "claude-opus-4-6"
+            VISUAL_TOOLS = {"read_plan"}  # Tools that need visual context preserved
             needs_vision = has_plan and pdf_has_images
 
             # Show a brief status for visual PDF processing (operator sees blank otherwise)
             if needs_vision and pdf_has_images and _loop_iterations == 0:
                 yield {"type": "action", "content": "📐 Analizando plano..."}
             # Use Opus on first iteration OR when previous iteration used a visual tool
-            use_opus = needs_vision and (_loop_iterations == 0 or _last_had_visual_tool) and ai_cfg.get("use_opus_for_plans", True)
+            use_opus = _usar_opus(needs_vision, _loop_iterations, _last_had_visual_tool, _despiece_confirmado, ai_cfg)
             current_model = OPUS_MODEL if use_opus else settings.ANTHROPIC_MODEL
             if use_opus:
                 logging.info(f"Using Opus for plan reading (iteration {_loop_iterations + 1}, visual_tool_prev={_last_had_visual_tool})")
@@ -5105,13 +5626,13 @@ class AgentService:
                         model=current_model,
                         max_tokens=_max_tokens,
                         system=with_question_addendum(system_prompt) if _is_question else system_prompt,
-                        messages=msgs_for_api + _compact_tool_results(assistant_messages),
+                        messages=_con_cache_en_historial(msgs_for_api + _compact_tool_results(assistant_messages)),
                         tools=active_tools,
                     ) as stream:
                         async for event in stream:
                             if hasattr(event, "type"):
                                 if event.type == "content_block_delta":
-                                    if hasattr(event.delta, "text"):
+                                    if getattr(event.delta, "text", None):  # Opus 5.5 manda deltas con text=None
                                         full_text += event.delta.text
                                         # For visual PDFs: buffer ALL text until we know if this
                                         # iteration has tool calls. If it does, text is monologue
@@ -5140,6 +5661,9 @@ class AgentService:
                         _total_output_tokens += usage.output_tokens
                         _total_cache_read += cache_read
                         _total_cache_write += cache_create
+                        _total_cost_usd += _costo_usd_vuelta(
+                            current_model, usage.input_tokens, usage.output_tokens, cache_read or 0, cache_create or 0)
+                        _modelos_usados.add("opus" if "opus" in current_model else "sonnet")
                         logging.info(
                             f"Token usage [iter {_loop_iterations}] — input: {usage.input_tokens}, "
                             f"cache_read: {cache_read}, "
@@ -5152,8 +5676,8 @@ class AgentService:
                 except anthropic.RateLimitError:
                     if attempt == MAX_RETRIES:
                         logging.error("Rate limit exceeded after all retries")
-                        yield {"type": "action", "content": "⚠️ Servicio temporalmente no disponible. Intentá de nuevo en un minuto."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "rate_limit", "content": "Valentina está saturada. Probá de nuevo en un minuto."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
                     delay = RETRY_DELAYS[attempt]
                     logging.warning(f"Rate limit hit, retrying in {delay}s (attempt {attempt + 1}/{MAX_RETRIES})")
@@ -5167,8 +5691,8 @@ class AgentService:
                     if is_overloaded:
                         if attempt == MAX_RETRIES:
                             logging.error(f"API overloaded after all {MAX_RETRIES} retries for quote {quote_id}. Giving up.")
-                            yield {"type": "action", "content": "⚠️ Servicio sobrecargado. Intentá de nuevo en unos minutos."}
-                            yield {"type": "done", "content": ""}
+                            yield {"type": "error", "code": "overloaded", "content": "Valentina está saturada. Probá de nuevo en un minuto."}
+                            yield {"type": "done", "content": "", "error": True}
                             return
                         delay = RETRY_DELAYS[attempt]
                         logging.warning(f"API overloaded, retrying in {delay}s (attempt {attempt + 1}/{MAX_RETRIES})")
@@ -5178,13 +5702,13 @@ class AgentService:
                             yield {"type": "ping", "content": ""}
                     elif "usage limits" in str(e).lower() or "reached your specified" in str(e).lower():
                         logging.error(f"API usage limit reached: {e}")
-                        yield {"type": "text", "content": "⚠️ Se alcanzó el límite de uso de la API de Anthropic. Contactá al administrador para revisar los límites en console.anthropic.com."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "usage_limit", "content": "Se llegó al tope de uso del mes. Avisale a Javi."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
                     else:
                         logging.error(f"Anthropic API error: {e}")
-                        yield {"type": "action", "content": f"⚠️ Error del servicio. Intentá de nuevo en unos segundos."}
-                        yield {"type": "done", "content": ""}
+                        yield {"type": "error", "code": "api_error", "content": "Valentina tuvo un problema. Probá de nuevo en unos segundos."}
+                        yield {"type": "done", "content": "", "error": True}
                         return
 
             # ── Plan verification (skip — Opus reads the plan directly now) ──
@@ -5370,6 +5894,7 @@ class AgentService:
                                 system="Extraer información textual de una lámina de plano CAD. Solo JSON.",
                                 messages=[{"role": "user", "content": _text_content}],
                             )
+                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(_text_resp, "usage", None), "agente_aux")
                             _text_raw = _text_resp.content[0].text if _text_resp.content else ""
                             logging.info(f"[visual-pages] Page text extraction: {_text_raw[:300]}")
 
@@ -5442,6 +5967,7 @@ class AgentService:
                                 ),
                                 messages=[{"role": "user", "content": zone_content}],
                             )
+                            await registrar_uso(quote_id, "claude-opus-4-6", getattr(zone_resp, "usage", None), "agente_aux")
                             resp_text = zone_resp.content[0].text if zone_resp.content else ""
                             logging.info(f"[visual-pages] Zone detection response: {resp_text[:200]}")
                             zones = parse_zone_detection(resp_text)
@@ -5613,6 +6139,7 @@ class AgentService:
                                     system=_extraction_system,
                                     messages=[{"role": "user", "content": extraction_content}],
                                 )
+                                await registrar_uso(quote_id, "claude-opus-4-6", getattr(extraction_resp, "usage", None), "agente_aux")
                                 resp_text = extraction_resp.content[0].text if extraction_resp.content else ""
                                 logging.info(f"[visual-pages] Extraction response raw: {resp_text[:1000]}")
                                 page_parsed = parse_visual_extraction(resp_text)
@@ -5645,6 +6172,7 @@ class AgentService:
                                             ),
                                             messages=[{"role": "user", "content": extraction_content}],
                                         )
+                                        await registrar_uso(quote_id, "claude-opus-4-6", getattr(focused_resp, "usage", None), "agente_aux")
                                         sp_text = focused_resp.content[0].text if focused_resp.content else ""
                                         sp_data = parse_focused_response(sp_text)
                                         if sp_data:
@@ -6105,19 +6633,8 @@ class AgentService:
         # OPT-05: Per-quote cost summary + save to DB
         # Pricing: Sonnet input=$3/1M, output=$15/1M, cache_read=$0.30/1M, cache_write=$3.75/1M
         #          Opus input=$15/1M, output=$75/1M
-        used_opus = has_plan  # First iteration used Opus if plan was attached
-        # Approximate: treat all tokens as Sonnet pricing (Opus is only iter 0)
-        cost_input = _total_input_tokens * 3.0 / 1_000_000
-        cost_output = _total_output_tokens * 15.0 / 1_000_000
-        cost_cache_read = _total_cache_read * 0.30 / 1_000_000
-        cost_cache_write = _total_cache_write * 3.75 / 1_000_000
-        total_cost = cost_input + cost_output + cost_cache_read + cost_cache_write
-        # Opus surcharge for first iteration (~5x input, ~5x output)
-        if used_opus and _loop_iterations > 0:
-            # Rough estimate: first iteration was ~1/N of total tokens at Opus pricing
-            opus_fraction = 1.0 / max(_loop_iterations, 1)
-            total_cost += opus_fraction * (cost_input * 4 + cost_output * 4)  # 5x - 1x already counted
-
+        used_opus = "opus" in _modelos_usados
+        total_cost = _total_cost_usd  # precios reales por modelo, sumados vuelta a vuelta
         logging.info(
             f"QUOTE COST SUMMARY [{quote_id}] — "
             f"iterations: {_loop_iterations}, "
@@ -6137,9 +6654,10 @@ class AgentService:
                 output_tokens=_total_output_tokens,
                 cache_read_tokens=_total_cache_read,
                 cache_write_tokens=_total_cache_write,
-                model="opus+sonnet" if used_opus else "sonnet",
+                model="+".join(sorted(_modelos_usados)) or "sonnet",
                 cost_usd=round(total_cost, 6),
                 iterations=_loop_iterations,
+                origen="agente",
             )
             db.add(usage_record)
             await db.commit()
@@ -6369,8 +6887,10 @@ class AgentService:
 
                 # Deep deterministic validation (safety net)
                 deep = validate_despiece(qdata)
-                if deep.errors:
-                    error_list = "\n".join(f"❌ {e}" for e in deep.errors)
+                from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+                _deep_errs = errores_que_bloquean_emision(qdata)  # misma compuerta/interruptor que las demás vías (incluye anomalías sin confirmar)
+                if _deep_errs:
+                    error_list = "\n".join(f"❌ {e}" for e in _deep_errs)
                     return {
                         "ok": False,
                         "error": (
@@ -6434,6 +6954,21 @@ class AgentService:
                     if db_material == valentina_material:
                         logging.info(f"Using DB breakdown for {target_qid} (material: {db_material})")
                         qdata = db_bd
+                        # PR 2 — la emisión se valida contra lo GUARDADO, no contra lo que mandó el modelo:
+                        # un error comercial crítico (1 ml por defecto, pieza sin medida, servicio perdido,
+                        # cálculo viejo) impide emitir; el borrador queda guardado igual.
+                        from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+                        _crit_errores = errores_que_bloquean_emision(db_bd, enviado=existing_bd_quote.status == QuoteStatus.SENT)
+                        if _crit_errores:
+                            _lista = "\n".join(f"❌ {e}" for e in _crit_errores)
+                            return {
+                                "ok": False,
+                                "error": (
+                                    f"No se puede emitir el presupuesto de {db_bd.get('material_name', '?')}:\n{_lista}\n\n"
+                                    "El borrador quedó guardado. Resolvé lo de arriba (o preguntale al operador) y volvé a emitir."
+                                ),
+                            }
 
                 # PR #65 + #66 — first-wins para client_name y project CON
                 # excepción retroactiva: si el valor existente parece
@@ -6752,6 +7287,13 @@ class AgentService:
                     "drive_excel_url": _drive_excel_url,
                     "error": result.get("error"),
                 })
+                # Caso de la IA: se guarda al generar el PDF. Nunca frena la generación.
+                if result.get("ok"):
+                    try:
+                        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+                        await registrar_caso_en_sesion_propia(target_qid)
+                    except Exception as e:  # noqa: BLE001
+                        logging.warning(f"[casos_ia] no se pudo registrar el caso de {target_qid} (agente): {type(e).__name__}: {e}")
 
             # PR #24 — Generar PDF de Condiciones para cada quote edificio.
             # Anexo legal/comercial separado del presupuesto (template fijo
@@ -6815,6 +7357,20 @@ class AgentService:
             if not clean_columns and not clean_breakdown_only:
                 return {"ok": False, "error": "No hay campos válidos para actualizar"}
 
+            # Pasar a «validado»/«enviado» es emitir: la misma compuerta que PATCH /status (antes esta herramienta
+            # escribía el estado directo y se saltaba los errores críticos y las anomalías sin confirmar).
+            if str(clean_columns.get("status") or "").lower() in ("validated", "sent"):
+                _gate_q = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+                from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+                _gate_errores = errores_que_bloquean_emision(dict(_gate_q.quote_breakdown or {})) if _gate_q is not None else []
+                if _gate_errores:
+                    return {
+                        "ok": False,
+                        "error": "No se puede marcar como validado/enviado: " + " · ".join(_gate_errores)
+                                 + " Resolvelo (o pedile al operador que lo confirme) antes de emitir.",
+                    }
+
             logging.info(
                 f"update_quote {quote_id}: columns={clean_columns} "
                 f"breakdown_only={clean_breakdown_only}"
@@ -6875,6 +7431,29 @@ class AgentService:
         elif name == "calculate_quote":
             save_to_qid = inputs.pop("target_quote_id", None) or quote_id
 
+            # ── Un presupuesto por material: cada cálculo va al hermano de SU material ──
+            # Antes, tres cálculos seguidos (uno por material) se guardaban encima del mismo presupuesto y
+            # solo sobrevivía el último.
+            try:
+                from app.modules.agent.material_siblings import hermano_para_material
+                _qq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                if _qq is not None:
+                    _dest, _hay = await hermano_para_material(db, _qq, inputs.get("material"))
+                    if _hay and _dest is None:
+                        return {
+                            "ok": False,
+                            "error": (
+                                f"El material «{inputs.get('material')}» no es de ninguno de los presupuestos de este "
+                                "pedido. No lo calcules acá: avisale al operador que ese material no está confirmado "
+                                "en el Paso 2."
+                            ),
+                        }
+                    if _hay and _dest is not None and _dest.id != save_to_qid:
+                        logging.info(f"[material-gate] cálculo de {inputs.get('material')!r}: {save_to_qid} → {_dest.id}")
+                        save_to_qid = _dest.id
+            except Exception as _e_mg:  # noqa: BLE001
+                logging.warning(f"[material-gate] no se pudo decidir el destino: {_e_mg}")
+
             # ── Auto-create independent quote for different material ──
             # Create a NEW quote only when operator explicitly wants alternatives
             # (quote already has docs/validated). In DRAFT without docs, overwrite
@@ -6934,9 +7513,22 @@ class AgentService:
             # ── Defensive: preserve params from existing breakdown ──
             # If Valentina omits pileta/anafe/etc but the existing breakdown
             # had them, auto-inject UNLESS the operator explicitly asked to remove them.
+            _integrada_confirmada = False
             try:
                 existing_q = await db.execute(select(Quote).where(Quote.id == save_to_qid))
                 existing_quote = existing_q.scalar_one_or_none()
+                # La localidad confirmada en el Paso 2 (columna) gana sobre la que el modelo relee del brief:
+                # antes el operador corregía la localidad y el cálculo cobraba el flete de la anterior.
+                _loc_col = (getattr(existing_quote, "localidad", None) or "").strip() if existing_quote else ""
+                if (existing_quote and (existing_quote.quote_breakdown or {}).get("localidad_source") == "defecto"
+                        and (inputs.get("localidad") or "").strip()):
+                    _loc_col = ""  # la de defecto no le gana a la que leyó el modelo
+                if _loc_col and (inputs.get("localidad") or "").strip().lower() != _loc_col.lower():
+                    logging.info(
+                        f"[localidad-wins] calculate_quote · localidad del quote {save_to_qid} "
+                        f"({_loc_col!r}) gana sobre la del LLM ({inputs.get('localidad')!r})"
+                    )
+                    inputs["localidad"] = _loc_col
                 # Fallback determinístico: si el LLM manda project vacío o
                 # placeholder y el quote ya tiene uno válido (p.ej. el sugerido
                 # por el sistema), usarlo en vez de rechazar el cálculo.
@@ -6999,6 +7591,15 @@ class AgentService:
                     # Check if operator is explicitly removing something
                     removing_pileta = any(kw in msg_lower for kw in ["sin pileta", "sacar pileta", "quitar pileta", "remover pileta", "sin agujero", "sacar agujero"])
                     removing_anafe = any(kw in msg_lower for kw in ["sin anafe", "sacar anafe", "quitar anafe", "remover anafe"])
+
+                    # Integrada ya confirmada: el modelo no la cambia por otra si el operador no habló de eso.
+                    if not removing_pileta:
+                        _vigente = integrada_vigente(existing_pileta, inputs.get("pileta"), msg_lower)
+                        if _vigente:
+                            inputs["pileta"] = _vigente
+                        _integrada_confirmada = es_integrada(existing_pileta) and es_integrada(inputs.get("pileta") or existing_pileta)
+                        if ebd.get("pileta_integradas") and not (inputs.get("pileta_integradas") and habla_de_integrada(msg_lower)):
+                            inputs["pileta_integradas"] = dict(ebd["pileta_integradas"])
 
                     # Auto-inject pileta if it existed and operator didn't remove it
                     if not inputs.get("pileta") and existing_pileta and not removing_pileta:
@@ -7083,6 +7684,19 @@ class AgentService:
                 except Exception as e:
                     logging.warning(f"Could not read pileta field from quote {save_to_qid}: {e}")
 
+            # El operador contestó «No lleva pileta» en el Paso 2: manda sobre lo que diga el modelo o el texto.
+            try:
+                _np = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                if _np is not None and (_np.quote_breakdown or {}).get("pileta_qty_cero"):
+                    inputs["pileta"] = None
+                    inputs["pileta_qty"] = 0
+                    inputs["pileta_apoyo_extra"] = 0
+                    inputs.pop("pileta_integradas", None)
+                    inputs.pop("pileta_sku", None)
+                    inputs.pop("pileta_modelos", None)
+            except Exception as _e_np:  # noqa: BLE001
+                logging.warning(f"[pileta-no-lleva] no se pudo evaluar: {_e_np}")
+
             # Gather all operator text for keyword detection (used in multiple checks)
             _pileta_all_text = current_user_message.lower()
             if conversation_history:
@@ -7095,6 +7709,28 @@ class AgentService:
                             for blk in c:
                                 if isinstance(blk, dict) and blk.get("type") == "text":
                                     _pileta_all_text += " " + blk.get("text", "").lower()
+
+            # Piletas de tipos mezclados (Johnson en la cocina + bacha de apoyo en el lavadero): el cálculo tiene
+            # un tipo por presupuesto, así que las de apoyo van como agujeros extra y el resto con su pegado.
+            try:
+                from app.modules.quote_engine.pileta_tipo import mezcla_piletas
+                _mezcla = mezcla_piletas(_pileta_all_text)
+                if _mezcla and inputs.get("pileta") in ("empotrada_cliente", "empotrada_johnson", "apoyo"):
+                    if inputs.get("pileta") == "apoyo":
+                        inputs["pileta"] = "empotrada_cliente"
+                    inputs["pileta_qty"] = _mezcla["empotradas"]
+                    inputs["pileta_apoyo_extra"] = _mezcla["apoyo"]
+                    logging.info(f"[pileta-mezcla] {save_to_qid}: {_mezcla['empotradas']} con pegado + {_mezcla['apoyo']} de apoyo")
+            except Exception as _e_mz:  # noqa: BLE001
+                logging.warning(f"[pileta-mezcla] no se pudo evaluar: {_e_mz}")
+
+            # Lo escrito en el plano escaneado ("Pileta de apoyo") cuenta como texto del pedido.
+            try:
+                from app.modules.quote_engine.pileta_tipo import notas_del_plano_text
+                _nq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _pileta_all_text += " " + notas_del_plano_text(getattr(_nq, "quote_breakdown", None))
+            except Exception as _e_np:  # noqa: BLE001
+                logging.warning(f"[plan-notas] no se pudieron leer las notas del plano: {_e_np}")
 
             # ⛔ LITERAL RULE: if operator says "sin producto de pileta" / "sin pileta
             # producto" / "cliente trae la pileta" / "D'Angelo no provee la pileta"
@@ -7145,12 +7781,12 @@ class AgentService:
                 )
             ):
                 _sin_pileta_total = True
-                for _k in ("pileta", "pileta_sku", "pileta_qty"):
+                for _k in ("pileta", "pileta_sku", "pileta_qty", "pileta_integradas"):
                     inputs.pop(_k, None)
                 logging.warning(
                     f"[sin-pileta] regla: sin agujero ni producto para {save_to_qid}"
                 )
-            elif any(phrase in _pileta_all_text for phrase in _no_product_phrases):
+            elif not _integrada_confirmada and any(phrase in _pileta_all_text for phrase in _no_product_phrases):
                 if inputs.get("pileta") != "empotrada_cliente":
                     logging.warning(
                         f"Forcing pileta=empotrada_cliente (operator said 'sin producto'). "
@@ -7159,6 +7795,39 @@ class AgentService:
                     inputs["pileta"] = "empotrada_cliente"
                 # Ensure no pileta_sku leaks through and triggers sink lookup
                 inputs.pop("pileta_sku", None)
+
+            # Con varios ambientes el operador contestó pileta/anafe de cada uno en el Paso 2: ese agregado
+            # manda sobre lo que diga el modelo o el texto (cocina con pegado + baño de apoyo → los dos agujeros).
+            try:
+                from app.modules.quote_engine.context_requirements import (
+                    servicios_confirmados, servicios_del_quote, aplicar_servicios_a_inputs,
+                )
+                _sq = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _spa = ((_sq.quote_breakdown or {}).get("servicios_por_ambiente") if _sq is not None else None) or {}
+                # Solo los ambientes que este presupuesto tiene (el de solo baño no paga el anafe de la cocina).
+                _spa = servicios_del_quote(_spa, _sq.quote_breakdown if _sq is not None else None)
+                if _spa:
+                    try:
+                        _servicios = servicios_confirmados(_sq.quote_breakdown)
+                        # Cambió la pileta en Opciones: la cantidad es esa, salvo que en este mensaje hable de piletas.
+                        _servicios["exacta"] = bool(_servicios.get("de_opciones")) and not any(
+                            w in current_user_message.lower() for w in ("pileta", "bacha"))
+                    except Exception as _e_serv:  # noqa: BLE001
+                        # Sin los servicios que el operador contestó en el Paso 2 el importe sale incompleto (sin
+                        # pileta, anafe o borde) y parece bueno: se corta con un error en vez de calcular igual.
+                        logging.error(f"[servicios-por-ambiente] servicios_para_calculo falló: {_e_serv}", exc_info=True)
+                        return {
+                            "ok": False,
+                            "error": ("⛔ No pude leer los servicios que el operador contestó en el Paso 2 (pileta, anafe, borde): "
+                                      "no calculo con datos incompletos. Avisale al operador que revise el Paso 2 y reintente."),
+                        }
+                    # Si falla `aplicar_servicios_a_inputs` se sigue como siempre: el control de emisión compara el
+                    # borrador con lo calculado y bloquea (tests/test_emision_bloqueada.py::test_x12_perdido_bloquea).
+                    aplicar_servicios_a_inputs(inputs, _servicios, _spa)
+                    if _servicios.get("hay_respuesta"):
+                        _integrada_confirmada = es_integrada(_servicios.get("pileta")) or bool(_servicios.get("de_opciones"))
+            except Exception as _e_spa:  # noqa: BLE001
+                logging.warning(f"[servicios-por-ambiente] no se pudo aplicar: {_e_spa}")
 
             # ── MO list authority ──────────────────────────────────────────
             # If the operator explicitly listed the MO items (markers like
@@ -7197,7 +7866,7 @@ class AgentService:
                 _mentions_coloc = any(
                     w in _pileta_all_text for w in _coloc_mentions
                 )
-                if not _mentions_pileta and inputs.get("pileta") != "empotrada_cliente":
+                if not _mentions_pileta and not _integrada_confirmada and inputs.get("pileta") != "empotrada_cliente":
                     logging.warning(
                         f"[mo-list-authority] Operator listed MO explicitly and "
                         f"did NOT mention pileta — forcing empotrada_cliente "
@@ -7310,7 +7979,7 @@ class AgentService:
             # Guard 1c-bis: «bacha de apoyo» sin otro tipo de pileta → solo agujero (no pegado).
             try:
                 from app.modules.quote_engine.pileta_tipo import forced_pileta_tipo
-                if forced_pileta_tipo(_pileta_all_text) == "apoyo" and inputs.get("pileta") != "apoyo":
+                if forced_pileta_tipo(_pileta_all_text) == "apoyo" and inputs.get("pileta") != "apoyo" and not _integrada_confirmada:
                     logging.warning(
                         f"[brief-guard-pileta-tipo] {save_to_qid}: brief dice pileta de apoyo | "
                         f"sonnet={inputs.get('pileta')!r} sku={inputs.get('pileta_sku')!r}"
@@ -7332,11 +8001,31 @@ class AgentService:
                     ((_mm_q.quote_breakdown or {}).get("dual_read_result") if _mm_q else None),
                     (_mm_q.material if _mm_q else None),
                     _card_pieces,
+                    bd=(_mm_q.quote_breakdown if _mm_q else None),
                 )
                 if _mm_notes:
                     logging.warning(f"[brief-guard-multi-material] {save_to_qid}: " + " | ".join(_mm_notes))
             except Exception as _e_mm:  # noqa: BLE001
                 logging.warning(f"[brief-guard-multi-material] no se pudo evaluar: {_e_mm}")
+
+            # Guard 1d-bis: servicios que el plano pide por escrito (buña, agujero de apoyo en baños,
+            # faldón recto): los arma el código desde las notas del plano, no el modelo.
+            try:
+                from app.modules.quote_engine.notas_servicios import servicios_desde_notas
+                _ns_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _ns_dual = ((_ns_q.quote_breakdown or {}).get("dual_read_result") if _ns_q else None) or {}
+                _ns = servicios_desde_notas(_ns_dual.get("notas_texto_plano") or _ns_dual.get("notas_del_plano"), _ns_dual)
+                from app.modules.quote_engine.notas_servicios import ajustar_apoyo_con_respuestas
+                ajustar_apoyo_con_respuestas(
+                    _ns, inputs, ((_ns_q.quote_breakdown or {}).get("servicios_por_ambiente") if _ns_q else None))
+                if _ns:
+                    logging.warning(f"[brief-guard-notas-servicios] {save_to_qid}: {_ns}")
+                    for _k, _v in _ns.items():
+                        inputs[_k] = _v
+                    if _ns.get("buna") or _ns.get("faldon_recto"):
+                        inputs["frentin"] = inputs.get("frentin", True)
+            except Exception as _e_ns:  # noqa: BLE001
+                logging.warning(f"[brief-guard-notas-servicios] no se pudo evaluar: {_e_ns}")
 
             # Guard 1e: skip_flete solo si el operador dijo que el cliente retira / sin flete.
             try:
@@ -7353,34 +8042,30 @@ class AgentService:
             try:
                 if _cfg("flete.una_vez_por_obra", True) and not inputs.get("skip_flete"):
                     _fl_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
-                    if _fl_q is not None and _fl_q.parent_quote_id and _fl_q.quote_kind == "obra_material":
+                    # Alternativas («en A o en B»): el cliente elige UNA, así que cada una lleva SU flete
+                    # (la tarjeta lo marca con flete_en_principal=False).
+                    _fl_dr = ((_fl_q.quote_breakdown or {}).get("dual_read_result") or {}) if _fl_q is not None else {}
+                    if (
+                        _fl_q is not None and _fl_q.parent_quote_id and _fl_q.quote_kind == "obra_material"
+                        and _fl_dr.get("flete_en_principal", True)
+                    ):
                         inputs["skip_flete"] = True
                         logging.info(f"[brief-guard-flete-obra] {save_to_qid}: flete cobrado en el presupuesto principal")
             except Exception as _e_fo:  # noqa: BLE001
                 logging.warning(f"[brief-guard-flete-obra] no se pudo evaluar: {_e_fo}")
 
-            # Guard 1g: el plazo que escribió el operador («Plazo: 30 días») manda sobre el que
-            # inventa el modelo (prueba 30/11: salía «30 días desde la toma de medidas» en 2 de 3).
+            # Guard 1g: el plazo es de TALLER, no del cliente: «30 días desde la toma de medidas» (config
+            # delivery_days). Lo que el brief diga («Plazo: 2 semanas») no manda; solo manda lo que el operador
+            # corrigió a mano en el Paso 2 (queda en quote_breakdown.plazo).
             try:
-                _plazo_brief = None
-                _user_texts = [current_user_message or ""]
-                for _m in (conversation_history or []):
-                    if _m.get("role") != "user":
-                        continue
-                    _c = _m.get("content", "")
-                    if isinstance(_c, str):
-                        _user_texts.append(_c)
-                    elif isinstance(_c, list):
-                        _user_texts.extend(b.get("text", "") for b in _c if isinstance(b, dict) and b.get("type") == "text")
-                for _t in _user_texts:
-                    _plazo_brief = (_extract_quote_info(_t) or {}).get("plazo")
-                    if _plazo_brief:
-                        break
-                if _plazo_brief and str(inputs.get("plazo") or "").strip() != str(_plazo_brief).strip():
+                _pz_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _pz_bd = (_pz_q.quote_breakdown or {}) if _pz_q is not None else {}
+                _plazo_taller = str(_pz_bd.get("plazo") or "").strip() or _plazo_defecto()
+                if str(inputs.get("plazo") or "").strip() != _plazo_taller:
                     logging.warning(
-                        f"[brief-guard-plazo] {save_to_qid}: brief dice {_plazo_brief!r} | sonnet={inputs.get('plazo')!r}"
+                        f"[brief-guard-plazo] {save_to_qid}: taller={_plazo_taller!r} | sonnet={inputs.get('plazo')!r}"
                     )
-                    inputs["plazo"] = str(_plazo_brief).strip()
+                    inputs["plazo"] = _plazo_taller
             except Exception as _e_pz:  # noqa: BLE001
                 logging.warning(f"[brief-guard-plazo] no se pudo evaluar: {_e_pz}")
 
@@ -7437,13 +8122,18 @@ class AgentService:
             # Caso (d) `not_found`: brief sin regrueso → respetar lo
             # que pasó Sonnet (silencioso, sin warning — es el path normal).
 
-            if not inputs.get("pileta") and not _sin_pileta_total:
+            _neg_modo = get_ai_config().get("operator_negation_mode", "off")
+            _textos_op = _textos_op_lista(conversation_history, current_user_message)
+            _pileta_negada = _neg_modo == "enforce" and pileta_negada(_textos_op)
+            if not inputs.get("pileta") and not _sin_pileta_total and not _pileta_negada:
                 # 2. Keyword fallback: scan conversation for pileta/bacha mentions
                 if any(kw in _pileta_all_text for kw in ["bacha", "pileta", "cotizar bacha", "con bacha",
                                                   "compra la bacha", "compra bacha", "compra pileta",
                                                   "la compra en", "la pide"]):
                     inputs["pileta"] = "empotrada_johnson"
                     logging.warning(f"Auto-injected pileta=empotrada_johnson from conversation keywords for {save_to_qid}")
+                    if _neg_modo == "shadow" and pileta_negada(_textos_op):
+                        logging.warning(f"[negaciones-sombra] el operador negó la pileta y el fallback la inyectó para {save_to_qid}")
 
             # ── skip_flete: detect "retiro en fábrica" / "lo busco yo" ──
             if not inputs.get("skip_flete"):
@@ -7904,14 +8594,24 @@ class AgentService:
             except Exception as e:
                 logging.warning(f"[guardrail] paso1↔paso2 check failed: {e}")
 
+            _neg_modo_calc = get_ai_config().get("operator_negation_mode", "off")
+            if _neg_modo_calc == "enforce":
+                _cambios_neg = aplicar_negaciones(inputs, _textos_op_lista(conversation_history, current_user_message))
+                if _cambios_neg:
+                    logging.warning(f"[negaciones] el operador negó {_cambios_neg} para {save_to_qid}: se fuerzan a falso")
+            elif _neg_modo_calc == "shadow":
+                _cambios_neg = simular_negaciones(inputs, _textos_op_lista(conversation_history, current_user_message))
+                if _cambios_neg:
+                    logging.warning(f"[negaciones-sombra] el operador negó {_cambios_neg} para {save_to_qid}: se habrían forzado a falso")
             calc_result = calculate_quote(inputs)
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que
                 # se cotizaron antes sin descuento quedaron desactualizados.
                 _bpct_cfg = _cfg("discount.building_percentage", 18)
-                if calc_result.get("discount_pct") == _bpct_cfg:
+                if calc_result.get("edificio_descuento"):
                     for _oc in _other_edif:
-                        if _oc.get("discount_pct") != _bpct_cfg:
+                        # (los cálculos viejos guardaban el 18 % como discount_pct)
+                        if not _oc.get("edificio_descuento") and _oc.get("discount_pct") != _bpct_cfg:
                             _auth_warnings.append(
                                 f"La obra suma {calc_result.get('edificio_total_m2')} m² y pasa el umbral del "
                                 f"descuento de edificio: recalculá {_oc.get('material_name')} para que lo lleve."
@@ -8104,14 +8804,21 @@ class AgentService:
                             "dual_read_result", "verified_measurements",
                             "verified_context", "dual_read_planilla_m2",
                             "dual_read_crop_label", "files_v2",
-                            "project_source",
+                            "project_source", "lectura_fallida",
                             # El análisis del brief alimenta la pantalla Contexto: sin esto, al
                             # calcular se perdía y Contexto mostraba todo en «FALTA».
                             "context_analysis_pending", "verified_context_analysis",
                             "brief_analysis", "brief_original",
+                            "opciones_material",
+                            # Lo que el operador contestó por ambiente (pileta, zócalo, anafe): sin esto el
+                            # cálculo lo perdía y el siguiente turno lo volvía a preguntar.
+                            "servicios_por_ambiente",
                         ):
                             if _keep_key in old_quote.quote_breakdown and _keep_key not in _merged_bd:
                                 _merged_bd[_keep_key] = old_quote.quote_breakdown[_keep_key]
+                        # Lo que el Paso 2 guardó del pedido (ambiente, plazo, zócalo…): el cálculo no lo produce y no lo pisa.
+                        from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+                        preservar_claves_pedido(_merged_bd, old_quote.quote_breakdown)
 
                     # PR #434 — modo products_only: `material_name = ""`
                     # en el calc_result, pero el listado del dashboard
@@ -8134,7 +8841,13 @@ class AgentService:
                     # La localidad del cálculo (flete) también va a su columna: sin esto el
                     # presupuesto quedaba con localidad vacía aunque el desglose dijera Funes.
                     _loc_calc = str(_merged_bd.get("localidad") or "").strip()
-                    if _loc_calc and old_quote is not None and not (old_quote.localidad or "").strip():
+                    _era_defecto = _merged_bd.get("localidad_source") == "defecto"
+                    _cambia = _era_defecto and old_quote is not None and _loc_calc.lower() != (old_quote.localidad or "").strip().lower()
+                    if _cambia:
+                        _merged_bd.pop("localidad_source", None)
+                        from app.modules.agent.material_siblings import _rearmar_obra
+                        _rearmar_obra(old_quote, _merged_bd, _values, _loc_calc)
+                    if _loc_calc and old_quote is not None and (_cambia or not (old_quote.localidad or "").strip()):
                         _values["localidad"] = _loc_calc[:200]
                     await db.execute(
                         update(Quote).where(Quote.id == save_to_qid).values(**_values)
@@ -8156,7 +8869,76 @@ class AgentService:
                         },
                     )
                     await db.commit()
+                    # Vigía: marca «Revisar» de la lista para presupuestos que armó la IA sola.
+                    try:
+                        from app.modules.agent.router import _alertas_vigia_calculo
+                        from app.modules.quote_engine.vigia import refrescar_marca
+                        if old_quote is not None:
+                            await refrescar_marca(db, save_to_qid, _alertas_vigia_calculo(old_quote, _merged_bd))
+                    except Exception:  # noqa: BLE001
+                        logging.warning("[vigia] no se pudo marcar el presupuesto", exc_info=True)
                     logging.info(f"Saved breakdown for {save_to_qid} after calculate_quote | ARS: {change_entry['total_ars_before']} → {change_entry['total_ars_after']}")
+                    # Plano/brief con «opción 1/2/3» de material: un presupuesto por opción (una sola vez).
+                    try:
+                        from app.modules.quote_engine.material_options import (
+                            create_option_quotes, detect_all_options,
+                        )
+                        from app.modules.quote_engine.calculator import calculate_quote as _calc_opt
+                        _obd = old_quote.quote_breakdown if old_quote and isinstance(old_quote.quote_breakdown, dict) else {}
+                        _es_obra_edificio = bool(
+                            str(getattr(old_quote, "quote_kind", "") or "").startswith("building")
+                            or getattr(old_quote, "is_building", False) or calc_result.get("is_edificio")
+                        )
+                        _es_opcion_hija = bool(
+                            old_quote is not None and (
+                                old_quote.parent_quote_id
+                                or (old_quote.comparison_group_id and old_quote.comparison_group_id != old_quote.id)
+                            )
+                        )
+                        if old_quote is not None and _merged_bd.get("opciones_material") \
+                                and not _es_obra_edificio and not _es_opcion_hija:
+                            # La base se recalculó: las opciones en borrador siguen su despiece.
+                            from app.modules.quote_engine.material_options import resync_option_quotes
+                            if await resync_option_quotes(db, old_quote, inputs, _merged_bd, calculate=_calc_opt):
+                                await db.commit()
+                        elif old_quote is not None and not _es_obra_edificio and not _es_opcion_hija:
+                            _opts = detect_all_options(
+                                "\n".join([str(_obd.get("brief_original") or ""), current_user_message or ""]),
+                                "\n".join(str(n) for n in ((_obd.get("dual_read_result") or {}).get("notas_del_plano") or [])),
+                                _obd,
+                            )
+                            if _opts:
+                                _made, _skip = await create_option_quotes(
+                                    db, old_quote, inputs, _merged_bd, _opts, calculate=_calc_opt,
+                                )
+                                _info_opc = {"pedidas": _opts, "creadas": _made, "no_procesadas": _skip}
+                                if _skip:
+                                    calc_result.setdefault("_validation_warnings", []).append(
+                                        "Opciones de material NO procesadas (no están en el catálogo): " + ", ".join(_skip)
+                                    )
+                                if _made:
+                                    _merged_bd["opciones_material"] = _info_opc
+                                    await db.execute(
+                                        update(Quote).where(Quote.id == save_to_qid).values(
+                                            quote_breakdown=_merged_bd, quote_kind="obra_material",
+                                            comparison_group_id=old_quote.comparison_group_id or save_to_qid,
+                                        )
+                                    )
+                                    await db.commit()
+                                    calc_result["_opciones_material"] = _info_opc
+                                else:
+                                    # Sin nada creado: se deja la marca para no reintentar en cada cálculo.
+                                    _merged_bd["opciones_material"] = _info_opc
+                                    await db.execute(
+                                        update(Quote).where(Quote.id == save_to_qid).values(quote_breakdown=_merged_bd)
+                                    )
+                                    await db.commit()
+                    except Exception as _e_opt:  # noqa: BLE001
+                        logging.warning(f"[material-options] no se pudieron crear: {_e_opt}")
+                        try:
+                            await db.rollback()
+                        except Exception:  # noqa: BLE001
+                            pass
                     # PR #385 — diff del breakdown post-calculate_quote. Clave
                     # para detectar qué piezas/totales se persistieron vs qué
                     # había antes. Si acá el input del tool dice isla=1.80 pero
@@ -8244,7 +9026,7 @@ class AgentService:
                     if not has_col:
                         mat_type = bd.get("material_type", "nacional")
                         is_sint = mat_type in ("sintetico", "sintético")
-                        sku = "COLOCACIONDEKTON/NEOLITH" if is_sint else "COLOCACION"
+                        sku = _sku_mano_de_obra("colocacion", is_sint)
                         col_result = catalog_lookup("labor", sku)
                         if col_result.get("found"):
                             price = col_result.get("price_ars", 0)

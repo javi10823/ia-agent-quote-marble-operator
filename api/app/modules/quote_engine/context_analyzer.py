@@ -184,7 +184,22 @@ def _build_data_known(
     material = (quote or {}).get("material") or analysis.get("material")
     if material:
         source = "quote" if (quote or {}).get("material") else "brief"
-        known.append({"field": "Material", "value": material, "source": source})
+        entrada = {"field": "Material", "value": material, "source": source}
+        # El material se busca por cercanía en el catálogo: si es claro se muestra el del catálogo; si no, se
+        # ofrecen los más parecidos para que el operador elija (nunca se adivina en silencio).
+        try:
+            from app.modules.quote_engine.material_resolver import resolver_material
+
+            r = resolver_material(str(material))
+            if r["confiable"] and r["nombre"]:
+                if not r["exacto"]:
+                    entrada["note"] = f"Leí «{material}» y es el del catálogo más parecido."
+                entrada["value"] = r["nombre"]
+            else:
+                entrada["candidatos"] = [c["nombre"] for c in r["candidatos"]]
+        except Exception:  # noqa: BLE001
+            pass
+        known.append(entrada)
 
     # Localidad
     loc = (quote or {}).get("localidad") or analysis.get("localidad")
@@ -230,6 +245,16 @@ def _build_assumptions(
     has_cocina = any((s.get("tipo") or "").lower() == "cocina" for s in sectores)
     has_banio = any((s.get("tipo") or "").lower() in ("baño", "banio") for s in sectores)
 
+    # Piezas que el brief nombra pero sin medida («el baño, después te paso la medida»): no se inventan ni se
+    # pierden en silencio; se avisan para que el operador las cargue en el despiece.
+    if dual_result.get("sin_medida"):
+        assumptions.append({
+            "field": "Piezas sin medida",
+            "value": ", ".join(dual_result["sin_medida"]),
+            "source": "brief",
+            "note": "El pedido las nombra pero no trae la medida: no entran al cálculo hasta que las agregues en el despiece.",
+        })
+
     # Regla D'Angelo: en cocina, pileta SIEMPRE empotrada (no apoyo).
     # Solo agregar la assumption si hay cocina Y pileta mencionada/detectada,
     # Y el brief NO declaró explícitamente `pileta_type="apoyo"` (Bug 4
@@ -238,7 +263,7 @@ def _build_assumptions(
     # marca la entrada como excepción a la regla D'Angelo.
     pileta_mentioned = analysis.get("pileta_mentioned") or _card_has_pileta(dual_result)
     brief_pileta_type = analysis.get("pileta_type")  # "apoyo" | "empotrada" | "bajomesada" | None
-    if has_cocina and pileta_mentioned and brief_pileta_type != "apoyo":
+    if has_cocina and pileta_mentioned and brief_pileta_type not in ("apoyo", "integrada"):
         assumptions.append({
             "field": "Pileta (tipo de montaje)",
             "value": "Empotrada (PEGADOPILETA)",
@@ -401,12 +426,15 @@ def _build_assumptions(
     })
 
     # Demora default
-    demora = analysis.get("demora_dias") or config_defaults.get("default_delivery_days", "30 días")
+    # El plazo es del taller («30 días desde la toma de medidas»), no lo que pida el cliente: lo que diga el
+    # brief no manda. El operador lo puede corregir a mano en el Paso 2.
+    demora = config_defaults.get("default_delivery_days", "30 días")
     demora_str = demora if isinstance(demora, str) else f"{demora} días"
     assumptions.append({
         "field": "Demora",
         "value": demora_str,
-        "source": "brief" if analysis.get("demora_dias") else "config_default",
+        "source": "config_default",
+        "note": "Plazo del taller, desde la toma de medidas.",
     })
 
     # Tipo particular/edificio
@@ -817,13 +845,15 @@ async def build_context_analysis(
     quote: dict | None,
     dual_result: dict,
     config_defaults: dict | None = None,
+    analysis: dict | None = None,  # ya analizado (otro presupuesto del mismo brief): no vuelve a llamar al modelo
 ) -> dict:
     """Construye la card de contexto. Llamada async — usa Haiku para
     parsear el brief robustamente. Siempre devuelve un shape estable
     incluso si el LLM falla.
     """
     config_defaults = config_defaults or {}
-    analysis = await analyze_brief(brief or "")
+    if analysis is None:
+        analysis = await analyze_brief(brief or "")
 
     data = _build_data_known(analysis, quote, dual_result)
     assumptions = _build_assumptions(analysis, quote, dual_result, config_defaults)
@@ -868,7 +898,22 @@ async def build_context_analysis(
         # (handler DUAL_READ_CONFIRMED lo lee para construir commercial_attrs
         # con precedencia brief > dual_read). El frontend lo ignora.
         "_brief_analysis_raw": analysis,
+        # Ambientes del pedido (cocina, baño…) con los servicios que se preguntan en cada uno. El Paso 2 los
+        # muestra uno por fila cuando hay 2 o más; la regla (sinónimos, servicios) vive en la config.
+        "ambientes": _ambientes_para_paso2(dual_result),
     }
+
+
+def _ambientes_para_paso2(dual_result: dict) -> list[dict]:
+    from app.modules.quote_engine.context_requirements import ambientes_del_quote, anafe_por_ambiente, modo_por_ambiente
+
+    amb = ambientes_del_quote({"dual_read_result": dual_result or {}})
+    if not modo_por_ambiente(amb):
+        return []
+    con_anafe = anafe_por_ambiente(amb)
+    return [{"clave": a["clave"], "etiqueta": a["etiqueta"],
+             "servicios": [x for x in a["servicios"] if x != "anafe" or con_anafe],
+             "piezas": a["piezas"]} for a in amb]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

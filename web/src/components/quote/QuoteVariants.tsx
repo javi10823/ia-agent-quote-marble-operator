@@ -17,6 +17,12 @@ export function variantLabel(v: QuoteVariant): string {
   return `${v.material || "Sin material"}${total}`;
 }
 
+/** A qué paso se entra al cambiar de variante: si ya tiene total está calculada (cálculo); si no, todavía no pasó
+ * por sus propios pasos y se empieza por el contexto (antes caía en un cálculo vacío). */
+export function variantStep(v: QuoteVariant | undefined): "calculo" | "contexto" {
+  return v && v.total_ars > 0 ? "calculo" : "contexto";
+}
+
 export function QuoteVariants({ quoteId }: { quoteId: string }) {
   const router = useRouter();
   const [variants, setVariants] = useState<QuoteVariant[]>([]);
@@ -58,7 +64,10 @@ export function QuoteVariants({ quoteId }: { quoteId: string }) {
         data-testid="quote-variants"
         value={quoteId}
         onChange={(e) => {
-          if (e.target.value !== quoteId) router.push(`/quotes/${e.target.value}/calculo`);
+          if (e.target.value !== quoteId) {
+            const v = variants.find((x) => x.id === e.target.value);
+            router.push(`/quotes/${e.target.value}/${variantStep(v)}`);
+          }
         }}
       >
         {variants.map((v) => (

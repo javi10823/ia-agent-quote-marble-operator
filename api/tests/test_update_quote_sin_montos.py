@@ -23,6 +23,9 @@ def test_rechaza_aunque_venga_con_campos_validos():
 def test_campos_permitidos_pasan():
     assert _check_update_quote_fields({"client_name": "X", "project": "Y"}) is None
     assert _check_update_quote_fields({"delivery_days": "30 días"}) is None
+    # `status` sigue siendo un campo PERMITIDO (acá solo se valida el campo). Desde H5, pasar a validated/sent
+    # además cruza la compuerta de emisión y se rechaza con errores críticos o anomalías sin confirmar:
+    # ver tests/test_update_quote_compuerta.py. Este assert no se relajó: lo que cambió es el handler.
     assert _check_update_quote_fields({"status": "sent"}) is None
 
 

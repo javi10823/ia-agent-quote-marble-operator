@@ -276,18 +276,14 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
         ],
       },
     });
-    expect(ctx.contacto.value).toBe(
-      "Tel: 3464696027 · Email: micaela@ejemplo.com",
-    );
+    expect(ctx.contacto.value).toBe("Tel: 3464696027 · Email: micaela@ejemplo.com");
     expect(ctx.contacto.origin).toBe("BRIEF");
   });
 
   test("data_known 'Contacto' phone only → 'Tel: X' + BRIEF", () => {
     const ctx = breakdownToContext({
       context_analysis_pending: {
-        data_known: [
-          { field: "Contacto", value: "Tel: 3464696027", source: "brief" },
-        ],
+        data_known: [{ field: "Contacto", value: "Tel: 3464696027", source: "brief" }],
       },
     });
     expect(ctx.contacto.value).toBe("Tel: 3464696027");
@@ -297,9 +293,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
   test("sin data_known 'Contacto' → contacto null + FALTA (current UX preservada)", () => {
     const ctx = breakdownToContext({
       context_analysis_pending: {
-        data_known: [
-          { field: "Cliente", value: "Juan", source: "brief" },
-        ],
+        data_known: [{ field: "Cliente", value: "Juan", source: "brief" }],
       },
     });
     expect(ctx.contacto.value).toBeNull();
@@ -315,8 +309,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
           { field: "Cliente", value: "Micaela Volattire", source: "brief" },
           {
             field: "Contacto",
-            value:
-              "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
+            value: "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
             source: "brief",
           },
           { field: "Localidad", value: "Casilda", source: "brief" },
@@ -332,9 +325,7 @@ describe("contacto-extraction-fix · contacto del backend canon", () => {
       },
     });
     expect(ctx.cliente.value).toBe("Micaela Volattire");
-    expect(ctx.contacto.value).toBe(
-      "Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com",
-    );
+    expect(ctx.contacto.value).toBe("Tel: 3464696027 · Email: micaelavolattire.1234@gmail.com");
     expect(ctx.contacto.origin).toBe("BRIEF");
     expect(ctx.localidad.value).toBe("Casilda");
   });
@@ -792,7 +783,10 @@ describe("breakdownToContext · obra / proyecto", () => {
 
   test("vacío o solo espacios → FALTA", () => {
     expect(breakdownToContext({ project: "" }).project).toEqual({ value: null, origin: "FALTA" });
-    expect(breakdownToContext({ project: "   " }).project).toEqual({ value: null, origin: "FALTA" });
+    expect(breakdownToContext({ project: "   " }).project).toEqual({
+      value: null,
+      origin: "FALTA",
+    });
     expect(breakdownToContext(null).project).toEqual({ value: null, origin: "FALTA" });
   });
 
@@ -807,5 +801,70 @@ describe("breakdownToContext · obra / proyecto", () => {
   test("columna vacía + breakdown.project → usa el del breakdown (fallback)", () => {
     const ctx = breakdownToContext({ project: "Casa López" }, "");
     expect(ctx.project.value).toBe("Casa López");
+  });
+});
+
+describe("material dudoso · se pregunta entre los más parecidos", () => {
+  const conAnalisis = (entry: Record<string, unknown>) =>
+    breakdownToContext({
+      context_analysis_pending: {
+        data_known: [{ field: "Material", source: "brief", ...entry }],
+        assumptions: [],
+      },
+    } as never);
+
+  test("con candidatos: queda FALTA y trae las opciones", () => {
+    const ctx = conAnalisis({
+      value: "carrara",
+      candidatos: ["MARMOL CARRARA CD", "MARMOL CARRARA EXTRA"],
+    });
+    expect(ctx.material.origin).toBe("FALTA");
+    expect(ctx.material.opciones).toEqual(["MARMOL CARRARA CD", "MARMOL CARRARA EXTRA"]);
+  });
+
+  test("sin candidatos (el catálogo lo reconoció): queda como vino, sin preguntar", () => {
+    const ctx = conAnalisis({ value: "GRANITO VERDE UBATUBA", note: "Leí «Brasil uvatuba»" });
+    expect(ctx.material.value).toBe("GRANITO VERDE UBATUBA");
+    expect(ctx.material.origin).toBe("BRIEF");
+    expect(ctx.material.opciones).toBeUndefined();
+  });
+});
+
+describe("ambientes · pileta y zócalo por ambiente", () => {
+  const conAmbientes = (ambientes: unknown, extra: Record<string, unknown> = {}) =>
+    breakdownToContext({
+      context_analysis_pending: { data_known: [], assumptions: [], ambientes },
+      ...extra,
+    } as never);
+
+  test("con cocina y baño devuelve los dos ambientes con lo que se pregunta en cada uno", () => {
+    const ctx = conAmbientes([
+      {
+        clave: "cocina",
+        etiqueta: "Cocina",
+        servicios: ["pileta", "zocalo", "anafe"],
+        piezas: ["Mesada cocina", "Isla"],
+      },
+      {
+        clave: "bano",
+        etiqueta: "Baño",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Vanitory baño"],
+      },
+    ]);
+    expect(ctx.ambientes?.map((a) => a.clave)).toEqual(["cocina", "bano"]);
+    expect(ctx.ambientes?.[1].servicios).toEqual(["pileta", "zocalo"]);
+  });
+
+  test("lo ya contestado vuelve en `respuestas` (no se pierde al volver al Paso 2)", () => {
+    const ctx = conAmbientes(
+      [{ clave: "bano", etiqueta: "Baño", servicios: ["pileta"], piezas: [] }],
+      { servicios_por_ambiente: { bano: { pileta: "De apoyo" } } },
+    );
+    expect(ctx.ambientes?.[0].respuestas).toEqual({ pileta: "De apoyo" });
+  });
+
+  test("sin ambientes (un solo ambiente) no agrega nada: queda el formulario de siempre", () => {
+    expect(conAmbientes([]).ambientes).toBeUndefined();
   });
 });

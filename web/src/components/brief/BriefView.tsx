@@ -29,12 +29,12 @@ const EMPTY_FORM: BriefFormData = {
 };
 
 export function BriefView() {
-  const { state, error, submit, submitManual, cancel } = useBriefUpload();
+  const { state, error, progress, submit, submitManual, cancel } = useBriefUpload();
   const [form, setForm] = useState<BriefFormData>(EMPTY_FORM);
   const [dropzoneError, setDropzoneError] = useState<string | null>(null);
 
   if (state === "submitting") {
-    return <BriefProcessing onCancel={cancel} planName={form.planFile?.name} />;
+    return <BriefProcessing onCancel={cancel} planName={form.planFile?.name} progress={progress} />;
   }
 
   // Sprint 4 paso-1-chips-brief-libre: el form (chips + brief + plan + fotos)

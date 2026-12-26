@@ -1,0 +1,88 @@
+{
+ "cotas_m": [
+  1.5,
+  0.6,
+  0.45,
+  0.6,
+  0.6,
+  0.98
+ ],
+ "no_son_cotas": [
+  "3",
+  "12"
+ ],
+ "piezas": [
+  {
+   "nombre": "Tramo 1",
+   "largo_m": 1.5,
+   "ancho_m": 0.6
+  },
+  {
+   "nombre": "Tramo 2",
+   "largo_m": 0.6,
+   "ancho_m": 0.45
+  },
+  {
+   "nombre": "Tramo 3",
+   "largo_m": 0.98,
+   "ancho_m": 0.6
+  }
+ ],
+ "m2_mesadas": 1.758,
+ "zocalo_ml": 0.0,
+ "descripcion": "Sin carátula; tres tramos sueltos pegados al borde izquierdo con sufijo ' m' y coma ('1,50 m'); cotas verticales leídas de arriba a abajo (270).",
+ "_hoja": {
+  "papel": "a4",
+  "apaisada": false,
+  "rotate": 0,
+  "ancho_pt": 595,
+  "alto_pt": 842
+ },
+ "_textos": [
+  {
+   "s": "1,50 m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0,60 m",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "0,45 m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0,60 m",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "0,60 m",
+   "rot": 0,
+   "kind": "cota"
+  },
+  {
+   "s": "0,98 m",
+   "rot": 270,
+   "kind": "cota"
+  },
+  {
+   "s": "3 tramos sueltos",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "Neolith Calacatta 12 mm",
+   "rot": 0,
+   "kind": null
+  },
+  {
+   "s": "sin zócalo",
+   "rot": 0,
+   "kind": null
+  }
+ ]
+}

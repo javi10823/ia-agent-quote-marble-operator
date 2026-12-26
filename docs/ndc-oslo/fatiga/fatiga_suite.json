@@ -1,0 +1,45 @@
+{
+ "llamadas": 104,
+ "llamadas_con_alerta": 45,
+ "alertas_por_codigo": {
+  "AMBIENTE_M2": 24,
+  "PROFUNDIDAD": 4,
+  "LARGO_PIEZA": 16,
+  "PLACA": 6
+ },
+ "tests_distintos_por_codigo": {
+  "AMBIENTE_M2": 22,
+  "PROFUNDIDAD": 3,
+  "LARGO_PIEZA": 16,
+  "PLACA": 4
+ },
+ "ejemplos": {
+  "AMBIENTE_M2": [
+   "tests/test_calc_edit.py::test_cambiar_el_despiece_descarta_las_ediciones_y_lo_deja_auditado",
+   "tests/test_contexto_incompleto_en_despiece.py::test_presupuesto_completo_no_avisa",
+   "tests/test_contexto_incompleto_en_despiece.py::test_presupuesto_sin_contexto_avisa_que_datos_faltan",
+   "tests/test_emision_bloqueada.py::test_x12_perdido_bloquea",
+   "tests/test_estado_guardado_pedido.py::test_cocina_x12_cobra_12_piletas_y_12_anafes_releido",
+   "tests/test_estado_guardado_pedido.py::test_regrueso_1ml_real_no_es_por_defecto"
+  ],
+  "PROFUNDIDAD": [
+   "tests/test_vigia.py::test_m2_adentro_borde_y_afuera",
+   "tests/test_vigia.py::test_placa_sintetica_no_entra_en_ninguna_orientacion",
+   "tests/test_vigia.py::test_profundidad_borde_y_afuera"
+  ],
+  "LARGO_PIEZA": [
+   "tests/test_vigia.py::test_largo_borde_y_afuera",
+   "tests/test_vigia.py::test_sin_material_no_avisa_placa",
+   "tests/test_vigia_despiece_endpoint.py::test_edificio_no_avisa_m2_por_ambiente",
+   "tests/test_vigia_despiece_endpoint.py::test_get_pieces_avisa_el_vanitory_de_3_m",
+   "tests/test_vigia_despiece_endpoint.py::test_la_alerta_desaparece_al_corregir_la_medida",
+   "tests/test_vigia_formatos_reales.py::test_chatbot_vanitory_de_3_m_y_cantidad"
+  ],
+  "PLACA": [
+   "tests/test_vigia.py::test_piedra_natural_usa_placa_natural",
+   "tests/test_vigia.py::test_placa_dos_tramos_no_avisa_por_largo_pero_si_por_profundidad_o_doble",
+   "tests/test_vigia.py::test_placa_sintetica_no_entra_en_ninguna_orientacion",
+   "tests/test_vigia.py::test_profundidad_borde_y_afuera"
+  ]
+ }
+}

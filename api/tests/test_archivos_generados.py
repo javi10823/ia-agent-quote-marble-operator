@@ -10,7 +10,7 @@ from app.models.quote import Quote, QuoteStatus
 async def _quote(db_session, **cols):
     qid = str(uuid.uuid4())
     db_session.add(Quote(id=qid, client_name="Estudio Prueba", project="P", material="Granito",
-                         status=QuoteStatus.VALIDATED, quote_breakdown={"material_name": "GRANITO", "mo_items": []}, **cols))
+                         status=QuoteStatus.VALIDATED, quote_breakdown={"material_name": "GRANITO", "mo_items": [], "total_ars": 0, "total_usd": 100, "material_currency": "USD"}, **cols))
     await db_session.commit()
     return qid
 
@@ -80,7 +80,7 @@ async def test_generate_no_genera_si_el_calculo_tiene_errores_de_validacion(clie
     db_session.add(Quote(
         id=qid, client_name="Estudio Prueba", project="P", material="Granito", status=QuoteStatus.DRAFT,
         quote_breakdown={
-            "material_name": "GRANITO", "mo_items": [], "material_m2": 5.0,
+            "material_name": "GRANITO", "mo_items": [], "material_m2": 5.0, "total_ars": 0, "total_usd": 100, "material_currency": "USD",
             "piece_details": [{"description": "Mesada", "largo": 2.0, "dim2": 0.6, "m2": 1.2, "quantity": 1}],
         },
     ))

@@ -44,7 +44,8 @@ def test_el_filtro_barato_detecta_varios_materiales():
     assert might_have_several_materials(TEXT)
     assert not might_have_several_materials("Mesada de 2 x 0,6 en Silestone Blanco Norte, con zócalo")
     assert not might_have_several_materials("Granito Gris Mara, mesada 2 x 0,6")
-    assert {"silestone blanco norte", "granito gris mara", "purastone blanco paloma"} <= material_mentions(TEXT)
+    m = " | ".join(material_mentions(TEXT))
+    assert "silestone blanco norte" in m and "granito gris mara" in m and "purastone blanco paloma" in m
 
 
 def test_se_arma_un_brief_por_material_sin_perder_lineas():

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, Request, UploadFile, File, Form, HTTPException, Query
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import delete as sql_delete, select, update
 from pydantic import BaseModel
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 import copy
 import json
 import logging
@@ -19,16 +19,27 @@ ALLOWED_MIME_TYPES = {"application/pdf", "image/jpeg", "image/png", "image/webp"
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 MAX_FILES = 10
 
+from app.core import company_config
 from app.core.database import get_db
 from app.models.quote import Quote, QuoteStatus
 from app.modules.agent.agent import AgentService
 from app.modules.observability import log_event
+from app.modules.quote_engine.despiece_accuracy import guardar_lectura_ia
+from app.modules.quote_engine.despiece_summary import apply_pending_answers, build_despiece_summary
+from app.modules.quote_engine.pileta_tipo import es_integrada
 from app.modules.quote_engine.piece_review import (
     plan_warnings,
     tramo_review_reason,
     zocalo_review_reason,
 )
 from app.modules.agent.schemas import (
+    PedidoConfirmarRequest,
+    PedidoMaterialIn,
+    PedidoMedidaIn,
+    PedidoPatchRequest,
+    PedidoPresupuestoPatch,
+    ContextAmbientesRequest,
+    ContextConfirmRequest,
     DespieceFeedbackRequest,
     CreateQuoteRequest,
     QuoteListResponse,
@@ -39,12 +50,14 @@ from app.modules.agent.schemas import (
     QuotePatchRequest,
     DeriveMaterialRequest,
     PieceListResponse,
+    PendingAnswersRequest,
     PieceEditRequest,
     PieceAddRequest,
     QuoteOptionsRequest,
     PieceSchema,
     PieceOptionsSchema,
     CalculationResponse,
+    CalcLineEditRequest,
     MaterialRowSchema,
     LaborRowDataSchema,
     MermaSectionSchema,
@@ -65,6 +78,13 @@ VALID_TRANSITIONS: dict[str, set[str]] = {
     "validated": {"sent", "draft"},
     "sent": {"validated"},
 }
+
+
+def _errores_para_emitir(bd: dict | None, enviado: bool = False) -> list[str]:
+    """Errores comerciales críticos del desglose guardado. Con alguno, no se emite (el borrador sigue guardado)."""
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
+
+    return errores_que_bloquean_emision(bd, enviado=enviado)
 
 
 # ── AUTHENTICATED FILE SERVING ───────────────────────────────────────────────
@@ -427,8 +447,12 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
     """
     pieces: list[dict] = []
     sectores = (dual_read or {}).get("sectores") or []
+    from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
     for sector in sectores:
         tramos = sector.get("tramos") or []
+        clave = normalizar_ambiente(sector.get("tipo"))
+        etiqueta = sector.get("etiqueta") or (ambientes_config().get(clave) or {}).get("etiqueta") or clave.title()
+        desde = len(pieces)
         for tramo in tramos:
             largo_m = _field_valor(tramo.get("largo_m"))
             ancho_m = _field_valor(tramo.get("ancho_m"))
@@ -518,6 +542,27 @@ def _serialize_dual_read_to_pieces(dual_read: dict | None) -> list[dict]:
                     "edited": False,
                     **_review_fields(None),
                 })
+            for idx, r in enumerate(tramo.get("regrueso") or []):  # el regrueso del Paso 2 también se ve en el despiece
+                try:
+                    r_ml = float(r.get("ml"))
+                    r_alto = float(r.get("alto_m"))
+                except (TypeError, ValueError):
+                    continue
+                r_lado = str(r.get("lado") or "").strip() or "frente"
+                pieces.append({
+                    "id": f"{tramo_id}-r{idx + 1}",
+                    "type": "regrueso",
+                    "label": str(r.get("nombre") or "").strip() or f"Regrueso {r_lado}",
+                    "width_mm": round(r_ml * 1000, 2),
+                    "depth_mm": round(r_alto * 1000, 2),
+                    "quantity": max(1, int(r.get("quantity") or 1)) if str(r.get("quantity") or 1).isdigit() else 1,
+                    "options": {},
+                    "origin": "EDITADO" if r.get("_manual") else "IA",
+                    "edited": False,
+                    **_review_fields(None),
+                })
+        for p in pieces[desde:]:
+            p["ambiente"], p["ambiente_etiqueta"] = str(sector.get("id") or clave), etiqueta
     return pieces
 
 
@@ -564,6 +609,8 @@ def _extract_calc_pieces_from_dual_read(dual_read: dict | None) -> list[dict]:
                     alto_f = float(alto)
                 except (TypeError, ValueError):
                     continue
+                if ml_f <= 0:
+                    continue  # zócalo dibujado sin largo todavía: no se cotiza hasta que lo completen
                 lado = str(z.get("lado") or "trasero").strip() or "trasero"
                 z_piece: dict = {
                     # La alzada se calcula como alzada (habilita las tomas de corriente), no como zócalo.
@@ -814,8 +861,13 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
             chipLabel="N/A — pileta de apoyo",
             variant="na",
         )
+    elif es_integrada(pileta):
+        piletas_section = PiletaSectionSchema(chipLabel="Pileta integrada (la arma el taller)", variant="info")
     else:
         piletas_section = PiletaSectionSchema(chipLabel="—", variant="na")
+
+    if n_integradas := sum((breakdown.get("pileta_integradas") or {}).values()):
+        piletas_section.chipLabel += f" + {n_integradas} integrada{'s' if n_integradas > 1 else ''} (la{'s' if n_integradas > 1 else ''} arma el taller)"
 
     # ── Totals ──
     total_ars = breakdown.get("total_ars") or 0
@@ -826,7 +878,7 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
     )
 
     # ── DatosPdf defaults · desde columnas Quote + breakdown ──
-    delivery_days = breakdown.get("delivery_days") or "30 días"
+    delivery_days = breakdown.get("delivery_days") or company_config.plazo_por_defecto()
     datos_pdf = DatosPdfDefaultsSchema(
         plazo=str(delivery_days),
         anticipoPct="50%",
@@ -848,9 +900,14 @@ def _serialize_residential_calc(breakdown: dict, quote) -> CalculationResponse:
         banner_parts.insert(0, f"{n_pieces} piezas")
     banner_summary = " · ".join(banner_parts)
 
+    from app.modules.quote_engine import calc_edit
+
     return CalculationResponse(
         quoteId=quote_id,
         status="ok",
+        lines=calc_edit.build_lines(breakdown),
+        hasEdits=bool(calc_edit.active_edits(breakdown)),
+        editsLost=calc_edit.lost_edits(breakdown),
         bannerSummary=banner_summary,
         bannerAdjustments=[],
         material={"rows": [r.model_dump() for r in material_rows], "subtotal": material_subtotal},
@@ -880,7 +937,7 @@ def _pending_calculation_response(quote_id: str, summary: str) -> CalculationRes
             usd=GrandTotalsCurrencySchema(value="—", meta=""),
         ),
         datosPdf=DatosPdfDefaultsSchema(
-            plazo="30 días", anticipoPct="50%", saldo="Contra entrega",
+            plazo=company_config.plazo_por_defecto(), anticipoPct="50%", saldo="Contra entrega",
             envio="—", notas="", vigenciaDias="30",
         ),
     )
@@ -987,7 +1044,7 @@ async def save_despiece_feedback(
     """Guarda el motivo con que el operador corrigió una pieza (un clic)."""
     from app.modules.quote_engine.correction_feedback import InvalidFeedback, append_entry, build_entry
 
-    result = await db.execute(select(Quote).where(Quote.id == quote_id))
+    result = await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())
     quote = result.scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="quote_not_found")
@@ -1035,12 +1092,28 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
     breakdown = quote.quote_breakdown or {}
     dual_read = breakdown.get("dual_read_result")
 
+    # Pedidos del chatbot: nunca pasan por la lectura de plano. El despiece se arma una vez
+    # con las piezas que cargó el cliente y se guarda, así editar y agregar piezas funciona.
+    is_web = (quote.source or "") == "web"
+    if not dual_read and is_web:
+        from app.modules.quote_engine.web_despiece import card_from_web_pieces
+
+        dual_read = card_from_web_pieces(quote.pieces, quote.material)
+        new_bd = dict(breakdown)
+        new_bd["dual_read_result"] = dual_read
+        guardar_lectura_ia(new_bd, dual_read, None, "web")
+        await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=new_bd))
+        await db.commit()
+
+    # El plano no se pudo leer (lo que haya en el despiece no salió del lector).
+    no_leido = list(breakdown.get("lectura_fallida") or []) if isinstance(breakdown, dict) else []
+
     if not dual_read:
         return PieceListResponse(
             pieces=[],
             status="pending",
             timeline=[],
-            warnings=[],
+            warnings=no_leido,
         )
 
     pieces = _serialize_dual_read_to_pieces(dual_read)
@@ -1049,18 +1122,96 @@ async def list_pieces_for_quote(quote_id: str, db: AsyncSession = Depends(get_db
             pieces=[],
             status="failed",
             timeline=[],
-            warnings=["Valentina no detectó piezas en este despiece"],
+            warnings=no_leido + list(dual_read.get("avisos_lectura") or []) + [
+                "El pedido del chatbot no trae medidas: cargá las piezas a mano."
+                if is_web
+                else "Valentina no detectó piezas en este despiece"
+            ],
         )
 
-    return PieceListResponse(
+    alertas = _alertas_vigia(dual_read, quote, breakdown)
+    resp = PieceListResponse(
         pieces=[PieceSchema(**p) for p in pieces],
         status="done",
         timeline=[],
-        warnings=plan_warnings(dual_read),
+        warnings=no_leido + plan_warnings(dual_read, await _aviso_pedido(db, quote)),
+        summary=_resumen_despiece(dual_read, quote, breakdown),
+        alertas=alertas,
     )
+    await _marca_vigia(db, quote_id, alertas)   # al final: si la base falla, la respuesta ya está armada
+    return resp
 
 
-async def _mutate_card(quote_id: str, db: AsyncSession, fn):
+async def _marca_vigia(db, quote_id, alertas) -> None:
+    """Actualiza la marca «Revisar» de la lista. Nunca rompe la respuesta."""
+    from app.modules.quote_engine.vigia import refrescar_marca
+
+    await refrescar_marca(db, str(quote_id), alertas)
+
+
+def _marcar_confirmadas(alertas: list[dict], bd: dict) -> list[dict]:
+    """Cada alerta lleva `confirmada`: True si el operador ya confirmó ESA anomalía (misma clave: código + pieza + valor).
+    Las informativas nunca figuran confirmadas. Así la pantalla no muestra como pendiente lo que ya se confirmó."""
+    hechas = set(bd.get("anomalias_confirmadas") or [])
+    for a in alertas:
+        a["confirmada"] = a.get("severidad") == "confirmar" and a.get("clave") in hechas
+    return alertas
+
+
+def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
+    """Avisos de medidas raras del despiece (vigía). Solo avisan: ante cualquier error, no devuelven nada."""
+    try:
+        from app.modules.quote_engine.vigia import alertas_despiece
+
+        bd = breakdown if isinstance(breakdown, dict) else {}
+        es_edificio = bool(getattr(quote, "is_building", False)) or str(bd.get("tipo_obra") or "").lower() == "edificio"
+        return _marcar_confirmadas(alertas_despiece(dual_read, quote.material, es_edificio), bd)
+    except Exception:
+        logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)
+        return []
+
+
+async def _aviso_pedido(db: AsyncSession, quote) -> str | None:
+    """Aviso del pedido por ambiente para el despiece de `quote`; None si es de la vista vieja (sigue el aviso de siempre)."""
+    from app.modules.quote_engine.pedido import ambiente_de, aviso_del_pedido
+
+    if not ambiente_de(quote):
+        return None
+    _raiz, familia = await _familia_del_pedido(db, quote)
+    return aviso_del_pedido(quote, familia)
+
+
+def _contexto_del_presupuesto(material, localidad, breakdown) -> dict:
+    """Lo que el Paso 2 ya cargó, para que el resumen del despiece no lo vuelva a preguntar."""
+    bd = breakdown if isinstance(breakdown, dict) else {}
+    return {"material": material, "localidad": localidad, "anafe": bd.get("anafe")}
+
+
+def _resumen_despiece(dual_read, quote, breakdown) -> dict:
+    """Resumen del despiece + qué datos del Paso 2 faltan (presupuestos viejos que llegaron al Paso 3
+    sin contexto completo: el panel avisa y lleva a completarlo)."""
+    from app.modules.quote_engine.context_requirements import contexto_desde_quote, faltantes
+
+    resumen = build_despiece_summary(dual_read, _contexto_del_presupuesto(quote.material, quote.localidad, breakdown))
+    resumen["contexto_incompleto"] = faltantes(contexto_desde_quote(quote))["faltantes"]
+    return resumen
+
+
+def _sector_a_mano(ambiente: str | None, quote) -> dict:
+    """El ambiente del despiece cargado a mano: el que pide la pieza, el del presupuesto o cocina."""
+    from app.modules.quote_engine.pedido import ambiente_de
+
+    del_quote = ambiente_de(quote) or {}
+    clave = ambiente or del_quote.get("clave") or "cocina"
+    sector = {"id": clave, "tipo": clave, "tramos": []}
+    if clave == del_quote.get("clave") and del_quote.get("etiqueta"):
+        sector["etiqueta"] = del_quote["etiqueta"]
+    return sector
+
+
+async def _mutate_card(
+    quote_id: str, db: AsyncSession, fn, carga: bool = False, ambiente: str | None = None,
+):
     """Aplica `fn(dr)` al despiece por código. Si el presupuesto ya estaba calculado, el cambio
     descarta ese cálculo (vuelve al paso 1), igual que cuando se editaba por el chat."""
     from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
@@ -1070,6 +1221,9 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
         raise HTTPException(status_code=404, detail="quote_not_found")
     bd = dict(quote.quote_breakdown or {})
     dr = bd.get("dual_read_result")
+    if not dr and carga and bd.get("lectura_fallida"):
+        # Nada pudo leer el plano: la primera pieza cargada a mano arma el despiece.
+        dr = {"source": "MANUAL", "sectores": [_sector_a_mano(ambiente, quote)]}
     if not dr:
         raise HTTPException(status_code=409, detail="despiece_pendiente")
     dr = copy.deepcopy(dr)
@@ -1078,9 +1232,14 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     if error:
         code = 404 if error == "pieza_no_encontrada" else 422
         raise HTTPException(status_code=code, detail=error)
+    aviso_pedido = await _aviso_pedido(db, quote)  # antes del commit: después el objeto queda vencido
     reverting = is_paso2_confirmed(bd)
+    from app.modules.quote_engine.calc_edit import active_edits
+    had_manual_edits = reverting and bool(active_edits(bd))
     new_bd = reset_quote_to_paso1(bd) if reverting else dict(bd)
     new_bd["dual_read_result"] = dr
+    if carga:  # ya cargó piezas: «no se pudo leer el plano» deja de valer
+        new_bd.pop("lectura_fallida", None)
     values = {"quote_breakdown": new_bd}
     if reverting:
         values.update(total_ars=None, total_usd=None)
@@ -1088,11 +1247,23 @@ async def _mutate_card(quote_id: str, db: AsyncSession, fn):
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    if had_manual_edits:
+        # Regla: cambiar el despiece rehace el cálculo y las correcciones a mano se pierden.
+        await log_event(
+            db, event_type="calc.edits_discarded", source="router",
+            summary="Manual calculation edits discarded: despiece changed", quote_id=quote_id,
+            payload={"lines": sorted(active_edits(bd))},
+        )
     await db.commit()
     pieces = _serialize_dual_read_to_pieces(dr)
-    return PieceListResponse(
-        pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[], warnings=plan_warnings(dr),
-    ), (out[0] if isinstance(out, tuple) else None)
+    alertas = _alertas_vigia(dr, quote, new_bd)
+    resp = PieceListResponse(
+        pieces=[PieceSchema(**p) for p in pieces], status="done", timeline=[],
+        warnings=list(new_bd.get("lectura_fallida") or []) + plan_warnings(dr, aviso_pedido),
+        summary=_resumen_despiece(dr, quote, bd), alertas=alertas,
+    )
+    await _marca_vigia(db, quote_id, alertas)
+    return resp, (out[0] if isinstance(out, tuple) else None)
 
 
 @router.patch("/quotes/{quote_id}/pieces/{piece_id}", response_model=PieceListResponse)
@@ -1109,12 +1280,23 @@ async def edit_piece_endpoint(
     return resp
 
 
+@router.post("/quotes/{quote_id}/pending-answers", response_model=PieceListResponse)
+async def answer_pending_questions_endpoint(
+    quote_id: str, body: PendingAnswersRequest, db: AsyncSession = Depends(get_db)
+):
+    """Responde preguntas pendientes del despiece. Se aplican por código al despiece guardado,
+    sin volver a leer el plano con el modelo."""
+    answers = [a.model_dump(exclude_none=True) for a in body.answers]
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: apply_pending_answers(dr, answers, body.note))
+    return resp
+
+
 @router.post("/quotes/{quote_id}/pieces", response_model=PieceListResponse)
 async def add_piece_endpoint(quote_id: str, body: PieceAddRequest, db: AsyncSession = Depends(get_db)):
     """Agrega una pieza al despiece (mesada, zócalo, alzada o faldón) por código."""
     from app.modules.quote_engine.piece_edit import add_piece
 
-    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()))
+    resp, _ = await _mutate_card(quote_id, db, lambda dr: add_piece(dr, body.model_dump()), carga=True, ambiente=body.ambiente)
     return resp
 
 
@@ -1154,13 +1336,13 @@ async def get_quote_options(quote_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="quote_not_found")
     bd = quote.quote_breakdown or {}
     calculated = bool(bd.get("mo_items") is not None and bd.get("material_name"))
-    return {"calculated": calculated, "options": current_options(bd) if calculated else None,
+    return {"calculated": calculated, "options": current_options(__import__("app.modules.quote_engine.calc_edit", fromlist=["without_edits"]).without_edits(bd)) if calculated else None,
             "pileta_modelos": _pileta_modelos()}
 
 
 @router.patch("/quotes/{quote_id}/options")
 async def patch_quote_options(
-    quote_id: str, body: QuoteOptionsRequest, db: AsyncSession = Depends(get_db)
+    quote_id: str, body: QuoteOptionsRequest, request: Request, db: AsyncSession = Depends(get_db)
 ):
     """Cambia opciones del presupuesto y recalcula por código con el calculador (sin modelo)."""
     from app.modules.quote_engine.calculator import calculate_quote
@@ -1180,7 +1362,8 @@ async def patch_quote_options(
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="sin_cambios")
-    data = rebuild_input(bd, calc_pieces)
+    from app.modules.quote_engine.calc_edit import without_edits
+    data = rebuild_input(without_edits(bd), calc_pieces)
     err = apply_options(data, changes)
     if err:
         raise HTTPException(status_code=422, detail=err)
@@ -1192,19 +1375,40 @@ async def patch_quote_options(
     for k in _OPTIONS_KEEP_KEYS:
         if k in bd and k not in new_bd:
             new_bd[k] = bd[k]
+    from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
+    preservar_claves_pedido(new_bd, bd)  # ambiente, plazo, zócalo…: datos del pedido que el recálculo no produce
+    if "pileta_qty_cero" in new_bd and "pileta" in changes:
+        new_bd["pileta_qty_cero"] = not result.get("pileta")  # el operador cambió la pileta: no queda la marca vieja
+    if "pileta" in changes or "pileta_qty" in changes:
+        from app.modules.quote_engine.context_requirements import guardar_pileta_de_opciones
+        guardar_pileta_de_opciones(new_bd, data)
+    from app.modules.quote_engine.calc_edit import mark_edits_discarded
+    mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(
         quote_breakdown=new_bd,
         total_ars=result.get("total_ars"),
         total_usd=result.get("total_usd"),
         material=resolve_material_label_for_db(result),
     )
+    if "pileta" in changes:
+        values["pileta"] = result.get("pileta")  # la columna es la que se copia al derivar otro material
     # Con el cálculo distinto, el PDF generado quedó viejo: «Generado» vuelve a Borrador.
     if quote.status == QuoteStatus.VALIDATED:
         values["status"] = QuoteStatus.DRAFT
     await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    # Regla: recalcular rehace el cálculo desde el despiece, así que las correcciones a mano se pierden.
+    from app.modules.quote_engine.calc_edit import active_edits
+    discarded = sorted(active_edits(bd))
+    if discarded:
+        await log_event(
+            db, event_type="calc.edits_discarded", source="router",
+            summary="Manual calculation edits discarded: options recalculated",
+            request=request, quote_id=quote_id, payload={"lines": discarded},
+        )
     await db.commit()
     return {
         "ok": True,
+        "edits_discarded": bool(discarded),
         "status": "draft" if quote.status == QuoteStatus.VALIDATED else getattr(quote.status, "value", quote.status),
         "options": current_options(new_bd),
         "total_ars": result.get("total_ars"),
@@ -1244,14 +1448,160 @@ async def get_calculation_for_quote(quote_id: str, db: AsyncSession = Depends(ge
         )
 
     # Residential sin cálculo aún
-    if not breakdown.get("material_name") or not breakdown.get("total_ars"):
+    if not breakdown.get("material_name") or (not breakdown.get("total_ars") and not breakdown.get("calc_edits")):
         return _pending_calculation_response(
             str(quote.id),
             "Cálculo pendiente · esperá a que Valentina termine el paso 3",
         )
 
     # Residential con cálculo completo
-    return _serialize_residential_calc(breakdown, quote)
+    resp = _serialize_residential_calc(breakdown, quote)
+    resp.alertas = _alertas_vigia_calculo(quote, breakdown)
+    await _marca_vigia(db, quote_id, resp.alertas)
+    return resp
+
+
+def _precio_catalogo_con_iva(breakdown: dict, quote) -> float | None:
+    """Precio de catálogo del material, con IVA y en la moneda del cálculo (misma función que el cálculo)."""
+    from app.modules.quote_engine.calculator import _find_material
+
+    res = _find_material(breakdown.get("material_name") or quote.material or "")
+    if not res.get("found"):
+        return None
+    moneda = str(breakdown.get("material_currency") or res.get("currency") or "USD").upper()
+    if str(res.get("currency") or "").upper() != moneda:
+        return None
+    return res.get("price_usd") if moneda == "USD" else res.get("price_ars")
+
+
+def _alertas_vigia_calculo(quote, breakdown) -> list[dict]:
+    """Avisos del vigía en Cálculo: medidas raras del despiece + precio del material contra el catálogo.
+    Solo avisan: ante cualquier error, no devuelven nada."""
+    try:
+        from app.modules.quote_engine.vigia import alertas_calculo
+
+        bd = breakdown if isinstance(breakdown, dict) else {}
+        dual_read = bd.get("dual_read_result")
+        out = _alertas_vigia(dual_read, quote, bd) if dual_read else []
+        try:
+            precio_cat = _precio_catalogo_con_iva(bd, quote)
+        except Exception:
+            logger.warning("vigia: no se pudo buscar el precio de catálogo", exc_info=True)
+            precio_cat = None
+        return out + alertas_calculo(bd, precio_cat)
+    except Exception:
+        logger.warning("vigia: no se pudieron calcular los avisos del cálculo", exc_info=True)
+        return []
+
+
+async def _mutate_calculation(quote_id: str, db: AsyncSession, request: Request, fn, event: str, summary: str, payload: dict):
+    """Aplica `fn(breakdown)` (corrección a mano) y guarda: totales por código, columnas del
+    presupuesto sincronizadas y auditoría. Si ya tenía PDF («Generado») vuelve a Borrador.
+    Si ya fue ENVIADO al cliente se bloquea (409 `presupuesto_enviado`): el PDF y el Drive que
+    recibió el cliente quedarían distintos del cálculo sin aviso. Para corregirlo hay que
+    volverlo a «Generado» (transición sent→validated) y regenerar el PDF."""
+    from app.modules.quote_engine.calc_edit import InvalidEdit, is_supported
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="quote_not_found")
+    if quote.status == QuoteStatus.SENT:
+        raise HTTPException(status_code=409, detail="presupuesto_enviado")
+    bd = dict(quote.quote_breakdown or {})
+    if not is_supported(bd):
+        raise HTTPException(status_code=409, detail="calculo_no_editable")
+    before = {"total_ars": quote.total_ars, "total_usd": quote.total_usd}
+    try:
+        new_bd = fn(bd)
+    except InvalidEdit as e:
+        code = 404 if str(e) in ("linea_no_encontrada", "linea_sin_editar") else 422
+        raise HTTPException(status_code=code, detail=str(e))
+    values = {"quote_breakdown": new_bd, "total_ars": new_bd.get("total_ars"), "total_usd": new_bd.get("total_usd")}
+    if quote.status == QuoteStatus.VALIDATED:
+        values["status"] = QuoteStatus.DRAFT
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**values))
+    await log_event(
+        db, event_type=event, source="router", summary=summary, request=request, quote_id=quote_id,
+        payload={**payload, "source": "operator", **{f"{k}_before": v for k, v in before.items()},
+                 "total_ars_after": new_bd.get("total_ars"), "total_usd_after": new_bd.get("total_usd")},
+    )
+    await db.commit()
+    await db.refresh(quote)
+    resp = _serialize_residential_calc(new_bd, quote)
+    resp.alertas = _alertas_vigia_calculo(quote, new_bd)
+    await _marca_vigia(db, quote_id, resp.alertas)
+    return resp
+
+
+class ConfirmarAnomaliasRequest(BaseModel):
+    claves: list[str]
+
+
+@router.post("/quotes/{quote_id}/anomalias/confirmar")
+async def confirmar_anomalias(quote_id: str, body: ConfirmarAnomaliasRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """El operador confirma medidas raras (alertas del vigía con severidad «confirmar») para poder emitir.
+
+    Solo vale una clave de una anomalía que HOY está abierta (código + pieza + valor): si la medida cambia después, la
+    clave cambia y hay que confirmar de nuevo. Queda en la auditoría. No recalcula ni cambia ningún número."""
+    from app.modules.quote_engine.vigia import anomalias_para_emitir
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id).with_for_update())).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if quote.status == QuoteStatus.SENT:
+        raise HTTPException(status_code=409, detail="presupuesto_enviado")
+    bd = dict(quote.quote_breakdown or {})
+    abiertas = {a["clave"]: a for a in anomalias_para_emitir(bd)}
+    desconocidas = [c for c in body.claves if c not in abiertas]
+    if desconocidas:
+        raise HTTPException(status_code=422, detail={"code": "anomalia_no_abierta", "claves": desconocidas})
+    bd["anomalias_confirmadas"] = sorted({*(bd.get("anomalias_confirmadas") or []), *body.claves})
+    ahora = datetime.now(timezone.utc).isoformat()
+    detalle = dict(bd.get("anomalias_confirmadas_detalle") or {})
+    for c in body.claves:  # qué se confirmó y cuándo (el sistema no identifica al operador: no hay usuario en esta vía)
+        a = abiertas[c]
+        detalle[c] = {"fecha": ahora, "codigo": a["codigo"], "pieza_id": a.get("pieza_id"), "valor": a.get("valor"), "texto": a["texto"]}
+    bd["anomalias_confirmadas_detalle"] = detalle
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+    await log_event(
+        db, event_type="quote.anomalia_confirmada", source="router", summary=f"Operador confirmó {len(body.claves)} medida(s) rara(s)",
+        request=request, quote_id=quote_id,
+        payload={"claves": body.claves, "textos": [abiertas[c]["texto"] for c in body.claves],
+                 "detalle": [{"codigo": abiertas[c]["codigo"], "pieza_id": abiertas[c].get("pieza_id"), "valor": abiertas[c].get("valor")} for c in body.claves]},
+    )
+    await db.commit()
+    return {"ok": True, "confirmadas": bd["anomalias_confirmadas"]}
+
+
+@router.patch("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)
+async def edit_calculation_line(
+    quote_id: str, line_key: str, body: CalcLineEditRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Corrige a mano una línea del cálculo (eliminar / cambiar precio / cambiar cantidad).
+
+    Todo se recalcula por código a partir de las líneas editadas; el modelo no interviene."""
+    from app.modules.quote_engine.calc_edit import apply_edit
+
+    return await _mutate_calculation(
+        quote_id, db, request,
+        lambda bd: apply_edit(bd, line_key, body.action, body.value),
+        "calc.line_edited", f"Operator edited calculation line {line_key} ({body.action})",
+        {"line": line_key, "action": body.action, "value": body.value},
+    )
+
+
+@router.delete("/quotes/{quote_id}/calculation/lines/{line_key}", response_model=CalculationResponse)
+async def restore_calculation_line(
+    quote_id: str, line_key: str, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Deshace la corrección de una línea y vuelve al valor calculado (`all` = todas)."""
+    from app.modules.quote_engine.calc_edit import restore_line
+
+    return await _mutate_calculation(
+        quote_id, db, request,
+        lambda bd: restore_line(bd, None if line_key == "all" else line_key),
+        "calc.line_restored", f"Operator restored calculation line {line_key}", {"line": line_key},
+    )
 
 
 # ── COMPARE QUOTES ───────────────────────────────────────────────────────────
@@ -1263,6 +1613,17 @@ async def compare_quotes(quote_id: str, db: AsyncSession = Depends(get_db)):
     quote = result.scalar_one_or_none()
     if not quote:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+
+    # Opciones de material: presupuestos independientes agrupados por comparison_group_id.
+    if quote.comparison_group_id:
+        grp = (await db.execute(
+            select(Quote).where(Quote.comparison_group_id == quote.comparison_group_id).order_by(Quote.created_at, Quote.id)
+        )).scalars().all()
+        if len(grp) >= 2:
+            return QuoteCompareResponse(
+                parent_id=quote.comparison_group_id, client_name=quote.client_name, project=quote.project,
+                quotes=[QuoteCompareItem.model_validate(q) for q in grp],
+            )
 
     root_id = quote.parent_quote_id or quote.id
 
@@ -1293,6 +1654,319 @@ async def compare_quotes(quote_id: str, db: AsyncSession = Depends(get_db)):
         project=root.project,
         quotes=[QuoteCompareItem.model_validate(q) for q in all_quotes],
     )
+
+
+async def _familia_del_pedido(db: AsyncSession, quote) -> tuple[str, list]:
+    """(raíz, presupuestos) del pedido: los hermanos del splitter y «mismas piezas» (`parent_quote_id`) más las
+    opciones de material (`comparison_group_id`), como `compare_quotes`."""
+    from sqlalchemy import or_
+
+    raiz = quote.parent_quote_id or quote.id
+    cond = [Quote.id == raiz, Quote.parent_quote_id == raiz]
+    if quote.comparison_group_id:
+        cond.append(Quote.comparison_group_id == quote.comparison_group_id)
+    familia = (await db.execute(select(Quote).where(or_(*cond)))).scalars().all()
+    if quote.comparison_group_id and not quote.parent_quote_id:
+        raiz = quote.comparison_group_id
+    return raiz, list(familia)
+
+
+@router.get("/quotes/{quote_id}/pedido")
+async def get_pedido(quote_id: str, db: AsyncSession = Depends(get_db)):
+    """El pedido del Paso 2 por ambiente (riel de ambientes, dudas, presupuestos con su letra).
+
+    Solo para pedidos creados con `bd["ambiente"]`; un presupuesto de antes del cambio devuelve `{"vista": "vieja"}`
+    y la pantalla sigue con el Paso 2 de siempre. Las letras las calcula el backend (ambiente → material → alta)."""
+    from app.modules.quote_engine.pedido import ambiente_de, armar_pedido
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if not ambiente_de(quote):
+        return {"vista": "vieja"}
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return armar_pedido(familia, raiz)
+
+
+async def _pedido_del_quote(db: AsyncSession, quote_id: str):
+    """(quote, raíz, familia) de un presupuesto del pedido por ambiente; 404 si no existe, 409 si es de la vista vieja."""
+    from app.modules.quote_engine.pedido import ambiente_de
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    if not ambiente_de(quote):
+        raise HTTPException(status_code=409, detail={"code": "pedido_sin_ambientes"})
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return quote, raiz, familia
+
+
+async def _pedido_actual(db: AsyncSession, quote_id: str, extra: dict | None = None) -> dict:
+    """El pedido tal como quedó en la base (se vuelve a leer: los cambios van por UPDATE y no por el ORM)."""
+    from app.modules.quote_engine.pedido import armar_pedido
+
+    db.expire_all()
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one()
+    raiz, familia = await _familia_del_pedido(db, quote)
+    return {**armar_pedido(familia, raiz), **(extra or {})}
+
+
+def _pedido_http(e) -> HTTPException:
+    return HTTPException(status_code=e.status, detail={"code": e.code, **e.extra})
+
+
+@router.patch("/quotes/{quote_id}/pedido")
+async def patch_pedido(quote_id: str, body: PedidoPatchRequest, db: AsyncSession = Depends(get_db)):
+    """Guarda el borrador del Paso 2 al tocar (sin confirmar ni calcular).
+
+    `datos` va a TODOS los presupuestos del pedido. Las respuestas de un ambiente van solo a los presupuestos de ESE
+    ambiente: lo del segundo baño no toca al primero. Devuelve el pedido."""
+    from app.modules.quote_engine.pedido import PedidoError, aplicar_datos, aplicar_respuestas, armar_pedido, entrada_de, fusionar_respuestas
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        cambios_bd: dict[str, dict] = {}
+        cambios_cols: dict[str, dict] = {}
+        if body.datos is not None:
+            d = body.datos.model_dump(exclude_unset=True)
+            for qid, c in aplicar_datos(familia, d).items():
+                cambios_bd[qid], cambios_cols[qid] = c["bd"], c["cols"]
+        if body.ambientes:
+            pedido = armar_pedido(familia, raiz)
+            for a in body.ambientes:
+                ent = entrada_de(pedido, a.clave)
+                for qid, bd in aplicar_respuestas(familia, ent, a.respuestas).items():
+                    # si dos ambientes del mismo presupuesto (cocina e isla) cambian a la vez, se suman
+                    base = cambios_bd.get(qid)
+                    if base is None:
+                        cambios_bd[qid] = bd
+                    else:
+                        fusionar_respuestas(base, bd, next(q.quote_breakdown for q in familia if q.id == qid))
+    except PedidoError as e:
+        raise _pedido_http(e)
+    anteriores = {q.id: (q.quote_breakdown or {}) for q in familia}
+    for qid, bd in cambios_bd.items():
+        ant = anteriores.get(qid) or {}
+        # Si ya tenía cálculo y cambió una respuesta que cobra (servicios, borde) o la localidad (flete), el importe
+        # guardado quedó viejo: se marca y no se emite hasta recalcular (la marca se borra sola al recalcular).
+        if ant.get("material_name") and ant.get("mo_items") and (
+            (bd.get("servicios_por_ambiente") or {}) != (ant.get("servicios_por_ambiente") or {})
+            or bd.get("localidad") != ant.get("localidad")
+        ):
+            bd["calculo_desactualizado"] = True
+        await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd, **cambios_cols.get(qid, {})))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
+
+
+@router.post("/quotes/{quote_id}/pedido/confirmar")
+async def confirmar_pedido(quote_id: str, body: PedidoConfirmarRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """Confirma el Paso 2 de TODOS los presupuestos del pedido a la vez.
+
+    Primero valida todo (datos, dudas de cada ambiente, borde, material de cada presupuesto, medidas): si falta algo
+    responde 422 `pedido_incompleto` con la lista y NO guarda nada. Si está completo, a cada presupuesto le aplica lo
+    mismo que `/context/confirm` (`_aplicar_contexto`), sin copiar respuestas entre ambientes, y suma el borde.
+    La pantalla manda después `[CONTEXT_CONFIRMED]` por cada id, en el orden de `presupuestos`."""
+    from app.modules.quote_engine.context_requirements import faltantes as _faltantes
+    from app.modules.quote_engine.pedido import (
+        PedidoError, ambiente_de, aplicar_borde, armar_pedido, congelado, contexto_efectivo, faltantes_del_pedido, ordenar,
+        proponer,
+    )
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        prop = proponer(familia, body.datos.model_dump(exclude_unset=True) if body.datos else None,
+                        [a.model_dump() for a in body.ambientes] if body.ambientes else None)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    pedido = armar_pedido(prop, raiz)
+    # Los presupuestos ya validados o enviados se congelan: ni se validan ni se recalculan.
+    congelados = {q.id for q in familia if congelado(q)}
+    faltan = [f for f in faltantes_del_pedido(pedido) if f["quote_id"] not in congelados]
+    contextos = {}
+    for pq in prop:
+        if not ambiente_de(pq) or pq.id in congelados:
+            continue
+        ctx = contexto_efectivo(pq)
+        res = _faltantes(ctx)
+        if not res["ok"]:  # no debería pasar: el pedido ya validó lo mismo
+            letra_ = next((p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"] if p["id"] == pq.id), "")
+            for f in res["faltantes"]:
+                if not any(x["quote_id"] == pq.id and x["code"] == f["code"] for x in faltan):
+                    faltan.append({"quote_id": pq.id, "letra": letra_, "ambiente": f.get("ambiente") or "datos",
+                                   "campo": f.get("campo"), "code": f["code"], "mensaje": f["mensaje"]})
+        contextos[pq.id] = (ctx, res)
+    if faltan:
+        raise HTTPException(status_code=422, detail={"code": "pedido_incompleto", "faltantes": faltan})
+
+    reales = {q.id: q for q in familia}
+    letras = {p["id"]: p["letra"] for e in pedido["ambientes"] for p in e["presupuestos"]}
+    from app.modules.agent.card_editor import is_paso2_confirmed
+
+    for pq in ordenar([p for p in prop if ambiente_de(p) and p.id not in congelados]):
+        real = reales[pq.id]
+        # Un hermano ya confirmado y calculado, sin ningún cambio propuesto, queda como está: reaplicarle el contexto le
+        # reescribiría el desglose (pileta «apoyo» → «De apoyo», `context_defaults` vacío) sin que nada haya cambiado.
+        if (is_paso2_confirmed(real.quote_breakdown or {}) and not (real.quote_breakdown or {}).get("calculo_desactualizado")
+                and (real.quote_breakdown or {}).get("mo_items") and pq.quote_breakdown == (real.quote_breakdown or {})
+                and all(getattr(pq, k, None) == getattr(real, k, None)
+                        for k in ("client_name", "project", "material", "localidad", "anafe", "client_phone", "client_email"))):
+            continue
+        ctx, res = contextos[pq.id]
+        cols, bd, _defectos = _aplicar_contexto(reales[pq.id], ctx, res, bd_base=pq.quote_breakdown)
+        aplicar_borde(bd, ctx.get("_ambientes") or [], ctx.get("servicios_por_ambiente") or {})
+        for k in ("client_phone", "client_email"):
+            if getattr(pq, k, None) != getattr(reales[pq.id], k, None):
+                cols[k] = getattr(pq, k, None)
+        if "project_source" in pq.quote_breakdown:
+            bd["project_source"] = pq.quote_breakdown["project_source"]
+        await db.execute(update(Quote).where(Quote.id == pq.id).values(**cols))
+    ids = [{"id": q.id, "letra": letras[q.id]} for q in ordenar([p for p in prop if ambiente_de(p) and p.id not in congelados])]
+    if not ids:
+        raise HTTPException(status_code=409, detail={"code": "presupuesto_generado", "presupuestos": sorted(congelados)})
+    await log_event(
+        db, event_type="quote.context_confirmed", source="router",
+        summary=f"Pedido por ambiente confirmado ({len(ids)} presupuestos)", request=request, quote_id=quote_id,
+        payload={"pedido": True, "presupuestos": [x["id"] for x in ids]},
+    )
+    await db.commit()
+    return {"ok": True, "presupuestos": ids, "primero": ids[0]["id"]}
+
+
+@router.post("/quotes/{quote_id}/pedido/ambientes/{clave}/materiales")
+async def agregar_materiales_pedido(quote_id: str, clave: str, body: PedidoMaterialIn, db: AsyncSession = Depends(get_db)):
+    """Suma materiales a un ambiente: `material` (uno del catálogo) o `copiar_de` (agrega los que le faltan de otro ambiente).
+
+    Cada material es un presupuesto más de ESE ambiente, con las mismas piezas. Devuelve el pedido."""
+    from app.modules.agent.material_siblings import clonar_para_materiales
+    from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion, contexto_por_ambiente_config
+    from app.modules.quote_engine.material_resolver import resolver_material
+    from app.modules.quote_engine.pedido import (
+        PedidoError, ambiente_de, armar_pedido, entrada_de, materiales_a_copiar, quotes_del_grupo,
+    )
+
+    if bool(body.material) == bool(body.copiar_de):
+        raise HTTPException(status_code=422, detail={"code": "material_o_copiar_de"})
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    pedido = armar_pedido(familia, raiz)
+    try:
+        ent = entrada_de(pedido, clave)
+        if ent.get("sin_agregar_material"):
+            raise PedidoError("pedido_de_plano", 409, mensaje="En un pedido repartido desde el plano no se agregan "
+                              "materiales: usá «Recotizar con otro material».")
+        propios = quotes_del_grupo(familia, ent["grupo"])
+        if body.material:
+            r = resolver_material(body.material)
+            if not (r["confiable"] and r["nombre"]) or _parece_lista_o_descripcion(body.material):
+                raise PedidoError("material_no_en_catalogo", 422, material=body.material,
+                                  opciones=[c["nombre"] for c in r["candidatos"]])
+            nuevos = [r["nombre"]]
+        else:
+            nuevos = materiales_a_copiar(familia, entrada_de(pedido, body.copiar_de)["grupo"], ent["grupo"])
+        tope = int(contexto_por_ambiente_config().get("max_materiales_por_ambiente") or 6)
+        if len(propios) + len(nuevos) > tope:
+            raise PedidoError("demasiados_materiales", 422, maximo=tope)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    creados = await clonar_para_materiales(db, propios[0], nuevos, ambiente=ambiente_de(propios[0]))
+    await db.commit()
+    return await _pedido_actual(db, quote_id, {"creados": creados})
+
+
+@router.patch("/quotes/{quote_id}/pedido/presupuestos/{qid}")
+async def elegir_material_pedido(quote_id: str, qid: str, body: PedidoPresupuestoPatch, db: AsyncSession = Depends(get_db)):
+    """Elige el material de un presupuesto del pedido que lo tenía que elegir («dos opciones de mármol»)."""
+    from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion
+    from app.modules.quote_engine.material_resolver import resolver_material
+    from app.modules.quote_engine.pedido import ambiente_de, quotes_del_grupo
+    from app.modules.quote_engine.text_parser import _same_material
+
+    _q, _raiz, familia = await _pedido_del_quote(db, quote_id)
+    destino = next((x for x in familia if x.id == qid), None)
+    if destino is None or not ambiente_de(destino):
+        raise HTTPException(status_code=404, detail={"code": "presupuesto_no_encontrado"})
+    r = resolver_material(body.material)
+    if not (r["confiable"] and r["nombre"]) or _parece_lista_o_descripcion(body.material):
+        raise HTTPException(status_code=422, detail={"code": "material_no_en_catalogo", "material": body.material,
+                                                     "opciones": [c["nombre"] for c in r["candidatos"]]})
+    amb = ambiente_de(destino)
+    if any(x.id != qid and x.material and _same_material(r["nombre"], x.material) and not (ambiente_de(x) or {}).get("elegir_material")
+           for x in quotes_del_grupo(familia, amb["clave"])):
+        raise HTTPException(status_code=409, detail={"code": "material_repetido", "material": r["nombre"]})
+    bd = dict(destino.quote_breakdown or {})
+    bd["ambiente"] = {k: v for k, v in amb.items() if k != "elegir_material"}
+    bd["material_name"] = r["nombre"]
+    ctx = bd.get("context_analysis_pending")
+    if ctx:
+        from app.modules.agent.material_siblings import _contexto_con_material
+        bd["context_analysis_pending"] = _contexto_con_material(ctx, r["nombre"])
+    await db.execute(update(Quote).where(Quote.id == qid).values(material=r["nombre"], quote_breakdown=bd))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
+
+
+@router.delete("/quotes/{quote_id}/pedido/presupuestos/{qid}")
+async def borrar_presupuesto_pedido(quote_id: str, qid: str, db: AsyncSession = Depends(get_db)):
+    """Quita UN presupuesto (un material) del pedido. No es el DELETE del presupuesto: ese borra toda la familia.
+
+    Nunca el último de su ambiente ni uno ya generado/enviado. Si era la raíz, la más vieja de las que quedan
+    pasa a serlo (el response trae `raiz_id`, y `quote_id_actual` es un presupuesto que sigue existiendo)."""
+    from app.modules.quote_engine.pedido import PedidoError, nueva_raiz, puede_borrarse
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        q = puede_borrarse(familia, qid)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    restantes = [x for x in familia if x.id != qid]
+    import shutil
+    from app.core.static import OUTPUT_DIR
+    if (OUTPUT_DIR / q.id).exists():
+        try:
+            shutil.rmtree(OUTPUT_DIR / q.id)
+        except Exception as ex:
+            logging.warning(f"No se pudieron borrar los archivos de {q.id}: {ex}")
+    from app.modules.quote_engine.casos_ia import borrar_caso
+    await borrar_caso(db, q.id)
+    from app.models.gmail_message import GmailMessage
+    await db.execute(update(GmailMessage).where(GmailMessage.quote_id == q.id).values(status="nuevo", quote_id=None))
+    # Si era la raíz, los demás se re-enlazan a la más vieja que queda. Solo se toca el parentesco de los que sobran.
+    if q.id == raiz or any(x.parent_quote_id == q.id for x in restantes):
+        nueva = nueva_raiz(restantes)
+        await db.execute(update(Quote).where(Quote.id == nueva.id).values(parent_quote_id=None))
+        for x in restantes:
+            if x.id != nueva.id:
+                await db.execute(update(Quote).where(Quote.id == x.id).values(parent_quote_id=nueva.id))
+    # Los avisos del despiece («hay otros presupuestos…») ya no nombran al que se fue.
+    for x in restantes:
+        dr = (x.quote_breakdown or {}).get("dual_read_result")
+        if isinstance(dr, dict) and any(o.get("id") == q.id for o in dr.get("otros_presupuestos") or [] if isinstance(o, dict)):
+            bd = dict(x.quote_breakdown)
+            bd["dual_read_result"] = {**dr, "otros_presupuestos": [o for o in dr["otros_presupuestos"] if o.get("id") != q.id]}
+            await db.execute(update(Quote).where(Quote.id == x.id).values(quote_breakdown=bd))
+    await db.execute(sql_delete(Quote).where(Quote.id == q.id))
+    await db.commit()
+    actual = quote_id if quote_id != q.id else restantes[0].id
+    return await _pedido_actual(db, actual, {"eliminado": q.id, "quote_id_actual": actual})
+
+
+@router.post("/quotes/{quote_id}/pedido/ambientes/{clave}/medidas")
+async def cargar_medida_pedido(quote_id: str, clave: str, body: PedidoMedidaIn, db: AsyncSession = Depends(get_db)):
+    """Carga largo × ancho de una pieza que el pedido nombró sin medida; entra a TODOS los presupuestos del ambiente
+    (llevan las mismas piezas) y deja de ser un pendiente. Devuelve el pedido."""
+    from app.modules.quote_engine.pedido import PedidoError, armar_pedido, completar_medida, entrada_de
+
+    _q, raiz, familia = await _pedido_del_quote(db, quote_id)
+    try:
+        ent = entrada_de(armar_pedido(familia, raiz), clave)
+        cambios = completar_medida(familia, ent, body.descripcion, body.largo_mm, body.ancho_mm)
+    except PedidoError as e:
+        raise _pedido_http(e)
+    for qid, bd in cambios.items():
+        bd["calculo_desactualizado"] = True  # una medida nueva cambia el importe: hay que recalcular antes de emitir
+        await db.execute(update(Quote).where(Quote.id == qid).values(quote_breakdown=bd))
+    await db.commit()
+    return await _pedido_actual(db, quote_id)
 
 
 @router.get("/quotes/{quote_id}/compare/pdf")
@@ -1370,6 +2044,12 @@ async def update_status(
     allowed = VALID_TRANSITIONS.get(current, set())
     if target not in allowed:
         raise HTTPException(status_code=400, detail=f"Transición inválida: {current} → {target}")
+
+    # Emitir (validar / marcar enviado) con un error comercial crítico abierto no se puede; bajar a borrador sí.
+    if target in ("validated", "sent") and current in ("draft", "pending", "validated"):
+        _errs = _errores_para_emitir(quote.quote_breakdown)
+        if _errs:
+            raise HTTPException(status_code=422, detail=_errs)
 
     await db.execute(
         update(Quote)
@@ -1735,6 +2415,10 @@ async def validate_quote(
     if not bd:
         raise HTTPException(status_code=400, detail="El presupuesto no tiene desglose calculado")
 
+    _errs = _errores_para_emitir(bd, enviado=quote.status == QuoteStatus.SENT)
+    if _errs:
+        raise HTTPException(status_code=422, detail=_errs)
+
     from app.modules.agent.tools.document_tool import generate_documents
     from app.modules.agent.tools.drive_tool import upload_to_drive
 
@@ -1751,6 +2435,9 @@ async def validate_quote(
     doc_data.setdefault("discount_pct", 0)
     doc_data.setdefault("sectors", [])
     doc_data.setdefault("mo_items", [])
+    # Igual que /generate y /regenerate: las notas del operador + la aclaración del flete en los hermanos.
+    # Sin esto, el PDF de un presupuesto hermano emitido por /validate salía sin la nota «el flete va en el principal».
+    doc_data["notes"] = notes_for_pdf(quote.notes, bd)
 
     doc_result = await generate_documents(quote_id, doc_data)
     pdf_url = doc_result.get("pdf_url") if doc_result.get("ok") else None
@@ -1796,6 +2483,13 @@ async def validate_quote(
         update(Quote).where(Quote.id == quote_id).values(**update_values)
     )
     await db.commit()
+
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (validate): {type(e).__name__}: {e}")
 
     return {
         "ok": True,
@@ -1908,6 +2602,10 @@ async def regenerate_quote_docs(
     from app.modules.agent.tools.drive_tool import upload_to_drive, delete_drive_file
 
     doc_data = _build_regenerate_doc_data(quote, bd)
+
+    _errs = _errores_para_emitir(doc_data, enviado=quote.status == QuoteStatus.SENT)
+    if _errs:
+        raise HTTPException(status_code=422, detail=_errs)
 
     doc_result = await generate_documents(quote_id, doc_data)
     if not doc_result.get("ok"):
@@ -2035,6 +2733,13 @@ async def regenerate_quote_docs(
         error_message=_re_error,
     )
     await db.commit()
+
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (regenerate): {type(e).__name__}: {e}")
     return {
         "ok": True,
         "pdf_url": pdf_url,
@@ -2126,12 +2831,18 @@ async def derive_material(
     # localidad: el dato vive en el breakdown. Sin este fallback la variante
     # perdía la MO de pileta (y caía en flete de Rosario) y cotizaba de menos.
     _bd = original.quote_breakdown or {}
+    # Integrada: el chat cambia la variante en el cálculo y no en la columna. Manda lo calculado (código, no la
+    # etiqueta que deja el Paso 2 cuando se confirma después).
+    from app.modules.quote_engine.recalc_options import PILETA_TIPOS
+    _pileta = original.pileta
+    if _bd.get("pileta") in PILETA_TIPOS and (es_integrada(_pileta) or es_integrada(_bd["pileta"])):
+        _pileta = _bd["pileta"]
     calc_input = {
         "client_name": original.client_name or "",
         "project": original.project or "",
         "material": body.material,
         "pieces": pieces,
-        "localidad": original.localidad or _bd.get("localidad") or "rosario",
+        "localidad": original.localidad or _bd.get("localidad") or company_config.localidad_por_defecto(),
         # El breakdown es el cálculo real: manda sobre la columna, que en el
         # flujo Operador vale False por defecto aunque se haya cobrado colocación.
         "colocacion": (
@@ -2139,7 +2850,7 @@ async def derive_material(
             if "colocacion" in _bd
             else (original.colocacion if original.colocacion is not None else True)
         ),
-        "pileta": original.pileta or _bd.get("pileta"),
+        "pileta": _pileta or _bd.get("pileta"),
         "anafe": original.anafe or _bd.get("anafe") or False,
         "plazo": plazo,
         "skip_flete": original.quote_breakdown.get("skip_flete", False) if original.quote_breakdown else False,
@@ -2148,15 +2859,17 @@ async def derive_material(
     # breakdown if they existed. Sin este carry-over un derive_material
     # perdería el regrueso del original.
     if original.quote_breakdown:
-        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "mo_discount_pct"):
+        for key in ("frentin", "frentin_ml", "regrueso", "regrueso_ml", "inglete", "pulido", "discount_pct", "is_edificio", "pileta_qty", "pileta_sku", "anafe_qty", "pileta_apoyo_extra", "pileta_integradas", "mo_discount_pct"):
             val = original.quote_breakdown.get(key)
             if val:
                 calc_input[key] = val
 
     # Tomas de corriente, cantidad de piletas y modelo: viven en el cálculo, no en columnas.
-    from app.modules.quote_engine.recalc_options import carry_service_options
+    from app.modules.quote_engine.recalc_options import carry_service_options, completar_integradas
 
-    carry_service_options(_bd, calc_input)
+    from app.modules.quote_engine.calc_edit import without_edits
+    carry_service_options(without_edits(_bd), calc_input)
+    completar_integradas(_bd, calc_input)
 
     # ── Calculate ──
     calc_result = calculate_quote(calc_input)
@@ -2165,6 +2878,9 @@ async def derive_material(
             status_code=400,
             detail=f"Error al calcular con material '{body.material}': {calc_result.get('error', 'desconocido')}"
         )
+
+    if _bd.get("localidad_source") == "defecto":
+        calc_result["localidad_source"] = "defecto"
 
     # ── Create new quote ──
     new_id = str(_uuid.uuid4())
@@ -2185,7 +2901,7 @@ async def derive_material(
         # Quote options (copied from original)
         localidad=original.localidad,
         colocacion=original.colocacion,
-        pileta=original.pileta,
+        pileta=calc_input["pileta"] if es_integrada(calc_input["pileta"]) else _pileta,
         anafe=original.anafe,
         sink_type=original.sink_type,
         pieces=pieces,
@@ -2225,6 +2941,196 @@ _PATCH_STALES_CALCULATION = {"localidad", "anafe", "colocacion", "pileta"}
 _PATCH_STALES_DOCUMENT = _PATCH_STALES_CALCULATION | {
     "client_name", "project", "delivery_days", "material", "notes", "pieces", "sink_type",
 }
+
+
+@router.get("/materials/suggest")
+async def suggest_materials(q: str = ""):
+    """Materiales del catálogo parecidos a lo que escribe el operador (para elegir, nunca para inventar)."""
+    from app.modules.quote_engine.material_resolver import resolver_material
+
+    texto = (q or "").strip()
+    if len(texto) < 2:
+        return {"opciones": []}
+    res = resolver_material(texto)
+    nombres: list[str] = []
+    if res["confiable"] and res["nombre"]:
+        nombres.append(res["nombre"])
+    nombres += [c["nombre"] for c in res["candidatos"] if c["nombre"] not in nombres]
+    return {"opciones": nombres[:6]}
+
+
+@router.patch("/quotes/{quote_id}/context/ambientes")
+async def save_context_ambientes(
+    quote_id: str, body: ContextAmbientesRequest, db: AsyncSession = Depends(get_db)
+):
+    """Guarda al tocar lo que el operador contestó por ambiente (pileta, zócalo, anafe) y lo pasa a los otros
+    presupuestos del pedido que tienen ese ambiente (solo donde todavía no hay respuesta). No confirma el Paso 2
+    ni calcula nada: es para que lo contestado no se pierda y ya esté cargado en los demás presupuestos."""
+    from app.modules.agent.material_siblings import propagar_a_hermanos
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Quote not found")
+    bd = dict(quote.quote_breakdown or {})
+    spa = {k: dict(v) for k, v in (bd.get("servicios_por_ambiente") or {}).items()}
+    for a in body.ambientes:
+        spa.setdefault(a.clave, {}).update({k: v for k, v in a.model_dump().items() if k != "clave" and v is not None})
+    bd["servicios_por_ambiente"] = spa
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
+    tocados = await propagar_a_hermanos(db, quote, {}, {"servicios_por_ambiente": spa})
+    await db.commit()
+    return {"ok": True, "presupuestos_actualizados": tocados}
+
+
+def _aplicar_contexto(quote, ctx: dict, resultado: dict, bd_base: dict | None = None) -> tuple[dict, dict, dict]:
+    """Lo que guarda la confirmación del Paso 2 de UN presupuesto: (columnas, breakdown, valores por regla del taller).
+
+    `ctx` ya está validado (`resultado = faltantes(ctx)` sin faltantes). Función pura: no escribe en la base; quien llama
+    ejecuta el UPDATE. La usan `confirm_context` (un presupuesto) y `confirmar_pedido` (todos los del pedido por
+    ambiente). `bd_base` = el breakdown de partida si no es el guardado (el borrador del pedido, todavía sin guardar)."""
+    from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+    from app.modules.quote_engine.context_requirements import (
+        anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero,
+        modo_por_ambiente, pileta_a_codigo, pileta_reconfirmada, quitar_zocalo_trasero, zocalo_lleva,
+    )
+
+    bd = dict(bd_base if bd_base is not None else (quote.quote_breakdown or {}))
+    cols: dict = {}
+    for campo, col, clave_bd in (
+        ("client_name", "client_name", "client_name"), ("project", "project", "project"),
+        ("material", "material", "material_name"), ("localidad", "localidad", "localidad"),
+        ("anafe", "anafe", "anafe"),
+    ):
+        if ctx.get(campo) is not None:
+            cols[col] = ctx[campo]
+            bd[clave_bd] = ctx[campo]
+            if campo == "localidad":
+                bd.pop("localidad_source", None)
+    ambientes = ctx.get("_ambientes") or []
+    if modo_por_ambiente(ambientes):
+        # Con varios ambientes cada uno lleva su pileta, zócalo y anafe: se guarda todo por ambiente y,
+        # para el cálculo y el PDF, el agregado en las claves de siempre.
+        aplicar_servicios_por_ambiente(bd, cols, ctx.get("servicios_por_ambiente") or {}, ambientes,
+                                       anafe_por_amb=anafe_por_ambiente(ambientes))
+    else:
+        # Pileta: lo que contestó el operador → código del cálculo (la columna) + cómo se muestra (breakdown).
+        if ctx.get("pileta") is not None:
+            _cod, _txt = pileta_a_codigo(pileta_reconfirmada(bd, ctx["pileta"]))
+            cols["pileta"] = _cod
+            bd["pileta"] = _txt
+            bd["pileta_qty_cero"] = _cod is None  # «No lleva»: el cálculo no cobra pileta
+        # Zócalo: «Sí, 5 cm» agrega el zócalo trasero a cada mesada; «No lleva» no agrega nada.
+        if ctx.get("zocalo") is not None:
+            _lleva, _alto = zocalo_lleva(ctx["zocalo"])
+            bd["zocalo"] = "Sí" + (f", {round(_alto * 100)} cm" if _alto else "") if _lleva else "No lleva"
+            quitar_zocalo_trasero(bd)  # cambiar la respuesta no deja el zócalo viejo (con varios ambientes ya se hace)
+            if _lleva:
+                aplicar_zocalo_trasero(bd, _alto)
+    defectos = {d["campo"]: d["valor"] for d in resultado["por_defecto"]}
+    colocacion = ctx.get("colocacion") if ctx.get("colocacion") is not None else defectos.get("colocacion")
+    if colocacion is not None:
+        cols["colocacion"] = bool(colocacion)
+        bd["colocacion"] = bool(colocacion)
+    tipo_obra = ctx.get("tipo_obra") or defectos.get("tipo_obra")
+    if tipo_obra:
+        bd["tipo_obra"] = tipo_obra
+        cols["is_building"] = tipo_obra == "edificio"
+    for campo in ("plazo", "forma_pago"):
+        valor = ctx.get(campo) or defectos.get(campo)
+        if valor:
+            bd[campo] = valor
+    bd["context_defaults"] = sorted(defectos)  # qué se completó con la regla del taller
+
+    stales = {k for k in cols if k in _PATCH_STALES_CALCULATION} & {
+        k for k in cols if getattr(quote, k, None) != cols[k]
+    }
+    if stales and is_paso2_confirmed(bd):
+        bd = reset_quote_to_paso1(bd)
+        cols.update(total_ars=None, total_usd=None)
+    cols["quote_breakdown"] = bd
+    return cols, bd, defectos
+
+
+@router.post("/quotes/{quote_id}/context/confirm")
+async def confirm_context(
+    quote_id: str, body: ContextConfirmRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Confirma el Paso 2 solo si TODOS los datos obligatorios están. Si falta algo devuelve 422 con
+    la lista y no guarda nada. Si está completo guarda en las columnas y en el breakdown lo que el
+    cálculo lee, y anota qué valores salieron de la regla del taller."""
+    from app.modules.agent.card_editor import is_paso2_confirmed, reset_quote_to_paso1
+    from app.modules.agent.material_siblings import propagar_a_hermanos
+    from app.modules.quote_engine.context_requirements import (
+        anafe_por_ambiente, aplicar_servicios_por_ambiente, aplicar_zocalo_trasero, contexto_desde_quote,
+        faltantes, modo_por_ambiente, pileta_a_codigo, zocalo_lleva,
+    )
+
+    quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
+    if not quote:
+        raise HTTPException(status_code=404, detail="Quote not found")
+
+    ctx = contexto_desde_quote(quote)
+    nuevos = body.model_dump(exclude_none=True)
+    amb_in = nuevos.pop("ambientes", None)
+    extras_in = nuevos.pop("materiales_extra", None) or []
+    ctx.update(nuevos)
+    if amb_in:
+        # Una respuesta por ambiente; lo ya guardado se conserva donde no se contestó de nuevo.
+        spa = {k: dict(v) for k, v in (ctx.get("servicios_por_ambiente") or {}).items()}
+        for a in amb_in:
+            spa.setdefault(a["clave"], {}).update({k: v for k, v in a.items() if k != "clave" and v is not None})
+        ctx["servicios_por_ambiente"] = spa
+    # El material se guarda con el nombre del catálogo (si la cercanía es clara): «brasil uvatuba» → «GRANITO VERDE UBATUBA».
+    if ctx.get("material"):
+        from app.modules.quote_engine.material_resolver import resolver_material
+
+        _rm = resolver_material(str(ctx["material"]))
+        if _rm["confiable"] and _rm["nombre"] and not _rm["exacto"]:
+            ctx["material"] = _rm["nombre"]
+    resultado = faltantes(ctx)
+    # Materiales extra: cada uno tiene que ser UN material del catálogo (si no, se pide elegir de la lista).
+    extras: list[str] = []
+    if extras_in:
+        from app.modules.quote_engine.context_requirements import _parece_lista_o_descripcion
+        from app.modules.quote_engine.material_resolver import resolver_material as _rm2
+
+        for _e in extras_in:
+            _r = _rm2(str(_e))
+            if _r["confiable"] and _r["nombre"] and not _parece_lista_o_descripcion(str(_e)):
+                if _r["nombre"] not in extras:
+                    extras.append(_r["nombre"])
+            else:
+                resultado["faltantes"].append({
+                    "code": "material_no_en_catalogo", "campo": "materiales_extra", "etiqueta": "Materiales",
+                    "mensaje": f"El material «{_e}» no está en el catálogo: elegí uno de la lista",
+                })
+                resultado["ok"] = False
+    if not resultado["ok"]:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "contexto_incompleto", "faltantes": resultado["faltantes"], "por_defecto": resultado["por_defecto"]},
+        )
+
+    cols, bd, defectos = _aplicar_contexto(quote, ctx, resultado)
+    await db.execute(update(Quote).where(Quote.id == quote_id).values(**cols))
+    # Lo que contestó acá vale para los demás materiales del mismo pedido (solo donde todavía está vacío).
+    creados: list[dict] = []
+    if extras:
+        from app.modules.agent.material_siblings import clonar_para_materiales
+
+        quote.quote_breakdown = bd  # los clones heredan el despiece y el contexto ya guardados
+        quote.material = cols.get("material", quote.material)
+        from app.modules.quote_engine.pedido import ambiente_de
+
+        creados = await clonar_para_materiales(db, quote, extras, ambiente=ambiente_de(quote))
+    await propagar_a_hermanos(db, quote, cols, bd)
+    await log_event(
+        db, event_type="quote.context_confirmed", source="router",
+        summary="Context confirmed with all required data", request=request, quote_id=quote_id,
+        payload={"defaults": sorted(defectos), "materiales_creados": [c["material"] for c in creados]},
+    )
+    await db.commit()
+    return {"ok": True, "por_defecto": resultado["por_defecto"], "materiales_creados": creados}
 
 
 @router.patch("/quotes/{quote_id}")
@@ -2311,6 +3217,8 @@ async def patch_quote(
             bd[k] = v
         for k, v in breakdown_mirror_updates.items():
             bd[k] = v
+        if "localidad" in breakdown_mirror_updates:
+            bd.pop("localidad_source", None)  # ya no es la de defecto
         # Editar la obra a mano la saca del estado "sugerida": el
         # operador la confirmó/cambió, ya no es una inferencia (#517).
         # Se marca "edited" para que /contexto muestre EDITADO, no BRIEF.
@@ -2324,6 +3232,8 @@ async def patch_quote(
                 **breakdown_only_updates,
                 **breakdown_mirror_updates,
             }
+            if "localidad" in breakdown_mirror_updates:
+                updates["quote_breakdown"].pop("localidad_source", None)
         else:
             updates["quote_breakdown"] = bd
 
@@ -2465,6 +3375,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     if not bd:
         raise HTTPException(status_code=400, detail="Este presupuesto no tiene datos de cálculo (quote_breakdown)")
 
+    # Sin cálculo no hay PDF: antes salía un PDF de $0,00 sin renglones (banco G01/G05).
+    if not bd.get("material_name") or (not bd.get("total_ars") and not bd.get("total_usd") and not bd.get("calc_edits")):
+        raise HTTPException(
+            status_code=409,
+            detail="Este presupuesto todavía no está calculado. Terminá el cálculo (Paso 4) antes de generar el PDF.",
+        )
+
     # Sub-PR paso-5-pdf-real-wire: copia full breakdown como /validate y
     # /regenerate. Antes este endpoint copiaba 14 keys a mano · faltaban
     # sobrante_m2/total, mo_discount_pct/amount, has_m2_override, is_edificio,
@@ -2484,13 +3401,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
     # Mismas guardas que el camino del chat: un presupuesto con errores de validación
     # (m² que no cierran, totales inconsistentes) no se genera. Antes este botón no validaba
     # y salía un PDF con un error abierto (revisión Opus 01/12).
-    from app.modules.agent.tools.validation_tool import validate_despiece
+    from app.modules.agent.tools.validation_tool import errores_que_bloquean_emision
 
-    _deep = validate_despiece(doc_data)
-    if _deep.errors:
+    _deep_errores = errores_que_bloquean_emision(doc_data, enviado=quote.status == QuoteStatus.SENT)
+    if _deep_errores:
         raise HTTPException(
             status_code=422,
-            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep.errors),
+            detail="No se puede generar: el cálculo tiene errores. " + " · ".join(_deep_errores),
         )
 
     # Generate PDF + Excel
@@ -2555,6 +3472,13 @@ async def generate_quote_documents(quote_id: str, db: AsyncSession = Depends(get
 
     logging.info(f"Generated documents for quote {quote_id}: pdf={pdf_url}, drive={drive_url}")
 
+    # Caso de la IA: se guarda al generar el PDF. Nunca puede frenar ni romper la generación.
+    try:
+        from app.modules.quote_engine.casos_ia import registrar_caso_en_sesion_propia
+        await registrar_caso_en_sesion_propia(quote_id)
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"[casos_ia] no se pudo registrar el caso de {quote_id} (generate): {type(e).__name__}: {e}")
+
     return {
         "ok": True,
         "pdf_url": pdf_url,
@@ -2615,6 +3539,10 @@ async def delete_quote(
                 shutil.rmtree(output_dir)
             except Exception as e:
                 logging.warning(f"Failed to delete local files for {q.id}: {e}")
+
+        # El caso de la IA y sus planos se van con el presupuesto.
+        from app.modules.quote_engine.casos_ia import borrar_caso
+        await borrar_caso(db, q.id)
 
         await db.delete(q)
 
@@ -2902,6 +3830,39 @@ async def analyze_plans_vectorality(
     return summary
 
 
+# ── ADMIN: Barrido de casos de la IA ─────────────────────────────────────────
+
+@router.post("/admin/casos/barrer")
+async def barrer_casos_endpoint(limite: int = Query(default=200, ge=1, le=2000)):
+    """Registra como «caso» los presupuestos validated/sent que todavía no tienen uno (o lo tienen más viejo
+    que su última edición). Idempotente. Autenticado por el middleware JWT global, como los demás /admin."""
+    from app.modules.quote_engine.casos_ia import barrer_casos
+    return await barrer_casos(limite)
+
+
+@router.get("/admin/ia-metricas")
+async def ia_metricas_endpoint(meses: int = Query(default=6, ge=1, le=24), db: AsyncSession = Depends(get_db)):
+    """Métricas mensuales de la IA y veredicto «¿conviene un modelo propio?». Solo lectura; JWT global como los /admin."""
+    from app.modules.quote_engine.ia_metricas import leer_y_calcular
+    return await leer_y_calcular(db, meses)
+
+
+@router.get("/admin/casos/export")
+async def exportar_casos_endpoint(desde: Optional[str] = None, hasta: Optional[str] = None,
+                                  planos: str = Query(default="no", pattern="^(si|no)$")):
+    """ZIP anonimizado de los casos de la IA (casos.jsonl [+ planos/] + LEEME.txt). `desde`/`hasta`: YYYY-MM-DD
+    (inclusivos, sobre la fecha del caso). Autenticado por el middleware JWT global, como los demás /admin."""
+    from datetime import date as _date
+    from app.modules.quote_engine.casos_export import generar_zip, rango_de_fechas
+    try:
+        rango_de_fechas(desde, hasta)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="desde/hasta deben ser YYYY-MM-DD")
+    nombre = f"casos-ia-{_date.today().isoformat()}.zip"
+    return StreamingResponse(generar_zip(desde, hasta, planos == "si"), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
 # ── ADMIN: Backfill Drive URLs for existing quotes ───────────────────────────
 
 @router.post("/admin/backfill-drive")
@@ -3103,7 +4064,7 @@ async def dual_read_retry(
     and reconcile with the previously saved Sonnet result.
     """
     import logging
-    from app.modules.quote_engine.dual_reader import _call_vision, reconcile, _check_m2
+    from app.modules.quote_engine.dual_reader import _avisar_cortadas, _call_vision, reconcile, _check_m2
     from app.core.config import settings
     from app.modules.agent.tools.catalog_tool import get_ai_config
 
@@ -3113,6 +4074,9 @@ async def dual_read_retry(
         raise HTTPException(status_code=404, detail="Quote not found")
 
     bd = quote.quote_breakdown or {}
+    if bd.get("reparto_plano"):  # releer juntaría otra vez todos los ambientes en un presupuesto
+        raise HTTPException(status_code=409, detail="Este pedido está repartido por material: no se relee. "
+                                                    "Corregí las medidas en el despiece.")
     prev_result = bd.get("dual_read_result")
     if not prev_result:
         raise HTTPException(status_code=400, detail="No prior dual read result found")
@@ -3165,12 +4129,14 @@ async def dual_read_retry(
         from app.modules.quote_engine.dual_reader import _build_single_result
         new_result = _build_single_result(opus_result, "SOLO_OPUS")
 
+    _avisar_cortadas(new_result, opus_result, sonnet_raw or {})
     new_result["m2_warning"] = _check_m2(new_result, planilla_m2)
     new_result["_crop_path"] = crop_path
     new_result["_retry"] = True
 
     # Save updated result
     bd["dual_read_result"] = new_result
+    guardar_lectura_ia(bd, new_result, bd.get("dual_read_plan_hash"), "reintento")
     await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=bd))
     await db.commit()
 
@@ -3186,6 +4152,7 @@ async def chat(
     request: Request,
     message: str = Form(...),
     plan_files: List[UploadFile] = File([]),
+    scope: str = Form("flujo"),
     db: AsyncSession = Depends(get_db),
 ):
     from app.main import touch_chat_activity
@@ -3229,7 +4196,8 @@ async def chat(
         if hard_limit and monthly_limit > 0:
             month_start = __import__("datetime").datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             spent_result = await db.execute(
-                sql_text("SELECT COALESCE(SUM(cost_usd), 0) FROM token_usage WHERE created_at >= :start"),
+                sql_text("SELECT COALESCE(SUM(cost_usd), 0) FROM token_usage WHERE created_at >= :start "
+                         "AND (origen = 'agente' OR origen IS NULL)"),
                 {"start": month_start},
             )
             spent = spent_result.scalar() or 0
@@ -3252,6 +4220,11 @@ async def chat(
 
     validated_files: list[tuple[bytes, str]] = []  # (bytes, filename)
     errors: list[str] = []
+
+    if plan_files and any(pf.filename for pf in plan_files):
+        from app.modules.agent.material_siblings import reparto_tocado
+        if _no_releer := await reparto_tocado(db, quote):  # antes de borrar la lectura anterior
+            raise HTTPException(status_code=409, detail=_no_releer)
 
     if len(plan_files) > MAX_FILES:
         raise HTTPException(status_code=400, detail=f"Máximo {MAX_FILES} archivos por mensaje")
@@ -3359,6 +4332,11 @@ async def chat(
     # alucina el material. La skip-lógica del dual_read check previene la
     # re-emisión de la card.
     _is_system_trigger_only = message.startswith("[SYSTEM_TRIGGER:")
+    # El chat de ayuda de un paso no usa el plano (ver help_chat.py).
+    from app.modules.agent.help_chat import es_scope_ayuda as _es_ayuda
+    _is_help_chat = _es_ayuda(scope) and not validated_files
+    if _is_help_chat:
+        _is_system_trigger_only = True
     if not validated_files and quote.source_files and not _is_system_trigger_only:
         from app.core.static import OUTPUT_DIR as _OUT_RE
         # Tomamos el archivo más reciente (último en la lista)
@@ -3450,12 +4428,16 @@ async def chat(
                 extra_files=extra_files,
                 db=db,
                 request=request,
+                scope=scope,
             ):
                 if chunk["type"] == "ping":
                     # SSE keepalive comment — prevents proxy timeout
                     yield ": keepalive\n\n"
                 elif chunk["type"] == "text":
                     full_response += chunk["content"]
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                elif chunk["type"] == "error":
+                    # Corte del modelo o del servicio: texto para el operador + done con error.
                     yield f"data: {json.dumps(chunk)}\n\n"
                 elif chunk["type"] == "action":
                     # Tool use event (generating docs, uploading, etc.)
@@ -3474,7 +4456,7 @@ async def chat(
                     logging.warning(f"[SSE] Unknown chunk type: {chunk.get('type')} for quote {quote_id}")
         except Exception as e:
             logging.error(f"SSE stream error for quote {quote_id}: {e}", exc_info=True)
-            error_chunk = {"type": "error", "content": f"⚠️ Error inesperado: {str(e)[:200]}. Intentá de nuevo."}
+            error_chunk = {"type": "error", "content": "⚠️ Algo falló de nuestro lado. Probá de nuevo en un momento."}
             yield f"data: {json.dumps(error_chunk)}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'content': '', 'error': True})}\n\n"
 

@@ -44,6 +44,42 @@ export class ApiError extends Error {
   }
 }
 
+/** Un dato del contexto que falta o es inválido (lo informa POST /context/confirm con 422). */
+export interface ContextFaltante {
+  code: string;
+  campo: string;
+  etiqueta: string;
+  mensaje: string;
+  /** Ambiente al que se refiere (pileta/zócalo/anafe de ese ambiente). */
+  ambiente?: string;
+  /** Los más parecidos entre los que elegir (material ambiguo). */
+  opciones?: string[];
+}
+
+/** El backend no deja confirmar el Paso 2: faltan datos obligatorios. */
+export class ContextIncompleteError extends Error {
+  constructor(public faltantes: ContextFaltante[]) {
+    super(faltantes.map((f) => f.mensaje).join(" · ") || "Faltan datos del contexto");
+    this.name = "ContextIncompleteError";
+  }
+}
+
+/** Datos que el formulario manda al confirmar (solo los que tienen valor). */
+export interface ContextConfirmInput {
+  client_name?: string;
+  project?: string;
+  material?: string;
+  localidad?: string;
+  anafe?: boolean;
+  pileta?: string;
+  zocalo?: string;
+  plazo?: string;
+  tipo_obra?: "particular" | "edificio";
+  ambientes?: AmbienteRespuestaInput[];
+  /** Otros materiales para las mismas piezas: cada uno genera su propio presupuesto. */
+  materiales_extra?: string[];
+}
+
 /** Validaciones declarativas (defensa en profundidad — la UI también valida). */
 export const VALIDATION = {
   /** Sprint 4 paso-1-chips-brief-libre · 10 MB LITERAL del mockup oficial
@@ -51,7 +87,7 @@ export const VALIDATION = {
    * Railway tiene MAX_FILE_SIZE=10MB (router.py validation loop). Alinear
    * defensa-en-profundidad. */
   PLAN_MAX_BYTES: 10 * 1024 * 1024, // 10 MB
-  PLAN_MIME: ["application/pdf"] as const,
+  PLAN_MIME: ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const,
   PHOTO_MAX_BYTES: 5 * 1024 * 1024, // 5 MB
   PHOTO_MIME: ["image/jpeg", "image/png"] as const,
   PHOTOS_MAX_COUNT: 5,
@@ -66,6 +102,8 @@ export interface ContextField<T = string | number | boolean | null> {
   value: T;
   origin: ContextOrigin;
   edited?: boolean;
+  /** Valores posibles para elegir (ej: los materiales más parecidos). */
+  opciones?: string[];
 }
 
 export interface ContextData {
@@ -83,9 +121,30 @@ export interface ContextData {
   anafe: boolean;
 }
 
+/** Un ambiente del pedido (cocina, baño…) con lo que se le pregunta y lo que ya se contestó. */
+export interface AmbienteContexto {
+  clave: string;
+  etiqueta: string;
+  /** Qué servicios se preguntan en este ambiente (viene de la config del backend). */
+  servicios: Array<"pileta" | "zocalo" | "anafe">;
+  piezas: string[];
+  respuestas: { pileta?: string; zocalo?: string; anafe?: boolean };
+}
+
 export type ContextResponse = {
   [K in keyof ContextData]: ContextField<ContextData[K]>;
+} & {
+  /** Con 2 o más ambientes, pileta/zócalo (y anafe) se contestan por ambiente; vacío si es uno solo. */
+  ambientes?: AmbienteContexto[];
 };
+
+/** Lo que contestó el operador para un ambiente, tal como lo recibe el backend. */
+export interface AmbienteRespuestaInput {
+  clave: string;
+  pileta?: string;
+  zocalo?: string;
+  anafe?: boolean;
+}
 
 /* ─── Chat scoped (SSE) ──────────────────────────────────────────── */
 
@@ -108,6 +167,8 @@ export interface ChatStreamChunk {
     | "done"
     | "error";
   content?: string;
+  /** Código del corte (rate_limit, overloaded, usage_limit, api_error) en `error`. */
+  code?: string;
   /** sólo en `error` del mock legacy. */
   message?: string;
   /** `done` con `error: true` en el error-path del backend. */
@@ -151,6 +212,10 @@ export interface QuoteHeader {
    *  en un string devuelve el string tal cual → "— m²"). */
   m2: number;
   status: DashboardStatus;
+  /** Cliente y obra tal cual están guardados ("" si faltan). Sin definir en mocks.
+   *  Los usa el despiece para pedirlos antes de calcular (son obligatorios). */
+  clientName?: string;
+  project?: string;
 }
 
 /* ─── Piezas / despiece (paso 3) ─────────────────────────────────── */
@@ -187,6 +252,9 @@ export interface Piece {
   /** La medida no tiene respaldo en el plano: el operador debe verificarla. */
   needs_review?: boolean;
   review_reason?: string | null;
+  /** Sector del despiece. Con más de uno, la tabla se muestra en secciones. */
+  ambiente?: string | null;
+  ambiente_etiqueta?: string | null;
 }
 
 export interface TimelineStep {
@@ -198,11 +266,81 @@ export interface TimelineStep {
   completed_at?: string;
 }
 
+/** Resumen del despiece que arma el backend (`despiece_summary.py`). */
+export interface DespieceSummaryGap {
+  /** "faltan" (bloquea) o "medidas" (hay que confirmarlas): una línea por tipo, ya agrupadas. */
+  kind: string;
+  piece_ids: string[];
+  /** Ej.: "3 medidas por confirmar". */
+  reason: string;
+  /** Texto técnico, para mostrar colapsado. */
+  detail: string[];
+  severity: "bloqueante" | "revisar";
+}
+
+export interface DespieceSummary {
+  detected: {
+    sectores: number;
+    mesadas: number;
+    m2: number;
+    zocalo_ml: number;
+    alzada_ml: number;
+    faldones: number;
+    faldon_ml: number;
+  };
+  gaps: DespieceSummaryGap[];
+  questions: Array<{
+    id: string;
+    label: string;
+    question: string;
+    options: Array<{ value: string; label: string }>;
+    recommended: string | null;
+    detail_placeholder?: string | null;
+  }>;
+  questions_hidden?: number;
+  /** Lo que se asumió con la regla del taller, en texto corto ("sin frentín"). */
+  assumed?: string[];
+  /** Notas libres que dejó el operador para el taller. */
+  notes?: string[];
+  /** Datos del Paso 2 que faltan (presupuestos viejos): el panel avisa y lleva a completarlos. */
+  contexto_incompleto?: ContextFaltante[];
+  status: {
+    level: "listo" | "revisar" | "bloqueado";
+    bloqueantes: number;
+    a_revisar: number;
+    preguntas: number;
+    pendientes?: number;
+    next_action: string;
+  };
+}
+
+/** Aviso del vigía: una medida que se ve rara. `severidad: "info"` solo informa; `"confirmar"` bloquea la emisión
+ * hasta que el operador confirma esa medida (`clave` identifica esa anomalía: si la medida cambia, cambia la clave). */
+export interface VigiaAlerta {
+  codigo: "AMBIENTE_M2" | "LARGO_PIEZA" | "PROFUNDIDAD" | "PLACA" | "PRECIO_CATALOGO" | string;
+  /** Pieza del despiece a la que apunta (null si es del ambiente entero). */
+  pieza_id: string | null;
+  ambiente: string | null;
+  texto: string;
+  valor?: number | number[] | null;
+  min?: number | number[] | null;
+  max?: number | number[] | null;
+  /** Ausente en respuestas viejas y mocks: se trata como "info". */
+  severidad?: "info" | "confirmar";
+  clave?: string;
+  /** True si el operador ya confirmó esta anomalía exacta. */
+  confirmada?: boolean;
+}
+
 export interface PieceList {
   pieces: Piece[];
   status: "pending" | "inferring" | "done" | "failed";
   timeline: TimelineStep[];
   warnings: string[];
+  /** Avisos del vigía (medidas raras). Campo aparte de `warnings`; opcional en mocks y respuestas viejas. */
+  alertas?: VigiaAlerta[];
+  /** Resumen del despiece (opcional: presupuestos viejos y mocks pueden no traerlo). */
+  summary?: DespieceSummary | null;
   /** Sprint 3 error-states (mockup 15) · Marina marcó este despiece como
    * "esto no me sirve". Cuando true, DespieceView renderea banner error +
    * tabla `.discarded` + RecoveryBlock con 3 caminos. Mock-only · disparado
@@ -347,6 +485,23 @@ export interface ValentinaAdjustment {
   text: string;
 }
 
+/** Línea del cálculo que el operador puede corregir a mano (eliminar / precio / cantidad). */
+export interface CalcLine {
+  key: string; // "material" | "sobrante" | "mo-<n>" | "sink-<n>"
+  section: "material" | "sobrante" | "mo" | "flete" | "pileta";
+  label: string;
+  qty: number;
+  qtyUnit: string;
+  unitPrice: number;
+  total: number;
+  currency: "ARS" | "USD";
+  edited: boolean;
+  deleted: boolean;
+  editedFields: Array<"qty" | "price">;
+  /** Valor calculado por el sistema, antes de la corrección. */
+  original: { qty: number; unitPrice: number; total: number };
+}
+
 export interface CalculationResult {
   quoteId: string;
   status: CalcStatus;
@@ -366,6 +521,13 @@ export interface CalculationResult {
   flete: FleteRow;
   /** Totales bi-currency. */
   totals: GrandTotals;
+  /** Líneas corregibles a mano (solo con el backend real). */
+  lines?: CalcLine[];
+  hasEdits?: boolean;
+  /** Había correcciones y un recálculo posterior las descartó. */
+  editsLost?: boolean;
+  /** Avisos del vigía (medidas raras, precio lejos del catálogo). Solo informan; opcional en mocks y respuestas viejas. */
+  alertas?: VigiaAlerta[];
   /** Si estado B: detalle del patch-banner (trace + mensaje de Valentina). */
   patchError?: {
     traceId: string;
@@ -584,7 +746,7 @@ export interface CatalogConfigMeasurements {
   default_depth: number;
   default_zocalo_height: number;
   default_alzada_height: number;
-  tall_zocalo_threshold?: number;
+  default_faldon_height?: number;
   [k: string]: unknown;
 }
 
@@ -592,7 +754,6 @@ export interface CatalogConfigDefaults {
   colocacion_particulares: boolean;
   /** Regla "sin pileta": true = el cliente la trae (se cobra el agujero). */
   sin_pileta_cobra_agujero?: boolean;
-  delivery_zone_sku: string;
   forma_pago: string;
   [k: string]: unknown;
 }
@@ -619,106 +780,119 @@ export interface CatalogConfig {
   [k: string]: unknown;
 }
 
-/** Campos editables desde /configuracion.
- *
- * Sub-PR 22.2.a · 6 fields (mesada + operativos).
- * Sub-PR 22.2.a.III · +6 fields (descuentos + costing).
- *
- * El nombre del field es flat (camel-ish) · el path JSON real al que
- * mapea está documentado en `extractEditableFields` / `applyEditableFields`.
- */
-export interface ConfigEditableFields {
-  // 22.2.a · mesada
-  default_depth: number;
-  default_zocalo_height: number;
-  default_alzada_height: number;
-  // 22.2.a · operativos
-  colocacion_particulares: boolean;
-  sin_pileta_cobra_agujero: boolean;
-  delivery_zone_sku: string;
-  forma_pago: string;
-  // 22.2.a.III · descuentos
-  discount_imported_percentage: number;
-  discount_national_percentage: number;
-  discount_building_percentage: number;
-  discount_building_min_m2_threshold: number;
-  discount_min_m2_threshold: number;
-  // 22.2.a.III · costing
-  merma_small_piece_threshold_m2: number;
+/* ─── Campos editables de Configuración (esquema declarativo del backend) ──
+   GET/PATCH /api/config/campos · api/app/modules/config_ui/campos.py.
+   La pantalla se arma con esto: agregar un campo es una línea en el backend. */
+
+export type ConfigCampoTipo = "metros" | "numero" | "porcentaje" | "texto" | "si_no" | "lista" | "texto_largo" | "lineas";
+export type ConfigValor = number | string | boolean | string[];
+
+export interface ConfigSeccion {
+  id: string;
+  titulo: string;
+  abierta: boolean;
 }
 
-export const CONFIG_EDITABLE_KEYS: ReadonlyArray<keyof ConfigEditableFields> = [
-  "default_depth",
-  "default_zocalo_height",
-  "default_alzada_height",
-  "colocacion_particulares",
-  "sin_pileta_cobra_agujero",
-  "delivery_zone_sku",
-  "forma_pago",
-  "discount_imported_percentage",
-  "discount_national_percentage",
-  "discount_building_percentage",
-  "discount_building_min_m2_threshold",
-  "discount_min_m2_threshold",
-  "merma_small_piece_threshold_m2",
-];
-
-function _num(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+export interface ConfigCampo {
+  /** Clave plana estable (data-testid de la pantalla). */
+  id: string;
+  /** Ruta con puntos dentro de config.json: es la clave del PATCH. */
+  ruta: string;
+  seccion: string;
+  etiqueta: string;
+  tipo: ConfigCampoTipo;
+  ayuda: string;
+  minimo: number | null;
+  maximo: number | null;
+  paso: number | null;
+  defecto: ConfigValor;
+  oculto: boolean;
+  valor: ConfigValor;
 }
 
-export function extractEditableFields(cfg: CatalogConfig): ConfigEditableFields {
-  return {
-    default_depth: _num(cfg.measurements?.default_depth, 0.6),
-    default_zocalo_height: _num(cfg.measurements?.default_zocalo_height, 0.05),
-    default_alzada_height: _num(cfg.measurements?.default_alzada_height, 0.6),
-    colocacion_particulares: cfg.defaults?.colocacion_particulares ?? true,
-    sin_pileta_cobra_agujero: cfg.defaults?.sin_pileta_cobra_agujero ?? true,
-    delivery_zone_sku: cfg.defaults?.delivery_zone_sku ?? "ENVIOROS",
-    forma_pago: cfg.defaults?.forma_pago ?? "Contado",
-    discount_imported_percentage: _num(cfg.discount?.imported_percentage, 5),
-    discount_national_percentage: _num(cfg.discount?.national_percentage, 8),
-    discount_building_percentage: _num(cfg.discount?.building_percentage, 18),
-    discount_building_min_m2_threshold: _num(cfg.discount?.building_min_m2_threshold, 15),
-    discount_min_m2_threshold: _num(cfg.discount?.min_m2_threshold, 6),
-    merma_small_piece_threshold_m2: _num(cfg.merma?.small_piece_threshold_m2, 1.0),
+export interface ConfigCampos {
+  secciones: ConfigSeccion[];
+  campos: ConfigCampo[];
+}
+
+/* ─── Calibración del vigía · GET /api/admin/vigia/calibracion ─────────────
+   Solo lectura: lo que sugieren los presupuestos buenos. Nada se aplica solo. */
+export interface VigiaRangoM2 {
+  m2_min: number;
+  m2_max: number;
+}
+
+export interface VigiaCalibracionAmbiente {
+  ambiente: string;
+  etiqueta: string;
+  n: number;
+  p2: number | null;
+  p50: number | null;
+  p98: number | null;
+  maximo: number | null;
+  rango_actual: VigiaRangoM2 | null;
+  rango_sugerido: VigiaRangoM2 | null;
+  /** % de presupuestos buenos que hoy tendrían aviso; null si no hay datos o rango. */
+  pct_con_aviso_hoy: number | null;
+  pocos_datos: boolean;
+}
+
+export interface VigiaCalibracion {
+  meses: number;
+  presupuestos: number;
+  minimo: number;
+  meta_pct_con_aviso: number;
+  ambientes: VigiaCalibracionAmbiente[];
+}
+
+/* ─── Datos de la IA · GET /api/admin/ia-metricas ───────────────────────────
+   Solo lectura: métricas por mes y el veredicto «¿conviene un modelo propio?». */
+export interface IaMetricasMes {
+  mes: string;
+  casos: number;
+  casos_acumulados: number;
+  tramos_ia: number;
+  tramos_corregidos: number;
+  pct_corregido: number | null;
+  mes_valido: boolean;
+  motivos: Record<string, number>;
+  costo_ia_usd: number;
+  costo_por_origen: Record<string, number>;
+  costo_lectura_plano_usd: number;
+  costo_mediana_por_presupuesto_usd: number | null;
+  mediana_minutos_hasta_pdf: number | null;
+  alertas_vigia_promedio: number | null;
+}
+
+export interface IaMetricasCondicion {
+  nombre: string;
+  cumplida: boolean;
+  detalle: string;
+}
+
+export interface IaMetricas {
+  meses: IaMetricasMes[];
+  motivos_total: Record<string, number>;
+  costo_hosting_mensual_usd: number;
+  casos_verificados: number;
+  umbrales: {
+    casos_minimos: number;
+    casos_min_por_mes: number;
+    meses_estancado: number;
+    mejora_minima_pp: number;
+    factor_costo: number;
   };
+  veredicto: { conviene: boolean; condiciones: IaMetricasCondicion[] };
 }
 
-/** Devuelve un nuevo blob con los fields del UI aplicados sobre el
- * blob original (preserva todas las keys que NO edita el UI). */
-export function applyEditableFields(
-  base: CatalogConfig,
-  edits: ConfigEditableFields,
-): CatalogConfig {
-  return {
-    ...base,
-    measurements: {
-      ...(base.measurements ?? {}),
-      default_depth: edits.default_depth,
-      default_zocalo_height: edits.default_zocalo_height,
-      default_alzada_height: edits.default_alzada_height,
-    },
-    defaults: {
-      ...(base.defaults ?? {}),
-      colocacion_particulares: edits.colocacion_particulares,
-      sin_pileta_cobra_agujero: edits.sin_pileta_cobra_agujero,
-      delivery_zone_sku: edits.delivery_zone_sku,
-      forma_pago: edits.forma_pago,
-    },
-    discount: {
-      ...(base.discount ?? {}),
-      imported_percentage: edits.discount_imported_percentage,
-      national_percentage: edits.discount_national_percentage,
-      building_percentage: edits.discount_building_percentage,
-      building_min_m2_threshold: edits.discount_building_min_m2_threshold,
-      min_m2_threshold: edits.discount_min_m2_threshold,
-    },
-    merma: {
-      ...(base.merma ?? {}),
-      small_piece_threshold_m2: edits.merma_small_piece_threshold_m2,
-    },
-  };
+/** El backend rechazó el guardado (422): un mensaje por ruta. */
+export class ConfigCamposError extends Error {
+  errores: Record<string, string>;
+  constructor(errores: Record<string, string>) {
+    super("Hay campos con valores inválidos");
+    this.name = "ConfigCamposError";
+    this.errores = errores;
+  }
 }
 
 /* ─── Catálogo · viewer + Dux importer + backups (sub-PR 22.2.b) ──────
@@ -831,4 +1005,142 @@ export interface RestoreBackupResponse {
   ok: boolean;
   catalog: string;
   restored_from_backup: number;
+}
+
+/* ─── Paso 2 por ambiente · GET /api/quotes/{id}/pedido ───────────────
+   Shape crudo del backend (`vista:"nueva"`) y errores propios. El adaptador
+   `adapters/pedido-from-api.ts` lo pasa al modelo que usa la pantalla. */
+export type PedidoMaterialEstado = "ok" | "elegir" | "no_en_catalogo";
+export type PedidoServicio = "pileta" | "zocalo" | "anafe" | "borde";
+
+export interface PedidoApiPieza {
+  descripcion: string;
+  largo_m: number | null;
+  ancho_m: number | null;
+  falta_medida: boolean;
+}
+export interface PedidoApiDuda {
+  id: string;
+  sub_ambiente: string;
+  sub_etiqueta: string;
+  servicio: PedidoServicio;
+  etiqueta: string;
+  opciones: string[];
+  valor: string | null;
+  /** Se cargó solo porque ya estaba escrito (hasta que el operador lo cambie). */
+  origen?: "plano" | "pedido";
+  aviso?: string | null;
+}
+export interface PedidoApiFaltante {
+  code: string;
+  campo: string;
+  ambiente?: string;
+  mensaje: string;
+}
+export interface PedidoApiPresupuesto {
+  id: string;
+  letra: string;
+  material: string | null;
+  material_estado: PedidoMaterialEstado;
+  opciones_material: string[];
+  nota: string | null;
+  estado: "listo" | "faltan_datos";
+  confirmado: boolean;
+  faltantes: PedidoApiFaltante[];
+}
+export interface PedidoApiAmbiente {
+  clave: string;
+  grupo: string;
+  sub_ambiente: string;
+  etiqueta: string;
+  orden: number;
+  grupo_orden: number;
+  comparte_con: { clave: string; etiqueta: string } | null;
+  /** Pedido repartido desde un plano (un presupuesto por material): no se agregan materiales. */
+  sin_agregar_material?: boolean;
+  pendientes: number;
+  piezas: PedidoApiPieza[];
+  dudas: PedidoApiDuda[];
+  presupuestos: PedidoApiPresupuesto[];
+}
+export type PedidoObraOrigen = "brief" | "editado" | "cliente_localidad" | "plano";
+export interface PedidoApiDatos {
+  cliente?: string | null;
+  cliente_del_plano?: boolean;
+  contacto?: string | null;
+  localidad?: string | null;
+  plazo?: string | null;
+  obra?: { valor: string; origen: PedidoObraOrigen };
+  obra_plantilla?: string;
+  /** La localidad la completó el sistema con la de Configuración. */
+  localidad_por_defecto?: boolean;
+  pendientes?: string[];
+}
+export interface PedidoApi {
+  vista: "nueva";
+  llave: boolean;
+  raiz_id: string;
+  pendientes_total: number;
+  datos: PedidoApiDatos;
+  ambientes: PedidoApiAmbiente[];
+  sin_ambiente: string[];
+}
+export type PedidoApiRespuesta = PedidoApi | { vista: "vieja" };
+
+/** Cuerpo de PATCH /pedido (valor null borra la respuesta). */
+export interface PedidoPatchInput {
+  datos?: {
+    cliente?: string;
+    telefono?: string;
+    email?: string;
+    localidad?: string;
+    plazo?: string;
+    obra?: string;
+  };
+  ambientes?: Array<{
+    clave: string;
+    respuestas: Partial<Record<PedidoServicio, string | null>>;
+  }>;
+}
+
+export interface PedidoMedidaInput {
+  descripcion: string;
+  largo_mm: number;
+  ancho_mm: number;
+}
+
+export interface PedidoFaltanteConfirmar {
+  quote_id: string;
+  letra: string;
+  ambiente: string;
+  campo: string;
+  code: string;
+  mensaje: string;
+}
+
+export interface PedidoConfirmarRespuesta {
+  ok: boolean;
+  presupuestos: Array<{ id: string; letra: string }>;
+  primero: string;
+}
+
+/** Error de las escrituras del pedido: `detail:{code,…}` del backend. */
+export class PedidoApiError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public status: number,
+    public detail: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = "PedidoApiError";
+  }
+}
+
+/** 422 pedido_incompleto de POST /pedido/confirmar (el backend no guardó nada). */
+export class PedidoIncompletoError extends Error {
+  constructor(public faltantes: PedidoFaltanteConfirmar[]) {
+    super(faltantes.map((f) => f.mensaje).join(" · ") || "Faltan datos del pedido");
+    this.name = "PedidoIncompletoError";
+  }
 }

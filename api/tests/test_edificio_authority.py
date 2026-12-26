@@ -78,7 +78,7 @@ async def _calc(db_session, qid, inputs, msg="", history=None):
 async def test_edificio_inventado_no_cambia_el_precio(db_session):
     qid = await _quote(db_session)
     r = await _calc(db_session, qid, _inputs(is_edificio=True), msg="cotizá esta cocina")
-    assert r["ok"] and not r.get("is_edificio") and r["discount_pct"] != 18  # 5 % = tier por cantidad
+    assert r["ok"] and not r.get("is_edificio") and not r.get("edificio_descuento")  # 5 % = tier por cantidad
     assert any("obra particular" in w for w in r.get("warnings", []))
 
 
@@ -86,7 +86,7 @@ async def test_edificio_inventado_no_cambia_el_precio(db_session):
 async def test_edificio_declarado_aplica_el_18(db_session):
     qid = await _quote(db_session)
     r = await _calc(db_session, qid, _inputs(is_edificio=True), msg="es un edificio de 6 departamentos")
-    assert r["ok"] and r["is_edificio"] and r["discount_pct"] == 18
+    assert r["ok"] and r["is_edificio"] and bool(r.get("edificio_descuento"))
 
 
 @pytest.mark.asyncio

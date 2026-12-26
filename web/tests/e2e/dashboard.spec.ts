@@ -52,7 +52,9 @@ test.describe("Header · 2 filas", () => {
 test.describe("Lista de presupuestos · uso diario", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("clic en cualquier celda de la fila abre el presupuesto (no solo el nombre)", async ({ page }) => {
+  test("clic en cualquier celda de la fila abre el presupuesto (no solo el nombre)", async ({
+    page,
+  }) => {
     await page.goto("/");
     // La 2ª celda es el material: antes no hacía nada.
     await page.locator('[data-testid="quote-row-PRES-2026-018"] td').nth(1).click();
@@ -309,5 +311,25 @@ test.describe("Mobile · responsive single layout", () => {
     await expect(page.locator('[data-testid="mobile-item-PRES-2026-018"]')).toContainText(
       "Cueto-Heredia",
     );
+  });
+});
+
+test.describe("Marca «Revisar» del vigía", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("la pastilla se ve en la fila con avisos y no en las demás", async ({ page }) => {
+    await page.goto("/");
+    const marca = page.locator(
+      '[data-testid="quote-row-PRES-2026-019"] [data-testid="vigia-marca-PRES-2026-019"]',
+    );
+    await expect(marca).toBeVisible();
+    await expect(marca).toHaveText("Revisar");
+    await expect(marca).toHaveAttribute("title", /Revisá: la cocina/);
+    await expect(
+      page.locator('tr[data-testid^="quote-row-"] [data-testid^="vigia-marca-"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('[data-testid="quote-row-PRES-2026-015"] [data-testid^="vigia-marca-"]'),
+    ).toHaveCount(0);
   });
 });

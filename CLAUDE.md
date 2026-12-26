@@ -11,7 +11,7 @@ Agente de presupuestos "Valentina" para D'Angelo Marmolería. Herramienta intern
 | Backend | FastAPI + Python 3.12 |
 | ORM | SQLAlchemy 2.0 async |
 | DB | PostgreSQL (Docker Compose dev) |
-| PDF | WeasyPrint |
+| PDF | fpdf2 |
 | Excel | openpyxl |
 | Planos | Pillow + pdf2image |
 | Streaming | SSE (Server-Sent Events) |
@@ -43,7 +43,7 @@ ia-agent-quote-marble-operator/
 │   │       │   └── tools/
 │   │       │       ├── catalog_tool.py   → catalog_lookup, check_stock
 │   │       │       ├── plan_tool.py      → rasteriza planos a 300 DPI con Pillow
-│   │       │       ├── document_tool.py  → genera PDF (WeasyPrint) + Excel (openpyxl)
+│   │       │       ├── document_tool.py  → genera PDF (fpdf2) + Excel (openpyxl)
 │   │       │       ├── drive_tool.py     → sube archivos a Google Drive
 │   │       │       └── calculate_tool.py → helpers de cálculo (IVA, merma, descuentos)
 │   │       └── catalog/
@@ -113,7 +113,7 @@ npm run dev                     # corre en localhost:3000
 ```
 DATABASE_URL=postgresql+asyncpg://marble:marble_dev@localhost:5432/marble_operator
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-sonnet-4-5-20251001
+ANTHROPIC_MODEL=claude-sonnet-4-6
 GOOGLE_SERVICE_ACCOUNT_FILE=service-account.json
 GOOGLE_DRIVE_FOLDER_ID=<id-de-carpeta-raiz-en-drive>
 APP_ENV=development
@@ -144,7 +144,7 @@ Tools disponibles:
   catalog_lookup    → busca precio en catalog/*.json con IVA aplicado
   check_stock       → verifica retazos disponibles
   read_plan         → rasteriza plano a 300 DPI, crop por mesada
-  generate_documents → PDF (WeasyPrint) + Excel (openpyxl)
+  generate_documents → PDF (fpdf2) + Excel (openpyxl)
   upload_to_drive   → sube a Drive en carpeta Presupuestos/YYYY/MM-Mes/
          ↓
 Una vez generados: links de descarga en chat + header
@@ -162,11 +162,13 @@ El agente lee `CONTEXT.md` y todos los archivos de `rules/` al inicio de cada co
 - **Merma:** solo sintéticos (Silestone, Dekton, Neolith, Puraprima, Purastone, Laminatto)
 - **Johnson:** siempre PEGADOPILETA (empotrada)
 - **PEGADOPILETA:** 1 por pileta, no por mesada
+- **m²:** se suma el m² EXACTO de las piezas y se redondea solo el TOTAL a 2 decimales, mitad hacia arriba (39,475 → 39,48); el m² por pieza mostrado es solo display
+- **Colocación:** sobre el m² TOTAL con zócalos (el 021 emitido cobró solo mesadas: excepción documentada)
 - **Zócalos:** ml real de cada lado, default 5cm
 - **TOTAL USD/ARS:** misma fila que primera pieza del primer sector
 - **Forma de pago:** siempre "Contado"
 - **Descuento arquitecta:** 5% sobre material importado
-- **Edificios:** sin colocación, MO ÷1.05, flete ceil(piezas/6)
+- **Edificios:** sin colocación, MO ÷1.05, flete 4 por defecto (config `building.fletes_por_defecto`; el operador edita), descuento = precio ÷1,18 por m² si total >15 m²
 
 Ver `api/CONTEXT.md` y `api/rules/` para el detalle completo.
 
@@ -229,3 +231,17 @@ Los 15 JSONs en `api/catalog/` son la fuente de verdad de precios. Todos sin IVA
 - Los archivos generados se sirven desde `/files/` → `api/output/`
 - Para agregar una nueva tool: definirla en `TOOLS` list en `agent.py` + implementar en `tools/`
 - El `system_prompt` se construye en cada request — carga CONTEXT.md + rules + ejemplos clave
+
+### Lectura de planos sin texto: banco de regresión
+
+- Antes de mergear un cambio de prompt o de reglas en la lectura de planos (`quote_engine/scanned_plan_pieces.py`, `multi_crop_reader.py`, `dual_reader.py`, `cotas_extractor.py`), o de cambiar `PLANOS_MODEL` / `ANTHROPIC_MODEL`, correr `python scripts/bench_planos.py --n 2` (desde `api/`). **Ningún plano puede empeorar** en m² de mesadas ni en ml de zócalo; si alguno empeora, no se mergea. Pegar la tabla del antes/después en el PR.
+- El banco vive en `bench-planos/` en la raíz del repo (anonimizado, ver `bench-planos/README.md`; los resultados de cada corrida quedan en `bench-planos/resultados/`, fuera de git). Cada caso lleva `esperado.json` (presupuesto real del taller) y, según el plano: sin texto → `plano.jpg` + `etapa1.json` (etapa 1 congelada); con texto (PDF de CAD) → `plano.pdf` + `caso.json` (`{"brief": ...}`).
+- Cuando un plano sale mal en producción y hay presupuesto real del taller, se agrega como caso **antes** de arreglarlo.
+- Costo: ~3 centavos de dólar por plano y corrida (sin texto, Sonnet 5.5; con texto, Sonnet 4.6). Los 8 planos × 2 corridas: ~0,50 USD.
+
+### Piso de eficiencia de la lectura de planos (Javi, 11/12/2026)
+
+- **El banco tiene que dar al menos 95 % global** (`python scripts/bench_planos.py --n 5 --puntuar` desde `api/`; el global es el del reporte) y, como objetivo, ningún caso con media bajo 90 %.
+- **Mientras el banco no dé ese piso no se frena**: se sigue midiendo, diagnosticando y mejorando, a menos que Javi dé otra instrucción que diga lo contrario.
+- Cada cambio mantiene la regla de arriba: cero regresiones contra `bench-planos/lineas-base/casos.json`, con N ≥ 5 (N = 10 en los casos inestables: c02, c03 y c05; una baja de un solo caso inestable se repite antes de atribuirla al cambio). Las reglas de negocio nuevas van detrás de un flag en `ai_engine` y se prenden primero con el banco, después en producción.
+

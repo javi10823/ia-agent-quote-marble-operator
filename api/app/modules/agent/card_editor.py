@@ -22,6 +22,8 @@ import anthropic
 from app.core.config import settings
 from app.core.company_config import get as _cfg
 
+from app.modules.usage.registro import registrar_uso
+
 logger = logging.getLogger(__name__)
 
 
@@ -162,6 +164,7 @@ async def extract_card_patch(msg: str, current_dr: dict) -> list[dict]:
     except Exception as e:
         logger.warning(f"[card-editor] LLM extract failed: {e}")
         return []
+    await registrar_uso(None, settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "edicion")
 
     text = ""
     for block in response.content:
@@ -409,6 +412,7 @@ def format_patch_summary(applied: list[str], errors: list[str]) -> str:
 # — ese es el despiece, se preserva (eventualmente con patch aplicado
 # por el caller antes del reset).
 _PASO2_DERIVED_KEYS = (
+    "calc_edits",  # correcciones a mano del paso 4: se pierden al rehacer el cálculo
     # Confirmación de medidas
     "verified_context",
     "verified_measurements",

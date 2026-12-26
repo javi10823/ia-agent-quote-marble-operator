@@ -42,7 +42,7 @@ from app.modules.quote_engine.calculator import (
 
 class TestDysconRender:
     def test_dyscon_full_render(self):
-        """Brief DYSCON exacto: total esperado 42.39 m². Las filas
+        """Brief DYSCON exacto: total esperado 42.48 m² (suma exacta 42.476; antes 42.39 con el redondeo por pieza, regla cambiada 18/12/2026). Las filas
         muestran m² total (con qty aplicada), nunca m²/u."""
         pieces = [
             {"description": "M1 mesada", "largo": 1.92, "prof": 0.60, "quantity": 24},
@@ -62,8 +62,8 @@ class TestDysconRender:
         ]
         lp = list_pieces(pieces, is_edificio=True)
         assert lp["ok"] is True
-        # Sanity: el response del list_pieces ya tiene 42.39.
-        assert abs(lp["total_m2"] - 42.39) < 0.05
+        # Sanity: el response del list_pieces trae la suma exacta redondeada una vez: 42,476 → 42,48.
+        assert lp["total_m2"] == 42.48
 
         md = build_deterministic_paso1(
             lp,
@@ -75,9 +75,9 @@ class TestDysconRender:
         assert "DYSCON S.A." in md
         assert "Unidad Penal N°8 — Piñero" in md
         assert "GRANITO GRIS MARA EXTRA 2 ESP" in md
-        # Total visible = 42,39 m² (coma decimal ARS-style).
-        assert "42,39 m²" in md, (
-            f"Total render regresión: '42,39 m²' no está en el markdown.\n{md}"
+        # Total visible = 42,48 m² (coma decimal ARS-style).
+        assert "42,48 m²" in md, (
+            f"Total render regresión: '42,48 m²' no está en el markdown.\n{md}"
         )
         # NO debe aparecer "9,43" ni "9.43" (el bug viejo).
         assert "9,43" not in md and "9.43" not in md, (

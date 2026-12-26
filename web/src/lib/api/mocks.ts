@@ -13,10 +13,12 @@ import { CANONICAL_QUOTE } from "../mocks/canonicalQuote";
 import { DASHBOARD_QUOTES, DASHBOARD_COUNTS, type DashboardQuote } from "../mocks/dashboardDataset";
 import {
   ApiError,
+  ContextIncompleteError,
   VALIDATION,
   piecesTotalM2,
   type ChatScope,
   type ChatStreamChunk,
+  type ContextConfirmInput,
   type ContextData,
   type ContextField,
   type ContextResponse,
@@ -34,8 +36,14 @@ function validateInput(input: CreateDraftQuoteInput): void {
   // Sprint 4 paso-1-chips-brief-libre: planFile opcional (ruta carga manual
   // y text-only). Si presente, validar MIME + tamaño 10MB.
   if (input.planFile) {
-    if (!VALIDATION.PLAN_MIME.includes(input.planFile.type as "application/pdf")) {
-      throw new ApiError("INVALID_MIME", "El plan debe ser un PDF", 422);
+    if (
+      !VALIDATION.PLAN_MIME.includes(input.planFile.type as (typeof VALIDATION.PLAN_MIME)[number])
+    ) {
+      throw new ApiError(
+        "INVALID_MIME",
+        "El plano tiene que ser PDF o imagen (JPG, PNG, WEBP)",
+        422,
+      );
     }
     if (input.planFile.size > VALIDATION.PLAN_MAX_BYTES) {
       throw new ApiError("FILE_TOO_LARGE", "El plan supera 10MB", 413);
@@ -61,7 +69,7 @@ function validateInput(input: CreateDraftQuoteInput): void {
 
 export async function createDraftQuote(
   input: CreateDraftQuoteInput,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; onProgress?: (text: string) => void },
 ): Promise<CreateDraftQuoteResponse> {
   validateInput(input);
   const latency = 2000 + Math.random() * 3000;
@@ -71,8 +79,17 @@ export async function createDraftQuote(
       return;
     }
     const timeout = setTimeout(resolve, latency);
+    const avisos = [
+      "📐 Leyendo medidas del plano...",
+      "Verificando lectura del plano...",
+      "Calculando precios por material...",
+    ];
+    const avisoTimers = avisos.map((a, i) =>
+      setTimeout(() => options?.onProgress?.(a), (latency / avisos.length) * i),
+    );
     options?.signal?.addEventListener("abort", () => {
       clearTimeout(timeout);
+      avisoTimers.forEach(clearTimeout);
       reject(new DOMException("Aborted", "AbortError"));
     });
   });
@@ -110,10 +127,121 @@ export async function getContextForQuote(
   if (existing) return existing;
   const { CONTEXT_BY_QUOTE_ID, CANONICAL_CONTEXT_GENERIC } =
     await import("../mocks/canonicalQuote");
-  const base = CONTEXT_BY_QUOTE_ID[quoteId] ?? CANONICAL_CONTEXT_GENERIC;
+  // Sufijo -FALTAN (E2E): el brief y el plano no dieron material, localidad ni anafe.
+  const faltan = quoteId.endsWith("-FALTAN");
+  // Sufijo -ZOCALO (E2E): todo lo obligatorio está, pero el zócalo no se dijo en ningún lado.
+  const sinZocalo = quoteId.endsWith("-ZOCALO");
+  // Sufijo -AMBIENTES (E2E): cocina y baño en el mismo pedido; cada uno lleva su pileta y zócalo.
+  const conAmbientes = quoteId.endsWith("-AMBIENTES");
+  // Sufijo -MATAMBIGUO (E2E): como -AMBIENTES, pero el material del brief es ambiguo («un granito blanco»).
+  const matAmbiguo = quoteId.endsWith("-MATAMBIGUO");
+  const baseId = faltan
+    ? quoteId.slice(0, -"-FALTAN".length)
+    : sinZocalo
+      ? quoteId.slice(0, -"-ZOCALO".length)
+      : conAmbientes
+        ? quoteId.slice(0, -"-AMBIENTES".length)
+        : matAmbiguo
+          ? quoteId.slice(0, -"-MATAMBIGUO".length)
+          : quoteId;
+  const base = CONTEXT_BY_QUOTE_ID[baseId] ?? CANONICAL_CONTEXT_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as ContextResponse;
+  if (faltan) {
+    seeded.material = { value: null, origin: "FALTA" };
+    seeded.localidad = { value: null, origin: "FALTA" };
+    seeded.anafe = { value: false, origin: "FALTA" };
+  }
+  if (sinZocalo) {
+    seeded.zocalo = { value: null, origin: "FALTA" };
+    seeded.pileta = { value: null, origin: "FALTA" };
+  }
+  if (matAmbiguo) {
+    seeded.material = {
+      value: "Granito Blanco",
+      origin: "INFERIDO",
+      opciones: [
+        "GRANITO BLANCO DALLAS",
+        "GRANITO BLANCO DELICATUS",
+        "GRANITO BLANCO DALLAS LEATHER",
+      ],
+    } as ContextResponse["material"];
+  }
+  if (conAmbientes || matAmbiguo) {
+    seeded.pileta = { value: null, origin: "FALTA" };
+    seeded.zocalo = { value: null, origin: "FALTA" };
+    seeded.ambientes = [
+      {
+        clave: "cocina",
+        etiqueta: "Cocina",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Mesada cocina", "Isla"],
+        respuestas: {},
+      },
+      {
+        clave: "bano",
+        etiqueta: "Baño",
+        servicios: ["pileta", "zocalo"],
+        piezas: ["Vanitory baño"],
+        respuestas: {},
+      },
+    ];
+  }
   _contextStore.set(quoteId, seeded);
   return seeded;
+}
+
+export async function saveContextAmbientes(
+  _quoteId: string,
+  _ambientes: Array<{ clave: string; pileta?: string; zocalo?: string; anafe?: boolean }>,
+): Promise<void> {}
+
+export async function confirmarAnomalias(_quoteId: string, _claves: string[]): Promise<void> {
+  await delay(150);
+}
+
+export async function reopenContext(_quoteId: string): Promise<void> {
+  await delay(100);
+}
+
+export async function confirmContext(
+  quoteId: string,
+  data: ContextConfirmInput,
+  _options?: { signal?: AbortSignal },
+): Promise<void> {
+  await delay(120, _options?.signal);
+  const faltantes = [
+    !data.client_name && {
+      code: "falta_client_name",
+      campo: "client_name",
+      etiqueta: "Cliente",
+      mensaje: "Falta indicar: cliente",
+    },
+    !data.project && {
+      code: "falta_project",
+      campo: "project",
+      etiqueta: "Obra",
+      mensaje: "Falta indicar: obra",
+    },
+    !data.material && {
+      code: "falta_material",
+      campo: "material",
+      etiqueta: "Material",
+      mensaje: "Falta indicar: material",
+    },
+    !data.localidad && {
+      code: "falta_localidad",
+      campo: "localidad",
+      etiqueta: "Localidad",
+      mensaje: "Falta indicar: localidad",
+    },
+    data.anafe === undefined && {
+      code: "falta_anafe",
+      campo: "anafe",
+      etiqueta: "Anafe",
+      mensaje: "Falta indicar: anafe",
+    },
+  ].filter(Boolean) as ContextIncompleteError["faltantes"];
+  if (faltantes.length > 0) throw new ContextIncompleteError(faltantes);
 }
 
 export async function updateContextForQuote(
@@ -231,7 +359,7 @@ export function streamChat(
   _quoteId: string,
   message: string,
   scope: ChatScope,
-  options?: { signal?: AbortSignal; targetPieceId?: string },
+  options?: { signal?: AbortSignal; targetPieceId?: string; flow?: boolean },
 ): ReadableStream<ChatStreamChunk> {
   const text = pickResponse(scope, message, options?.targetPieceId);
   const tokens = text.split(/(\s+)/);
@@ -446,11 +574,17 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
   // del paso-4 PR #465). El canónico (PRES-2026-018) provee los datos base.
   const isRejected = quoteId.endsWith("-REJECTED");
   const isFlagged = quoteId.endsWith("-FLAGGED");
+  const isSinContexto = quoteId.endsWith("-SINCONTEXTO");
+  const isVigia = quoteId.endsWith("-VIGIA");
   const baseId = isRejected
     ? quoteId.slice(0, -"-REJECTED".length)
     : isFlagged
       ? quoteId.slice(0, -"-FLAGGED".length)
-      : quoteId;
+      : isSinContexto
+        ? quoteId.slice(0, -"-SINCONTEXTO".length)
+        : isVigia
+          ? quoteId.slice(0, -"-VIGIA".length)
+          : quoteId;
 
   const canon = PIECES_BY_QUOTE_ID[baseId] ?? PIECES_BY_QUOTE_ID[quoteId];
   if (canon && canon.length > 0) {
@@ -461,8 +595,101 @@ async function seedPieceList(quoteId: string): Promise<PieceList> {
       status: "done",
       timeline: TIMELINE_BY_QUOTE_ID[baseId] ?? buildDoneTimeline(pieces.length, total),
       warnings: [],
+      summary: {
+        detected: {
+          sectores: 1,
+          mesadas: pieces.filter(
+            (p) => p.type !== "zocalo" && p.type !== "alzada" && p.type !== "faldon",
+          ).length,
+          m2: Math.round(total * 100) / 100,
+          zocalo_ml: 0,
+          alzada_ml: 0,
+          faldones: 0,
+          faldon_ml: 0,
+        },
+        gaps: [
+          {
+            kind: "medidas",
+            piece_ids: pieces.slice(0, 1).map((p) => p.id),
+            reason: "1 medida por confirmar",
+            detail: ["El plano tiene dos cotas distintas: tomé la mayor."],
+            severity: "revisar",
+          },
+        ],
+        assumed: [
+          "sin frentín",
+          "sin alzada",
+          "zócalo solo donde el plano lo marca",
+          "patas de 90 cm",
+        ],
+        // Sufijo -SINCONTEXTO (E2E): presupuesto viejo que llegó al Paso 3 sin material ni localidad.
+        contexto_incompleto: isSinContexto
+          ? [
+              {
+                code: "falta_material",
+                campo: "material",
+                etiqueta: "Material",
+                mensaje: "Falta indicar: material",
+              },
+              {
+                code: "falta_localidad",
+                campo: "localidad",
+                etiqueta: "Localidad",
+                mensaje: "Falta indicar: localidad",
+              },
+            ]
+          : [],
+        questions: _ANSWERED_QUOTES.has(quoteId)
+          ? []
+          : [
+              {
+                id: "isla_profundidad",
+                label: "Profundidad de la isla",
+                question: "¿Qué profundidad tiene la isla?",
+                options: [
+                  { value: "0.60", label: "0.60 m (estándar residencial)" },
+                  { value: "0.70", label: "0.70 m" },
+                ],
+                recommended: "0.60",
+                detail_placeholder: null,
+              },
+            ],
+        status: {
+          level: "revisar",
+          bloqueantes: 0,
+          a_revisar: 1,
+          preguntas: _ANSWERED_QUOTES.has(quoteId) ? 0 : 1,
+          pendientes: _ANSWERED_QUOTES.has(quoteId) ? 1 : 2,
+          next_action: _ANSWERED_QUOTES.has(quoteId)
+            ? "1 cosa antes de confirmar"
+            : "2 cosas antes de confirmar",
+        },
+      },
     };
     if (isRejected) base.rejected = true;
+    // Sufijo -VIGIA (E2E): el vigía avisa de una pieza con medida rara (sin bloquear nada).
+    if (isVigia) {
+      base.alertas = [
+        {
+          codigo: "LARGO_PIEZA",
+          pieza_id: "R2",
+          ambiente: "cocina",
+          texto: "Revisá: “Bacha” mide 6,20 m de largo; en cocina lo normal es hasta 5,50 m.",
+          valor: 6.2,
+          min: null,
+          max: 5.5,
+        },
+        {
+          codigo: "AMBIENTE_M2",
+          pieza_id: null,
+          ambiente: "cocina",
+          texto: "Revisá: la cocina dio 9,40 m²; lo normal es entre 1,50 y 8,00 m².",
+          valor: 9.4,
+          min: 1.5,
+          max: 8,
+        },
+      ];
+    }
     if (isFlagged) {
       // Preset del chat flagged · mockup 17 literal (4 mensajes sobre R5).
       const { CHAT_FLAGGED_PRESET_018 } = await import("../mocks/canonicalQuote");
@@ -496,6 +723,18 @@ async function ensureList(quoteId: string): Promise<PieceList> {
   const seeded = await seedPieceList(quoteId);
   _piecesStore.set(quoteId, seeded);
   return seeded;
+}
+
+const _ANSWERED_QUOTES = new Set<string>();
+
+export async function answerPendingQuestions(
+  quoteId: string,
+  _answers: Array<{ id: string; value: string; label?: string; detail?: string }>,
+  _options?: { signal?: AbortSignal; note?: string },
+): Promise<PieceList> {
+  _ANSWERED_QUOTES.add(quoteId);
+  _piecesStore.delete(quoteId); // fuerza rearmar el resumen sin las preguntas ya respondidas
+  return listPiecesForQuote(quoteId);
 }
 
 export async function updatePieceForQuote(
@@ -590,9 +829,9 @@ export function _resetCalcStore() {
 
 /* ─── derive material · stubs Sprint 4 derive-material-ui-wire ──────── */
 
-export async function getMaterialsList(
-  options?: { signal?: AbortSignal },
-): Promise<import("./real").MaterialOption[]> {
+export async function getMaterialsList(options?: {
+  signal?: AbortSignal;
+}): Promise<import("./real").MaterialOption[]> {
   await delay(300, options?.signal);
   return [
     { brand: "silestone", name: "SILESTONE BLANCO NORTE", sku: "SILESTONENORTE", thickness_mm: 20 },
@@ -628,13 +867,48 @@ export async function sendDespieceFeedback(
   _payload: import("./real").DespieceFeedbackPayload,
 ): Promise<void> {}
 
-export async function listQuoteVariants(
-  _quoteId: string,
-  _options?: { signal?: AbortSignal },
-): Promise<import("./real").QuoteVariant[]> {
-  return [];
+/* Maqueta: sin backend no hay líneas corregibles; devuelve el cálculo tal cual. */
+export async function editCalculationLine(
+  quoteId: string,
+  _key: string,
+  _action: import("./real").CalcLineAction,
+  _value?: number,
+): Promise<import("./types").CalculationResult> {
+  return getCalculationForQuote(quoteId);
 }
 
+export async function restoreCalculationLine(
+  quoteId: string,
+  _key: string,
+): Promise<import("./types").CalculationResult> {
+  return getCalculationForQuote(quoteId);
+}
+
+export async function listQuoteVariants(
+  quoteId: string,
+  _options?: { signal?: AbortSignal },
+): Promise<import("./real").QuoteVariant[]> {
+  // Sufijo -MATAMBIGUO (E2E): el pedido de 4 presupuestos (cocina+isla y vanitory, cada uno en dos materiales).
+  if (quoteId.endsWith("-MATAMBIGUO")) {
+    const base = quoteId.slice(0, -"-MATAMBIGUO".length);
+    const v = (n: number, project: string, material: string, total_ars = 0) => ({
+      id: n === 1 ? quoteId : `${base}-V${n}`,
+      project,
+      material,
+      total_ars,
+      total_usd: 0,
+      status: "draft",
+      quote_kind: "obra_material",
+    });
+    return [
+      v(1, "Cocina + Isla opción 1", "SILESTONE BLANCO NORTE"),
+      v(2, "Cocina + Isla opción 2", "Granito Blanco"),
+      v(3, "Vanitory opción 1", "MARMOL CARRARA EXTRA", 177282),
+      v(4, "Vanitory opción 2", "GRANITO VERDE UBATUBA"),
+    ];
+  }
+  return [];
+}
 
 /**
  * GET calculation para un quote. Fallback gracioso desde el inicio
@@ -668,8 +942,34 @@ export async function getCalculationForQuote(
     _calcStore.set(quoteId, seeded);
     return seeded;
   }
-  const base = CALCULATIONS_BY_QUOTE_ID[quoteId] ?? CANONICAL_CALCULATION_GENERIC;
+  // Sufijo -VIGIA (E2E): el vigía avisa de medidas raras y de un precio lejos del catálogo (sin bloquear nada).
+  const isVigia = quoteId.endsWith("-VIGIA");
+  const baseId = isVigia ? quoteId.slice(0, -"-VIGIA".length) : quoteId;
+  const base = CALCULATIONS_BY_QUOTE_ID[baseId] ?? CANONICAL_CALCULATION_GENERIC;
   const seeded = JSON.parse(JSON.stringify(base)) as import("./types").CalculationResult;
+  if (isVigia) {
+    seeded.quoteId = quoteId;
+    seeded.alertas = [
+      {
+        codigo: "LARGO_PIEZA",
+        pieza_id: "R2",
+        ambiente: "cocina",
+        texto: "Revisá: “Bacha” mide 6,20 m de largo; en cocina lo normal es hasta 5,50 m.",
+        valor: 6.2,
+        min: null,
+        max: 5.5,
+      },
+      {
+        codigo: "PRECIO_CATALOGO",
+        pieza_id: null,
+        ambiente: null,
+        texto: "Revisá: el material está a USD 720/m², 40 % más que en el catálogo (USD 514/m²).",
+        valor: 720,
+        min: 488,
+        max: 540,
+      },
+    ];
+  }
   _calcStore.set(quoteId, seeded);
   return seeded;
 }
@@ -1291,13 +1591,12 @@ const _catalogConfigDefaults: CatalogConfig = {
     default_depth: 0.6,
     default_zocalo_height: 0.05,
     default_alzada_height: 0.6,
-    tall_zocalo_threshold: 0.1,
+    default_faldon_height: 0.05,
   },
   defaults: {
     _comment: "Mock fixture · shape REAL del config.json",
     colocacion_particulares: true,
     sin_pileta_cobra_agujero: true,
-    delivery_zone_sku: "ENVIOROS",
     forma_pago: "Contado",
   },
   company: {
@@ -1323,8 +1622,202 @@ export async function updateCatalogConfig(
   return { ok: true, catalog: "config" };
 }
 
+/* ─── Campos editables (espejo de api/app/modules/config_ui/campos.py) ─── */
+import type { ConfigCampo, ConfigCampos, ConfigValor, IaMetricas, VigiaCalibracion } from "./types";
+
+const _DESC = "Este % aplica tanto al descuento arquitecto como al descuento cantidad por volumen, según moneda del material.";
+const _c = (
+  id: string, ruta: string, seccion: string, etiqueta: string, tipo: ConfigCampo["tipo"],
+  defecto: ConfigCampo["defecto"], ayuda: string, minimo: number | null = null, maximo: number | null = null,
+  paso: number | null = null,
+): ConfigCampo => ({ id, ruta, seccion, etiqueta, tipo, ayuda, minimo, maximo, paso, defecto, oculto: false, valor: defecto });
+
+const _camposDefaults: ConfigCampos = {
+  secciones: [
+    { id: "mesada", titulo: "Defaults de mesada", abierta: true },
+    { id: "operativos", titulo: "Defaults operativos", abierta: true },
+    { id: "descuentos", titulo: "Descuentos", abierta: false },
+    { id: "costing", titulo: "Costing", abierta: false },
+    { id: "edificios", titulo: "Edificios", abierta: false },
+    { id: "materiales", titulo: "Materiales y placas", abierta: false },
+    { id: "paso2", titulo: "Paso 2: datos del pedido", abierta: false },
+    { id: "mano_de_obra", titulo: "Códigos de mano de obra", abierta: false },
+    { id: "avanzado", titulo: "Avanzado: IA y modo taller", abierta: false },
+    { id: "pdf", titulo: "Textos del PDF", abierta: false },
+    { id: "vigia", titulo: "Avisos de medidas raras", abierta: false },
+  ],
+  campos: [
+    _c("vigia_activo", "vigia.activo", "vigia", "Avisar medidas raras", "si_no", true, "Activado: el sistema avisa en pantalla cuando una medida o un precio parece raro. Nunca bloquea nada."),
+    _c("vigia_cocina_m2_min", "vigia.ambientes.cocina.m2_min", "vigia", "Cocina: m² mínimos", "numero", 1.5, "Avisa si la cocina suma menos m² que esto.", 0, 100, 0.1),
+    _c("vigia_cocina_m2_max", "vigia.ambientes.cocina.m2_max", "vigia", "Cocina: m² máximos", "numero", 8, "Avisa si la cocina suma más m² que esto.", 0, 100, 0.1),
+    _c("default_zocalo_height", "measurements.default_zocalo_height", "mesada", "Alto de zócalo (m)", "metros", 0.05, "Default master D'Angelo = 5cm", 0.01, 0.3, 0.01),
+    _c("default_alzada_height", "measurements.default_alzada_height", "mesada", "Alto de alzada (m)", "metros", 0.6, "Default cuando brief no especifica = 60cm", 0.05, 1.5, 0.01),
+    _c("default_faldon_height", "measurements.default_faldon_height", "mesada", "Alto de faldón (m)", "metros", 0.05, "Cuando el plano no lo escribe. Estándar de cocina = 5cm", 0.01, 0.5, 0.01),
+    _c("default_pata_height", "measurements.default_pata_height", "mesada", "Alto de patas de isla (m)", "metros", 0.9, "Cuando no se pregunta el alto de las patas de la isla se asume este. Estándar = 90cm", 0.3, 1.2, 0.01),
+    _c("default_depth", "measurements.default_depth", "mesada", "Profundidad de mesada (m)", "metros", 0.6, "Default 60cm cuando brief no aclara", 0.2, 1.5, 0.01),
+    _c("forma_pago", "defaults.forma_pago", "operativos", "Forma de pago default", "texto", "Contado", "Texto que aparece en el PDF"),
+    _c("colocacion_particulares", "defaults.colocacion_particulares", "operativos", "Colocación incluida para particulares", "si_no", true, "Edificios siempre van sin colocación (regla aparte)"),
+    _c("sin_pileta_cobra_agujero", "defaults.sin_pileta_cobra_agujero", "operativos", '"Sin pileta" sigue cobrando el agujero', "si_no", true, 'Sí: "sin pileta" significa que el cliente la trae (se cobra el agujero y pegado). No: no hay pileta y no se cobra nada de pileta.'),
+    _c("discount_imported_percentage", "discount.imported_percentage", "descuentos", "Descuento material importado %", "porcentaje", 5, _DESC, 0, 50, 0.5),
+    _c("discount_national_percentage", "discount.national_percentage", "descuentos", "Descuento material nacional %", "porcentaje", 8, _DESC, 0, 50, 0.5),
+    _c("discount_building_percentage", "discount.building_percentage", "descuentos", "Descuento edificio %", "porcentaje", 18, "Aplicado cuando es_edificio=true Y m² ≥ Edificio mínimo m².", 0, 50, 0.5),
+    _c("discount_building_min_m2_threshold", "discount.building_min_m2_threshold", "descuentos", "Edificio mínimo m²", "numero", 15, "Umbral para que el descuento edificio se aplique automáticamente.", 0, 100, 1),
+    _c("discount_min_m2_threshold", "discount.min_m2_threshold", "descuentos", "Cantidad mínimo m² (no-arquitecto/no-edificio)", "numero", 6, "Umbral para que el descuento por cantidad se aplique automáticamente (regla > 6m²).", 0, 100, 1),
+    _c("merma_small_piece_threshold_m2", "merma.small_piece_threshold_m2", "costing", "Umbral merma (m²)", "numero", 1, "Piezas por debajo de este umbral se consideran retazos a efectos de merma.", 0, 10, 0.1),
+    _c("colocacion_min_quantity", "colocacion.min_quantity", "costing", "Colocación: mínimo cobrado (m²)", "numero", 1, "Si la obra mide menos que esto, igual se cobra este mínimo de colocación.", 0, 10, 0.1),
+    _c("merma_fraccion_sobrante", "merma.fraccion_sobrante", "costing", "Parte del desperdicio que se cobra como sobrante", "numero", 0.5, "0,5 = la mitad del desperdicio, al mismo precio del material. 0 = no se cobra sobrante.", 0, 1, 0.05),
+    _c("flete_fraccion_pulido_extra", "flete.fraccion_pulido_extra", "costing", "Pulido de cantos extra (parte del flete)", "numero", 0.5, "En localidades lejanas con colocación se suma un pulido que cuesta esta parte del flete (0,5 = la mitad).", 0, 1, 0.05),
+    _c("regrueso_alto_m", "measurements.regrueso_alto_m", "mesada", "Material por metro de regrueso (m)", "metros", 0.05, "Si el regrueso viene sin piezas en el despiece, se suman metros × este valor al material. Estándar = 5cm", 0.01, 0.2, 0.01),
+    _c("dos_tramos_desde_m", "measurements.dos_tramos_desde_m", "mesada", "Largo desde el que dice «2 tramos» (m)", "metros", 3, "Las mesadas de este largo o más llevan la leyenda «SE REALIZA EN 2 TRAMOS» (no en edificios).", 1.5, 6, 0.1),
+    _c("discount_operador_min_pct", "discount.operador_min_pct", "descuentos", "Descuento del operador: mínimo %", "numero", 1, "Un descuento escrito en el pedido por debajo de este % se descarta.", 0, 99, 1),
+    _c("discount_operador_max_pct", "discount.operador_max_pct", "descuentos", "Descuento del operador: máximo %", "numero", 50, "Un descuento escrito en el pedido por encima de este % se descarta y se avisa.", 1, 99, 1),
+    _c("edificio_flete_mesadas_per_trip", "building.flete_mesadas_per_trip", "edificios", "Edificio: mesadas por viaje de flete", "numero", 6, "En obras de edificio se cobra un flete cada tantas piezas (redondeando para arriba).", 1, 50, 1),
+    _c("materiales_sinteticos", "materials.sinteticos", "materiales", "Materiales sintéticos (llevan merma)", "lista", ["silestone", "dekton", "neolith", "puraprima", "purastone", "laminatto"], "Familias separadas por coma. Solo estas tienen merma; la piedra natural (granito, mármol) nunca."),
+    _c("materiales_sinterizados", "materials.sinterizados", "materiales", "Materiales sinterizados (SKU propios de mano de obra)", "lista", ["dekton", "neolith", "puraprima", "laminatto"], "Familias separadas por coma. Usan sus propios SKU de pegado, anafe, colocación, faldón y tomas."),
+    _c("materiales_merma_media_placa", "materials.merma_media_placa", "materiales", "Merma contra media placa", "lista", ["silestone"], "El desperdicio se calcula contra media placa."),
+    _c("materiales_merma_placa_entera", "materials.merma_placa_entera", "materiales", "Merma contra placa entera", "lista", ["purastone", "puraprima", "dekton", "neolith", "laminatto"], "El desperdicio se calcula contra placa entera."),
+    _c("placa_estandar_m2", "plate_sizes.estandar.m2", "materiales", "Placa estándar (m²)", "numero", 4.2, "Silestone y Purastone. Un material nuevo que no figure en el mapa de placas usa 4,2 m².", 1, 20, 0.01),
+    _c("placa_especial_m2", "plate_sizes.especial.m2", "materiales", "Placa especial (m²)", "numero", 5.12, "Dekton, Neolith, Puraprima y Laminatto.", 1, 20, 0.01),
+    _c("iva_percentage", "iva.percentage", "costing", "IVA (%)", "porcentaje", 21, "Se aplica a todos los catálogos (que vienen sin IVA). Al guardar se actualiza solo el multiplicador (1 + IVA/100).", 0, 50, 0.5),
+    _c("plazo_default_dias", "delivery_days.default", "operativos", "Plazo de entrega por defecto (días)", "numero", 30, "Desde la toma de medidas. Al guardar se actualiza solo el texto del plazo. Si el pedido escribe otro plazo, ese manda.", 1, 365, 1),
+    _c("plazo_por_m2", "delivery_days.range_enabled", "operativos", "Plazo según m² del pedido", "si_no", false, "Activada: el plazo por defecto se reemplaza por el de los tramos de abajo."),
+    _c("plazo_tramo1_hasta_m2", "delivery_days.tiers.0.max_m2", "operativos", "Plazo por m²: primer tramo, hasta (m²)", "metros", 3, "Pedidos de hasta estos m² usan los días del primer tramo. Tiene que ser menor que el segundo.", 0.5, 500, 0.5),
+    _c("plazo_tramo1_dias", "delivery_days.tiers.0.days", "operativos", "Plazo por m²: primer tramo (días)", "numero", 20, "Se actualiza solo el texto del plazo.", 1, 365, 1),
+    _c("plazo_tramo2_hasta_m2", "delivery_days.tiers.1.max_m2", "operativos", "Plazo por m²: segundo tramo, hasta (m²)", "metros", 6, "Pedidos de más que el primer tramo y hasta estos m².", 0.5, 500, 0.5),
+    _c("plazo_tramo2_dias", "delivery_days.tiers.1.days", "operativos", "Plazo por m²: segundo tramo (días)", "numero", 30, "Se actualiza solo el texto del plazo.", 1, 365, 1),
+    _c("plazo_tramo3_dias", "delivery_days.tiers.2.days", "operativos", "Plazo por m²: pedidos más grandes (días)", "numero", 40, "Para lo que pasa del segundo tramo. Se actualiza solo el texto del plazo.", 1, 365, 1),
+    _c("flete_frases_sin_flete", "flete_frases.sin_flete", "operativos", "Frases que sacan el flete", "lista", ["sin flete", "no necesita flete", "sin el flete", "sacar flete", "quitar flete", "remover flete", "eliminar flete", "sacar el flete", "quitar el flete", "ya no lleva flete"], "Una frase por coma. Si el pedido la dice, el presupuesto va sin flete. Ej.: «sin flete», «sacar el flete»."),
+    _c("flete_frases_retira_cliente", "flete_frases.retira_cliente", "operativos", "Frases de «el cliente retira»", "lista", ["lo retiro", "retiro yo", "voy a buscar", "lo busco", "retira en fábrica", "retira en fabrica", "retiro en fábrica", "retiro en fabrica", "retiro en taller", "retiro en el taller", "retiro en la fábrica", "retiro en la fabrica", "retiro en marmolería", "retiro en marmoleria"], "Sacan el flete solo si el pedido no pide flete en otra parte. Ej.: «lo retiro», «retira en fábrica». Un «retiro» de la mesada vieja no cuenta."),
+    _c("ctx_anafe_obligatorio", "contexto.campos.anafe.obligatorio", "paso2", "Anafe: obligatorio", "si_no", true, "Activado: el Paso 2 no deja seguir sin decir si lleva anafe. Desactivado: queda como dato opcional."),
+    _c("ctx_pileta_obligatorio", "contexto.campos.pileta.obligatorio", "paso2", "Pileta: obligatoria", "si_no", true, "Activado: el Paso 2 no deja seguir sin indicar la pileta (o que no lleva)."),
+    _c("ctx_zocalo_obligatorio", "contexto.campos.zocalo.obligatorio", "paso2", "Zócalo: obligatorio", "si_no", true, "Activado: el Paso 2 no deja seguir sin indicar el zócalo (o que no lleva). Cliente, obra, material y localidad siempre son obligatorios."),
+    _c("ctx_por_ambiente_desde", "contexto.por_ambiente_desde", "paso2", "Preguntar por ambiente desde (ambientes)", "numero", 2, "Con esta cantidad de ambientes o más, pileta, zócalo y anafe se preguntan ambiente por ambiente.", 2, 10, 1),
+    _c("ctx_pileta_qty_max", "contexto.pileta_qty_max", "paso2", "Piletas por ambiente: máximo", "numero", 4, "Tope de piletas que se acepta en un mismo ambiente.", 1, 10, 1),
+    _c("ctx_zocalo_excluye_piezas", "contexto.zocalo_excluye_piezas", "paso2", "Piezas que no llevan zócalo", "lista", ["isla", "pata"], "Palabras separadas por coma. Una pieza que las nombra se saltea al preguntar el zócalo."),
+    _c("ctx_bloqueo_activo", "contexto.bloqueo_activo", "paso2", "Bloquear el chat si faltan datos", "si_no", false, "Activado: el chat también rechaza confirmar el contexto si falta algún dato obligatorio. Desactivado: solo lo avisa el formulario."),
+    _c("amb_cocina_sinonimos", "contexto.ambientes.cocina.sinonimos", "paso2", "Cocina: palabras con las que se reconoce", "lista", ["cocina", "isla", "barra", "desayunador"], "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «cocina»."),
+    _c("amb_cocina_servicios", "contexto.ambientes.cocina.servicios", "paso2", "Cocina: qué se pregunta", "lista", ["pileta", "zocalo", "anafe"], "Se pregunta por cada cocina: pileta, zocalo y/o anafe."),
+    _c("amb_bano_sinonimos", "contexto.ambientes.bano.sinonimos", "paso2", "Baño: palabras con las que se reconoce", "lista", ["baño", "bano", "vanitory", "toilette", "toilet"], "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «baño»."),
+    _c("amb_bano_servicios", "contexto.ambientes.bano.servicios", "paso2", "Baño: qué se pregunta", "lista", ["pileta", "zocalo"], "Se pregunta por cada baño: pileta, zocalo y/o anafe."),
+    _c("amb_lavadero_sinonimos", "contexto.ambientes.lavadero.sinonimos", "paso2", "Lavadero: palabras con las que se reconoce", "lista", ["lavadero"], "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «lavadero»."),
+    _c("amb_lavadero_servicios", "contexto.ambientes.lavadero.servicios", "paso2", "Lavadero: qué se pregunta", "lista", ["pileta", "zocalo"], "Se pregunta por cada lavadero: pileta, zocalo y/o anafe."),
+    _c("amb_quincho_sinonimos", "contexto.ambientes.quincho.sinonimos", "paso2", "Quincho: palabras con las que se reconoce", "lista", ["quincho", "parrilla", "asador"], "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «quincho»."),
+    _c("amb_quincho_servicios", "contexto.ambientes.quincho.servicios", "paso2", "Quincho: qué se pregunta", "lista", ["pileta", "zocalo", "anafe"], "Se pregunta por cada quincho: pileta, zocalo y/o anafe."),
+    _c("amb_isla_sinonimos", "ambientes_extra.isla.sinonimos", "paso2", "Isla: palabras con las que se reconoce", "lista", ["isla"], "Palabras separadas por coma. Una pieza o un sector que las dice se cuenta como «isla»."),
+    _c("amb_isla_servicios", "ambientes_extra.isla.servicios", "paso2", "Isla: qué se pregunta", "lista", ["pileta", "anafe"], "Se pregunta por cada isla: pileta, zocalo y/o anafe."),
+    _c("sku_pegadopileta", "labor_skus.pegadopileta.normal", "mano_de_obra", "Agujero y pegado de pileta (común)", "texto", "PEGADOPILETA", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pegadopileta_sint", "labor_skus.pegadopileta.sinterizado", "mano_de_obra", "Agujero y pegado de pileta (sinterizado)", "texto", "PILETADEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_pileta_apoyo", "labor_skus.pileta_apoyo.normal", "mano_de_obra", "Agujero de pileta de apoyo (común)", "texto", "AGUJEROAPOYO", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pileta_apoyo_sint", "labor_skus.pileta_apoyo.sinterizado", "mano_de_obra", "Agujero de pileta de apoyo (sinterizado)", "texto", "PILETAAPOYODEKTON/NEO", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_pileta_integrada_recta", "labor_skus.pileta_integrada_recta.normal", "mano_de_obra", "Pileta integrada recta (común)", "texto", "PILETAINTEGRADARECTA", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pileta_integrada_recta_sint", "labor_skus.pileta_integrada_recta.sinterizado", "mano_de_obra", "Pileta integrada recta (sinterizado)", "texto", "PILRECTA DEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_pileta_integrada_a45", "labor_skus.pileta_integrada_a45.normal", "mano_de_obra", "Pileta integrada a 45 (común)", "texto", "PILETAINTEGRADA A 45", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pileta_integrada_a45_sint", "labor_skus.pileta_integrada_a45.sinterizado", "mano_de_obra", "Pileta integrada a 45 (sinterizado)", "texto", "PILETA45 DEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_pileta_integrada_desague_oculto", "labor_skus.pileta_integrada_desague_oculto.normal", "mano_de_obra", "Pileta integrada desagüe oculto (común)", "texto", "PILETADESAGUEOCULTO", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pileta_integrada_desague_oculto_sint", "labor_skus.pileta_integrada_desague_oculto.sinterizado", "mano_de_obra", "Pileta integrada desagüe oculto (sinterizado)", "texto", "PILDESAOCULTODEKTON/NEO", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("pileta_integrada_variante", "pileta_integrada.variante_por_defecto", "mano_de_obra", "Pileta integrada: variante si no se nombra otra", "texto", "recta", "recta, a45 o desague_oculto. Es la que se cobra cuando ni el plano ni el operador dicen cuál."),
+    _c("sku_anafe", "labor_skus.anafe.normal", "mano_de_obra", "Agujero de anafe (común)", "texto", "ANAFE", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_anafe_sint", "labor_skus.anafe.sinterizado", "mano_de_obra", "Agujero de anafe (sinterizado)", "texto", "ANAFEDEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_colocacion", "labor_skus.colocacion.normal", "mano_de_obra", "Colocación (común)", "texto", "COLOCACION", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_colocacion_sint", "labor_skus.colocacion.sinterizado", "mano_de_obra", "Colocación (sinterizado)", "texto", "COLOCACIONDEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_faldon", "labor_skus.faldon.normal", "mano_de_obra", "Faldón / frentín (común)", "texto", "FALDON", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_faldon_sint", "labor_skus.faldon.sinterizado", "mano_de_obra", "Faldón / frentín (sinterizado)", "texto", "FALDONDEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_corte45", "labor_skus.corte45.normal", "mano_de_obra", "Corte a 45° (común)", "texto", "CORTE45", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_corte45_sint", "labor_skus.corte45.sinterizado", "mano_de_obra", "Corte a 45° (sinterizado)", "texto", "CORTE45DEKTON/NEOLITH", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_tomas", "labor_skus.tomas.normal", "mano_de_obra", "Agujeros de tomas (común)", "texto", "TOMAS", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_tomas_sint", "labor_skus.tomas.sinterizado", "mano_de_obra", "Agujeros de tomas (sinterizado)", "texto", "TOMASDEKTON/NEO", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_pulido", "labor_skus.pulido.normal", "mano_de_obra", "Pulido de cantos (común)", "texto", "PUL", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_pulido_sint", "labor_skus.pulido.sinterizado", "mano_de_obra", "Pulido de cantos (sinterizado)", "texto", "PUL2", "El que se usa con Dekton, Neolith, Puraprima y Laminatto."),
+    _c("sku_regrueso", "labor_skus.regrueso.normal", "mano_de_obra", "Regrueso", "texto", "REGRUESO", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("sku_buna", "labor_skus.buna.normal", "mano_de_obra", "Buña", "texto", "MOLBUÑA", "Código de labor.json. Tiene que existir en el catálogo de mano de obra."),
+    _c("ia_opus_planos", "ai_engine.use_opus_for_plans", "avanzado", "Leer los planos con el modelo más potente", "si_no", true, "Activado: la lectura de planos de dibujo usa Opus (más preciso, más caro). Desactivado: usa el modelo de siempre."),
+    _c("ia_opus_despues_despiece", "ai_engine.use_opus_after_despiece", "avanzado", "Opus también con el despiece ya confirmado", "si_no", true, "Activado: sigue usando Opus aunque el despiece ya esté confirmado. Desactivado: ahorra, las medidas ya llegan como texto."),
+    _c("ia_lectura_doble", "ai_engine.dual_read_enabled", "avanzado", "Lectura doble del plano", "si_no", true, "Activado: el plano se lee dos veces y se comparan los resultados."),
+    _c("ia_multi_crop", "ai_engine.multi_crop_enabled", "avanzado", "Lectura por recortes", "si_no", true, "Activado: además se lee cada mesada recortada del plano."),
+    _c("ia_rotar_planos", "ai_engine.rotate_plan_images", "avanzado", "Girar las imágenes de los planos", "si_no", false, "Activado: prueba rotaciones de la imagen del plano antes de leerla."),
+    _c("ia_dpi_planos", "ai_engine.plan_rasterization_dpi", "avanzado", "Calidad de la imagen del plano (DPI)", "numero", 300, "Más alto lee mejor los números chicos pero tarda más y cuesta más.", 100, 400, 1),
+    _c("ia_max_ejemplos", "ai_engine.max_examples", "avanzado", "Ejemplos validados que se le muestran a la IA", "numero", 1, "Cuántos presupuestos de ejemplo se agregan al pedido (más ejemplos = más caro).", 0, 5, 1),
+    _c("ia_reglas_taller", "ai_engine.taller_rules_mode", "avanzado", "Reglas del taller para zócalos y alzadas", "texto", "off", "off = apagado (como siempre) · shadow = solo calcula y registra qué cambiaría · enforce = lo aplica. Se prende primero en shadow."),
+    _c("ia_negacion_operador", "ai_engine.operator_negation_mode", "avanzado", "Respetar «sin pileta» que escribe el operador", "texto", "off", "off = apagado (como siempre) · shadow = solo registra · enforce = una pileta negada por el operador no se agrega sola."),
+    _c("localidad_por_defecto", "defaults.localidad_por_defecto", "operativos", "Localidad por defecto", "texto", "rosario", "Se completa sola en un pedido que no dice la localidad (se ve marcada «por defecto») y es la zona de flete de respaldo. Tiene que ser una de las localidades cargadas."),
+    _c("empresa_nombre", "company.name", "pdf", "Empresa: nombre", "texto", "D'ANGELO", ""),
+    _c("empresa_subtitulo", "company.subtitle", "pdf", "Empresa: subtítulo", "texto", "MARMOLERIA", ""),
+    _c("empresa_direccion", "company.address", "pdf", "Empresa: dirección", "texto", "SAN NICOLAS 1160", ""),
+    _c("empresa_telefono", "company.phone", "pdf", "Empresa: teléfono", "texto", "341-3082996", ""),
+    _c("empresa_email", "company.email", "pdf", "Empresa: email", "texto", "marmoleriadangelo@gmail.com", ""),
+    _c("condiciones_generales", "conditions.general", "pdf", "Condiciones generales", "texto_largo", "*PRESUPUESTO SUJETO A VARIACION DE PRECIO\n*MATERIALES IMPORTADOS SEGUN COTIZACION DOLAR VENTA BANCO NACION AL MOMENTO DE LA CONFIRMACION\n*LA TOMA DE MEDIDAS NO PODRA SUPERAR LOS 30 DIAS DESDE LA CONFIRMACION, CASO CONTRARIO EL 20% RESTANTE SE ACTUALIZARA SEGUN INDICE LA CONSTRUCCION\n*PRESUPUESTO DEFINITIVO SEGUN MEDIDAS TOMADAS EN OBRA\n*LOS PRECIOS INCLUYEN IVA", "Sale al pie del presupuesto. Una condición por línea (empezá cada una con *)."),
+    _c("condiciones_pago", "conditions.payment", "pdf", "Formas de pago", "texto_largo", "*Materiales Importados: 80% seña, 20% restante contra entrega (cotizacion dolar venta BCO NACION).\n*Materiales Nacionales: 80% seña, 20% restante contra entrega.\nPago contado / transferencia / debito / credito / cheques 15 dias para importados y 30 dias para nacionales\nTARJETAS DE CREDITO CONSULTAR PLANES", "Sale al pie del presupuesto. Una condición por línea."),
+    _c("edificio_cond_titulo", "condiciones_edificio.title", "pdf", "Condiciones de edificio: título", "texto", "CONDICIONES CONTRATACIÓN MARMOLERIA", ""),
+    _c("edificio_cond_encabezado", "condiciones_edificio.header_line", "pdf", "Condiciones de edificio: encabezado", "texto", "Cliente: {cliente} - {obra} - {fecha}", "Podés usar {cliente}, {obra} y {fecha}."),
+    _c("edificio_cond_items", "condiciones_edificio.items", "pdf", "Condiciones de edificio: ítems", "lineas", ["El presupuesto enviado es estimativo según medidas de planos. El presupuesto definitivo se ajustará según medidas relevadas en obra.", "Plazo de entrega estimado {plazo}. Se realizan entregas parciales cada 15/20 días por certificación.", "Por ser el granito un material de la naturaleza las partidas pueden venir con vetas, tonalidades o variaciones propias del material.", "En cada una de las entregas se deberá firmar un remito con detalle de dicha entrega. Este será controlado por parte del cliente y una vez firmado conformidad no se aceptarán reclamos de piezas faltantes o rotura de material.", "Condiciones de pago material y mano de obra: El presupuesto se seña con el 80% de acopio, pago contado o cheques 0-15-30. El 20% contra certificación de entrega 0-15-30.", "Material presupuestado calidad EXTRA - 20MM ESPESOR.", "LAS MESADAS SE DEJAN EN PIE DE OBRA.", "NO INCLUYE COLOCACIÓN DE MESADAS.", "NO INCLUYE PILETAS."], "Un ítem por línea. Podés usar {cliente}, {obra}, {fecha} y {plazo}."),
+    _c("edificio_cond_plazo", "condiciones_edificio.default_plazo", "pdf", "Condiciones de edificio: plazo por defecto", "texto", "60 DIAS HÁBILES DESDE LA TOMA DE MEDIDAS EN OBRA", "Es lo que reemplaza a {plazo} cuando el pedido no escribe uno."),
+    _c("edificio_divisor_mano_de_obra", "building.divisor_mano_de_obra", "edificios", "Edificio: divisor de mano de obra", "numero", 1.05, "La mano de obra de edificios (menos el flete) se divide por este número. 1 = sin descuento.", 1, 1.5, 0.01),
+  ],
+};
+
+let _camposStore: ConfigCampos = structuredClone(_camposDefaults);
+
+export async function getConfigCampos(): Promise<ConfigCampos> {
+  return structuredClone(_camposStore);
+}
+
+export async function saveConfigCampos(
+  cambios: Record<string, ConfigValor>,
+): Promise<{ ok: boolean; guardados: string[] }> {
+  for (const c of _camposStore.campos) if (c.ruta in cambios) c.valor = cambios[c.ruta];
+  return { ok: true, guardados: Object.keys(cambios).sort() };
+}
+
+const _amb = (ambiente: string, etiqueta: string, n: number, mn: number, mx: number, extra: Partial<VigiaCalibracion["ambientes"][number]>) => ({
+  ambiente, etiqueta, n, p2: null, p50: null, p98: null, maximo: null,
+  rango_actual: { m2_min: mn, m2_max: mx }, rango_sugerido: null, pct_con_aviso_hoy: null, pocos_datos: n < 30, ...extra,
+});
+
+/** Mock de GET /api/admin/vigia/calibracion: una cocina con datos, un baño con pocos y el resto vacío. */
+export async function getVigiaCalibracion(meses = 12): Promise<VigiaCalibracion> {
+  return {
+    meses, presupuestos: 47, minimo: 30, meta_pct_con_aviso: 5,
+    ambientes: [
+      _amb("cocina", "Cocina", 41, 1.5, 8, { p2: 2.08, p50: 3.9, p98: 6.92, maximo: 7.4, rango_sugerido: { m2_min: 2.1, m2_max: 6.9 }, pct_con_aviso_hoy: 2.4, pocos_datos: false }),
+      _amb("bano", "Baño", 12, 0.2, 2.5, { p2: 0.4, p50: 0.9, p98: 1.9, maximo: 2.1, pct_con_aviso_hoy: 0 }),
+      _amb("lavadero", "Lavadero", 0, 0.3, 2.5, {}),
+      _amb("quincho", "Quincho", 0, 0.5, 6, {}),
+      _amb("isla", "Isla", 3, 0.8, 4, { p2: 1.2, p50: 1.6, p98: 2.2, maximo: 2.2, pct_con_aviso_hoy: 0 }),
+    ],
+  };
+}
+
+/** Mock de GET /api/admin/ia-metricas: 3 meses con datos, todavía sin veredicto a favor. */
+export async function getIaMetricas(meses = 6): Promise<IaMetricas> {
+  const mes = (m: string, casos: number, acum: number, pct: number | null, valido: boolean, extra: Partial<IaMetricas["meses"][number]> = {}) => ({
+    mes: m, casos, casos_acumulados: acum, tramos_ia: casos * 8, tramos_corregidos: Math.round((casos * 8 * (pct ?? 0)) / 100),
+    pct_corregido: pct, mes_valido: valido, motivos: {}, costo_ia_usd: 0, costo_por_origen: {}, costo_lectura_plano_usd: 0,
+    costo_mediana_por_presupuesto_usd: null, mediana_minutos_hasta_pdf: null, alertas_vigia_promedio: null, ...extra,
+  });
+  return {
+    meses: [
+      mes("2026-10", 12, 12, 31.2, false, { costo_ia_usd: 41.5, costo_lectura_plano_usd: 30.2, costo_mediana_por_presupuesto_usd: 1.8, mediana_minutos_hasta_pdf: 22.5, alertas_vigia_promedio: 0.4 }),
+      mes("2026-11", 34, 46, 24.6, true, { costo_ia_usd: 96.3, costo_lectura_plano_usd: 70.1, costo_mediana_por_presupuesto_usd: 1.5, mediana_minutos_hasta_pdf: 18, alertas_vigia_promedio: 0.3 }),
+      mes("2026-12", 21, 67, 19.8, true, { costo_ia_usd: 58.9, costo_lectura_plano_usd: 44.7, costo_mediana_por_presupuesto_usd: 1.4, mediana_minutos_hasta_pdf: 15.5, alertas_vigia_promedio: 0.2 }),
+    ].slice(-Math.max(1, meses)),
+    motivos_total: { medida_mal_leida: 38, pieza_inventada: 14, pieza_faltante: 9 },
+    costo_hosting_mensual_usd: 300,
+    casos_verificados: 67,
+    umbrales: { casos_minimos: 400, casos_min_por_mes: 20, meses_estancado: 3, mejora_minima_pp: 2, factor_costo: 1.5 },
+    veredicto: {
+      conviene: false,
+      condiciones: [
+        { nombre: "Casos verificados", cumplida: false, detalle: "Hay 67 presupuestos verificados y hacen falta 400." },
+        { nombre: "La IA dejó de mejorar", cumplida: false, detalle: "Hay 2 mes(es) con al menos 20 casos y hacen falta 3 para saber si la IA sigue mejorando." },
+        { nombre: "Leer planos sale caro", cumplida: false, detalle: "Leer planos costó 70,10 USD en 2026-11 y 44,70 USD en 2026-12; tendría que costar 450,00 USD o más (dos meses seguidos)." },
+      ],
+    },
+  };
+}
+
 export function _resetCatalogConfigStore(): void {
   _catalogConfigStore = structuredClone(_catalogConfigDefaults);
+  _camposStore = structuredClone(_camposDefaults);
 }
 
 /* ─── Catálogo · viewer + Dux importer + backups (sub-PR 22.2.b) ──────
@@ -1368,9 +1861,30 @@ export async function getCatalog(name: string): Promise<CatalogContent> {
   const currency = name === "labor" || name.includes("nacional") ? "ARS" : "USD";
   const field = currency === "ARS" ? "price_ars" : "price_usd";
   return [
-    { sku: "SKU001", name: `${name} · item 1`, [field]: 12500, currency, price_includes_vat: false, last_updated: "04/11/2025" },
-    { sku: "SKU002", name: `${name} · item 2`, [field]: 18900, currency, price_includes_vat: false, last_updated: "04/11/2025" },
-    { sku: "SKU003", name: `${name} · item 3`, [field]: 9300, currency, price_includes_vat: false, last_updated: "04/11/2025" },
+    {
+      sku: "SKU001",
+      name: `${name} · item 1`,
+      [field]: 12500,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
+    {
+      sku: "SKU002",
+      name: `${name} · item 2`,
+      [field]: 18900,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
+    {
+      sku: "SKU003",
+      name: `${name} · item 3`,
+      [field]: 9300,
+      currency,
+      price_includes_vat: false,
+      last_updated: "04/11/2025",
+    },
   ];
 }
 
@@ -1424,10 +1938,24 @@ export async function importPreview(file: File): Promise<ImportPreview> {
         file_currency: "USD",
         price_field: "price_usd",
         updated: [
-          { sku: "SIL-001", name: "Silestone Blanco", old_price: 120, new_price: 135, change_pct: 12.5 },
-          { sku: "SIL-999", name: "Silestone Negro", old_price: 100, new_price: 142, change_pct: 42.0 },
+          {
+            sku: "SIL-001",
+            name: "Silestone Blanco",
+            old_price: 120,
+            new_price: 135,
+            change_pct: 12.5,
+          },
+          {
+            sku: "SIL-999",
+            name: "Silestone Negro",
+            old_price: 100,
+            new_price: 142,
+            change_pct: 42.0,
+          },
         ],
-        normalized: [{ sku: "SIL-010", name: "Silestone Gris", old_price: 99.999, new_price: 100.0 }],
+        normalized: [
+          { sku: "SIL-010", name: "Silestone Gris", old_price: 99.999, new_price: 100.0 },
+        ],
         new: [{ sku: "SIL-200", name: "Silestone Arena", price: 155 }],
         missing: [{ sku: "SIL-050", name: "Silestone Marfil", price: 110 }],
         zero_price: [{ sku: "SIL-300", name: "Silestone Demo" }],
@@ -1441,7 +1969,9 @@ export async function importPreview(file: File): Promise<ImportPreview> {
         currency: "USD",
         file_currency: "USD",
         price_field: "price_usd",
-        updated: [{ sku: "DEK-001", name: "Dekton Aura", old_price: 200, new_price: 210, change_pct: 5.0 }],
+        updated: [
+          { sku: "DEK-001", name: "Dekton Aura", old_price: 200, new_price: 210, change_pct: 5.0 },
+        ],
         normalized: [],
         new: [],
         missing: [],
@@ -1483,7 +2013,6 @@ export async function importApply(input: {
   };
 }
 
-
 export async function getGmailStatus(): Promise<import("./real").GmailStatus> {
   return { configured: false, connected: false, email: null };
 }
@@ -1503,3 +2032,31 @@ export async function dismissGmailRequest(_id: string): Promise<void> {}
 export async function createQuoteFromGmail(_id: string): Promise<string> {
   return "mock-quote";
 }
+
+const MOCK_MATERIALES = [
+  "SILESTONE BLANCO NORTE",
+  "PURASTONE BLANCO PALOMA",
+  "GRANITO GRIS MARA",
+  "GRANITO NEGRO BRASIL",
+  "DEKTON KELYA",
+];
+
+/** Mock de las sugerencias: filtra una lista fija por lo que escribió el operador. */
+export async function suggestMaterials(q: string): Promise<string[]> {
+  const t = q.trim().toLowerCase();
+  if (t.length < 2) return [];
+  return MOCK_MATERIALES.filter((m) => m.toLowerCase().includes(t));
+}
+
+/* ─── Paso 2 por ambiente (vista nueva) · ver mocks-pedido.ts ─── */
+export {
+  getPedido,
+  patchPedido,
+  addPedidoMaterial,
+  setPedidoMaterial,
+  deletePedidoPresupuesto,
+  addPedidoMedida,
+  confirmarPedido,
+  enviarContextoConfirmado,
+  _resetPedidoStore,
+} from "./mocks-pedido";

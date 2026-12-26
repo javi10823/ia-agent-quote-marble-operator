@@ -32,6 +32,27 @@ export const getContextForQuote = USE_REAL_API ? real.getContextForQuote : mocks
 
 /* ─── Siempre en mock (B3 incremental · sin endpoint REST equivalente) ── */
 export const updateContextForQuote = mocks.updateContextForQuote;
+export const confirmarAnomalias = USE_REAL_API ? real.confirmarAnomalias : mocks.confirmarAnomalias;
+export const reopenContext = USE_REAL_API ? real.reopenContext : mocks.reopenContext;
+export const confirmContext = USE_REAL_API ? real.confirmContext : mocks.confirmContext;
+export const saveContextAmbientes = USE_REAL_API
+  ? real.saveContextAmbientes
+  : mocks.saveContextAmbientes;
+/* Paso 2 por ambiente (vista nueva detrás de la llave del backend). */
+export const getPedido = USE_REAL_API ? real.getPedido : mocks.getPedido;
+export const patchPedido = USE_REAL_API ? real.patchPedido : mocks.patchPedido;
+export const addPedidoMaterial = USE_REAL_API ? real.addPedidoMaterial : mocks.addPedidoMaterial;
+export const setPedidoMaterial = USE_REAL_API ? real.setPedidoMaterial : mocks.setPedidoMaterial;
+export const deletePedidoPresupuesto = USE_REAL_API
+  ? real.deletePedidoPresupuesto
+  : mocks.deletePedidoPresupuesto;
+export const addPedidoMedida = USE_REAL_API ? real.addPedidoMedida : mocks.addPedidoMedida;
+export const confirmarPedido = USE_REAL_API ? real.confirmarPedido : mocks.confirmarPedido;
+export const enviarContextoConfirmado = USE_REAL_API
+  ? real.enviarContextoConfirmado
+  : mocks.enviarContextoConfirmado;
+export const _resetPedidoStore = mocks._resetPedidoStore;
+export const suggestMaterials = USE_REAL_API ? real.suggestMaterials : mocks.suggestMaterials;
 /* Contexto editable: en modo real SOLO `project` se persiste (PATCH
    /api/quotes/{id}); el resto de los campos es edición local sin backend
    (deuda · ver useContextForm). */
@@ -58,16 +79,25 @@ export const getValentinaBriefSummary = mocks.getValentinaBriefSummary;
    `regenerateDespiece` sigue mock-only · no tiene equivalente agentic
    directo · deuda explícita. */
 export const listPiecesForQuote = USE_REAL_API ? real.listPiecesForQuote : mocks.listPiecesForQuote;
-export const updatePieceForQuote = USE_REAL_API ? real.updatePieceForQuote : mocks.updatePieceForQuote;
+export const answerPendingQuestions = USE_REAL_API
+  ? real.answerPendingQuestions
+  : mocks.answerPendingQuestions;
+export const updatePieceForQuote = USE_REAL_API
+  ? real.updatePieceForQuote
+  : mocks.updatePieceForQuote;
 export const addPieceForQuote = USE_REAL_API ? real.addPieceForQuote : mocks.addPieceForQuote;
-export const deletePieceForQuote = USE_REAL_API ? real.deletePieceForQuote : mocks.deletePieceForQuote;
+export const deletePieceForQuote = USE_REAL_API
+  ? real.deletePieceForQuote
+  : mocks.deletePieceForQuote;
 export const regenerateDespiece = mocks.regenerateDespiece;
 
 /* Sprint 4 derive-material-ui-wire · clonar quote con otro material.
    getMaterialsList: 9 fetch paralelos a /api/catalog/materials-*.
    deriveMaterialForQuote: POST /api/quotes/{id}/derive-material. */
 export const getMaterialsList = USE_REAL_API ? real.getMaterialsList : mocks.getMaterialsList;
-export const deriveMaterialForQuote = USE_REAL_API ? real.deriveMaterialForQuote : mocks.deriveMaterialForQuote;
+export const deriveMaterialForQuote = USE_REAL_API
+  ? real.deriveMaterialForQuote
+  : mocks.deriveMaterialForQuote;
 export type { MaterialOption, DeriveMaterialResponse } from "./real";
 
 /* Variantes del presupuesto (padre + derivados con otro material). */
@@ -79,10 +109,16 @@ export const getGmailConnectUrl = USE_REAL_API ? real.getGmailConnectUrl : mocks
 export const disconnectGmail = USE_REAL_API ? real.disconnectGmail : mocks.disconnectGmail;
 export const listGmailRequests = USE_REAL_API ? real.listGmailRequests : mocks.listGmailRequests;
 export const syncGmail = USE_REAL_API ? real.syncGmail : mocks.syncGmail;
-export const dismissGmailRequest = USE_REAL_API ? real.dismissGmailRequest : mocks.dismissGmailRequest;
-export const createQuoteFromGmail = USE_REAL_API ? real.createQuoteFromGmail : mocks.createQuoteFromGmail;
+export const dismissGmailRequest = USE_REAL_API
+  ? real.dismissGmailRequest
+  : mocks.dismissGmailRequest;
+export const createQuoteFromGmail = USE_REAL_API
+  ? real.createQuoteFromGmail
+  : mocks.createQuoteFromGmail;
 export type { GmailStatus, GmailRequest, GmailSyncResult } from "./real";
-export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : mocks.sendDespieceFeedback;
+export const sendDespieceFeedback = USE_REAL_API
+  ? real.sendDespieceFeedback
+  : mocks.sendDespieceFeedback;
 
 /* ─── Cálculo (paso 4) · Sprint 4 calculation-real-wire ──────────────────
    getCalculationForQuote: wireada contra GET /api/quotes/{id}/calculation
@@ -93,8 +129,17 @@ export const sendDespieceFeedback = USE_REAL_API ? real.sendDespieceFeedback : m
      mockup · sub-PR aparte si Marina pide explícito.
    - applyAutoFix: caso nicho del mockup 08 patch error · validators
      post-#506/#511 limpian inconsistencias antes que aparezca. */
-export const getCalculationForQuote = USE_REAL_API ? real.getCalculationForQuote : mocks.getCalculationForQuote;
+export const getCalculationForQuote = USE_REAL_API
+  ? real.getCalculationForQuote
+  : mocks.getCalculationForQuote;
 export const triggerCalculation = mocks.triggerCalculation;
+export const editCalculationLine = USE_REAL_API
+  ? real.editCalculationLine
+  : mocks.editCalculationLine;
+export const restoreCalculationLine = USE_REAL_API
+  ? real.restoreCalculationLine
+  : mocks.restoreCalculationLine;
+export type { CalcLineAction } from "./real";
 export const applyAutoFix = mocks.applyAutoFix;
 
 /* ─── Observability · Sprint 3 observability-per-row · mockup 13 ── */
@@ -139,6 +184,10 @@ export const getCatalogConfig = USE_REAL_API ? real.getCatalogConfig : mocks.get
 export const updateCatalogConfig = USE_REAL_API
   ? real.updateCatalogConfig
   : mocks.updateCatalogConfig;
+export const getConfigCampos = USE_REAL_API ? real.getConfigCampos : mocks.getConfigCampos;
+export const saveConfigCampos = USE_REAL_API ? real.saveConfigCampos : mocks.saveConfigCampos;
+export const getVigiaCalibracion = USE_REAL_API ? real.getVigiaCalibracion : mocks.getVigiaCalibracion;
+export const getIaMetricas = USE_REAL_API ? real.getIaMetricas : mocks.getIaMetricas;
 export const _resetCatalogConfigStore = mocks._resetCatalogConfigStore;
 
 /* ─── Helpers de test (reset de stores in-memory del mock) ───────── */
