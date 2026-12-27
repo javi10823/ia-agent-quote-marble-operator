@@ -1351,7 +1351,9 @@ async def patch_quote_options(
     """Cambia opciones del presupuesto y recalcula por código con el calculador (sin modelo)."""
     from app.modules.quote_engine.calculator import calculate_quote
     from app.modules.quote_engine.products_only_detector import resolve_material_label_for_db
-    from app.modules.quote_engine.recalc_options import apply_options, current_options, rebuild_input
+    from app.modules.quote_engine.recalc_options import (
+        apply_options, current_options, derivadas_cobradas, rebuild_input,
+    )
 
     quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
     if not quote:
@@ -1367,7 +1369,10 @@ async def patch_quote_options(
     if not changes:
         raise HTTPException(status_code=422, detail="sin_cambios")
     from app.modules.quote_engine.calc_edit import without_edits
-    data = rebuild_input(without_edits(bd), calc_pieces)
+    base = without_edits(bd)
+    # La alzada y las patas se arman al confirmar y no quedan en la lectura: si se están cobrando, siguen.
+    calc_pieces = calc_pieces + derivadas_cobradas(base, calc_pieces)
+    data = rebuild_input(base, calc_pieces)
     err = apply_options(data, changes)
     if err:
         raise HTTPException(status_code=422, detail=err)
@@ -2796,23 +2801,8 @@ async def derive_material(
         pieces = original.pieces
     elif original.quote_breakdown and original.quote_breakdown.get("piece_details"):
         # Fallback: reconstruct from breakdown's piece_details
-        pieces = []
-        for pd in original.quote_breakdown["piece_details"]:
-            piece = {"description": pd["description"], "largo": pd["largo"]}
-            if pd.get("dim2"):
-                # dim2 is prof for mesadas, alto for zócalos
-                desc_lower = pd["description"].lower()
-                if "zócalo" in desc_lower or "zocalo" in desc_lower:
-                    piece["alto"] = pd["dim2"]
-                else:
-                    piece["prof"] = pd["dim2"]
-            # El cálculo junta las piezas iguales en una con cantidad, y el m² de
-            # planilla no sale de largo × prof: sin esto la variante cobra de menos.
-            if pd.get("quantity"):
-                piece["quantity"] = pd["quantity"]
-            if pd.get("override"):
-                piece["m2_override"] = pd.get("m2_exacto") or pd.get("m2")
-            pieces.append(piece)
+        from app.modules.quote_engine.recalc_options import piezas_cobradas
+        pieces = piezas_cobradas(original.quote_breakdown)
         logging.info(f"[derive] Reconstructed {len(pieces)} pieces from breakdown for {quote_id}")
     elif original.quote_breakdown and original.quote_breakdown.get("dual_read_result"):
         # Fallback flujo Operador (sub-PR derive-material-ui-wire):

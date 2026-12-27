@@ -503,3 +503,12 @@ Pendiente, también en presupuestos nuevos:
 - Recalcular borra la confirmación y el mismo aviso se vuelve a pedir (igual que los otros avisos del vigía).
 - Dos materiales por sector en un mismo borrador: al calcular uno, avisa que las piezas del otro no se cobran.
 - Zócalo partido más un zócalo agregado después de confirmar: a veces avisa de más (se confirma y sigue).
+
+## Recalcular desde Opciones
+
+- Parte de la lectura del plano más la alzada y las patas confirmadas que se están cobrando. Cualquier otra
+  pieza que el chat haya cobrado distinto de la lectura vuelve a la lectura (como antes; lo avisa «cobrado
+  contra confirmado»).
+- Si el despiece ya tiene una pata en un sector y al confirmar se armaron más, las de más no se suman (como antes).
+- Releer el plano sobre un presupuesto confirmado puede traer la alzada como zócalo de otro largo, y sumarse a
+  la que ya se cobraba.

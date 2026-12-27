@@ -172,6 +172,70 @@ def completar_integradas(bd: dict, calc_input: dict) -> None:
     calc_input["pileta_integradas"] = agg.get("pileta_integradas") or {}
 
 
+def piezas_cobradas(bd: dict) -> list[dict]:
+    """Las piezas que el desglose está cobrando, en el formato que pide `calculate_quote`."""
+    pieces: list[dict] = []
+    for pd in bd.get("piece_details") or []:
+        piece = {"description": pd["description"], "largo": pd["largo"]}
+        if pd.get("dim2"):
+            # dim2 is prof for mesadas, alto for zócalos
+            desc_lower = pd["description"].lower()
+            if "zócalo" in desc_lower or "zocalo" in desc_lower:
+                piece["alto"] = pd["dim2"]
+            else:
+                piece["prof"] = pd["dim2"]
+        # El cálculo junta las piezas iguales en una con cantidad, y el m² de
+        # planilla no sale de largo × prof: sin esto se cobra de menos.
+        if pd.get("quantity"):
+            piece["quantity"] = pd["quantity"]
+        if pd.get("override"):
+            piece["m2_override"] = pd.get("m2_exacto") or pd.get("m2")
+        pieces.append(piece)
+    return pieces
+
+
+def _medida(largo, otro) -> tuple | None:
+    """Clave de tamaño de una pieza, sin importar el orden de los lados."""
+    largo, otro = (v.get("valor") if isinstance(v, dict) else v for v in (largo, otro))
+    try:
+        return tuple(sorted((round(float(largo), 2), round(float(otro), 2))))
+    except (TypeError, ValueError):
+        return None
+
+
+def derivadas_cobradas(bd: dict, piezas_despiece: list[dict]) -> list[dict]:
+    """Las piezas armadas al confirmar (alzada, patas) que se están cobrando y no están en el despiece.
+
+    Si el despiece ya tiene ese tipo de pieza en ese sector (con otra medida), manda el despiece: sumarla la
+    cobraría dos veces. Después, por medida: solo vuelve lo que está confirmado Y cobrado.
+    """
+    def sectores(clave_bd: str) -> list[dict]:
+        return (bd.get(clave_bd) or {}).get("sectores") or []
+
+    ya_estan = {(sec.get("id"), t.get("_derived_kind"))
+                for sec in sectores("dual_read_result") for t in sec.get("tramos") or []}
+    confirmadas: dict[tuple, int] = {}
+    for sec in sectores("verified_measurements"):
+        for t in sec.get("tramos") or []:
+            clave = _medida(t.get("largo_m"), t.get("ancho_m"))
+            if t.get("_derived_kind") and clave and (sec.get("id"), t.get("_derived_kind")) not in ya_estan:
+                confirmadas[clave] = confirmadas.get(clave, 0) + int(t.get("quantity") or 1)
+
+    def unidades(piezas: list[dict], clave: tuple) -> int:
+        return sum(int(p.get("quantity") or 1) for p in piezas
+                   if _medida(p.get("largo"), p.get("prof") or p.get("alto")) == clave)
+
+    cobradas, extra = piezas_cobradas(bd), []
+    for clave, n in confirmadas.items():
+        faltan = min(n, unidades(cobradas, clave) - unidades(piezas_despiece, clave))
+        for p in cobradas:
+            if faltan > 0 and _medida(p.get("largo"), p.get("prof") or p.get("alto")) == clave:
+                q = min(faltan, int(p.get("quantity") or 1))
+                extra.append({**p, "quantity": q})
+                faltan -= q
+    return extra
+
+
 def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
     """Entrada de `calculate_quote` equivalente a la que produjo el desglose `bd`."""
     opts = current_options(bd)
