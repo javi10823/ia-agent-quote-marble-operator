@@ -206,13 +206,19 @@ def _medida(largo, otro) -> tuple | None:
 def derivadas_cobradas(bd: dict, piezas_despiece: list[dict]) -> list[dict]:
     """Las piezas armadas al confirmar (alzada, patas) que se están cobrando y no están en el despiece.
 
-    Se comparan por medida: solo vuelve lo que está confirmado Y cobrado, y nunca dos veces.
+    Si el despiece ya tiene ese tipo de pieza en ese sector (con otra medida), manda el despiece: sumarla la
+    cobraría dos veces. Después, por medida: solo vuelve lo que está confirmado Y cobrado.
     """
+    def sectores(clave_bd: str) -> list[dict]:
+        return (bd.get(clave_bd) or {}).get("sectores") or []
+
+    ya_estan = {(sec.get("id"), t.get("_derived_kind"))
+                for sec in sectores("dual_read_result") for t in sec.get("tramos") or []}
     confirmadas: dict[tuple, int] = {}
-    for sec in (bd.get("verified_measurements") or {}).get("sectores") or []:
+    for sec in sectores("verified_measurements"):
         for t in sec.get("tramos") or []:
             clave = _medida(t.get("largo_m"), t.get("ancho_m"))
-            if t.get("_derived_kind") and clave:
+            if t.get("_derived_kind") and clave and (sec.get("id"), t.get("_derived_kind")) not in ya_estan:
                 confirmadas[clave] = confirmadas.get(clave, 0) + int(t.get("quantity") or 1)
 
     def unidades(piezas: list[dict], clave: tuple) -> int:

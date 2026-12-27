@@ -146,3 +146,18 @@ async def test_lo_cambiado_en_el_despiece_despues_de_calcular_se_respeta(client,
     assert not any(p[0].startswith("Zócalo") and p[2] == 0.07 for p in piezas)
     assert any(p[0] == "Mesada nueva" for p in piezas)
     assert sum(p[3] for p in piezas if p[0].lower().startswith("alzada")) == 1
+
+
+@pytest.mark.asyncio
+async def test_una_alzada_que_quedo_con_la_medida_vieja_en_el_despiece_no_se_suma_dos_veces(client, db_session):
+    """Contexto armó la alzada, se editó la mesada y al confirmar se rearmó con otro largo."""
+    lectura = merge_alzada_tramos_into_dual_read(_lectura_y_confirmado()[0], alto_m=0.6, active=True)
+    editada = copy.deepcopy(lectura)
+    editada["sectores"][0]["tramos"][0].update(largo_m=_f(3.5), m2=_f(2.17))
+    confirmado = merge_alzada_tramos_into_dual_read(editada, alto_m=0.6, active=True)
+    r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": _extract_calc_pieces_from_dual_read(confirmado)})
+    qid = await _guardar(db_session, {**r, "dual_read_result": editada, "verified_measurements": confirmado})
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert resp.status_code == 200, resp.text
+    piezas = _piezas(await _bd(db_session, qid))
+    assert sum(p[3] for p in piezas if p[0].lower().startswith("alzada")) == 1
