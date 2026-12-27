@@ -44,7 +44,8 @@ def _anomalias_sin_confirmar(qdata: dict) -> list[str]:
     try:
         from app.modules.quote_engine.vigia import anomalias_para_emitir
 
-        return [f"{a['texto']} Confirmá la medida antes de emitir." for a in anomalias_para_emitir(qdata)]
+        pedido = {"COBRADO_DISTINTO": "Recalculá, o confirmá que se cobra así antes de emitir."}
+        return [f"{a['texto']} {pedido.get(a['codigo'], 'Confirmá la medida antes de emitir.')}" for a in anomalias_para_emitir(qdata)]
     except Exception as exc:  # noqa: BLE001
         logging.warning(f"vigia: no se pudo evaluar para emitir: {exc}")
         return []
@@ -58,7 +59,7 @@ def errores_que_bloquean_emision(qdata: dict | None, enviado: bool = False) -> l
     if not qdata:
         return []
     errores = list(validate_despiece({**qdata, "_enviado": enviado}).errors)
-    errores += _anomalias_sin_confirmar(qdata)
+    errores += _anomalias_sin_confirmar({**qdata, "_enviado": enviado})
     if errores and not _cfg("emision.bloqueo_por_errores_activo", True):
         logging.warning("[emision-sombra] bloqueo apagado en la config; se habría frenado por: %s", errores)
         return []

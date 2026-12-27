@@ -164,3 +164,25 @@ describe("VigiaAlertas · alerta roja (confirmar)", () => {
     act(() => root.unmount());
   });
 });
+
+describe("VigiaAlertas · se cobra distinto del despiece confirmado", () => {
+  const cobrado: VigiaAlerta = {
+    codigo: "COBRADO_DISTINTO",
+    pieza_id: null,
+    ambiente: null,
+    texto: "Revisá: “Zócalo lateral” (0,60 × 0,05 m) no se está cobrando.",
+    valor: ["Zócalo lateral", "0,60 × 0,05 m", 1, "nada"],
+    min: null,
+    max: null,
+    severidad: "confirmar",
+    clave: "COBRADO_DISTINTO||x",
+    confirmada: false,
+  };
+  it("sin otros avisos se muestra, con su título y el botón para confirmar", () => {
+    const h = renderToStaticMarkup(<VigiaAlertas alertas={[cobrado]} quoteId="q1" />);
+    expect(h).toContain("Se cobra distinto del despiece confirmado");
+    expect(h).toContain("Confirmar y cobrar así");
+    expect(h).not.toContain("Medida fuera de lo habitual");
+    expect(h).not.toContain("Corregir medida");
+  });
+});

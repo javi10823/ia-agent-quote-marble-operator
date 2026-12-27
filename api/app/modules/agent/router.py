@@ -1161,11 +1161,14 @@ def _marcar_confirmadas(alertas: list[dict], bd: dict) -> list[dict]:
 def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
     """Avisos de medidas raras del despiece (vigía). Solo avisan: ante cualquier error, no devuelven nada."""
     try:
-        from app.modules.quote_engine.vigia import alertas_despiece
+        from app.modules.quote_engine.vigia import alertas_cobrado, alertas_despiece
 
         bd = breakdown if isinstance(breakdown, dict) else {}
         es_edificio = bool(getattr(quote, "is_building", False)) or str(bd.get("tipo_obra") or "").lower() == "edificio"
-        return _marcar_confirmadas(alertas_despiece(dual_read, quote.material, es_edificio), bd)
+        alertas = alertas_despiece(dual_read, quote.material, es_edificio)
+        if getattr(quote, "status", None) != QuoteStatus.SENT:
+            alertas = alertas + alertas_cobrado(bd)
+        return _marcar_confirmadas(alertas, bd)
     except Exception:
         logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)
         return []
@@ -1313,6 +1316,7 @@ _OPTIONS_KEEP_KEYS = (
     "dual_read_result", "verified_measurements", "verified_context", "dual_read_planilla_m2",
     "dual_read_crop_label", "files_v2", "project_source", "context_analysis_pending",
     "verified_context_analysis", "brief_analysis", "brief_original", "dual_read_ai_original",
+    "regrueso_de_opciones",
 )
 
 
@@ -1382,6 +1386,8 @@ async def patch_quote_options(
     if "pileta" in changes or "pileta_qty" in changes:
         from app.modules.quote_engine.context_requirements import guardar_pileta_de_opciones
         guardar_pileta_de_opciones(new_bd, data)
+    if "regrueso_ml" in changes:
+        new_bd["regrueso_de_opciones"] = True  # decisión del operador: no es «se cobra distinto de lo confirmado»
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
     values = dict(
@@ -1482,7 +1488,7 @@ def _alertas_vigia_calculo(quote, breakdown) -> list[dict]:
 
         bd = breakdown if isinstance(breakdown, dict) else {}
         dual_read = bd.get("dual_read_result")
-        out = _alertas_vigia(dual_read, quote, bd) if dual_read else []
+        out = _alertas_vigia(dual_read, quote, bd) if dual_read or bd.get("verified_measurements") else []
         try:
             precio_cat = _precio_catalogo_con_iva(bd, quote)
         except Exception:

@@ -317,12 +317,12 @@ export interface DespieceSummary {
 /** Aviso del vigía: una medida que se ve rara. `severidad: "info"` solo informa; `"confirmar"` bloquea la emisión
  * hasta que el operador confirma esa medida (`clave` identifica esa anomalía: si la medida cambia, cambia la clave). */
 export interface VigiaAlerta {
-  codigo: "AMBIENTE_M2" | "LARGO_PIEZA" | "PROFUNDIDAD" | "PLACA" | "PRECIO_CATALOGO" | string;
+  codigo: "AMBIENTE_M2" | "LARGO_PIEZA" | "PROFUNDIDAD" | "PLACA" | "PRECIO_CATALOGO" | "COBRADO_DISTINTO" | string;
   /** Pieza del despiece a la que apunta (null si es del ambiente entero). */
   pieza_id: string | null;
   ambiente: string | null;
   texto: string;
-  valor?: number | number[] | null;
+  valor?: number | number[] | (string | number)[] | null;   // COBRADO_DISTINTO manda [pieza, medida, cuántas, cobrado]
   min?: number | number[] | null;
   max?: number | number[] | null;
   /** Ausente en respuestas viejas y mocks: se trata como "info". */

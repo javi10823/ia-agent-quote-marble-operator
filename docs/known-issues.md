@@ -486,3 +486,20 @@ Pendiente, también en presupuestos nuevos:
 - Cantidad de fletes por chat: «3 en vez de 5 fletes» toma 5, y «un flete más» deja la cantidad anterior.
 - Recálculo por chat: las tomas no se arrastran (`tomas_qty` no se guarda en el desglose).
 - La tarjeta de despiece armada desde piezas de la web ignora `m2_override` (sin comprobar en la confirmación).
+
+## Cobrado contra despiece confirmado (aviso COBRADO_DISTINTO): qué no cubre
+- Solo compara si hay `verified_measurements` y `piece_details`. No hay aviso en: presupuestos sin despiece confirmado, derivados («Recotizar con otro material») y hermanos por ambiente (no heredan la confirmación), edificios del flujo `paso2_calc`, y «solo productos».
+- Compara medidas, no nombres: dos piezas intercambiadas de igual medida, o una confirmada reemplazada por otra de la misma medida, no se notan. Lo cobrado de más (piezas agregadas) no avisa.
+- Una tira partida o unida (mismo fondo y mismo largo total) se da por buena; una pieza agregada cuyos largos sumen justo lo perdido la taparía.
+- Con m² de planilla solo se compara la superficie total de las mesadas: un zócalo perdido no se ve.
+- Faldón/frentín y regrueso: se comparan metros contra la mano de obra, no el alto ni los m². No se miran si hay correcciones a mano del cálculo, ni el regrueso después de cambiarlo en Opciones.
+- Pileta, anafe y tomas no se miran acá (pileta y anafe los ve `_check_servicios_confirmados`).
+- `PATCH /options` recalcula desde `dual_read_result`, que no tiene lo que la confirmación agrega (alzada derivada, ediciones enviadas en la confirmación): esas piezas se dejan de cobrar. El aviso lo detecta; el recálculo no se arregló.
+- La severidad se edita como las demás (`vigia.severidad` en el catálogo `config`; no hay campo en /configuracion). Apagar el vigía (`vigia.activo`) también apaga este aviso, aunque la ayuda de ese campo diga «nunca bloquea nada».
+
+
+## Cobrado contra confirmado: detalles menores (revisión del PR 850)
+
+- Recalcular borra la confirmación y el mismo aviso se vuelve a pedir (igual que los otros avisos del vigía).
+- Dos materiales por sector en un mismo borrador: al calcular uno, avisa que las piezas del otro no se cobran.
+- Zócalo partido más un zócalo agregado después de confirmar: a veces avisa de más (se confirma y sigue).

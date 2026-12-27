@@ -3,7 +3,7 @@
 Las reglas viven en la clave `vigia` de la config editable (`company_config`); `cfg` permite inyectarlas en
 los tests. Cada alerta es un dict:
     {codigo, pieza_id | None, ambiente | None, texto, valor, min, max}
-Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO.
+Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO, COBRADO_DISTINTO.
 """
 from __future__ import annotations
 
@@ -239,17 +239,30 @@ def alertas_calculo(breakdown: dict | None, precio_catalogo: float | None, cfg: 
 logger = logging.getLogger(__name__)
 
 
+def alertas_cobrado(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dict]:
+    """Avisos de lo que se cobra distinto del despiece confirmado (ver cobrado_vs_confirmado). Si la comparación se
+    cae lo registra y no avisa: no inventa un bloqueo ni se lleva puestos los demás avisos."""
+    try:
+        if not (cfg or _reglas_de_config()).activo:
+            return []
+        from app.modules.quote_engine.cobrado_vs_confirmado import diferencias
+
+        return [_alerta("COBRADO_DISTINTO", f"Revisá: {texto}", valor, None, None) for texto, valor in diferencias(bd)]
+    except Exception:  # noqa: BLE001
+        logger.warning("vigia: no se pudo comparar lo cobrado con el despiece confirmado", exc_info=True)
+        return []
+
+
 def anomalias_para_emitir(bd: dict | None) -> list[dict]:
     """Anomalías del despiece guardado que piden confirmación humana y todavía no se confirmaron (`[]` si el vigía está
     apagado). Es la misma regla para todos los caminos de emisión (ver validation_tool.errores_que_bloquean_emision). Las informativas
     no entran: solo se muestran. Las confirmaciones viven en `bd["anomalias_confirmadas"]` (lista de claves)."""
     bd = bd if isinstance(bd, dict) else {}
     dual = bd.get("dual_read_result")
-    if not dual:
-        return []
     es_edificio = bool(bd.get("is_edificio")) or str(bd.get("tipo_obra") or "").lower() == "edificio"
     confirmadas = set(bd.get("anomalias_confirmadas") or [])
-    return [a for a in alertas_despiece(dual, bd.get("material_name"), es_edificio)
+    medidas = alertas_despiece(dual, bd.get("material_name"), es_edificio) if dual else []
+    return [a for a in medidas + alertas_cobrado(bd)
             if a["severidad"] == "confirmar" and a["clave"] not in confirmadas]
 
 
