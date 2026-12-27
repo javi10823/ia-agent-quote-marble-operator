@@ -376,6 +376,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Avisa si una pieza no entra en la placa. Medida provisoria: confirmala con el proveedor.", 0.5, 10, 0.05),
     Campo("vigia_tolerancia_precio", "vigia.tolerancia_precio_pct", "vigia", "Precio contra el catálogo: diferencia permitida (%)", PORCENTAJE, _VIG["tolerancia_precio_pct"],
           "Avisa si un precio se aleja del catálogo más que este porcentaje.", 0, 100, 1),
+    Campo("vigia_tolerancia_m2", "vigia.tolerancia_m2_pct", "vigia", "M² contra el plano: diferencia permitida (%)", PORCENTAJE, _VIG["tolerancia_m2_pct"],
+          "Si el plano imprime sus m² y el despiece suma menos por más que esto, pide confirmación antes de emitir.", 0, 100, 0.5),
     # ─── Datos de la IA: cada presupuesto verificado se guarda como «caso» (datos + planos) ───
     Campo("datos_ia_min_libre_mb", "datos_ia.min_libre_mb", "datos_ia", "Espacio libre mínimo para guardar planos (MB)", NUMERO,
           _ARCHIVO["datos_ia"]["min_libre_mb"],

@@ -1161,13 +1161,13 @@ def _marcar_confirmadas(alertas: list[dict], bd: dict) -> list[dict]:
 def _alertas_vigia(dual_read, quote, breakdown) -> list[dict]:
     """Avisos de medidas raras del despiece (vigía). Solo avisan: ante cualquier error, no devuelven nada."""
     try:
-        from app.modules.quote_engine.vigia import alertas_cobrado, alertas_despiece
+        from app.modules.quote_engine.vigia import alertas_cobrado, alertas_despiece, alertas_lectura
 
         bd = breakdown if isinstance(breakdown, dict) else {}
         es_edificio = bool(getattr(quote, "is_building", False)) or str(bd.get("tipo_obra") or "").lower() == "edificio"
         alertas = alertas_despiece(dual_read, quote.material, es_edificio)
         if getattr(quote, "status", None) != QuoteStatus.SENT:
-            alertas = alertas + alertas_cobrado(bd)
+            alertas = alertas + alertas_cobrado(bd) + alertas_lectura(bd)
         return _marcar_confirmadas(alertas, bd)
     except Exception:
         logger.warning("vigia: no se pudieron calcular los avisos", exc_info=True)

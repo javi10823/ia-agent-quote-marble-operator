@@ -25,9 +25,9 @@ def test_ids_y_rutas_son_unicos_y_los_numericos_tienen_limites():
             assert c.minimo is not None and c.maximo is not None and c.minimo <= c.defecto <= c.maximo, c.id
 
 
-def test_hay_142_campos_todos_a_la_vista():
-    assert len(CAMPOS) == 142
-    assert len(rutas_en_pantalla()) == 142 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
+def test_hay_143_campos_todos_a_la_vista():
+    assert len(CAMPOS) == 143
+    assert len(rutas_en_pantalla()) == 143 + 5          # + iva.multiplier, delivery_days.display y el texto de cada tramo (derivados)
     assert "defaults.delivery_zone_sku" not in POR_RUTA   # clave muerta: ya no se ofrece
 
 
@@ -49,12 +49,12 @@ def test_valores_validos_pasan():
 
 
 @pytest.mark.asyncio
-async def test_get_devuelve_los_142_campos_con_su_valor(client):
+async def test_get_devuelve_los_143_campos_con_su_valor(client):
     r = await client.get("/api/config/campos")
     assert r.status_code == 200
     data = r.json()
     assert [s["id"] for s in data["secciones"]] == ["mesada", "operativos", "descuentos", "costing", "edificios", "materiales", "paso2", "mano_de_obra", "avanzado", "pdf", "vigia", "datos_ia", "modelo_propio"]
-    assert len(data["campos"]) == 142
+    assert len(data["campos"]) == 143
     d = {c["id"]: c for c in data["campos"]}
     assert d["discount_imported_percentage"]["valor"] == 5 and d["default_depth"]["valor"] == 0.6
     assert d["forma_pago"]["oculto"] is False and d["colocacion_particulares"]["valor"] is True
@@ -233,7 +233,7 @@ async def test_el_pdf_de_condiciones_usa_lo_editado(client, db_engine, monkeypat
 def test_el_vigia_tiene_su_seccion_y_su_clave_de_primer_nivel():
     assert "vigia" in {s.id for s in SECCIONES}
     assert all(c.ruta.startswith("vigia.") for c in CAMPOS if c.seccion == "vigia")
-    assert len([c for c in CAMPOS if c.seccion == "vigia"]) == 22
+    assert len([c for c in CAMPOS if c.seccion == "vigia"]) == 23
 
 
 @pytest.mark.asyncio

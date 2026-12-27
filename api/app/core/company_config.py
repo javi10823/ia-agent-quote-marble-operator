@@ -209,7 +209,8 @@ def vigia_activo() -> bool:
     return v if isinstance(v, bool) else True
 
 
-_VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar", "COBRADO_DISTINTO": "confirmar"}   # el resto: informativa
+_VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar", "COBRADO_DISTINTO": "confirmar",
+                   "M2_FALTAN": "confirmar", "LECTURA_CONFLICTO": "confirmar"}   # el resto: informativa
 
 
 def vigia_severidad(codigo: str) -> str:
@@ -268,6 +269,11 @@ def placa_natural() -> tuple[float, float]:
 def tolerancia_precio_pct() -> float:
     """Cuánto puede alejarse un precio del catálogo antes de avisar (% de diferencia)."""
     return _numero("vigia.tolerancia_precio_pct", 15.0, 0.0, 100.0)
+
+
+def tolerancia_m2_pct() -> float:
+    """Cuánto menos que los m² impresos en el plano puede sumar el despiece antes de avisar (%)."""
+    return _numero("vigia.tolerancia_m2_pct", 1.5, 0.0, 100.0)
 
 
 # ── Datos de la IA (clave `datos_ia`): casos verificados para medir y comparar modelos ──
