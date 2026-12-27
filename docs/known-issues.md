@@ -503,3 +503,10 @@ Pendiente, también en presupuestos nuevos:
 - Recalcular borra la confirmación y el mismo aviso se vuelve a pedir (igual que los otros avisos del vigía).
 - Dos materiales por sector en un mismo borrador: al calcular uno, avisa que las piezas del otro no se cobran.
 - Zócalo partido más un zócalo agregado después de confirmar: a veces avisa de más (se confirma y sigue).
+
+## Recalcular desde Opciones: casos que siguen como antes
+
+- Con `calculo_desactualizado` (medida, servicios o localidad cambiados en el pedido) Opciones recalcula desde la
+  lectura del plano: una alzada sumada al confirmar se deja de cobrar.
+- Releer el plano («segunda opinión») sobre un presupuesto ya confirmado no rehace el cálculo: Opciones sigue
+  usando las piezas cobradas.

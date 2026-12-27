@@ -109,7 +109,8 @@ async def test_cambiar_una_opcion_no_pierde_la_alzada_confirmada(client, db_sess
     lectura = _card()
     for t in lectura["sectores"][0]["tramos"]:
         t["zocalos"] = [z for z in t["zocalos"] if z.get("tipo") != "alzada"]
-    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": _card()})
+    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": _card(),
+                                  "verified_context": "confirmado"})
     resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
     assert resp.status_code == 200, resp.text
     bd = await _bd(db_session, qid)
@@ -124,7 +125,18 @@ async def test_cambiar_una_opcion_no_pierde_la_alzada_confirmada(client, db_sess
 @pytest.mark.asyncio
 async def test_con_una_medida_nueva_sin_recalcular_vale_el_despiece(client, db_session):
     r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": PIEZAS[:1]})
-    qid = await _guardar(db_session, {**r, "dual_read_result": _card(), "calculo_desactualizado": True})
+    qid = await _guardar(db_session, {**r, "dual_read_result": _card(), "calculo_desactualizado": True,
+                                  "verified_context": "confirmado"})
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert resp.status_code == 200, resp.text
+    assert len((await _bd(db_session, qid))["piece_details"]) > 1
+
+
+@pytest.mark.asyncio
+async def test_sin_confirmar_una_pieza_agregada_al_despiece_se_cobra(client, db_session):
+    """Chatbot: calculado al crearse, sin confirmar. Agregar una pieza no rehace el cálculo: lo hace la opción."""
+    r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": PIEZAS[:1]})
+    qid = await _guardar(db_session, {**r, "dual_read_result": _card()})
     resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
     assert resp.status_code == 200, resp.text
     assert len((await _bd(db_session, qid))["piece_details"]) > 1

@@ -1370,10 +1370,12 @@ async def patch_quote_options(
         raise HTTPException(status_code=422, detail="sin_cambios")
     from app.modules.quote_engine.calc_edit import without_edits
     base = without_edits(bd)
-    # Cambiar una opción no cambia las piezas: se recalcula sobre las cobradas, no sobre la lectura del
-    # plano (que no tiene lo que se sumó al confirmar, como la alzada). Con una medida cargada después del
-    # cálculo, las cobradas quedaron viejas y vale el despiece.
-    if not bd.get("calculo_desactualizado"):
+    # Con el despiece confirmado, cambiar una opción no cambia las piezas: se recalcula sobre las cobradas,
+    # no sobre la lectura del plano (que no tiene lo que se sumó al confirmar, como la alzada).
+    # Sin confirmar, editar el despiece deja el cálculo como estaba (lo mismo una medida cargada después):
+    # las cobradas pueden estar viejas y vale el despiece.
+    from app.modules.agent.card_editor import is_paso2_confirmed
+    if is_paso2_confirmed(bd) and not bd.get("calculo_desactualizado"):
         calc_pieces = piezas_cobradas(base) or calc_pieces
     data = rebuild_input(base, calc_pieces)
     err = apply_options(data, changes)

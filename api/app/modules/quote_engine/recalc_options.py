@@ -180,7 +180,7 @@ def piezas_cobradas(bd: dict) -> list[dict]:
         if pd.get("dim2"):
             # dim2 is prof for mesadas, alto for zócalos
             desc_lower = pd["description"].lower()
-            if "zócalo" in desc_lower or "zocalo" in desc_lower:
+            if desc_lower.lstrip().startswith(("zócalo", "zocalo")):   # «Mesada c/zócalo» no es un zócalo
                 piece["alto"] = pd["dim2"]
             else:
                 piece["prof"] = pd["dim2"]
