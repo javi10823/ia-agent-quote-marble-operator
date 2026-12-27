@@ -512,3 +512,9 @@ Pendiente, también en presupuestos nuevos:
 - Si el despiece ya tiene una pata en un sector y al confirmar se armaron más, las de más no se suman (como antes).
 - Releer el plano sobre un presupuesto confirmado puede traer la alzada como zócalo de otro largo, y sumarse a
   la que ya se cobraba.
+
+## Avisos de m² de menos y de conflicto de lectura
+
+- Los m² del despiece no cuentan frentín ni regrueso: si el total impreso los incluye, pide confirmar de más.
+- Un alto de zócalo en conflicto corregido por el chat o desde Contexto puede seguir pidiendo confirmación.
+- Cambiar solo el nombre o la cantidad de una pieza apaga su aviso de conflicto.

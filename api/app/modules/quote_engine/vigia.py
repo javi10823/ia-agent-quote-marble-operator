@@ -255,12 +255,16 @@ def alertas_cobrado(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dic
 
 
 def _m2_del_despiece(dual: dict) -> float:
-    """Mesadas + zócalos, como el aviso de la lectura (`dual_reader._check_m2`), contando la cantidad."""
+    """Mesadas + zócalos, como el aviso de la lectura (`dual_reader._check_m2`), contando la cantidad. Los zócalos
+    sacados a propósito («No lleva») también cuentan: el plano los incluye y no falta nada."""
     total = 0.0
     for sec in dual.get("sectores") or []:
         for t in (sec or {}).get("tramos") or []:
-            total += (_num(t.get("m2")) or 0) * (_num(t.get("quantity")) or 1)
-            for z in t.get("zocalos") or []:
+            m2, largo, ancho = _num(t.get("m2")) or 0, _num(t.get("largo_m")), _num(t.get("ancho_m"))
+            # El m² puede venir por unidad (lector, edición) o ya por la cantidad (texto).
+            por_unidad = largo is None or ancho is None or abs(m2 - largo * ancho) <= 0.01
+            total += m2 * ((_num(t.get("quantity")) or 1) if por_unidad else 1)
+            for z in [*(t.get("zocalos") or []), *(t.get("zocalos_guardados") or [])]:
                 total += max(_num(z.get("ml")) or 0, 0) * (_num(z.get("alto_m")) or 0) * (_num(z.get("quantity")) or 1)
     return total
 
@@ -269,7 +273,7 @@ def _alertas_m2_faltan(bd: dict, dual: dict) -> list[dict]:
     """El plano imprime sus m² y el despiece suma menos. No aplica en obras ni cuando el plano se repartió entre
     presupuestos: ahí cada uno lleva solo una parte."""
     impreso = _num(bd.get("dual_read_planilla_m2"))
-    repartido = bd.get("reparto_plano") or bd.get("ambiente") or dual.get("otros_presupuestos")
+    repartido = bd.get("reparto_plano") or dual.get("otros_presupuestos")   # `ambiente` solo lo lleva cualquier plano
     edificio = bool(bd.get("is_edificio")) or str(bd.get("tipo_obra") or "").lower() == "edificio"
     if not impreso or impreso <= 0 or repartido or edificio:
         return []

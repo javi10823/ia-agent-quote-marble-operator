@@ -27,8 +27,7 @@ def test_m2_de_menos_pide_confirmacion_y_de_mas_o_igual_no():
 
 
 def test_m2_no_aplica_repartido_ni_en_obras_ni_enviado():
-    for extra in ({"reparto_plano": {"material": "x"}}, {"ambiente": {"clave": "cocina"}}, {"is_edificio": True},
-                  {"_enviado": True}):
+    for extra in ({"reparto_plano": {"material": "x"}}, {"is_edificio": True}, {"_enviado": True}):
         assert _codigos({**_bd(5.0), **extra}) == []
     otros = _bd(5.0)
     otros["dual_read_result"]["otros_presupuestos"] = [{"id": "x"}]
@@ -58,3 +57,17 @@ def test_manda_lo_confirmado_sobre_la_lectura():
     bd["verified_measurements"] = _bd()["dual_read_result"]
     bd["dual_read_result"]["sectores"][0]["tramos"][0]["m2"] = _f(0.5)
     assert _codigos(bd) == []
+
+
+def test_m2_en_un_plano_comun_con_ambiente_avisa():
+    """Todo presupuesto leído de un plano lleva `ambiente`: no quiere decir que esté repartido."""
+    assert _codigos({**_bd(5.0), "ambiente": {"clave": "cocina", "etiqueta": "Cocina"}}) == ["M2_FALTAN"]
+
+
+def test_no_falta_lo_que_el_operador_saco_ni_lo_que_ya_viene_por_cantidad():
+    bd = _bd(1.30)
+    tramo = bd["dual_read_result"]["sectores"][0]["tramos"][0]
+    tramo["zocalos_guardados"], tramo["zocalos"] = tramo["zocalos"], []
+    assert _codigos(bd) == []
+    assert _codigos(_bd(2.40, quantity=2, m2=_f(2.4), zocalos=[])) == []
+    assert _codigos(_bd(3.60, quantity=2, m2=_f(2.4), zocalos=[])) == ["M2_FALTAN"]
