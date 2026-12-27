@@ -504,9 +504,8 @@ Pendiente, también en presupuestos nuevos:
 - Dos materiales por sector en un mismo borrador: al calcular uno, avisa que las piezas del otro no se cobran.
 - Zócalo partido más un zócalo agregado después de confirmar: a veces avisa de más (se confirma y sigue).
 
-## Recalcular desde Opciones: casos que siguen como antes
+## Recalcular desde Opciones
 
-- Con `calculo_desactualizado` (medida, servicios o localidad cambiados en el pedido) Opciones recalcula desde la
-  lectura del plano: una alzada sumada al confirmar se deja de cobrar.
-- Releer el plano («segunda opinión») sobre un presupuesto ya confirmado no rehace el cálculo: Opciones sigue
-  usando las piezas cobradas.
+- Parte de la lectura del plano más la alzada y las patas confirmadas que se están cobrando. Cualquier otra
+  pieza que el chat haya cobrado distinto de la lectura vuelve a la lectura (como antes; lo avisa «cobrado
+  contra confirmado»).

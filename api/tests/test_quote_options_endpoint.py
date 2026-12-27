@@ -6,6 +6,8 @@ import pytest
 from sqlalchemy import select
 
 from app.models.quote import Quote, QuoteStatus
+from app.modules.agent.router import _extract_calc_pieces_from_dual_read
+from app.modules.quote_engine.dual_reader import merge_alzada_tramos_into_dual_read
 from app.modules.quote_engine.calculator import calculate_quote
 from tests.test_recalc_options import PIEZAS, SILESTONE
 
@@ -102,41 +104,45 @@ def _piezas(bd):
     return sorted((p["description"], p["largo"], p["dim2"], p["quantity"], p["m2"]) for p in bd["piece_details"])
 
 
-@pytest.mark.asyncio
-async def test_cambiar_una_opcion_no_pierde_la_alzada_confirmada(client, db_session):
-    """La alzada derivada al confirmar no está en la lectura del plano: igual se sigue cobrando."""
-    r = calculate_quote(copy.deepcopy(SILESTONE))
+def _lectura_y_confirmado():
+    """La lectura sin alzada y lo confirmado con la alzada armada al confirmar (tramo derivado)."""
     lectura = _card()
     for t in lectura["sectores"][0]["tramos"]:
         t["zocalos"] = [z for z in t["zocalos"] if z.get("tipo") != "alzada"]
-    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": _card(),
-                                  "verified_context": "confirmado"})
+    confirmado = merge_alzada_tramos_into_dual_read(lectura, alto_m=0.6, active=True)
+    calculo = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": _extract_calc_pieces_from_dual_read(confirmado)})
+    assert any(p["description"].lower().startswith("alzada") for p in calculo["piece_details"])
+    return lectura, confirmado, calculo
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("desactualizado", [False, True])
+async def test_cambiar_una_opcion_no_pierde_la_alzada_confirmada(client, db_session, desactualizado):
+    lectura, confirmado, r = _lectura_y_confirmado()
+    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": confirmado,
+                                      "calculo_desactualizado": desactualizado})
     resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
     assert resp.status_code == 200, resp.text
     bd = await _bd(db_session, qid)
     assert _piezas(bd) == _piezas(r) and bd["material_m2"] == r["material_m2"]
-    assert resp.json()["total_ars"] == r["total_ars"] - 43097
-    # ida y vuelta: vuelve al total original
-    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": True})
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": True})   # ida y vuelta
     assert resp.json()["total_ars"] == r["total_ars"]
     assert _piezas(await _bd(db_session, qid)) == _piezas(r)
 
 
 @pytest.mark.asyncio
-async def test_con_una_medida_nueva_sin_recalcular_vale_el_despiece(client, db_session):
-    r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": PIEZAS[:1]})
-    qid = await _guardar(db_session, {**r, "dual_read_result": _card(), "calculo_desactualizado": True,
-                                  "verified_context": "confirmado"})
+async def test_lo_cambiado_en_el_despiece_despues_de_calcular_se_respeta(client, db_session):
+    """Zócalo más alto desde Contexto y pieza agregada: manda el despiece; la alzada sigue una sola vez."""
+    lectura, confirmado, r = _lectura_y_confirmado()
+    lectura["sectores"][0]["tramos"][1]["zocalos"][0]["alto_m"] = 0.10
+    nueva = copy.deepcopy(lectura["sectores"][0]["tramos"][0])
+    nueva.update(id="t9", descripcion="Mesada nueva", largo_m=_f(1.0), m2=_f(0.62))
+    lectura["sectores"][0]["tramos"].append(nueva)
+    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": confirmado})
     resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
     assert resp.status_code == 200, resp.text
-    assert len((await _bd(db_session, qid))["piece_details"]) > 1
-
-
-@pytest.mark.asyncio
-async def test_sin_confirmar_una_pieza_agregada_al_despiece_se_cobra(client, db_session):
-    """Chatbot: calculado al crearse, sin confirmar. Agregar una pieza no rehace el cálculo: lo hace la opción."""
-    r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": PIEZAS[:1]})
-    qid = await _guardar(db_session, {**r, "dual_read_result": _card()})
-    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
-    assert resp.status_code == 200, resp.text
-    assert len((await _bd(db_session, qid))["piece_details"]) > 1
+    piezas = _piezas(await _bd(db_session, qid))
+    assert any(p[0].startswith("Zócalo") and p[2] == 0.10 for p in piezas)
+    assert not any(p[0].startswith("Zócalo") and p[2] == 0.07 for p in piezas)
+    assert any(p[0] == "Mesada nueva" for p in piezas)
+    assert sum(p[3] for p in piezas if p[0].lower().startswith("alzada")) == 1

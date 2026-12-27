@@ -180,7 +180,7 @@ def piezas_cobradas(bd: dict) -> list[dict]:
         if pd.get("dim2"):
             # dim2 is prof for mesadas, alto for zócalos
             desc_lower = pd["description"].lower()
-            if desc_lower.lstrip().startswith(("zócalo", "zocalo")):   # «Mesada c/zócalo» no es un zócalo
+            if "zócalo" in desc_lower or "zocalo" in desc_lower:
                 piece["alto"] = pd["dim2"]
             else:
                 piece["prof"] = pd["dim2"]
@@ -192,6 +192,42 @@ def piezas_cobradas(bd: dict) -> list[dict]:
             piece["m2_override"] = pd.get("m2_exacto") or pd.get("m2")
         pieces.append(piece)
     return pieces
+
+
+def _medida(largo, otro) -> tuple | None:
+    """Clave de tamaño de una pieza, sin importar el orden de los lados."""
+    largo, otro = (v.get("valor") if isinstance(v, dict) else v for v in (largo, otro))
+    try:
+        return tuple(sorted((round(float(largo), 2), round(float(otro), 2))))
+    except (TypeError, ValueError):
+        return None
+
+
+def derivadas_cobradas(bd: dict, piezas_despiece: list[dict]) -> list[dict]:
+    """Las piezas armadas al confirmar (alzada, patas) que se están cobrando y no están en el despiece.
+
+    Se comparan por medida: solo vuelve lo que está confirmado Y cobrado, y nunca dos veces.
+    """
+    confirmadas: dict[tuple, int] = {}
+    for sec in (bd.get("verified_measurements") or {}).get("sectores") or []:
+        for t in sec.get("tramos") or []:
+            clave = _medida(t.get("largo_m"), t.get("ancho_m"))
+            if t.get("_derived_kind") and clave:
+                confirmadas[clave] = confirmadas.get(clave, 0) + int(t.get("quantity") or 1)
+
+    def unidades(piezas: list[dict], clave: tuple) -> int:
+        return sum(int(p.get("quantity") or 1) for p in piezas
+                   if _medida(p.get("largo"), p.get("prof") or p.get("alto")) == clave)
+
+    cobradas, extra = piezas_cobradas(bd), []
+    for clave, n in confirmadas.items():
+        faltan = min(n, unidades(cobradas, clave) - unidades(piezas_despiece, clave))
+        for p in cobradas:
+            if faltan > 0 and _medida(p.get("largo"), p.get("prof") or p.get("alto")) == clave:
+                q = min(faltan, int(p.get("quantity") or 1))
+                extra.append({**p, "quantity": q})
+                faltan -= q
+    return extra
 
 
 def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:

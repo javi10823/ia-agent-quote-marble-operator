@@ -1352,7 +1352,7 @@ async def patch_quote_options(
     from app.modules.quote_engine.calculator import calculate_quote
     from app.modules.quote_engine.products_only_detector import resolve_material_label_for_db
     from app.modules.quote_engine.recalc_options import (
-        apply_options, current_options, piezas_cobradas, rebuild_input,
+        apply_options, current_options, derivadas_cobradas, rebuild_input,
     )
 
     quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
@@ -1370,13 +1370,8 @@ async def patch_quote_options(
         raise HTTPException(status_code=422, detail="sin_cambios")
     from app.modules.quote_engine.calc_edit import without_edits
     base = without_edits(bd)
-    # Con el despiece confirmado, cambiar una opción no cambia las piezas: se recalcula sobre las cobradas,
-    # no sobre la lectura del plano (que no tiene lo que se sumó al confirmar, como la alzada).
-    # Sin confirmar, editar el despiece deja el cálculo como estaba (lo mismo una medida cargada después):
-    # las cobradas pueden estar viejas y vale el despiece.
-    from app.modules.agent.card_editor import is_paso2_confirmed
-    if is_paso2_confirmed(bd) and not bd.get("calculo_desactualizado"):
-        calc_pieces = piezas_cobradas(base) or calc_pieces
+    # La alzada y las patas se arman al confirmar y no quedan en la lectura: si se están cobrando, siguen.
+    calc_pieces = calc_pieces + derivadas_cobradas(base, calc_pieces)
     data = rebuild_input(base, calc_pieces)
     err = apply_options(data, changes)
     if err:
