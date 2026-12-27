@@ -172,6 +172,28 @@ def completar_integradas(bd: dict, calc_input: dict) -> None:
     calc_input["pileta_integradas"] = agg.get("pileta_integradas") or {}
 
 
+def piezas_cobradas(bd: dict) -> list[dict]:
+    """Las piezas que el desglose está cobrando, en el formato que pide `calculate_quote`."""
+    pieces: list[dict] = []
+    for pd in bd.get("piece_details") or []:
+        piece = {"description": pd["description"], "largo": pd["largo"]}
+        if pd.get("dim2"):
+            # dim2 is prof for mesadas, alto for zócalos
+            desc_lower = pd["description"].lower()
+            if "zócalo" in desc_lower or "zocalo" in desc_lower:
+                piece["alto"] = pd["dim2"]
+            else:
+                piece["prof"] = pd["dim2"]
+        # El cálculo junta las piezas iguales en una con cantidad, y el m² de
+        # planilla no sale de largo × prof: sin esto se cobra de menos.
+        if pd.get("quantity"):
+            piece["quantity"] = pd["quantity"]
+        if pd.get("override"):
+            piece["m2_override"] = pd.get("m2_exacto") or pd.get("m2")
+        pieces.append(piece)
+    return pieces
+
+
 def rebuild_input(bd: dict, calc_pieces: list[dict]) -> dict:
     """Entrada de `calculate_quote` equivalente a la que produjo el desglose `bd`."""
     opts = current_options(bd)

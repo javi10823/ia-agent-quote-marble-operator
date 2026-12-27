@@ -82,3 +82,49 @@ async def test_cambiar_opciones_de_un_presupuesto_generado_lo_vuelve_a_borrador(
     q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
     await db_session.refresh(q)
     assert q.status == QuoteStatus.DRAFT
+
+
+async def _guardar(db_session, bd):
+    qid = str(uuid.uuid4())
+    db_session.add(Quote(id=qid, client_name="C", project="P", material="SILESTONE BLANCO NORTE",
+                         status=QuoteStatus.DRAFT, quote_breakdown=bd))
+    await db_session.commit()
+    return qid
+
+
+async def _bd(db_session, qid):
+    q = (await db_session.execute(select(Quote).where(Quote.id == qid))).scalar_one()
+    await db_session.refresh(q)
+    return q.quote_breakdown
+
+
+def _piezas(bd):
+    return sorted((p["description"], p["largo"], p["dim2"], p["quantity"], p["m2"]) for p in bd["piece_details"])
+
+
+@pytest.mark.asyncio
+async def test_cambiar_una_opcion_no_pierde_la_alzada_confirmada(client, db_session):
+    """La alzada derivada al confirmar no está en la lectura del plano: igual se sigue cobrando."""
+    r = calculate_quote(copy.deepcopy(SILESTONE))
+    lectura = _card()
+    for t in lectura["sectores"][0]["tramos"]:
+        t["zocalos"] = [z for z in t["zocalos"] if z.get("tipo") != "alzada"]
+    qid = await _guardar(db_session, {**r, "dual_read_result": lectura, "verified_measurements": _card()})
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert resp.status_code == 200, resp.text
+    bd = await _bd(db_session, qid)
+    assert _piezas(bd) == _piezas(r) and bd["material_m2"] == r["material_m2"]
+    assert resp.json()["total_ars"] == r["total_ars"] - 43097
+    # ida y vuelta: vuelve al total original
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": True})
+    assert resp.json()["total_ars"] == r["total_ars"]
+    assert _piezas(await _bd(db_session, qid)) == _piezas(r)
+
+
+@pytest.mark.asyncio
+async def test_con_una_medida_nueva_sin_recalcular_vale_el_despiece(client, db_session):
+    r = calculate_quote({**copy.deepcopy(SILESTONE), "pieces": PIEZAS[:1]})
+    qid = await _guardar(db_session, {**r, "dual_read_result": _card(), "calculo_desactualizado": True})
+    resp = await client.patch(f"/api/quotes/{qid}/options", json={"anafe": False})
+    assert resp.status_code == 200, resp.text
+    assert len((await _bd(db_session, qid))["piece_details"]) > 1
