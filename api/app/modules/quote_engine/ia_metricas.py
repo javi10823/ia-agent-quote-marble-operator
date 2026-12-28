@@ -105,6 +105,7 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
     # ── costo de IA por mes y por origen (todo token_usage) ──
     costo_mes: dict[str, float] = {k: 0.0 for k in claves}
     costo_origen: dict[str, dict[str, float]] = {k: {} for k in claves}
+    por_etapa: dict[str, list[dict]] = {}
     for u in usos:
         d = _a_datetime(u.get("created_at"))
         if d is None:
@@ -116,6 +117,8 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
         c = _num(u.get("cost_usd"))
         costo_mes[k] += c
         costo_origen[k][o] = costo_origen[k].get(o, 0.0) + c
+        if u.get("etapa"):
+            por_etapa.setdefault(str(u["etapa"]), []).append(u)
 
     filas = []
     acumulado = antes
@@ -124,13 +127,16 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
         datos_mes = por_mes[k]
         acumulado += len(datos_mes)
         tramos_ia = tramos_mal = con_precision = 0
+        errores = {"corregidas": 0, "inventadas": 0, "faltantes": 0}
         motivos: Counter = Counter()
         costos, tiempos, alertas = [], [], []
         for d in datos_mes:
             p = d.get("precision")
             if isinstance(p, dict) and _num(p.get("tramos_ia")) > 0:
                 tramos_ia += int(_num(p.get("tramos_ia")))
-                tramos_mal += int(_num(p.get("corregidas")) + _num(p.get("inventadas")) + _num(p.get("faltantes")))
+                for clave in errores:
+                    errores[clave] += int(_num(p.get(clave)))
+                tramos_mal += int(sum(_num(p.get(clave)) for clave in errores))
                 con_precision += 1
             for corr in d.get("correcciones") or []:
                 if isinstance(corr, dict) and corr.get("reason"):
@@ -154,6 +160,7 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
             "casos_acumulados": acumulado,
             "tramos_ia": tramos_ia,
             "tramos_corregidos": tramos_mal,
+            **errores,
             "pct_corregido": pct,
             "mes_valido": valido,
             "motivos": dict(motivos.most_common()),
@@ -164,6 +171,23 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
             "mediana_minutos_hasta_pdf": (round(median(tiempos) / 60, 1) if tiempos else None),
             "alertas_vigia_promedio": (round(sum(alertas) / len(alertas), 2) if alertas else None),
         })
+
+    # ── cada paso de la lectura de planos en la ventana: llamadas, fallas y cuánto tarda ──
+    etapas = []
+    for nombre, filas_etapa in sorted(por_etapa.items()):
+        fallas = Counter(str(u["fallo"]) for u in filas_etapa if u.get("fallo"))
+        tiempos_etapa = [_num(u["duracion_ms"]) / 1000 for u in filas_etapa if u.get("duracion_ms") is not None]
+        etapas.append({
+            "etapa": nombre,
+            "llamadas": len(filas_etapa),
+            "fallas": dict(fallas.most_common()),
+            "segundos_mediana": _mediana(tiempos_etapa, 1),
+            "segundos_max": round(max(tiempos_etapa), 1) if tiempos_etapa else None,
+            "costo_usd": round(sum(_num(u.get("cost_usd")) for u in filas_etapa), 4),
+        })
+    costo_total_origen: Counter = Counter()
+    for por_origen in costo_origen.values():
+        costo_total_origen.update(por_origen)
 
     # ── veredicto ──
     total_casos = acumulado
@@ -192,6 +216,8 @@ def calcular_metricas(casos: Iterable[dict], usos: Iterable[dict], config: dict,
     return {
         "meses": filas,
         "motivos_total": dict(motivos_total.most_common()),
+        "etapas": etapas,
+        "costo_por_origen_total": {o: round(v, 4) for o, v in costo_total_origen.most_common()},
         "costo_hosting_mensual_usd": hosting,
         "casos_verificados": total_casos,
         "umbrales": {"casos_minimos": casos_minimos, "casos_min_por_mes": min_por_mes, "meses_estancado": meses_estancado,
@@ -212,8 +238,9 @@ async def leer_y_calcular(db, meses: int = 6, ahora: datetime | None = None) -> 
     casos = [{"estado": e, "creado": c, "datos": d} for e, c, d in
              (await db.execute(select(CasoIA.estado, CasoIA.creado, CasoIA.datos))).all()]
     desde = _a_datetime(f"{_meses_hasta(ahora, meses)[0]}-01T00:00:00-03:00")
-    usos = [{"created_at": c, "origen": o, "cost_usd": u} for c, o, u in
-            (await db.execute(select(TokenUsage.created_at, TokenUsage.origen, TokenUsage.cost_usd)
+    usos = [{"created_at": c, "origen": o, "cost_usd": u, "etapa": e, "duracion_ms": ms, "fallo": f} for c, o, u, e, ms, f in
+            (await db.execute(select(TokenUsage.created_at, TokenUsage.origen, TokenUsage.cost_usd,
+                                     TokenUsage.etapa, TokenUsage.duracion_ms, TokenUsage.fallo)
                               .where(TokenUsage.created_at >= desde.replace(tzinfo=None)))).all()]
     config = {
         "casos_minimos": company_config.modelo_propio_casos_minimos(),

@@ -16,7 +16,7 @@ import re
 
 from app.core.modelos import params_de_llamada, texto_de
 from app.modules.quote_engine import lectura_fallas
-from app.modules.usage.registro import registrar_uso
+from app.modules.usage.registro import medir
 
 logger = logging.getLogger(__name__)
 
@@ -672,20 +672,19 @@ async def propose_pieces(image_bytes: bytes, cotas: list[float], areas: list[flo
             prompt += taller_rules.PROMPT_EXTRA
         if brief_text and brief_text.strip():
             prompt += f"\n\nTexto del operador junto al plano:\n{brief_text.strip()[:800]}"
-        response = await asyncio.wait_for(
-            client.messages.create(
-                **params_de_modelo(model or settings.PLANOS_MODEL),
-                messages=[{"role": "user", "content": [
-                    {"type": "image", "source": {
-                        "type": "base64", "media_type": "image/jpeg",
-                        "data": base64.b64encode(image_bytes).decode(),
-                    }},
-                    {"type": "text", "text": prompt},
-                ]}],
-            ),
-            timeout=TIMEOUT_SECONDS,
-        )
-        await registrar_uso(None, model or settings.PLANOS_MODEL, getattr(response, "usage", None), "lectura_plano")
+        response = await medir("armar_piezas", model or settings.PLANOS_MODEL, asyncio.wait_for(
+                client.messages.create(
+                    **params_de_modelo(model or settings.PLANOS_MODEL),
+                    messages=[{"role": "user", "content": [
+                        {"type": "image", "source": {
+                            "type": "base64", "media_type": "image/jpeg",
+                            "data": base64.b64encode(image_bytes).decode(),
+                        }},
+                        {"type": "text", "text": prompt},
+                    ]}],
+                ),
+                timeout=TIMEOUT_SECONDS,
+            ))
         text = texto_de(response).strip()
         data = parse_json_object(text)
         if debug is not None:

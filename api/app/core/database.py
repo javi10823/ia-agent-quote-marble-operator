@@ -121,6 +121,11 @@ async def init_db():
             )
         )
 
+        for _col in ("etapa VARCHAR(40)", "duracion_ms INTEGER", "fallo VARCHAR(40)"):
+            await conn.execute(
+                __import__("sqlalchemy").text(f"ALTER TABLE token_usage ADD COLUMN IF NOT EXISTS {_col}")
+            )
+
         # Casos de la IA: un presupuesto verificado por fila (datos en JSON; los planos van en el volumen)
         await conn.execute(
             __import__("sqlalchemy").text("""

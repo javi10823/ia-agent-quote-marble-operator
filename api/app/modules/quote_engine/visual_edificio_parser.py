@@ -29,7 +29,7 @@ from .edificio_parser import (
 
 from app.core.modelos import params_de_llamada, texto_de
 from app.modules.quote_engine import lectura_fallas
-from app.modules.usage.registro import registrar_uso
+from app.modules.usage.registro import medir
 
 logger = logging.getLogger(__name__)
 
@@ -207,12 +207,11 @@ async def _extract_single_page(
         for attempt in range(RETRY_ATTEMPTS):
             try:
                 # Run sync client call in a thread to not block the event loop
-                response = await asyncio.to_thread(
+                response = await medir("edificio", request_kwargs.get("model"), asyncio.to_thread(
                     client.messages.create,
                     **request_kwargs,
-                )
+                ), origen="edificio")
 
-                await registrar_uso(None, request_kwargs.get("model"), getattr(response, "usage", None), "edificio")
                 raw_text = texto_de(response).strip()
                 # Strip markdown fences if present
                 if raw_text.startswith("```"):

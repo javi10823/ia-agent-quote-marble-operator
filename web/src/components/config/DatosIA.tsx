@@ -28,6 +28,25 @@ const MOTIVOS: Record<string, string> = {
 };
 const motivoLegible = (k: string) => MOTIVOS[k] ?? k.replace(/_/g, " ");
 
+const ETAPAS: Record<string, string> = {
+  enderezar: "Enderezar la imagen",
+  transcribir: "Leer las cotas",
+  armar_piezas: "Armar las piezas",
+  topologia: "Lector por recortes: ambientes",
+  recortes: "Lector por recortes: medidas",
+  lector: "Lector de respaldo",
+  edificio: "Planos de edificio",
+};
+const FALLAS: Record<string, string> = { tiempo_agotado: "sin respuesta a tiempo", cortada: "respuesta cortada", error: "error" };
+const ORIGENES: Record<string, string> = {
+  agente: "Chat",
+  lectura_plano: "Lectura de planos",
+  edificio: "Planos de edificio",
+  brief: "Lectura del pedido",
+  mail: "Mails",
+  gmail: "Gmail",
+};
+
 export function DatosIA() {
   const [data, setData] = useState<IaMetricas | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +119,7 @@ export function DatosIA() {
                     <th style={celda}>Presupuestos verificados</th>
                     <th style={celda}>Acumulados</th>
                     <th style={celda}>Piezas corregidas</th>
+                    <th style={celda}>Corregidas / inventadas / faltantes</th>
                     <th style={celda}>Costo de IA</th>
                     <th style={celda}>Costo típico por presupuesto</th>
                     <th style={celda}>Minutos hasta el PDF</th>
@@ -118,6 +138,7 @@ export function DatosIA() {
                           <span style={{ color: "var(--ink-mute)", fontSize: 11 }}> (pocos casos: no cuenta)</span>
                         )}
                       </td>
+                      <td style={celda}>{m.tramos_ia ? `${m.corregidas} / ${m.inventadas} / ${m.faltantes}` : "—"}</td>
                       <td style={celda}>{usd(m.costo_ia_usd)}</td>
                       <td style={celda}>{usd(m.costo_mediana_por_presupuesto_usd)}</td>
                       <td style={celda}>{m.mediana_minutos_hasta_pdf === null ? "—" : dec(m.mediana_minutos_hasta_pdf)}</td>
@@ -131,6 +152,48 @@ export function DatosIA() {
               «Piezas corregidas» es el % de tramos que la IA leyó y el operador tuvo que corregir, inventó la IA o faltaban. Un mes
               con menos de {data.umbrales.casos_min_por_mes} presupuestos verificados no cuenta para saber si la IA mejora.
             </p>
+          </section>
+
+          <section data-testid="datos-ia-etapas" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0, color: "var(--ink)" }}>Lectura de planos, paso por paso</h3>
+            {data.etapas.length === 0 ? (
+              <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>Todavía no hay lecturas medidas.</div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", color: "var(--ink-mute)", fontSize: 12 }}>
+                      <th style={celda}>Paso</th>
+                      <th style={celda}>Llamadas</th>
+                      <th style={celda}>Fallas</th>
+                      <th style={celda}>Segundos (típico / máximo)</th>
+                      <th style={celda}>Costo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.etapas.map((e) => (
+                      <tr key={e.etapa} data-testid={`datos-ia-etapa-${e.etapa}`} style={{ borderTop: "1px solid var(--line, #2a2a2a)" }}>
+                        <td style={celda}>{ETAPAS[e.etapa] ?? e.etapa}</td>
+                        <td style={celda}>{e.llamadas}</td>
+                        <td style={celda}>
+                          {Object.entries(e.fallas).map(([k, n]) => `${n} ${FALLAS[k] ?? k}`).join(", ") || "ninguna"}
+                        </td>
+                        <td style={celda}>
+                          {e.segundos_mediana === null ? "—" : `${dec(e.segundos_mediana)} / ${dec(e.segundos_max ?? 0)}`}
+                        </td>
+                        <td style={celda}>{usd(e.costo_usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {Object.keys(data.costo_por_origen_total).length > 0 && (
+              <p data-testid="datos-ia-origenes" style={{ fontSize: 12, color: "var(--ink-mute)", margin: 0 }}>
+                En qué se fue el gasto de la tabla de arriba:{" "}
+                {Object.entries(data.costo_por_origen_total).map(([k, v]) => `${ORIGENES[k] ?? k} ${usd(v)}`).join(" · ")}
+              </p>
+            )}
           </section>
 
           <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>

@@ -41,7 +41,7 @@ from app.core.config import settings
 from app.modules.quote_engine.cotas_extractor import Cota, format_cotas_for_prompt
 
 from app.modules.quote_engine import lectura_fallas
-from app.modules.usage.registro import registrar_uso
+from app.modules.usage.registro import medir
 
 logger = logging.getLogger(__name__)
 
@@ -230,36 +230,35 @@ async def _call_global_topology(
     })
 
     try:
-        response = await asyncio.wait_for(
-            client.messages.create(
-                # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
-                **params_de_llamada(model, 1500),
-                system=_GLOBAL_SYSTEM_PROMPT,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": "image/jpeg",
-                                "data": base64.b64encode(image_bytes).decode(),
+        response = await medir("topologia", model, asyncio.wait_for(
+                client.messages.create(
+                    # temperature=0 universal en pipeline determinístico
+                    # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                    **params_de_llamada(model, 1500),
+                    system=_GLOBAL_SYSTEM_PROMPT,
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": "image/jpeg",
+                                    "data": base64.b64encode(image_bytes).decode(),
+                                },
                             },
-                        },
-                        *user_blocks,
-                    ],
-                }],
-            ),
-            timeout=espera_de(model, GLOBAL_TIMEOUT_SECONDS),
-        )
+                            *user_blocks,
+                        ],
+                    }],
+                ),
+                timeout=espera_de(model, GLOBAL_TIMEOUT_SECONDS),
+            ))
     except asyncio.TimeoutError:
         logger.warning(f"[multi-crop] global topology timed out ({GLOBAL_TIMEOUT_SECONDS}s)")
         return {"error": "global_topology_timeout"}
     except Exception as e:
         logger.error(f"[multi-crop] global topology API error: {e}")
         return {"error": f"global_topology_error: {e}"}
-    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     text = texto_de(response).strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
@@ -1767,34 +1766,33 @@ async def _measure_region(
     })
 
     try:
-        response = await asyncio.wait_for(
-            client.messages.create(
-                # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
-                **params_de_llamada(model, 800),
-                system=_REGION_SYSTEM_PROMPT,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": "image/jpeg",
-                                "data": base64.b64encode(crop_bytes).decode(),
+        response = await medir("recortes", model, asyncio.wait_for(
+                client.messages.create(
+                    # temperature=0 universal en pipeline determinístico
+                    # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                    **params_de_llamada(model, 800),
+                    system=_REGION_SYSTEM_PROMPT,
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": "image/jpeg",
+                                    "data": base64.b64encode(crop_bytes).decode(),
+                                },
                             },
-                        },
-                        *user_blocks,
-                    ],
-                }],
-            ),
-            timeout=espera_de(model, REGION_TIMEOUT_SECONDS),
-        )
+                            *user_blocks,
+                        ],
+                    }],
+                ),
+                timeout=espera_de(model, REGION_TIMEOUT_SECONDS),
+            ))
     except asyncio.TimeoutError:
         return {"error": "region_timeout", "region_id": region.get("id")}
     except Exception as e:
         return {"error": f"region_api_error: {e}", "region_id": region.get("id")}
-    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     text = texto_de(response).strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
