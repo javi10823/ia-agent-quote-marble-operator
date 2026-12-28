@@ -14,7 +14,7 @@ from app.modules.quote_engine import lectura_fallas
 from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
 from app.modules.quote_engine.plano_ambientes import _LEYENDA, _titulo
 
-_LISTAS = ("notas_texto_plano", "notas_del_plano", "cotas_leidas_por_vision")
+_LISTAS = ("notas_texto_plano", "notas_del_plano", "cotas_leidas_por_vision", "cotas_sin_usar")
 
 
 # Palabras que hacen pensar en una obra de edificio: esos PDF siguen por su camino aparte, no por la lectura por hojas.

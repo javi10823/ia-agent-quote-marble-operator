@@ -114,7 +114,7 @@ def _field(parts, cotas: list[float]) -> tuple[dict, bool]:
         return {"opus": None, "sonnet": None, "valor": total, "status": "CONFIRMADO"}, False
     suma = " + ".join(f"{n:.2f}" for n in nums)
     return {
-        "opus": None, "sonnet": None, "valor": total, "status": "UNANCHORED",
+        "opus": None, "sonnet": None, "valor": total, "status": "UNANCHORED", "partes": nums,
         "unanchored_reason": f"Suma de cotas del plano ({suma} = {total:.2f}): verificá que sean seguidas",
     }, True
 
