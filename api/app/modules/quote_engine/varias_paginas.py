@@ -14,7 +14,7 @@ from app.modules.quote_engine import lectura_fallas
 from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
 from app.modules.quote_engine.plano_ambientes import _LEYENDA, _titulo
 
-_LISTAS = ("notas_texto_plano", "notas_del_plano", "cotas_leidas_por_vision", "plan_areas_m2")
+_LISTAS = ("notas_texto_plano", "notas_del_plano", "cotas_leidas_por_vision")
 
 
 # Palabras que hacen pensar en una obra de edificio: esos PDF siguen por su camino aparte, no por la lectura por hojas.
@@ -141,6 +141,7 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
     materiales: set[str] = set()
     vistas: dict[tuple, int] = {}
     sin_recuadro: set[str] = set()
+    usados: set = set()
     for n, dual, pagina in leidas:
         dual = copy.deepcopy(dual)
         if len(hojas) > 1:
@@ -149,8 +150,12 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
             if n > 1:
                 sector["id"] = f"{sector.get('id')}_p{n}"
             for tramo in sector.get("tramos") or []:
-                if n > 1:
-                    tramo["id"] = f"{tramo.get('id')}_p{n}"
+                if tramo.get("id") in usados:  # «t<n>»: es el formato que la pantalla numera
+                    k = len(usados) + 1
+                    while f"t{k}" in usados:
+                        k += 1
+                    tramo["id"] = f"t{k}"
+                usados.add(tramo.get("id"))
                 tramo["pagina"] = n
                 if medidas := _medidas(tramo):
                     antes = vistas.setdefault((_clave(sector), medidas), n)
@@ -176,6 +181,8 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
         for aviso in dual.get(lectura_fallas.CLAVE_AVISOS) or []:
             lectura_fallas.avisar(out, f"Página {n}: {aviso}" if len(hojas) > 1 else aviso)
     out["sectores"] = sectores
+    if len(hojas) > 1:  # los m² impresos son de cada hoja: comparados contra todas las piezas darían avisos falsos
+        out.pop("plan_areas_m2", None)
     out["sin_recuadro"] = sorted(sin_recuadro)
     if len(materiales) > 1:  # hojas con materiales distintos: lo decide lo escrito en cada ambiente
         rotulo.pop("material", None)

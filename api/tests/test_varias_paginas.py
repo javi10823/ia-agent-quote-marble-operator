@@ -47,7 +47,7 @@ def test_junta_las_hojas_con_ids_unicos_y_cada_texto_en_su_ambiente():
     out = varias_paginas.juntar([(1, _lectura("cocina", 2.4, 0.6), _pagina("Pileta empotrada")),
                                  (2, _lectura("baño", 1.2, 0.5), _pagina("Pileta de apoyo"))])
     tramos = [t for s in out["sectores"] for t in s["tramos"]]
-    assert [(t["id"], t["pagina"]) for t in tramos] == [("t1", 1), ("t1_p2", 2)]
+    assert [(t["id"], t["pagina"]) for t in tramos] == [("t1", 1), ("t2", 2)]
     assert len({s["id"] for s in out["sectores"]}) == 2 and out["paginas_leidas"] == [1, 2]
     assert sorted(out["textos_por_ambiente"].values()) == [["Pileta de apoyo"], ["Pileta empotrada"]]
     bd = {"dual_read_result": out}
@@ -68,7 +68,7 @@ def test_la_misma_pieza_en_dos_hojas_pide_confirmacion_y_no_se_borra():
     out = varias_paginas.juntar([(1, _lectura("cocina", 2.4, 0.6), None), (2, _lectura("cocina", 2.4, 0.6), None)])
     assert sum(len(s["tramos"]) for s in out["sectores"]) == 2
     [a] = [a for a in alertas_lectura({"dual_read_result": out}) if a["codigo"] == "PIEZA_REPETIDA"]
-    assert a["severidad"] == "confirmar" and a["pieza_id"] == "t1_p2"
+    assert a["severidad"] == "confirmar" and a["pieza_id"] == "t2"
     # dos ambientes distintos con la misma medida son dos piezas
     otro = varias_paginas.juntar([(1, _lectura("cocina", 1.2, 0.5), None), (2, _lectura("baño", 1.2, 0.5), None)])
     assert not any(t.get("repetida_de_pagina") for s in otro["sectores"] for t in s["tramos"])

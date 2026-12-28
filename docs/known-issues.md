@@ -534,3 +534,5 @@ Pendiente, también en presupuestos nuevos:
 - La pieza repetida solo se detecta si mide igual y es del mismo ambiente. Dos vistas con cotas distintas no se detectan.
 - No se probó con un plano real de varias páginas ni con el modelo: solo con lecturas simuladas.
 - «Releer con el modelo grande» no está disponible en planos de varias páginas.
+- Lo que escribe el operador llega a la lectura de cada hoja: si describe los dos ambientes, una hoja podría traer piezas del otro.
+- Las páginas extra se vuelven a rasterizar en cada mensaje: los mensajes siguientes tardan un poco más.
