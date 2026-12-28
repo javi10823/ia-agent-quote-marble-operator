@@ -20,3 +20,7 @@ class TokenUsage(Base):
     iterations: Mapped[int] = mapped_column(Integer, default=1)
     # De dónde viene la llamada: "agente" (ciclo del chat, lo único que cuenta para el tope mensual) u otro
     origen: Mapped[str | None] = mapped_column(String(40), nullable=True, default="agente", server_default="agente")
+    # Paso de la lectura de un plano, cuánto tardó la llamada y por qué falló (None = salió bien)
+    etapa: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    duracion_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fallo: Mapped[str | None] = mapped_column(String(40), nullable=True)

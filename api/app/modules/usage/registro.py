@@ -7,8 +7,10 @@ que la llama: si la base falla, se loguea y se sigue.
 El tope mensual solo suma `origen = 'agente'` (o NULL, filas viejas): así sigue contando lo mismo que
 antes. Las demás filas son para ver cuánto cuesta cada parte del sistema.
 """
+import asyncio
 import logging
 import re
+import time
 from contextvars import ContextVar
 
 logger = logging.getLogger(__name__)
@@ -60,7 +62,8 @@ def _n(valor) -> int:
     return valor if isinstance(valor, int) and not isinstance(valor, bool) else 0
 
 
-async def registrar_uso(quote_id: str | None, modelo: str, usage, origen: str) -> None:
+async def registrar_uso(quote_id: str | None, modelo: str, usage, origen: str, *, etapa: str | None = None,
+                        duracion_ms: int | None = None, fallo: str | None = None) -> None:
     """Anota una llamada a la IA en token_usage. Nunca lanza: ante cualquier error, loguea."""
     try:
         from app.core import database
@@ -78,11 +81,32 @@ async def registrar_uso(quote_id: str | None, modelo: str, usage, origen: str) -
             cache_write_tokens=escritura,
             model=str(modelo or "sonnet")[:50],
             cost_usd=round(_costo_usd_vuelta(str(modelo or ""), entrada, salida, lectura, escritura), 6),
-            iterations=1,
+            iterations=0 if usage is None and fallo else 1,
             origen=origen,
+            etapa=etapa,
+            duracion_ms=duracion_ms,
+            fallo=fallo,
         )
         async with database.AsyncSessionLocal() as sesion:
             sesion.add(fila)
             await sesion.commit()
     except Exception as e:  # noqa: BLE001 — registrar el costo nunca debe romper la llamada a la IA
         logger.warning(f"[usage] no se pudo registrar el costo ({origen}): {type(e).__name__}: {e}")
+
+
+async def medir(etapa: str, modelo: str, llamada, origen: str = "lectura_plano"):
+    """Espera una llamada a la IA y anota su costo, cuánto tardó y si falló. Devuelve la respuesta tal cual; si la
+    llamada falla, la anota y relanza el mismo error."""
+    inicio = time.monotonic()
+    try:
+        respuesta = await llamada
+    except Exception as e:
+        tarde = isinstance(e, asyncio.TimeoutError) or "Timeout" in type(e).__name__
+        await registrar_uso(None, modelo, None, origen, etapa=etapa,
+                            duracion_ms=int((time.monotonic() - inicio) * 1000),
+                            fallo="tiempo_agotado" if tarde else "error")
+        raise
+    await registrar_uso(None, modelo, getattr(respuesta, "usage", None), origen, etapa=etapa,
+                        duracion_ms=int((time.monotonic() - inicio) * 1000),
+                        fallo="cortada" if getattr(respuesta, "stop_reason", None) == "max_tokens" else None)
+    return respuesta

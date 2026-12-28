@@ -35,7 +35,7 @@ def _default_zocalo_alto() -> float:
     return _cfg("measurements.default_zocalo_height", 0.05)
 
 from app.modules.quote_engine import lectura_fallas
-from app.modules.usage.registro import registrar_uso
+from app.modules.usage.registro import medir
 
 logger = logging.getLogger(__name__)
 
@@ -153,29 +153,29 @@ async def _call_vision(
     })
 
     try:
-        response = await asyncio.wait_for(
-            client.messages.create(
-                # temperature=0 universal en pipeline determinístico
-                # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
-                **params_de_llamada(model, 3000),
-                system=PLAN_READER_SYSTEM_PROMPT,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": "image/jpeg",
-                                "data": base64.b64encode(crop_bytes).decode(),
+        response = await medir("lector", model, asyncio.wait_for(
+                client.messages.create(
+                    # temperature=0 universal en pipeline determinístico
+                    # (lección #57 generalizada · sub-PR 22.3), si el modelo la acepta
+                    **params_de_llamada(model, 3000),
+                    system=PLAN_READER_SYSTEM_PROMPT,
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": "image/jpeg",
+                                    "data": base64.b64encode(crop_bytes).decode(),
+                                },
                             },
-                        },
-                        *user_text_blocks,
-                    ],
-                }],
-            ),
-            timeout=espera_de(model, timeout),
-        )
+                            *user_text_blocks,
+                        ],
+                    }],
+                ),
+                timeout=espera_de(model, timeout),
+            ))
     except asyncio.TimeoutError:
         logger.warning(f"[dual-read] {model} timed out after {timeout}s")
         return {"error": f"Timeout after {timeout}s", "model": model}
@@ -183,7 +183,6 @@ async def _call_vision(
         logger.error(f"[dual-read] {model} API error: {e}")
         return {"error": str(e), "model": model}
 
-    await registrar_uso(None, model, getattr(response, "usage", None), "lectura_plano")
 
     # Extract text from response
     text = texto_de(response)

@@ -1790,7 +1790,7 @@ export async function getVigiaCalibracion(meses = 12): Promise<VigiaCalibracion>
 /** Mock de GET /api/admin/ia-metricas: 3 meses con datos, todavía sin veredicto a favor. */
 export async function getIaMetricas(meses = 6): Promise<IaMetricas> {
   const mes = (m: string, casos: number, acum: number, pct: number | null, valido: boolean, extra: Partial<IaMetricas["meses"][number]> = {}) => ({
-    mes: m, casos, casos_acumulados: acum, tramos_ia: casos * 8, tramos_corregidos: Math.round((casos * 8 * (pct ?? 0)) / 100),
+    mes: m, casos, casos_acumulados: acum, tramos_ia: casos * 8, corregidas: casos, inventadas: 2, faltantes: 1, tramos_corregidos: Math.round((casos * 8 * (pct ?? 0)) / 100),
     pct_corregido: pct, mes_valido: valido, motivos: {}, costo_ia_usd: 0, costo_por_origen: {}, costo_lectura_plano_usd: 0,
     costo_mediana_por_presupuesto_usd: null, mediana_minutos_hasta_pdf: null, alertas_vigia_promedio: null, ...extra,
   });
@@ -1801,6 +1801,11 @@ export async function getIaMetricas(meses = 6): Promise<IaMetricas> {
       mes("2026-12", 21, 67, 19.8, true, { costo_ia_usd: 58.9, costo_lectura_plano_usd: 44.7, costo_mediana_por_presupuesto_usd: 1.4, mediana_minutos_hasta_pdf: 15.5, alertas_vigia_promedio: 0.2 }),
     ].slice(-Math.max(1, meses)),
     motivos_total: { medida_mal_leida: 38, pieza_inventada: 14, pieza_faltante: 9 },
+    etapas: [
+      { etapa: "armar_piezas", llamadas: 70, fallas: {}, segundos_mediana: 14.2, segundos_max: 41, costo_usd: 2.3 },
+      { etapa: "transcribir", llamadas: 82, fallas: { tiempo_agotado: 2 }, segundos_mediana: 6.1, segundos_max: 30, costo_usd: 1.1 },
+    ],
+    costo_por_origen_total: { agente: 150, lectura_plano: 46.7 },
     costo_hosting_mensual_usd: 300,
     casos_verificados: 67,
     umbrales: { casos_minimos: 400, casos_min_por_mes: 20, meses_estancado: 3, mejora_minima_pp: 2, factor_costo: 1.5 },

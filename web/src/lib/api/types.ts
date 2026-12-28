@@ -853,6 +853,9 @@ export interface IaMetricasMes {
   casos_acumulados: number;
   tramos_ia: number;
   tramos_corregidos: number;
+  corregidas: number;
+  inventadas: number;
+  faltantes: number;
   pct_corregido: number | null;
   mes_valido: boolean;
   motivos: Record<string, number>;
@@ -864,6 +867,15 @@ export interface IaMetricasMes {
   alertas_vigia_promedio: number | null;
 }
 
+export interface IaMetricasEtapa {
+  etapa: string;
+  llamadas: number;
+  fallas: Record<string, number>;
+  segundos_mediana: number | null;
+  segundos_max: number | null;
+  costo_usd: number;
+}
+
 export interface IaMetricasCondicion {
   nombre: string;
   cumplida: boolean;
@@ -873,6 +885,8 @@ export interface IaMetricasCondicion {
 export interface IaMetricas {
   meses: IaMetricasMes[];
   motivos_total: Record<string, number>;
+  etapas: IaMetricasEtapa[];
+  costo_por_origen_total: Record<string, number>;
   costo_hosting_mensual_usd: number;
   casos_verificados: number;
   umbrales: {

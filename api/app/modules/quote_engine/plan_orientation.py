@@ -18,7 +18,7 @@ import re
 
 from app.core.modelos import espera_de, params_de_llamada, texto_de
 from app.modules.quote_engine import lectura_fallas
-from app.modules.usage.registro import registrar_uso
+from app.modules.usage.registro import medir
 
 logger = logging.getLogger(__name__)
 
@@ -94,14 +94,13 @@ async def upright(
             }})
         content.append({"type": "text", "text": _PROMPT})
         client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-        response = await asyncio.wait_for(
-            client.messages.create(
-                **params_de_llamada(model or settings.ANTHROPIC_MODEL, 100),
-                messages=[{"role": "user", "content": content}],
-            ),
-            timeout=espera_de(model or settings.ANTHROPIC_MODEL, ORIENT_TIMEOUT_SECONDS),
-        )
-        await registrar_uso(None, model or settings.ANTHROPIC_MODEL, getattr(response, "usage", None), "lectura_plano")
+        response = await medir("enderezar", model or settings.ANTHROPIC_MODEL, asyncio.wait_for(
+                client.messages.create(
+                    **params_de_llamada(model or settings.ANTHROPIC_MODEL, 100),
+                    messages=[{"role": "user", "content": content}],
+                ),
+                timeout=espera_de(model or settings.ANTHROPIC_MODEL, ORIENT_TIMEOUT_SECONDS),
+            ))
         text = texto_de(response)
         m = re.search(r"\{.*\}", text, re.S)
         if lectura_fallas.cortada(response) and not m:
