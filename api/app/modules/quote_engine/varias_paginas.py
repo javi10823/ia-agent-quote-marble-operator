@@ -114,6 +114,7 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
     rotulo: dict = {}
     materiales: set[str] = set()
     vistas: dict[tuple, int] = {}
+    sin_recuadro: set[str] = set()
     for n, dual, pagina in leidas:
         dual = copy.deepcopy(dual)
         for sector in dual.get("sectores") or []:
@@ -131,6 +132,8 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
         t, c, g = _textos(dual, pagina)
         for clave, renglones in t.items():
             textos.setdefault(clave, []).extend(renglones)
+            if clave not in c:  # hoja sin recuadro titulado: lo que no dice no se da por «no lleva»
+                sin_recuadro.add(clave)
         for clave, cuantos in c.items():
             circulos[clave] = max(circulos.get(clave, 0), cuantos)
         generales += [x for x in g if x not in generales]
@@ -145,6 +148,7 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
         for aviso in dual.get(lectura_fallas.CLAVE_AVISOS) or []:
             lectura_fallas.avisar(out, f"Página {n}: {aviso}" if len(hojas) > 1 else aviso)
     out["sectores"] = sectores
+    out["sin_recuadro"] = sorted(sin_recuadro)
     if len(materiales) > 1:  # hojas con materiales distintos: lo decide lo escrito en cada ambiente
         rotulo.pop("material", None)
     for k, v in (("textos_por_ambiente", textos), ("circulos_por_ambiente", circulos), ("textos_generales", generales),

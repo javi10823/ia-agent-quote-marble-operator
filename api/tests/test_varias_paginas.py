@@ -144,3 +144,40 @@ async def test_el_recorrido_entero_lee_las_dos_hojas(db_session, monkeypatch, tm
     assert [t["largo_m"]["valor"] for s in dual["sectores"] for t in s["tramos"]] == [2.4, 1.2]
     assert "plano_sin_leer" not in q.quote_breakdown
     assert sorted(v.get("pileta") for v in q.quote_breakdown["servicios_por_ambiente"].values()) == ["De apoyo", "Empotrada"]
+
+
+def test_hoja_sin_recuadro_no_da_por_hecho_que_no_lleva_anafe():
+    suelta = {"zonas": [], "generales": ["Pileta empotrada"], "renglones": ["Pileta empotrada"]}
+    out = varias_paginas.juntar([(1, _lectura("cocina", 2.4, 0.6), suelta),
+                                 (2, _lectura("baño", 1.2, 0.5), _pagina("Pileta de apoyo"))])
+    bd = {"dual_read_result": out}
+    precargar(bd, {}, [])
+    assert bd["servicios_por_ambiente"]["cocina"] == {"pileta": "Empotrada"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paginas,mensaje", [(7, "va el plano"), (2, "es un edificio")])
+async def test_un_pdf_rechazado_no_vuelve_solo_en_el_mensaje_siguiente(
+    client, db_session, monkeypatch, tmp_path, paginas, mensaje,
+):
+    recibidos = []
+
+    async def sin_modelo(**kw):
+        recibidos.append(kw.get("plan_filename"))
+        yield {"type": "done", "content": ""}
+
+    monkeypatch.setattr(agent_router.agent_service, "stream_chat", sin_modelo)
+    monkeypatch.setattr("app.core.static.OUTPUT_DIR", tmp_path)
+    qid = str(uuid.uuid4())
+    db_session.add(Quote(id=qid, client_name="C", project="P", material="G", status=QuoteStatus.DRAFT,
+                         messages=[], quote_breakdown={}))
+    await db_session.commit()
+    url = f"/api/quotes/{qid}/chat"
+    await client.post(url, data={"message": mensaje},
+                      files={"plan_files": ("largo.pdf", _pdf(paginas), "application/pdf")})
+    await client.post(url, data={"message": "ok, ahora te paso otro"})
+    assert recibidos == [None]
+    # vuelto a subir más corto, entra y deja de estar marcado
+    await client.post(url, data={"message": "va"}, files={"plan_files": ("largo.pdf", _pdf(1), "application/pdf")})
+    await client.post(url, data={"message": "seguimos"})
+    assert recibidos[1:] == ["largo.pdf", "largo.pdf"]

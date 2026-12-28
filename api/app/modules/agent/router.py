@@ -4286,6 +4286,10 @@ async def chat(
 
         # Update DB with source file metadata
         existing_files = quote.source_files or []
+        for _prev in existing_files:
+            if _prev.get("filename") == safe_filename and _prev.pop("rechazado", None):
+                await db.execute(update(Quote).where(Quote.id == quote_id).values(source_files=[{**f} for f in existing_files]))
+                await db.commit()
         if not any(f["filename"] == safe_filename for f in existing_files):
             existing_files.append({
                 "filename": safe_filename,
@@ -4358,6 +4362,8 @@ async def chat(
         for _sf in reversed(quote.source_files):
             _sf_name = _sf.get("filename", "")
             _sf_type = (_sf.get("type") or "").lower()
+            if _sf.get("rechazado"):
+                continue
             _is_plan = (
                 _sf_name.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp"))
                 or _sf_type.startswith(("application/pdf", "image/"))
@@ -4381,6 +4387,7 @@ async def chat(
     # Cada página se lee por separado, hasta el máximo de Configuración. Solo se frena lo que se sube en ESTE mensaje:
     # el plano ya guardado (puede haber entrado por fuera del chat) nunca bloquea la conversación.
     _gate_multipage_msg = None
+    _rechazados: set[str] = set()
     for _fbytes, _fname in validated_files:
         if _es_subida_nueva and _fname.lower().endswith(".pdf"):
             try:
@@ -4397,12 +4404,14 @@ async def chat(
                         f"El PDF **{_fname}** tiene {_n_pages} páginas y parece de un edificio. "
                         f"Por ahora los edificios no se leen desde acá. Pasame un PDF de 1 página por tipología."
                     )
+                    _rechazados.add(_fname)
                     break
                 if _n_pages > _maximo:
                     _gate_multipage_msg = (
                         f"El PDF **{_fname}** tiene {_n_pages} páginas y leo hasta {_maximo}. "
                         f"Pasame solo las páginas que tienen las mesadas."
                     )
+                    _rechazados.add(_fname)
                     break
             except Exception as e:
                 logging.warning(f"[chat] page count failed for {_fname}: {e}")
@@ -4417,8 +4426,10 @@ async def chat(
         }
         _assistant_entry = {"role": "assistant", "content": _gate_multipage_msg}
         _updated = list(quote.messages or []) + [_user_entry, _assistant_entry]
+        _fuentes = [{**f, "rechazado": True} if f.get("filename") in _rechazados else {k: v for k, v in f.items()}
+                    for f in quote.source_files or []]
         await db.execute(
-            update(Quote).where(Quote.id == quote_id).values(messages=_updated)
+            update(Quote).where(Quote.id == quote_id).values(messages=_updated, source_files=_fuentes)
         )
         await db.commit()
 
