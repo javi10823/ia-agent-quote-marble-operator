@@ -221,6 +221,7 @@
     "dual_read_enabled": true,
     "multi_crop_enabled": true,
     "plan_rasterization_dpi": 300,
+    "max_paginas_plano": 6,
     "use_opus_after_despiece": true,
     "taller_rules_mode": "off",
     "operator_negation_mode": "off"

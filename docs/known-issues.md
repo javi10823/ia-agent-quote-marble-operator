@@ -523,7 +523,16 @@ Pendiente, también en presupuestos nuevos:
 
 - No piden confirmar: solo se muestran en Despiece y Cálculo.
 - Una segunda foto de plano (no PDF) que no se mide no se avisa: no se distingue de una foto del lugar.
-- El aviso de páginas solo sale en la lectura de fondo: el chat rechaza PDF de más de una página.
 - «Se cargó un plano de nuevo» también sale si el archivo nuevo no era un plano (una captura): las medidas confirmadas se borran igual.
 - Si la lectura de fondo falla por completo, el aviso de páginas no se guarda (se ve el de lectura fallida).
 - Un PDF de 2 páginas rechazado por el chat ya borraba lo confirmado antes del rechazo; no se cambió.
+
+## Planos de varias páginas
+
+- Se lee hasta «Páginas de un plano que se leen» (6). Un PDF más largo: el chat lo rechaza; desde afuera sigue el camino de edificio, como antes.
+- Los edificios se reconocen por palabras («edificio», «tipología», «departamento»…). Una obra de 3 a 6 páginas que no las diga se lee como casa.
+- La pieza repetida solo se detecta si mide igual y es del mismo ambiente. Dos vistas con cotas distintas no se detectan.
+- No se probó con un plano real de varias páginas ni con el modelo: solo con lecturas simuladas.
+- «Releer con el modelo grande» no está disponible en planos de varias páginas.
+- Lo que escribe el operador llega a la lectura de cada hoja: si describe los dos ambientes, una hoja podría traer piezas del otro.
+- Las páginas extra se vuelven a rasterizar en cada mensaje: los mensajes siguientes tardan un poco más.

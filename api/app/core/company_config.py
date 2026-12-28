@@ -210,7 +210,8 @@ def vigia_activo() -> bool:
 
 
 _VIGIA_SEVERIDAD = {"LARGO_PIEZA": "confirmar", "PLACA": "confirmar", "COBRADO_DISTINTO": "confirmar",
-                   "M2_FALTAN": "confirmar", "LECTURA_CONFLICTO": "confirmar"}   # el resto: informativa
+                   "M2_FALTAN": "confirmar", "LECTURA_CONFLICTO": "confirmar",
+                   "PIEZA_REPETIDA": "confirmar"}   # el resto: informativa
 
 
 def vigia_severidad(codigo: str) -> str:
@@ -269,6 +270,11 @@ def placa_natural() -> tuple[float, float]:
 def tolerancia_precio_pct() -> float:
     """Cuánto puede alejarse un precio del catálogo antes de avisar (% de diferencia)."""
     return _numero("vigia.tolerancia_precio_pct", 15.0, 0.0, 100.0)
+
+
+def max_paginas_plano() -> int:
+    """Hasta cuántas páginas de un PDF de plano se leen."""
+    return int(_numero("ai_engine.max_paginas_plano", 6, 1, 20))
 
 
 def tolerancia_m2_pct() -> float:

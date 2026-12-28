@@ -311,7 +311,7 @@ def _alertas_conflicto(dual: dict) -> list[dict]:
 
 
 def plano_sin_leer(nombre: str, contenido: bytes, extras: list | None) -> dict | None:
-    """Lo adjunto que la lectura visual no mira: solo mide la página 1 del plano principal. Las fotos sueltas no se
+    """Lo adjunto que la lectura visual no mira: las páginas que pasan el máximo y los otros PDF. Las fotos sueltas no se
     avisan (renders y «fotos del lugar»): de los archivos extra solo cuentan los PDF. Ante un error no avisa."""
     try:
         out: dict = {}
@@ -320,8 +320,9 @@ def plano_sin_leer(nombre: str, contenido: bytes, extras: list | None) -> dict |
             import pdfplumber
 
             with pdfplumber.open(io.BytesIO(contenido)) as pdf:
-                if len(pdf.pages) > 1:
-                    out["paginas"] = [nombre, len(pdf.pages)]
+                maximo = company_config.max_paginas_plano()
+                if len(pdf.pages) > maximo:
+                    out["paginas"] = [nombre, len(pdf.pages), maximo]
         archivos = [n for _b, n in extras or [] if str(n).lower().endswith(".pdf")]
         if archivos:
             out["archivos"] = archivos
@@ -336,7 +337,8 @@ def _alertas_plano(bd: dict) -> list[dict]:
     out: list[dict] = []
     sin_leer = bd.get("plano_sin_leer") or {}
     if paginas := sin_leer.get("paginas"):
-        texto = (f"Revisá: “{paginas[0]}” tiene {paginas[1]} páginas y solo se leyó la primera. "
+        leidas = "solo se leyó la primera" if len(paginas) < 3 else f"se leyeron las primeras {paginas[2]}"
+        texto = (f"Revisá: “{paginas[0]}” tiene {paginas[1]} páginas y {leidas}. "
                  "Si hay piezas en las otras, agregalas a mano.")
         out.append(_alerta("PLANO_SIN_LEER", texto, paginas, None, None))
     if archivos := sin_leer.get("archivos"):
@@ -345,6 +347,20 @@ def _alertas_plano(bd: dict) -> list[dict]:
     if bd.get("plano_reemplazado"):
         texto = "Se cargó un plano de nuevo y se borraron las medidas que habías confirmado. Revisalas otra vez."
         out.append(_alerta("PLANO_REEMPLAZADO", texto, True, None, None))
+    return out
+
+
+def _alertas_repetidas(dual: dict) -> list[dict]:
+    """Piezas que miden igual que otra de una página anterior: puede ser la misma dibujada dos veces."""
+    out: list[dict] = []
+    for sec in dual.get("sectores") or []:
+        for t in (sec or {}).get("tramos") or []:
+            if antes := t.get("repetida_de_pagina"):
+                nombre = str(t.get("descripcion") or "Mesada")
+                texto = (f"Revisá: “{nombre}” de la página {t.get('pagina')} mide igual que una de la página {antes}. "
+                         "Si es la misma pieza, borrala para no cobrarla dos veces.")
+                medidas = [_num(t.get("largo_m")), _num(t.get("ancho_m"))]
+                out.append(_alerta("PIEZA_REPETIDA", texto, medidas, None, None, t.get("id")))
     return out
 
 
@@ -358,7 +374,7 @@ def alertas_lectura(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dic
             return []
         if not (cfg or _reglas_de_config()).activo:
             return []
-        medidas = _alertas_m2_faltan(bd, dual) + _alertas_conflicto(dual) if isinstance(dual, dict) else []
+        medidas = _alertas_m2_faltan(bd, dual) + _alertas_conflicto(dual) + _alertas_repetidas(dual) if isinstance(dual, dict) else []
         return _alertas_plano(bd) + medidas
     except Exception:  # noqa: BLE001
         logger.warning("vigia: no se pudo revisar la lectura del plano", exc_info=True)

@@ -301,6 +301,8 @@ CAMPOS: tuple[Campo, ...] = (
           "Activado: prueba rotaciones de la imagen del plano antes de leerla."),
     Campo("ia_dpi_planos", "ai_engine.plan_rasterization_dpi", "avanzado", "Calidad de la imagen del plano (DPI)", NUMERO, 300,
           "Más alto lee mejor los números chicos pero tarda más y cuesta más.", 100, 400, 1),
+    Campo("ia_max_paginas", "ai_engine.max_paginas_plano", "avanzado", "Páginas de un plano que se leen", NUMERO, 6,
+          "Cada página se lee por separado: más páginas cuestan más.", 1, 20, 1),
     Campo("ia_max_ejemplos", "ai_engine.max_examples", "avanzado", "Ejemplos validados que se le muestran a la IA", NUMERO, 1,
           "Cuántos presupuestos de ejemplo se agregan al pedido (más ejemplos = más caro).", 0, 5, 1),
     Campo("ia_reglas_taller", "ai_engine.taller_rules_mode", "avanzado", "Reglas del taller para zócalos y alzadas", TEXTO, "off",

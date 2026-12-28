@@ -32,6 +32,7 @@ BASE_DIR = Path(__file__).parent.parent.parent.parent
 # Materials that MUST have merma
 from app.core.company_config import get as _cfg
 from app.core.company_config import sku_mano_de_obra as _sku_mano_de_obra
+from app.core.company_config import max_paginas_plano as _max_paginas
 from app.core.company_config import forma_pago_por_defecto as _forma_pago_defecto, plazo_por_defecto as _plazo_defecto
 def _synthetic_materials():
     """Materiales sintéticos vigentes (config viva; antes era una constante al importar)."""
@@ -318,6 +319,223 @@ REPARTO_YA_TRABAJADO = ("Este pedido ya tiene presupuestos confirmados o emitido
                         "leer para no pisarlos. Para un plano nuevo, empezá un presupuesto nuevo.")
 
 
+async def _leer_hoja(
+    db, quote_id: str, draw_bytes: bytes, *, crop_label: str, planilla_m2, cotas_text, extracted_cota_values,
+    extracted_cotas, user_message: str, plan_hash: str, plan_notas, plan_texto: str, plan_pagina,
+) -> tuple[dict | None, bytes, list[str], list[dict]]:
+    """Lee UNA hoja del plano. Devuelve (lectura o None si no se pudo, imagen ya enderezada, avisos, chunks)."""
+    import json as _json
+    from app.modules.quote_engine.dual_reader import dual_read_crop
+
+    chunks: list[dict] = []
+    _avisos: list[str] = []
+    _de_respaldo = False
+    _plan_hash = plan_hash
+    _dual_enabled = get_ai_config().get("dual_read_enabled", True)
+    _multi_crop_enabled = get_ai_config().get("multi_crop_enabled", False)
+    _dual_result = None
+    # Plano sin texto (foto/escaneado): una lectura visual corta transcribe
+    # las cotas y los m² impresos; el lector asigna roles y el código chequea.
+    _sin_texto = not extracted_cota_values
+    _plan_areas: list[float] = []
+    _plan_notas: list[str] = []
+    _sp_debug: dict = {}
+    if _sin_texto and not extracted_cotas:
+        # Fotos y escaneos pueden venir girados: se endereza antes de leer (si no, los
+        # números se leen dados vuelta, ej. «62» como «29»). El resto del flujo usa la
+        # imagen ya derecha.
+        from app.modules.quote_engine.plan_orientation import exif_upright, upright
+        draw_bytes = exif_upright(draw_bytes)
+        _err_giro: list[str] = []
+        draw_bytes, _giro = await upright(draw_bytes, errores=_err_giro)
+        if _err_giro:
+            _avisos.append(
+                f"No se pudo chequear si el plano está derecho ({lectura_fallas.motivo_llano(_err_giro[0])}). "
+                "Si las medidas salen raras, subí la foto derecha."
+            )
+        if _giro:
+            chunks.append({"type": "action", "content": f"🔄 Plano girado {_giro}° para leerlo derecho"})
+        from app.modules.quote_engine.vision_cotas import transcribe_cotas
+        _err_cotas: list[str] = []
+        _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas, errores=_err_cotas)
+        if _err_cotas:  # sin números pero sin error (croquis, render) no es una falla
+            _de_respaldo = True
+            _avisos.append(
+                "No se pudieron leer las medidas escritas en el plano "
+                f"({lectura_fallas.motivo_llano(_err_cotas[0])}): verificá cada pieza contra el plano."
+            )
+        if _vis_cotas:
+            extracted_cotas = _vis_cotas
+            extracted_cota_values = [c.value for c in _vis_cotas]
+            logging.info(
+                f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
+            )
+    # Plano con cotas (transcriptas de una foto o de la capa de texto de un PDF sin
+    # planilla): se arman las piezas con esas cotas (o sumas de ellas) y se valida
+    # contra los m² impresos. Si no sirve, sigue el lector de siempre. En PDFs con
+    # texto rinde más que el de recortes (banco: Mastrodicasa, COT_01, mesada-1).
+    _pdf_con_texto = not _sin_texto and crop_label == "plano" and planilla_m2 is None
+    if extracted_cota_values and (_sin_texto or _pdf_con_texto):
+        from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
+        _sp = await propose_pieces(
+            draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
+            notas=_plan_notas if _sin_texto else (plan_notas or []),
+        )
+        if acceptable(_sp, _plan_areas):
+            _dual_result = _sp
+            logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
+        else:
+            if _sp_debug.get("error"):
+                _de_respaldo = True
+                _avisos.append(
+                    f"Falló el primer lector del plano ({lectura_fallas.motivo_llano(_sp_debug['error'])}): "
+                    "las piezas las leyó el de respaldo."
+                )
+            _sp_debug["descartado"] = True
+            logging.info(f"[scanned-pieces] descartado: {str(_sp_debug)[:400]}")
+    # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
+    # Feature flag apagado por default; cuando se enciende, cae al pipeline
+    # legacy si la fase global falla (sin resultado o timeout).
+    _multi_vacio = None  # lectura por regiones sin ninguna medida: queda si nada más funciona
+    if _multi_crop_enabled and _dual_result is None:
+        _falla_multi = None
+        try:
+            from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
+            _multi_result = await read_plan_multi_crop(
+                draw_bytes,
+                cotas=extracted_cotas or [],
+                brief_text=user_message,
+                plan_hash=_plan_hash,
+                quote_id=quote_id,
+                db=db,
+            )
+            if _multi_result.get("todas_las_regiones_fallaron"):
+                _multi_vacio = _multi_result
+                _falla_multi = "no pudo medir ninguna mesada"
+            elif not _multi_result.get("error"):
+                _dual_result = _multi_result
+                logging.info(f"[multi-crop] used multi_crop pipeline, source={_multi_result.get('source')}")
+            else:
+                _falla_multi = lectura_fallas.motivo_llano(_multi_result.get("error"))
+                logging.warning(
+                    f"[multi-crop] failed ({_multi_result.get('error')}) — "
+                    "fallback to legacy dual_read pipeline"
+                )
+        except Exception as _e_mc:
+            logging.warning(f"[multi-crop] exception ({_e_mc}) — fallback to legacy")
+            _falla_multi = lectura_fallas.motivo_llano(_e_mc)
+        if _falla_multi:
+            _de_respaldo = True
+            _avisos.append(f"Falló el lector por regiones ({_falla_multi}): se probó con el de respaldo.")
+
+    # Legacy dual_read path (Sonnet + Opus fallback), usado cuando
+    # multi-crop está off o devolvió error.
+    if _dual_result is None:
+        _dual_result = await dual_read_crop(
+            draw_bytes,
+            crop_label=crop_label,
+            planilla_m2=planilla_m2,
+            dual_enabled=_dual_enabled,
+            cotas_text=cotas_text,
+            brief_text=user_message,
+        )
+    if _dual_result.get("error"):
+        logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
+        if _multi_vacio is None:
+            _motivo = lectura_fallas.motivo_llano(
+                _dual_result.get("opus_error") or _dual_result.get("sonnet_error") or _dual_result["error"]
+            )
+            _avisos.append(
+                f"No se pudo leer el plano ({_motivo}). Cargá las piezas a mano o volvé a subirlo."
+            )
+            return None, draw_bytes, _avisos, chunks
+        _dual_result = _multi_vacio
+    if _de_respaldo:
+        lectura_fallas.marcar_dudoso(_dual_result)
+    for _aviso in _avisos:
+        lectura_fallas.avisar(_dual_result, _aviso)
+    for _aviso in _dual_result.get(lectura_fallas.CLAVE_AVISOS) or []:
+        chunks.append({"type": "action", "content": f"⚠️ {_aviso}"})
+    try:
+        from app.modules.quote_engine import plano_ambientes
+        if plano_ambientes.activo():
+            from app.modules.quote_engine.notas_servicios import decodificar_cid
+            # un PDF con texto trae sus notas en `plan_notas`; una foto, en `_plan_notas`
+            _sueltos = [decodificar_cid(str(n)) for n in [*(plan_notas or []), *_plan_notas]]
+            plano_ambientes.separar_sectores(_dual_result, plan_pagina, _sueltos, [user_message or ""])
+    except Exception:  # noqa: BLE001 — sin separar queda como antes
+        logging.exception(f"[plano-ambientes] {quote_id}")
+    # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
+    try:
+        _sects = _dual_result.get("sectores") or []
+        _tramos = sum(len(sc.get("tramos") or []) for sc in _sects)
+        if _tramos:
+            chunks.append({
+                "type": "action",
+                "content": f"🧩 Leí {_tramos} tramo{'s' if _tramos != 1 else ''} en {len(_sects)} sector{'es' if len(_sects) != 1 else ''}",
+            })
+    except Exception:  # noqa: BLE001 — el aviso nunca debe romper la lectura
+        pass
+
+    # Anchor validator — rechaza medidas que el VLM emitió sin respaldo
+    # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
+    # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
+    # UNANCHORED y el operador las corrige con dbl-click en la card.
+    if not _sin_texto and plan_notas:
+        from app.modules.quote_engine.notas_servicios import decodificar_cid
+        _dual_result["notas_texto_plano"] = [decodificar_cid(str(n)) for n in plan_notas]
+    try:
+        from app.modules.quote_engine.precarga_rotulo import leer_rotulo
+        _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
+        if plan_pagina:  # celda por celda: «Cliente: … Obra: …» en un mismo renglón salen separados
+            _celdas = leer_rotulo(plan_pagina.get("renglones"))
+            _rotulo.update({k: v for k, v in _celdas.items() if k in ("client_name", "project")})
+        if _rotulo:
+            _dual_result["rotulo_plano"] = _rotulo
+    except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
+        logging.exception(f"[precarga-rotulo] {quote_id}")
+    if _sin_texto:
+        # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
+        _dual_result["sin_texto_en_plano"] = True
+        if _plan_areas:
+            _dual_result["plan_areas_m2"] = _plan_areas
+        if _plan_notas:
+            _dual_result["notas_del_plano"] = _plan_notas
+        if extracted_cota_values:
+            _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
+        if _sp_debug.get("descartado"):
+            _dual_result["armado_escaneado_descartado"] = _sp_debug
+    # Respaldo: cotas del plano + medidas escritas en el brief.
+    from app.modules.quote_engine.brief_measures import brief_measures_m
+    _brief_vals = brief_measures_m(user_message)
+    _anchor_vals = list(extracted_cota_values or []) + _brief_vals
+    if _anchor_vals:
+        try:
+            from app.modules.quote_engine.plan_anchor_validator import annotate_anchoring
+            if extracted_cota_values and _brief_vals:
+                _src = "las cotas del plano ni en el brief"
+            elif _brief_vals:
+                _src = "las medidas del brief"
+            else:
+                _src = "las cotas del plano"
+            annotate_anchoring(_dual_result, _anchor_vals, source=_src)
+            _un = sum(
+                1 for s in _dual_result.get("sectores") or []
+                for t in s.get("tramos") or []
+                for f in ("largo_m", "ancho_m")
+                if (t.get(f) or {}).get("status") == "UNANCHORED"
+            )
+            if _un:
+                logging.info(
+                    f"[dual-read] anchor validator flagged {_un} unanchored "
+                    f"fields ({len(extracted_cota_values or [])} cotas, {len(_brief_vals)} del brief)"
+                )
+        except Exception as _e_av:
+            logging.warning(f"[dual-read] anchor validator failed (non-fatal): {_e_av}")
+
+    return _dual_result, draw_bytes, _avisos, chunks
+
+
 async def _run_dual_read(
     db,
     quote_id: str,
@@ -335,6 +553,7 @@ async def _run_dual_read(
     plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
     plan_pagina: dict | None = None,  # texto por recuadro (`plano_ambientes.leer_pagina`); None en fotos y escaneos
     sin_leer: dict | None = None,  # lo adjunto que esta lectura no mira (`vigia.plano_sin_leer`)
+    otras_hojas: list[dict] | None = None,  # páginas 2 en adelante (`varias_paginas.preparar`)
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -527,212 +746,40 @@ async def _run_dual_read(
             logging.warning(f"[dual-read] Failed to clean stale state: {_e_clean}")
 
     try:
-        from app.modules.quote_engine.dual_reader import dual_read_crop
-        _dual_enabled = get_ai_config().get("dual_read_enabled", True)
-        _multi_crop_enabled = get_ai_config().get("multi_crop_enabled", False)
         chunks.append({"type": "action", "content": "📐 Leyendo medidas del plano..."})
 
-        _dual_result = None
-        # Plano sin texto (foto/escaneado): una lectura visual corta transcribe
-        # las cotas y los m² impresos; el lector asigna roles y el código chequea.
-        _sin_texto = not extracted_cota_values
-        _plan_areas: list[float] = []
-        _plan_notas: list[str] = []
-        _sp_debug: dict = {}
-        if _sin_texto and not extracted_cotas:
-            # Fotos y escaneos pueden venir girados: se endereza antes de leer (si no, los
-            # números se leen dados vuelta, ej. «62» como «29»). El resto del flujo usa la
-            # imagen ya derecha.
-            from app.modules.quote_engine.plan_orientation import exif_upright, upright
-            draw_bytes = exif_upright(draw_bytes)
-            _err_giro: list[str] = []
-            draw_bytes, _giro = await upright(draw_bytes, errores=_err_giro)
-            if _err_giro:
-                _avisos.append(
-                    f"No se pudo chequear si el plano está derecho ({lectura_fallas.motivo_llano(_err_giro[0])}). "
-                    "Si las medidas salen raras, subí la foto derecha."
-                )
-            if _giro:
-                chunks.append({"type": "action", "content": f"🔄 Plano girado {_giro}° para leerlo derecho"})
-            from app.modules.quote_engine.vision_cotas import transcribe_cotas
-            _err_cotas: list[str] = []
-            _vis_cotas, _plan_areas = await transcribe_cotas(draw_bytes, notas_out=_plan_notas, errores=_err_cotas)
-            if _err_cotas:  # sin números pero sin error (croquis, render) no es una falla
-                _de_respaldo = True
-                _avisos.append(
-                    "No se pudieron leer las medidas escritas en el plano "
-                    f"({lectura_fallas.motivo_llano(_err_cotas[0])}): verificá cada pieza contra el plano."
-                )
-            if _vis_cotas:
-                extracted_cotas = _vis_cotas
-                extracted_cota_values = [c.value for c in _vis_cotas]
-                logging.info(
-                    f"[vision-cotas] {len(_vis_cotas)} cotas, m2 impresos={_plan_areas}"
-                )
-        # Plano con cotas (transcriptas de una foto o de la capa de texto de un PDF sin
-        # planilla): se arman las piezas con esas cotas (o sumas de ellas) y se valida
-        # contra los m² impresos. Si no sirve, sigue el lector de siempre. En PDFs con
-        # texto rinde más que el de recortes (banco: Mastrodicasa, COT_01, mesada-1).
-        _pdf_con_texto = not _sin_texto and crop_label == "plano" and planilla_m2 is None
-        if extracted_cota_values and (_sin_texto or _pdf_con_texto):
-            from app.modules.quote_engine.scanned_plan_pieces import acceptable, propose_pieces
-            _sp = await propose_pieces(
-                draw_bytes, extracted_cota_values, _plan_areas, user_message, debug=_sp_debug,
-                notas=_plan_notas if _sin_texto else (plan_notas or []),
-            )
-            if acceptable(_sp, _plan_areas):
-                _dual_result = _sp
-                logging.info("[scanned-pieces] despiece armado desde cotas transcriptas")
-            else:
-                if _sp_debug.get("error"):
-                    _de_respaldo = True
-                    _avisos.append(
-                        f"Falló el primer lector del plano ({lectura_fallas.motivo_llano(_sp_debug['error'])}): "
-                        "las piezas las leyó el de respaldo."
-                    )
-                _sp_debug["descartado"] = True
-                logging.info(f"[scanned-pieces] descartado: {str(_sp_debug)[:400]}")
-        # Multi-crop path (fase 1: topología global + fase 2: medidas por región).
-        # Feature flag apagado por default; cuando se enciende, cae al pipeline
-        # legacy si la fase global falla (sin resultado o timeout).
-        _multi_vacio = None  # lectura por regiones sin ninguna medida: queda si nada más funciona
-        if _multi_crop_enabled and _dual_result is None:
-            _falla_multi = None
-            try:
-                from app.modules.quote_engine.multi_crop_reader import read_plan_multi_crop
-                _multi_result = await read_plan_multi_crop(
-                    draw_bytes,
-                    cotas=extracted_cotas or [],
-                    brief_text=user_message,
-                    plan_hash=_plan_hash,
-                    quote_id=quote_id,
-                    db=db,
-                )
-                if _multi_result.get("todas_las_regiones_fallaron"):
-                    _multi_vacio = _multi_result
-                    _falla_multi = "no pudo medir ninguna mesada"
-                elif not _multi_result.get("error"):
-                    _dual_result = _multi_result
-                    logging.info(f"[multi-crop] used multi_crop pipeline, source={_multi_result.get('source')}")
-                else:
-                    _falla_multi = lectura_fallas.motivo_llano(_multi_result.get("error"))
-                    logging.warning(
-                        f"[multi-crop] failed ({_multi_result.get('error')}) — "
-                        "fallback to legacy dual_read pipeline"
-                    )
-            except Exception as _e_mc:
-                logging.warning(f"[multi-crop] exception ({_e_mc}) — fallback to legacy")
-                _falla_multi = lectura_fallas.motivo_llano(_e_mc)
-            if _falla_multi:
-                _de_respaldo = True
-                _avisos.append(f"Falló el lector por regiones ({_falla_multi}): se probó con el de respaldo.")
-
-        # Legacy dual_read path (Sonnet + Opus fallback), usado cuando
-        # multi-crop está off o devolvió error.
+        _dual_result, draw_bytes, _av_hoja, _ch_hoja = await _leer_hoja(
+            db, quote_id, draw_bytes, crop_label=crop_label, planilla_m2=planilla_m2, cotas_text=cotas_text,
+            extracted_cota_values=extracted_cota_values, extracted_cotas=extracted_cotas, user_message=user_message,
+            plan_hash=_plan_hash, plan_notas=plan_notas, plan_texto=plan_texto, plan_pagina=plan_pagina,
+        )
+        chunks += _ch_hoja
+        _avisos += _av_hoja
+        if otras_hojas:
+            from app.modules.quote_engine.varias_paginas import juntar
+            _hojas = [(1, _dual_result, plan_pagina)]
+            for _h in otras_hojas:
+                chunks.append({"type": "action", "content": f"📄 Leyendo la página {_h['pagina']}..."})
+                _d = None
+                if _h.get("draw_bytes"):
+                    try:
+                        _d, _img, _av, _ch = await _leer_hoja(
+                            db, quote_id, _h["draw_bytes"], crop_label="plano", planilla_m2=None,
+                            cotas_text=_h.get("cotas_text"), extracted_cota_values=_h.get("cota_values") or [],
+                            extracted_cotas=_h.get("cotas") or [], user_message=user_message,
+                            plan_hash=f"{_plan_hash}-p{_h['pagina']}", plan_notas=_h.get("notas") or [],
+                            plan_texto=_h.get("texto") or "", plan_pagina=_h.get("plan_pagina"),
+                        )
+                        chunks += _ch
+                        _avisos += [f"Página {_h['pagina']}: {a}" for a in _av if _d is None]
+                    except Exception:  # noqa: BLE001 — una hoja que falla no tira las otras
+                        logging.exception(f"[varias-paginas] {quote_id} página {_h['pagina']}")
+                _hojas.append((_h["pagina"], _d, _h.get("plan_pagina")))
+            _dual_result = juntar(_hojas)
         if _dual_result is None:
-            _dual_result = await dual_read_crop(
-                draw_bytes,
-                crop_label=crop_label,
-                planilla_m2=planilla_m2,
-                dual_enabled=_dual_enabled,
-                cotas_text=cotas_text,
-                brief_text=user_message,
-            )
-        if _dual_result.get("error"):
-            logging.warning(f"[dual-read] Error: {_dual_result.get('error')}")
-            if _multi_vacio is None:
-                _motivo = lectura_fallas.motivo_llano(
-                    _dual_result.get("opus_error") or _dual_result.get("sonnet_error") or _dual_result["error"]
-                )
-                _avisos.append(
-                    f"No se pudo leer el plano ({_motivo}). Cargá las piezas a mano o volvé a subirlo."
-                )
-                await _anotar_lectura_fallida(db, quote_id, _avisos)
-                chunks.append({"type": "action", "content": f"⚠️ {_avisos[-1]}"})
-                return (False, chunks)
-            _dual_result = _multi_vacio
-        if _de_respaldo:
-            lectura_fallas.marcar_dudoso(_dual_result)
-        for _aviso in _avisos:
-            lectura_fallas.avisar(_dual_result, _aviso)
-        for _aviso in _dual_result.get(lectura_fallas.CLAVE_AVISOS) or []:
-            chunks.append({"type": "action", "content": f"⚠️ {_aviso}"})
-        try:
-            from app.modules.quote_engine import plano_ambientes
-            if plano_ambientes.activo():
-                from app.modules.quote_engine.notas_servicios import decodificar_cid
-                # un PDF con texto trae sus notas en `plan_notas`; una foto, en `_plan_notas`
-                _sueltos = [decodificar_cid(str(n)) for n in [*(plan_notas or []), *_plan_notas]]
-                plano_ambientes.separar_sectores(_dual_result, plan_pagina, _sueltos, [user_message or ""])
-        except Exception:  # noqa: BLE001 — sin separar queda como antes
-            logging.exception(f"[plano-ambientes] {quote_id}")
-        # Aviso de progreso: lo que se leyó (se ve en el panel del paso 1).
-        try:
-            _sects = _dual_result.get("sectores") or []
-            _tramos = sum(len(sc.get("tramos") or []) for sc in _sects)
-            if _tramos:
-                chunks.append({
-                    "type": "action",
-                    "content": f"🧩 Leí {_tramos} tramo{'s' if _tramos != 1 else ''} en {len(_sects)} sector{'es' if len(_sects) != 1 else ''}",
-                })
-        except Exception:  # noqa: BLE001 — el aviso nunca debe romper la lectura
-            pass
-
-        # Anchor validator — rechaza medidas que el VLM emitió sin respaldo
-        # en el text layer del PDF. Caso Bernardi: "1.75" y "2.35" inventados
-        # (no existen en las cotas extraídas con pdfplumber). Quedan marcadas
-        # UNANCHORED y el operador las corrige con dbl-click en la card.
-        if not _sin_texto and plan_notas:
-            from app.modules.quote_engine.notas_servicios import decodificar_cid
-            _dual_result["notas_texto_plano"] = [decodificar_cid(str(n)) for n in plan_notas]
-        try:
-            from app.modules.quote_engine.precarga_rotulo import leer_rotulo
-            _rotulo = leer_rotulo([plan_texto] if plan_texto else _plan_notas)
-            if plan_pagina:  # celda por celda: «Cliente: … Obra: …» en un mismo renglón salen separados
-                _celdas = leer_rotulo(plan_pagina.get("renglones"))
-                _rotulo.update({k: v for k, v in _celdas.items() if k in ("client_name", "project")})
-            if _rotulo:
-                _dual_result["rotulo_plano"] = _rotulo
-        except Exception:  # noqa: BLE001 — sin rótulo se completa a mano, como antes
-            logging.exception(f"[precarga-rotulo] {quote_id}")
-        if _sin_texto:
-            # Foto o PDF escaneado: sin cotas de texto. Se avisa en el despiece.
-            _dual_result["sin_texto_en_plano"] = True
-            if _plan_areas:
-                _dual_result["plan_areas_m2"] = _plan_areas
-            if _plan_notas:
-                _dual_result["notas_del_plano"] = _plan_notas
-            if extracted_cota_values:
-                _dual_result["cotas_leidas_por_vision"] = list(extracted_cota_values)
-            if _sp_debug.get("descartado"):
-                _dual_result["armado_escaneado_descartado"] = _sp_debug
-        # Respaldo: cotas del plano + medidas escritas en el brief.
-        from app.modules.quote_engine.brief_measures import brief_measures_m
-        _brief_vals = brief_measures_m(user_message)
-        _anchor_vals = list(extracted_cota_values or []) + _brief_vals
-        if _anchor_vals:
-            try:
-                from app.modules.quote_engine.plan_anchor_validator import annotate_anchoring
-                if extracted_cota_values and _brief_vals:
-                    _src = "las cotas del plano ni en el brief"
-                elif _brief_vals:
-                    _src = "las medidas del brief"
-                else:
-                    _src = "las cotas del plano"
-                annotate_anchoring(_dual_result, _anchor_vals, source=_src)
-                _un = sum(
-                    1 for s in _dual_result.get("sectores") or []
-                    for t in s.get("tramos") or []
-                    for f in ("largo_m", "ancho_m")
-                    if (t.get(f) or {}).get("status") == "UNANCHORED"
-                )
-                if _un:
-                    logging.info(
-                        f"[dual-read] anchor validator flagged {_un} unanchored "
-                        f"fields ({len(extracted_cota_values or [])} cotas, {len(_brief_vals)} del brief)"
-                    )
-            except Exception as _e_av:
-                logging.warning(f"[dual-read] anchor validator failed (non-fatal): {_e_av}")
+            await _anotar_lectura_fallida(db, quote_id, _avisos)
+            chunks.append({"type": "action", "content": f"⚠️ {_avisos[-1]}"})
+            return (False, chunks)
 
         # Pending questions — "preguntar antes de asumir". Si el brief no
         # menciona zócalos (u otros datos) y el plano tampoco los aclara,
@@ -4790,6 +4837,7 @@ class AgentService:
             _raw_plan_hash = _hashlib_main.sha256(plan_bytes).hexdigest()[:16]
             from app.modules.quote_engine.vigia import plano_sin_leer
             _sin_leer = plano_sin_leer(plan_filename, plan_bytes, extra_files)
+            from app.modules.quote_engine.varias_paginas import preparar as _preparar_hojas
             ext = Path(plan_filename).suffix.lower()
             if ext == ".pdf":
                 # Pasada 1: Extract text/tables from PDF with pdfplumber (exact, no hallucination)
@@ -5150,6 +5198,7 @@ class AgentService:
                                         plan_filename=plan_filename,
                                         plan_hash=_raw_plan_hash,
                                         sin_leer=_sin_leer,
+                                        otras_hojas=_preparar_hojas(plan_bytes, _plan_dpi),
                                     )
                                 for _c in _dr_chunks:
                                     yield _c
@@ -5184,10 +5233,12 @@ class AgentService:
                                           "departamento", "depto", "dpto", "ventus", "montevideo"]
                     _all_searchable = (extracted_text + " " + plan_filename + " " + user_message).lower()
                     _keyword_hits = sum(1 for kw in _building_keywords if kw in _all_searchable)
-                    if num_pages >= 3 and pdf_has_images and _keyword_hits >= 2:
+                    from app.modules.quote_engine.varias_paginas import parece_edificio
+                    _obra_edificio = parece_edificio(extracted_text, plan_filename, user_message)
+                    if num_pages >= 3 and pdf_has_images and _keyword_hits >= 2 and _obra_edificio:
                         is_visual_building = True
                         logging.info(f"Visual building detected: {num_pages} pages, {_keyword_hits} keyword hits in text+filename+message")
-                    elif num_pages >= 5 and pdf_has_images:
+                    elif num_pages > _max_paginas() and pdf_has_images:
                         # 5+ pages with vector density = almost certainly a building project
                         is_visual_building = True
                         logging.info(f"Visual building detected by page count: {num_pages} pages (keywords={_keyword_hits})")
@@ -5267,6 +5318,7 @@ class AgentService:
                                     plan_notas=_notas_nopl,
                                     plan_texto=_texto_nopl,
                                     plan_pagina=_pagina_nopl,
+                                    otras_hojas=_preparar_hojas(plan_bytes, _plan_dpi_nopl),
                                 )
                                 for _cc in _chunks_nopl:
                                     yield _cc

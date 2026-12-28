@@ -13,7 +13,7 @@ from app.modules.quote_engine import taller_rules
 def test_los_defectos_son_los_que_usa_el_codigo_sin_config():
     """Sin la clave, el sistema usa estos valores (catalog_tool / taller_rules / agent): la pantalla muestra lo mismo."""
     usa_el_codigo = {"use_opus_for_plans": True, "use_opus_after_despiece": True, "rotate_plan_images": False, "max_examples": 1,
-                     "dual_read_enabled": True, "plan_rasterization_dpi": 300, "multi_crop_enabled": True,   # config.json la trae en True
+                     "dual_read_enabled": True, "plan_rasterization_dpi": 300, "multi_crop_enabled": True, "max_paginas_plano": 6,   # config.json la trae en True
                      "taller_rules_mode": "off", "operator_negation_mode": "off"}
     campos = {c.ruta.split(".", 1)[1]: c for c in CAMPOS if c.seccion == "avanzado"}
     assert {k: c.defecto for k, c in campos.items()} == usa_el_codigo
