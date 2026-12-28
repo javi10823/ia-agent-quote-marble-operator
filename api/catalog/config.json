@@ -905,7 +905,9 @@
       "PROFUNDIDAD": "info",
       "PLACA": "confirmar",
       "PRECIO_CATALOGO": "info",
-      "COBRADO_DISTINTO": "confirmar"
+      "COBRADO_DISTINTO": "confirmar",
+      "M2_FALTAN": "confirmar",
+      "LECTURA_CONFLICTO": "confirmar"
     },
     "ambientes": {
       "cocina": {"m2_min": 1.5, "m2_max": 8.0, "largo_max": 5.5},
@@ -919,7 +921,8 @@
     "sin_control_profundidad": ["alzada", "frentin", "frentín", "faldon", "faldón", "pata", "zocalo", "zócalo", "regrueso"],
     "placa_natural_largo": 2.9,
     "placa_natural_ancho": 1.7,
-    "tolerancia_precio_pct": 15
+    "tolerancia_precio_pct": 15,
+    "tolerancia_m2_pct": 1.5
   },
   "datos_ia": {
     "min_libre_mb": 500

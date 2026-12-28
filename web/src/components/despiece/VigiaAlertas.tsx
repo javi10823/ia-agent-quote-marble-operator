@@ -38,12 +38,19 @@ function mensajeError(e: unknown): { texto: string; recargar: boolean } {
   return { texto: "No se pudo confirmar. Probá de nuevo.", recargar: false };
 }
 
+const PROPIOS: Record<string, { titulo: string; boton: string }> = {
+  M2_FALTAN: { titulo: "Faltan m² respecto del plano", boton: "Confirmar así" },
+  LECTURA_CONFLICTO: { titulo: "Las dos lecturas no coinciden", boton: "Confirmar así" },
+};
+
 function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; quoteId: string } & Pick<Props, "onGoToPiece" | "onRefresh">) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const detectado = medidaTexto(a.valor);
-  const maximo = medidaTexto(a.max);
   const cobrado = a.codigo === "COBRADO_DISTINTO";
+  // En estos avisos `valor` no es la medida de una pieza: el texto ya lo dice todo.
+  const propio = PROPIOS[a.codigo];
+  const detectado = propio ? null : medidaTexto(a.valor);
+  const maximo = propio ? null : medidaTexto(a.max);
   const confirmar = async () => {
     if (enviando || !a.clave) return;
     setEnviando(true);
@@ -68,7 +75,7 @@ function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; qu
       data-severidad="confirmar"
       style={{ borderColor: "var(--danger, #c0392b)", borderWidth: 1, borderStyle: "solid" }}
     >
-      <strong>{cobrado ? "Se cobra distinto del despiece confirmado" : "Medida fuera de lo habitual"}</strong>
+      <strong>{propio?.titulo ?? (cobrado ? "Se cobra distinto del despiece confirmado" : "Medida fuera de lo habitual")}</strong>
       <div>{a.texto}</div>
       {(detectado || maximo) && (
         <div data-testid="vigia-detalle" style={{ fontSize: 13 }}>
@@ -91,7 +98,7 @@ function AlertaRoja({ a, quoteId, onGoToPiece, onRefresh }: { a: VigiaAlerta; qu
           disabled={enviando || !a.clave}
           onClick={() => void confirmar()}
         >
-          {enviando ? "Confirmando…" : detectado ? `Confirmar ${detectado}` : cobrado ? "Confirmar y cobrar así" : "Confirmar medida"}
+          {enviando ? "Confirmando…" : detectado ? `Confirmar ${detectado}` : cobrado ? "Confirmar y cobrar así" : propio?.boton ?? "Confirmar medida"}
         </button>
       </div>
       <div aria-live="polite" data-testid="vigia-confirmar-error" style={{ fontSize: 13, minHeight: error ? undefined : 0 }}>

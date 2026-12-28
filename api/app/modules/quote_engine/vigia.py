@@ -3,7 +3,8 @@
 Las reglas viven en la clave `vigia` de la config editable (`company_config`); `cfg` permite inyectarlas en
 los tests. Cada alerta es un dict:
     {codigo, pieza_id | None, ambiente | None, texto, valor, min, max}
-Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO, COBRADO_DISTINTO.
+Códigos: AMBIENTE_M2, LARGO_PIEZA, PROFUNDIDAD, PLACA, PRECIO_CATALOGO, COBRADO_DISTINTO,
+M2_FALTAN, LECTURA_CONFLICTO.
 """
 from __future__ import annotations
 
@@ -253,6 +254,78 @@ def alertas_cobrado(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dic
         return []
 
 
+def _m2_del_despiece(dual: dict) -> float:
+    """Mesadas + zócalos, como el aviso de la lectura (`dual_reader._check_m2`), contando la cantidad. Los zócalos
+    sacados a propósito («No lleva») también cuentan: el plano los incluye y no falta nada."""
+    total = 0.0
+    for sec in dual.get("sectores") or []:
+        for t in (sec or {}).get("tramos") or []:
+            m2, largo, ancho = _num(t.get("m2")) or 0, _num(t.get("largo_m")), _num(t.get("ancho_m"))
+            # El m² puede venir por unidad (lector, edición) o ya por la cantidad (texto).
+            por_unidad = largo is None or ancho is None or abs(m2 - largo * ancho) <= 0.01
+            total += m2 * ((_num(t.get("quantity")) or 1) if por_unidad else 1)
+            for z in [*(t.get("zocalos") or []), *(t.get("zocalos_guardados") or [])]:
+                total += max(_num(z.get("ml")) or 0, 0) * (_num(z.get("alto_m")) or 0) * (_num(z.get("quantity")) or 1)
+    return total
+
+
+def _alertas_m2_faltan(bd: dict, dual: dict) -> list[dict]:
+    """El plano imprime sus m² y el despiece suma menos. No aplica en obras ni cuando el plano se repartió entre
+    presupuestos: ahí cada uno lleva solo una parte."""
+    impreso = _num(bd.get("dual_read_planilla_m2"))
+    repartido = bd.get("reparto_plano") or dual.get("otros_presupuestos")   # `ambiente` solo lo lleva cualquier plano
+    edificio = bool(bd.get("is_edificio")) or str(bd.get("tipo_obra") or "").lower() == "edificio"
+    if not impreso or impreso <= 0 or repartido or edificio:
+        return []
+    total = _m2_del_despiece(dual)
+    if total <= 0 or (impreso - total) / impreso * 100 < company_config.tolerancia_m2_pct():
+        return []
+    texto = (f"Revisá: el plano dice {_fmt(impreso)} m² y el despiece suma {_fmt(total)} m² "
+             f"(faltan {_fmt(impreso - total)} m²). Puede faltar una pieza o un zócalo.")
+    return [_alerta("M2_FALTAN", texto, [round(impreso, 2), round(total, 2)], impreso, None)]
+
+
+def _alertas_conflicto(dual: dict) -> list[dict]:
+    """Medidas en las que las dos lecturas del plano no coincidieron y nadie corrigió."""
+    from app.modules.quote_engine.piece_review import tramo_review_reason, zocalo_review_reason
+
+    out: list[dict] = []
+    for sec in dual.get("sectores") or []:
+        for t in (sec or {}).get("tramos") or []:
+            nombre = str(t.get("descripcion") or "Mesada")
+            manual = t.get("_manual") and not t.get("_from_text")
+            campos = [t.get("largo_m"), t.get("ancho_m")]
+            if not manual and any(isinstance(c, dict) and c.get("status") == "CONFLICTO" for c in campos):
+                sin_valor = any(isinstance(c, dict) and c.get("valor") is None for c in campos)
+                motivo = tramo_review_reason(t) or "Las dos lecturas del plano no coinciden"
+                texto = f"Revisá: “{nombre}”. {motivo}." + (" Sin esa medida la pieza no se cobra." if sin_valor else "")
+                out.append(_alerta("LECTURA_CONFLICTO", texto, [_num(c) for c in campos], None, None, t.get("id")))
+            for z in t.get("zocalos") or []:
+                if z.get("status") != "CONFLICTO" or z.get("ml") == 0:  # ml 0: el operador lo descartó
+                    continue
+                lado = str(z.get("lado") or "").strip()
+                texto = f"Revisá: el zócalo {lado} de “{nombre}”. {zocalo_review_reason(z)}."
+                out.append(_alerta("LECTURA_CONFLICTO", texto, [lado, _num(z.get("ml")), _num(z.get("alto_m"))],
+                                   None, None, t.get("id")))
+    return out
+
+
+def alertas_lectura(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dict]:
+    """Lo que la lectura del plano dejó sin cerrar: m² de menos y conflictos. Como `alertas_cobrado`: solo avisa,
+    calla si el cliente ya recibió el presupuesto y, si se cae, no inventa un bloqueo."""
+    try:
+        bd = bd if isinstance(bd, dict) else {}
+        dual = bd.get("verified_measurements") or bd.get("dual_read_result")
+        if not isinstance(dual, dict) or bd.get("_enviado") or bd.get("_quote_mode") == "products_only":
+            return []
+        if not (cfg or _reglas_de_config()).activo:
+            return []
+        return _alertas_m2_faltan(bd, dual) + _alertas_conflicto(dual)
+    except Exception:  # noqa: BLE001
+        logger.warning("vigia: no se pudo revisar la lectura del plano", exc_info=True)
+        return []
+
+
 def anomalias_para_emitir(bd: dict | None) -> list[dict]:
     """Anomalías del despiece guardado que piden confirmación humana y todavía no se confirmaron (`[]` si el vigía está
     apagado). Es la misma regla para todos los caminos de emisión (ver validation_tool.errores_que_bloquean_emision). Las informativas
@@ -262,7 +335,7 @@ def anomalias_para_emitir(bd: dict | None) -> list[dict]:
     es_edificio = bool(bd.get("is_edificio")) or str(bd.get("tipo_obra") or "").lower() == "edificio"
     confirmadas = set(bd.get("anomalias_confirmadas") or [])
     medidas = alertas_despiece(dual, bd.get("material_name"), es_edificio) if dual else []
-    return [a for a in medidas + alertas_cobrado(bd)
+    return [a for a in medidas + alertas_cobrado(bd) + alertas_lectura(bd)
             if a["severidad"] == "confirmar" and a["clave"] not in confirmadas]
 
 
