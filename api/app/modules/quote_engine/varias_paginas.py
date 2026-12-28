@@ -11,7 +11,7 @@ import logging
 
 from app.core import company_config
 from app.modules.quote_engine import lectura_fallas
-from app.modules.quote_engine.context_requirements import normalizar_ambiente
+from app.modules.quote_engine.context_requirements import ambientes_config, normalizar_ambiente
 from app.modules.quote_engine.plano_ambientes import _LEYENDA, _titulo
 
 _LISTAS = ("notas_texto_plano", "notas_del_plano", "cotas_leidas_por_vision", "plan_areas_m2")
@@ -83,6 +83,32 @@ def _sin_rotulos(renglones: list | None) -> list:
             and not _titulo(r) and not _LEYENDA.search(r)]
 
 
+def _titulos(pagina: dict | None) -> set[str]:
+    """Los ambientes con los que se titula una hoja (recuadros; sin recuadros, sus renglones de título)."""
+    zonas = (pagina or {}).get("zonas") or []
+    if zonas:
+        return {z["clave"] for z in zonas}
+    return {t for r in (pagina or {}).get("renglones") or [] if (t := _titulo(r))}
+
+
+def _poner_ambiente(dual: dict, pagina: dict | None, n: int) -> None:
+    """El lector devuelve «cocina» cuando no sabe de qué ambiente es. En un plano de varias hojas manda el título de la
+    hoja: si no, el baño de la hoja 2 quedaría como parte de la cocina. Sin título se avisa."""
+    genericos = [s for s in dual.get("sectores") or [] if s.get("tramos") and _clave(s) == "cocina"]
+    if len(genericos) != 1 or len([s for s in dual.get("sectores") or [] if s.get("tramos")]) != 1:
+        return  # el lector (o la separación por recuadros) ya distinguió ambientes
+    titulos = _titulos(pagina)
+    if len(titulos) == 1:
+        clave = titulos.pop()
+        if clave != "cocina":
+            sector = genericos[0]
+            sector.update(tipo=clave, id=f"sector_{clave}",
+                          etiqueta=(ambientes_config().get(clave) or {}).get("etiqueta") or clave.title())
+    else:
+        lectura_fallas.avisar(dual, f"La hoja no dice de qué ambiente es y quedó como cocina: revisalo"
+                                    f"{' y fijate cuántas piletas van' if n > 1 else ''}.")
+
+
 def _textos(dual: dict, pagina: dict | None) -> tuple[dict, dict, list]:
     """(textos por ambiente, círculos por ambiente, textos sueltos) de una hoja."""
     if dual.get("textos_por_ambiente"):  # la hoja traía varios ambientes y ya se separaron
@@ -117,6 +143,8 @@ def juntar(hojas: list[tuple[int, dict | None, dict | None]]) -> dict | None:
     sin_recuadro: set[str] = set()
     for n, dual, pagina in leidas:
         dual = copy.deepcopy(dual)
+        if len(hojas) > 1:
+            _poner_ambiente(dual, pagina, n)
         for sector in dual.get("sectores") or []:
             if n > 1:
                 sector["id"] = f"{sector.get('id')}_p{n}"

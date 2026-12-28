@@ -11,6 +11,7 @@ from app.models.quote import Quote, QuoteStatus
 from app.modules.agent import router as agent_router
 from app.modules.quote_engine import varias_paginas
 from app.modules.quote_engine.precarga_plano import precargar
+from app.modules.quote_engine.scanned_plan_pieces import build_dual_result
 from app.modules.quote_engine.vigia import alertas_lectura, plano_sin_leer
 
 PLANO = Path(__file__).parent / "fixtures" / "plano_2_paginas.pdf"
@@ -29,6 +30,12 @@ def _lectura(tipo, largo, ancho, desc="Mesada"):
     return {"sectores": [{"id": "s1", "tipo": tipo, "ambiguedades": [], "tramos": [
         {"id": "t1", "descripcion": desc, "largo_m": _f(largo), "ancho_m": _f(ancho), "m2": _f(largo * ancho),
          "zocalos": []}]}]}
+
+
+def _del_lector(largo, ancho):
+    """Lo que devuelve el armado de piezas de verdad (sin modelo): el sector siempre dice «cocina»."""
+    mesada = {"nombre": "Mesada", "con_pileta": True, "tramos": [{"largo": [largo], "ancho": [ancho]}]}
+    return build_dual_result({"mesadas": [mesada]}, [largo, ancho])
 
 
 def _pagina(*renglones):
@@ -118,7 +125,7 @@ async def test_el_recorrido_entero_lee_las_dos_hojas(db_session, monkeypatch, tm
     import pdf2image
     from app.modules.agent import agent as agent_mod
 
-    hojas = [_lectura("cocina", 2.4, 0.6), _lectura("baño", 1.2, 0.5)]
+    hojas = [_del_lector(2.4, 0.6), _del_lector(1.2, 0.5)]  # el lector real dice «cocina» en las dos
     vistas = []
 
     async def lector(_db, _qid, draw_bytes, **kw):
@@ -181,3 +188,27 @@ async def test_un_pdf_rechazado_no_vuelve_solo_en_el_mensaje_siguiente(
     await client.post(url, data={"message": "va"}, files={"plan_files": ("largo.pdf", _pdf(1), "application/pdf")})
     await client.post(url, data={"message": "seguimos"})
     assert recibidos[1:] == ["largo.pdf", "largo.pdf"]
+
+
+def _titulada(titulo, *renglones):
+    return {"zonas": [{"clave": titulo, "renglones": list(renglones), "numeros": [], "circulos": 0}],
+            "generales": [], "renglones": list(renglones)}
+
+
+@pytest.mark.parametrize("segunda", ["Pileta empotrada", "Pileta de apoyo"])
+def test_el_bano_de_la_segunda_hoja_no_se_funde_con_la_cocina(segunda):
+    out = varias_paginas.juntar([(1, _del_lector(2.4, 0.6), _titulada("cocina", "Pileta empotrada")),
+                                 (2, _del_lector(1.2, 0.5), _titulada("bano", segunda))])
+    assert [s["tipo"] for s in out["sectores"]] == ["cocina", "bano"]
+    bd = {"dual_read_result": out}
+    precargar(bd, {}, [])
+    spa = bd["servicios_por_ambiente"]
+    assert spa["cocina"]["pileta"] == "Empotrada" and spa["bano"]["pileta"] == segunda.split()[-1].replace("apoyo", "De apoyo").replace("empotrada", "Empotrada")
+
+
+def test_una_hoja_sin_titulo_se_avisa():
+    suelta = {"zonas": [], "generales": [], "renglones": ["Pileta empotrada"]}
+    out = varias_paginas.juntar([(1, _del_lector(2.4, 0.6), _titulada("cocina")), (2, _del_lector(1.2, 0.5), suelta)])
+    assert any("Página 2" in a and "cocina" in a for a in out["avisos_lectura"])
+    # una sola hoja sigue como siempre, sin avisos nuevos
+    assert not varias_paginas.juntar([(1, _del_lector(2.4, 0.6), suelta)]).get("avisos_lectura")
