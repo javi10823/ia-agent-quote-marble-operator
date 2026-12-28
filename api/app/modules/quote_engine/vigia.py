@@ -311,19 +311,18 @@ def _alertas_conflicto(dual: dict) -> list[dict]:
 
 
 def plano_sin_leer(nombre: str, contenido: bytes, extras: list | None) -> dict | None:
-    """Lo adjunto que la lectura visual no mira: solo mide la página 1 del plano principal. Las fotos sueltas que
-    acompañan a un PDF son contexto (renders), no planos: no se avisan. Ante un error no avisa."""
+    """Lo adjunto que la lectura visual no mira: solo mide la página 1 del plano principal. Las fotos sueltas no se
+    avisan (renders y «fotos del lugar»): de los archivos extra solo cuentan los PDF. Ante un error no avisa."""
     try:
         out: dict = {}
-        es_pdf = str(nombre or "").lower().endswith(".pdf")
-        if es_pdf:
+        if str(nombre or "").lower().endswith(".pdf"):
             import io
             import pdfplumber
 
             with pdfplumber.open(io.BytesIO(contenido)) as pdf:
                 if len(pdf.pages) > 1:
                     out["paginas"] = [nombre, len(pdf.pages)]
-        archivos = [n for _b, n in extras or [] if str(n).lower().endswith(".pdf") or not es_pdf]
+        archivos = [n for _b, n in extras or [] if str(n).lower().endswith(".pdf")]
         if archivos:
             out["archivos"] = archivos
         return out or None

@@ -30,9 +30,10 @@ def _pdf(paginas: int) -> bytes:
 def test_que_queda_sin_leer():
     assert plano_sin_leer("p.pdf", _pdf(1), None) is None
     assert plano_sin_leer("p.pdf", _pdf(3), None) == {"paginas": ["p.pdf", 3]}
-    # junto a un PDF las fotos son contexto; otro PDF es un plano que no se mide
+    # las fotos son contexto; otro PDF es un plano que no se mide
     assert plano_sin_leer("p.pdf", _pdf(1), [(b"", "render.jpg"), (b"", "barra.pdf")]) == {"archivos": ["barra.pdf"]}
-    assert plano_sin_leer("a.jpg", b"x", [(b"", "b.jpg")]) == {"archivos": ["b.jpg"]}
+    assert plano_sin_leer("a.jpg", b"x", [(b"", "foto_del_lugar.jpg")]) is None
+    assert plano_sin_leer("a.jpg", b"x", [(b"", "b.pdf")]) == {"archivos": ["b.pdf"]}
     assert plano_sin_leer("roto.pdf", b"no es un pdf", None) is None
 
 
