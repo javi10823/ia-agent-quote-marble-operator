@@ -310,17 +310,57 @@ def _alertas_conflicto(dual: dict) -> list[dict]:
     return out
 
 
+def plano_sin_leer(nombre: str, contenido: bytes, extras: list | None) -> dict | None:
+    """Lo adjunto que la lectura visual no mira: solo mide la página 1 del plano principal. Las fotos sueltas que
+    acompañan a un PDF son contexto (renders), no planos: no se avisan. Ante un error no avisa."""
+    try:
+        out: dict = {}
+        es_pdf = str(nombre or "").lower().endswith(".pdf")
+        if es_pdf:
+            import io
+            import pdfplumber
+
+            with pdfplumber.open(io.BytesIO(contenido)) as pdf:
+                if len(pdf.pages) > 1:
+                    out["paginas"] = [nombre, len(pdf.pages)]
+        archivos = [n for _b, n in extras or [] if str(n).lower().endswith(".pdf") or not es_pdf]
+        if archivos:
+            out["archivos"] = archivos
+        return out or None
+    except Exception:  # noqa: BLE001
+        logger.warning("vigia: no se pudo revisar qué quedó sin leer", exc_info=True)
+        return None
+
+
+def _alertas_plano(bd: dict) -> list[dict]:
+    """Avisos (no piden confirmar) de lo que quedó sin medir y de lo confirmado que borró un plano nuevo."""
+    out: list[dict] = []
+    sin_leer = bd.get("plano_sin_leer") or {}
+    if paginas := sin_leer.get("paginas"):
+        texto = (f"Revisá: “{paginas[0]}” tiene {paginas[1]} páginas y solo se leyó la primera. "
+                 "Si hay piezas en las otras, agregalas a mano.")
+        out.append(_alerta("PLANO_SIN_LEER", texto, paginas, None, None))
+    if archivos := sin_leer.get("archivos"):
+        texto = f"Revisá: no se midió {', '.join(archivos)}. Si tiene piezas, agregalas a mano."
+        out.append(_alerta("PLANO_SIN_LEER", texto, archivos, None, None))
+    if bd.get("plano_reemplazado"):
+        texto = "Se cargó un plano de nuevo y se borraron las medidas que habías confirmado. Revisalas otra vez."
+        out.append(_alerta("PLANO_REEMPLAZADO", texto, True, None, None))
+    return out
+
+
 def alertas_lectura(bd: dict | None, cfg: ReglasVigia | None = None) -> list[dict]:
     """Lo que la lectura del plano dejó sin cerrar: m² de menos y conflictos. Como `alertas_cobrado`: solo avisa,
     calla si el cliente ya recibió el presupuesto y, si se cae, no inventa un bloqueo."""
     try:
         bd = bd if isinstance(bd, dict) else {}
         dual = bd.get("verified_measurements") or bd.get("dual_read_result")
-        if not isinstance(dual, dict) or bd.get("_enviado") or bd.get("_quote_mode") == "products_only":
+        if bd.get("_enviado") or bd.get("_quote_mode") == "products_only":
             return []
         if not (cfg or _reglas_de_config()).activo:
             return []
-        return _alertas_m2_faltan(bd, dual) + _alertas_conflicto(dual)
+        medidas = _alertas_m2_faltan(bd, dual) + _alertas_conflicto(dual) if isinstance(dual, dict) else []
+        return _alertas_plano(bd) + medidas
     except Exception:  # noqa: BLE001
         logger.warning("vigia: no se pudo revisar la lectura del plano", exc_info=True)
         return []

@@ -518,3 +518,10 @@ Pendiente, también en presupuestos nuevos:
 - Los m² del despiece no cuentan frentín ni regrueso: si el total impreso los incluye, pide confirmar de más.
 - Un alto de zócalo en conflicto corregido por el chat o desde Contexto puede seguir pidiendo confirmación.
 - Cambiar solo el nombre o la cantidad de una pieza apaga su aviso de conflicto.
+
+## Avisos de plano sin leer y plano reemplazado
+
+- No piden confirmar: solo se muestran en Despiece y Cálculo.
+- «Se cargó un plano de nuevo» también sale si el archivo nuevo no era un plano (una captura): las medidas confirmadas se borran igual.
+- Si la lectura de fondo falla por completo, el aviso de páginas no se guarda (se ve el de lectura fallida).
+- Un PDF de 2 páginas rechazado por el chat ya borraba lo confirmado antes del rechazo; no se cambió.

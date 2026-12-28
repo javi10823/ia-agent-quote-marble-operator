@@ -334,6 +334,7 @@ async def _run_dual_read(
     plan_notas: list[str] | None = None,  # textos del plano con texto (leyendas: zócalo, faldón…)
     plan_texto: str = "",  # todo el texto del PDF: de ahí salen cliente, obra y material
     plan_pagina: dict | None = None,  # texto por recuadro (`plano_ambientes.leer_pagina`); None en fotos y escaneos
+    sin_leer: dict | None = None,  # lo adjunto que esta lectura no mira (`vigia.plano_sin_leer`)
 ) -> tuple[bool, list[dict]]:
     """PR #55 — Corre dual_read sobre cualquier plano y devuelve chunks SSE.
 
@@ -516,6 +517,8 @@ async def _run_dual_read(
                 "paso1_total_m2", "lectura_fallida",
             ):
                 _bd_cleaned.pop(_stale, None)
+            if _already_confirmed:
+                _bd_cleaned["plano_reemplazado"] = True
             await db.execute(
                 update(Quote).where(Quote.id == quote_id).values(quote_breakdown=_bd_cleaned)
             )
@@ -850,6 +853,9 @@ async def _run_dual_read(
                     guardar_lectura_ia(_bd2, _dual_result, _plan_hash, "plano")
                     _bd2["dual_read_planilla_m2"] = planilla_m2
                     _bd2["dual_read_crop_label"] = crop_label
+                    _bd2.pop("plano_sin_leer", None)
+                    if sin_leer:
+                        _bd2["plano_sin_leer"] = sin_leer
                     _bd2["context_analysis_pending"] = _context
                     # Un pedido con plano también va a la pantalla por ambiente (antes caía en la vista vieja).
                     # Respeta la llave `vista_por_ambientes` de la config: apagada, el plano sigue con la pantalla de siempre.
@@ -1120,6 +1126,9 @@ async def _run_dual_read(
                 _bd["dual_read_plan_hash"] = _plan_hash
                 _bd["dual_read_planilla_m2"] = planilla_m2
                 _bd["dual_read_crop_label"] = crop_label
+                _bd.pop("plano_sin_leer", None)
+                if sin_leer:
+                    _bd["plano_sin_leer"] = sin_leer
                 await db.execute(update(Quote).where(Quote.id == quote_id).values(quote_breakdown=_bd))
                 await db.commit()
         except Exception as e:
@@ -1243,7 +1252,7 @@ def _backfill_material_price_base(quotes_data: list[dict]) -> None:
 _CALC_PRESERVED_KEYS = (
     "dual_read_result", "verified_measurements", "verified_context",
     "dual_read_planilla_m2", "dual_read_crop_label", "files_v2", "project_source",
-    "lectura_fallida",
+    "lectura_fallida", "plano_sin_leer", "plano_reemplazado",
 )
 
 
@@ -3051,6 +3060,7 @@ class AgentService:
                 if _q0:
                     _bd0["verified_measurements"] = _confirmed_json
                     _bd0["verified_context"] = _verified_ctx
+                    _bd0.pop("plano_reemplazado", None)  # ya la revisó
                     # Guardar también los commercial_attrs estructurados
                     # para auditoría y uso futuro (ej: templates de docs).
                     _bd0["verified_commercial_attrs"] = _commercial_attrs
@@ -4778,6 +4788,8 @@ class AgentService:
             # para dedup entre turnos. Se computa una sola vez acá.
             import hashlib as _hashlib_main
             _raw_plan_hash = _hashlib_main.sha256(plan_bytes).hexdigest()[:16]
+            from app.modules.quote_engine.vigia import plano_sin_leer
+            _sin_leer = plano_sin_leer(plan_filename, plan_bytes, extra_files)
             ext = Path(plan_filename).suffix.lower()
             if ext == ".pdf":
                 # Pasada 1: Extract text/tables from PDF with pdfplumber (exact, no hallucination)
@@ -5137,6 +5149,7 @@ class AgentService:
                                         user_message=user_message,
                                         plan_filename=plan_filename,
                                         plan_hash=_raw_plan_hash,
+                                        sin_leer=_sin_leer,
                                     )
                                 for _c in _dr_chunks:
                                     yield _c
@@ -5250,6 +5263,7 @@ class AgentService:
                                     user_message=user_message,
                                     plan_filename=plan_filename,
                                     plan_hash=_raw_plan_hash,
+                                    sin_leer=_sin_leer,
                                     plan_notas=_notas_nopl,
                                     plan_texto=_texto_nopl,
                                     plan_pagina=_pagina_nopl,
@@ -5300,6 +5314,7 @@ class AgentService:
                             user_message=user_message,
                             plan_filename=plan_filename,
                             plan_hash=_raw_plan_hash,
+                            sin_leer=_sin_leer,
                         )
                         for _cc in _chunks_img:
                             yield _cc
@@ -8754,6 +8769,7 @@ class AgentService:
                             "verified_context", "dual_read_planilla_m2",
                             "dual_read_crop_label", "files_v2",
                             "project_source", "lectura_fallida",
+                            "plano_sin_leer", "plano_reemplazado",
                             # El análisis del brief alimenta la pantalla Contexto: sin esto, al
                             # calcular se perdía y Contexto mostraba todo en «FALTA».
                             "context_analysis_pending", "verified_context_analysis",

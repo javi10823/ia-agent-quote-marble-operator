@@ -1316,7 +1316,7 @@ _OPTIONS_KEEP_KEYS = (
     "dual_read_result", "verified_measurements", "verified_context", "dual_read_planilla_m2",
     "dual_read_crop_label", "files_v2", "project_source", "context_analysis_pending",
     "verified_context_analysis", "brief_analysis", "brief_original", "dual_read_ai_original",
-    "regrueso_de_opciones",
+    "regrueso_de_opciones", "plano_sin_leer", "plano_reemplazado",
 )
 
 
@@ -4317,6 +4317,8 @@ async def chat(
             # dual_read_result / verified_measurements del turno anterior,
             # el skip check los interpreta como "ya confirmado" y la card
             # nunca aparece.
+            if bd.get("verified_context") or bd.get("measurements_confirmed"):
+                bd["plano_reemplazado"] = True
             for _stale_key in ("dual_read_result", "verified_measurements",
                                "verified_context", "dual_read_planilla_m2",
                                "dual_read_crop_label", "measurements_confirmed"):

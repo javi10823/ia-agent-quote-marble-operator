@@ -23,7 +23,8 @@ def preservar_claves_pedido(nuevo_bd: dict, viejo_bd: dict | None) -> dict:
     alinea con él. Así el PDF y la pantalla nunca muestran dos plazos distintos."""
     if not isinstance(viejo_bd, dict) or not isinstance(nuevo_bd, dict):
         return nuevo_bd
-    for k in claves_que_sobreviven():
+    # Los avisos sobre el plano no son resultado del cálculo: sobreviven siempre.
+    for k in (*claves_que_sobreviven(), "plano_sin_leer", "plano_reemplazado"):
         if k in viejo_bd and k not in nuevo_bd:
             nuevo_bd[k] = copy.deepcopy(viejo_bd[k])
     plazo = str(nuevo_bd.get("plazo") or "").strip()
