@@ -540,6 +540,7 @@ Pendiente, también en presupuestos nuevos:
 ## Origen de las cotas
 
 - Se guarda de qué cota sale cada medida (`origen`) y las que ninguna pieza usó (`cotas_sin_usar`). No se muestra ni avisa.
+- `origen.valor` es la medida que se leyó: si difiere de la actual, el operador la corrigió. `cotas_sin_usar` es de la lectura, no se actualiza al editar.
 - No se avisa por cota repetida o sin usar: en planos conocidos bien leídos saltaría casi siempre (profundidades compartidas, cotas de detalle).
 - Dos medidas cruzadas entre piezas siguen sin detectarse.
 - Si hay dos cotas con el mismo valor no se sabe cuál usó el modelo: quedan las dos.

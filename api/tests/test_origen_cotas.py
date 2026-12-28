@@ -30,15 +30,15 @@ def test_cada_medida_dice_de_que_cota_sale_y_no_cambia():
     antes = _medidas(dual)
     origen_cotas.anotar(dual, cotas)
     tramo = dual["sectores"][0]["tramos"][0]
-    assert tramo["largo_m"]["origen"] == [{"texto": "2.40", "x": 10, "y": 5, "vertical": False}]
-    assert tramo["ancho_m"]["origen"][0]["vertical"] is True
+    assert tramo["largo_m"]["origen"] == {"valor": 2.4, "cotas": [{"texto": "2.40", "x": 10, "y": 5, "vertical": False, "signo": "+"}]}
+    assert tramo["ancho_m"]["origen"]["cotas"][0]["vertical"] is True
     assert dual["cotas_sin_usar"] == [1.15] and _medidas(dual) == antes
 
 
 def test_una_suma_guarda_cada_parte_y_lo_que_no_esta_escrito_no_tiene_origen():
     cotas = [_cota(2.73), _cota(0.39), _cota(0.62)]
     dual = origen_cotas.anotar(_leer([2.73, 0.39], [0.62], cotas), cotas)
-    assert [o["texto"] for o in dual["sectores"][0]["tramos"][0]["largo_m"]["origen"]] == ["2.73", "0.39"]
+    assert [o["texto"] for o in dual["sectores"][0]["tramos"][0]["largo_m"]["origen"]["cotas"]] == ["2.73", "0.39"]
     editado = copy.deepcopy(dual)
     editado["sectores"][0]["tramos"][0]["largo_m"] = {"valor": 9.0}
     origen_cotas.anotar(editado, cotas)
@@ -91,5 +91,22 @@ async def test_la_lectura_de_una_hoja_deja_el_origen(monkeypatch, db_session):
         extracted_cota_values=[2.4, 0.6], extracted_cotas=cotas, user_message="", plan_hash="h",
         plan_notas=None, plan_texto="COCINA", plan_pagina=None,
     )
-    assert dual["sectores"][0]["tramos"][0]["largo_m"]["origen"][0]["texto"] == "2.40"
+    assert dual["sectores"][0]["tramos"][0]["largo_m"]["origen"]["cotas"][0]["texto"] == "2.40"
     assert dual["cotas_sin_usar"] == []
+
+
+def test_una_resta_dice_que_resto_y_no_toma_una_cota_que_solo_coincide():
+    mesada = {"nombre": "L", "tramos": [{"largo": [2.4], "ancho": [0.6], "menos": [0.6]}]}
+    cotas = [_cota(2.4), _cota(0.6), _cota(1.8)]
+    dual = origen_cotas.anotar(build_dual_result({"mesadas": [mesada]}, [c.value for c in cotas]), cotas)
+    largo = dual["sectores"][0]["tramos"][0]["largo_m"]
+    assert largo["valor"] == 1.8
+    assert [(o["signo"], o["texto"]) for o in largo["origen"]["cotas"]] == [("+", "2.40"), ("-", "0.60")]
+    assert dual["cotas_sin_usar"] == [1.8]
+
+
+def test_al_corregir_una_medida_el_origen_dice_que_era_de_la_anterior():
+    cotas = [_cota(2.4), _cota(0.6)]
+    dual = origen_cotas.anotar(_leer([2.4], [0.6], cotas), cotas)
+    largo = dict(dual["sectores"][0]["tramos"][0]["largo_m"], valor=1.8)
+    assert largo["origen"]["valor"] == 2.4 != largo["valor"]

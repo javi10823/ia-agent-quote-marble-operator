@@ -26,14 +26,17 @@ def anotar(dual: dict, cotas: list | None) -> dict:
                 campo = tramo.get(nombre)
                 if not isinstance(campo, dict) or not isinstance(campo.get("valor"), (int, float)):
                     continue
-                partes = campo.get("partes") or []
-                if abs(sum(partes) - campo["valor"]) > EPS:
-                    partes = [campo["valor"]]
-                origen = [o for p in partes if (o := _cotas_de(p, cotas))]
-                if len(origen) != len(partes):
+                # Una medida calculada trae las cotas que sumó y restó; una leída tal cual es su propia cota.
+                partes, restas = campo.get("partes") or [campo["valor"]], campo.get("restas") or []
+                if abs(sum(partes) - sum(restas) - campo["valor"]) > EPS:
+                    continue
+                grupos = [(signo, _cotas_de(v, cotas)) for signo, vals in (("+", partes), ("-", restas)) for v in vals]
+                if not all(g for _, g in grupos):
                     continue  # alguna parte no está escrita en el plano: no se inventa un origen
-                campo["origen"] = [o for grupo in origen for o in grupo]
-                usados.extend(partes)
+                # `valor` queda junto a las cotas: si después se corrige la medida, se ve que ya no son de ella.
+                campo["origen"] = {"valor": campo["valor"],
+                                   "cotas": [{**o, "signo": signo} for signo, g in grupos for o in g]}
+                usados.extend(partes + restas)
             for z in (tramo.get("zocalos") or []) + (tramo.get("frentin") or []):
                 usados.extend(z[k] for k in ("ml", "alto_m") if isinstance(z.get(k), (int, float)))
     dual["cotas_sin_usar"] = sorted({c.value for c in cotas if not any(abs(c.value - u) <= EPS for u in usados)})
