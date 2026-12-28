@@ -544,3 +544,4 @@ Pendiente, también en presupuestos nuevos:
 - No se avisa por cota repetida o sin usar: en planos conocidos bien leídos saltaría casi siempre (profundidades compartidas, cotas de detalle).
 - Dos medidas cruzadas entre piezas siguen sin detectarse.
 - Si hay dos cotas con el mismo valor no se sabe cuál usó el modelo: quedan las dos.
+- Se atribuye por coincidencia de número: una medida que vino del pedido escrito o de un lector de respaldo puede quedar anotada con una cota igual.
