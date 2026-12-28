@@ -536,3 +536,12 @@ Pendiente, también en presupuestos nuevos:
 - «Releer con el modelo grande» no está disponible en planos de varias páginas.
 - Lo que escribe el operador llega a la lectura de cada hoja: si describe los dos ambientes, una hoja podría traer piezas del otro.
 - Las páginas extra se vuelven a rasterizar en cada mensaje: los mensajes siguientes tardan un poco más.
+
+## Origen de las cotas
+
+- Se guarda de qué cota sale cada medida (`origen`) y las que ninguna pieza usó (`cotas_sin_usar`). No se muestra ni avisa.
+- `origen.valor` es la medida que se leyó: si difiere de la actual, el operador la corrigió. `cotas_sin_usar` es de la lectura, no se actualiza al editar.
+- No se avisa por cota repetida o sin usar: en planos conocidos bien leídos saltaría casi siempre (profundidades compartidas, cotas de detalle).
+- Dos medidas cruzadas entre piezas siguen sin detectarse.
+- Si hay dos cotas con el mismo valor no se sabe cuál usó el modelo: quedan las dos.
+- Se atribuye por coincidencia de número: una medida que vino del pedido escrito o de un lector de respaldo puede quedar anotada con una cota igual.

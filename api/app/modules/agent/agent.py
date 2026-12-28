@@ -532,6 +532,11 @@ async def _leer_hoja(
                 )
         except Exception as _e_av:
             logging.warning(f"[dual-read] anchor validator failed (non-fatal): {_e_av}")
+    try:
+        from app.modules.quote_engine import origen_cotas
+        origen_cotas.anotar(_dual_result, extracted_cotas)
+    except Exception:  # noqa: BLE001 — es solo un registro: la lectura sigue igual
+        logging.exception(f"[origen-cotas] {quote_id}")
 
     return _dual_result, draw_bytes, _avisos, chunks
 

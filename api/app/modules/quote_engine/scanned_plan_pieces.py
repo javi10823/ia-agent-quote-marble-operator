@@ -114,7 +114,7 @@ def _field(parts, cotas: list[float]) -> tuple[dict, bool]:
         return {"opus": None, "sonnet": None, "valor": total, "status": "CONFIRMADO"}, False
     suma = " + ".join(f"{n:.2f}" for n in nums)
     return {
-        "opus": None, "sonnet": None, "valor": total, "status": "UNANCHORED",
+        "opus": None, "sonnet": None, "valor": total, "status": "UNANCHORED", "partes": nums,
         "unanchored_reason": f"Suma de cotas del plano ({suma} = {total:.2f}): verificá que sean seguidas",
     }, True
 
@@ -137,6 +137,7 @@ def _apply_menos(field: dict, menos, cotas: list[float]) -> tuple[dict, bool]:
     resta = " + ".join(f"{n:.2f}" for n in nums)
     return {
         "opus": None, "sonnet": None, "valor": valor, "status": "UNANCHORED",
+        "partes": field.get("partes") or [field["valor"]], "restas": nums,
         "unanchored_reason": (
             f"Cota exterior {field['valor']:.2f} menos {resta} de la esquina que ya cubre "
             f"el otro tramo = {valor:.2f}: verificá que la esquina no se cuente dos veces"
@@ -559,7 +560,7 @@ def build_dual_result(data: dict, cotas: list[float], areas: list[float] | None 
                     "id": f"t{len(tramos) + 1}",
                     "descripcion": f"{nombre} — tramo {len(mesada_vals) + 1}",
                     "largo_m": {"opus": None, "sonnet": None, "valor": round(length, 3),
-                                "status": "UNANCHORED",
+                                "status": "UNANCHORED", "partes": list(parts),
                                 "unanchored_reason": (
                                     f"Pata agregada para completar los {area:.2f} m² del plano "
                                     f"(largo {suma}): verificala"
