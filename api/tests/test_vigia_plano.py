@@ -29,7 +29,8 @@ def _pdf(paginas: int) -> bytes:
 
 def test_que_queda_sin_leer():
     assert plano_sin_leer("p.pdf", _pdf(1), None) is None
-    assert plano_sin_leer("p.pdf", _pdf(3), None) == {"paginas": ["p.pdf", 3]}
+    assert plano_sin_leer("p.pdf", _pdf(6), None) is None
+    assert plano_sin_leer("p.pdf", _pdf(7), None) == {"paginas": ["p.pdf", 7, 6]}
     # las fotos son contexto; otro PDF es un plano que no se mide
     assert plano_sin_leer("p.pdf", _pdf(1), [(b"", "render.jpg"), (b"", "barra.pdf")]) == {"archivos": ["barra.pdf"]}
     assert plano_sin_leer("a.jpg", b"x", [(b"", "foto_del_lugar.jpg")]) is None
@@ -100,18 +101,3 @@ async def test_subir_otro_archivo_en_el_chat_avisa(client, db_session, monkeypat
     assert r.status_code == 200, r.text
     bd = await _bd_de(db_session, qid)
     assert bd["plano_reemplazado"] is True and "verified_context" not in bd
-
-
-@pytest.mark.asyncio
-async def test_un_pdf_de_dos_paginas_llega_avisado_hasta_el_presupuesto(db_session, lectores, monkeypatch):  # noqa: F811
-    """El recorrido entero de la lectura de fondo, sin modelo."""
-    import pdf2image
-    from app.modules.agent.agent import AgentService
-
-    monkeypatch.setattr(pdf2image, "convert_from_bytes", lambda *_a, **_k: [Image.new("RGB", (100, 100), "white")])
-    qid = await _crear(db_session, {})
-    async for _ in AgentService().stream_chat(quote_id=qid, messages=[], user_message="Adjunto el plano.",
-                                              plan_bytes=_pdf(2), plan_filename="dos.pdf", db=db_session):
-        pass
-    bd = await _bd_de(db_session, qid)
-    assert bd.get("dual_read_result") and bd["plano_sin_leer"] == {"paginas": ["dos.pdf", 2]}

@@ -4094,6 +4094,8 @@ async def dual_read_retry(
     crop_path = prev_result.get("_crop_path")
     if not crop_path:
         raise HTTPException(status_code=400, detail="Crop not saved — cannot retry")
+    if len(prev_result.get("paginas_leidas") or []) > 1:  # releería solo la primera y se perderían las demás
+        raise HTTPException(status_code=409, detail="El plano tiene varias páginas: corregí las medidas a mano.")
 
     import os
     if not os.path.exists(crop_path):
@@ -4332,6 +4334,7 @@ async def chat(
     if errors:
         raise HTTPException(status_code=400, detail=" | ".join(errors))
 
+    _es_subida_nueva = bool(validated_files)
     # ── RESTAURAR archivo guardado si este mensaje no trae uno ──────────────
     # El PDF/imagen del plano NO debe perderse entre mensajes: una vez que
     # el operador subió el plano, queda disponible en todas las requests
@@ -4374,23 +4377,31 @@ async def chat(
             except Exception as e:
                 logging.warning(f"[chat] Failed to restore {_sf_name}: {e}")
 
-    # ── GATE: planos multi-página bloqueantes (fase 2/3) ────────────────────
-    # Por ahora solo se soportan planos de 1 página (PDF) o imágenes sueltas.
-    # Si llega un PDF de 2+ páginas, no procesamos y avisamos al operador.
+    # ── GATE: PDF demasiado largo ────────────────────────────────────────────
+    # Cada página se lee por separado, hasta el máximo de Configuración. Solo se frena lo que se sube en ESTE mensaje:
+    # el plano ya guardado (puede haber entrado por fuera del chat) nunca bloquea la conversación.
     _gate_multipage_msg = None
     for _fbytes, _fname in validated_files:
-        if _fname.lower().endswith(".pdf"):
+        if _es_subida_nueva and _fname.lower().endswith(".pdf"):
             try:
                 import pdfplumber as _pp
                 import io as _io
+                from app.core import company_config as _cc_pag
+                from app.modules.quote_engine.varias_paginas import parece_edificio
                 with _pp.open(_io.BytesIO(_fbytes)) as _pdf:
                     _n_pages = len(_pdf.pages)
-                if _n_pages > 1:
+                    _de_obra = _n_pages > 1 and parece_edificio(_fname, message, *[p.extract_text() for p in _pdf.pages[:6]])
+                _maximo = _cc_pag.max_paginas_plano()
+                if _de_obra:
                     _gate_multipage_msg = (
-                        f"El PDF **{_fname}** tiene {_n_pages} páginas. "
-                        f"Por ahora solo se procesan planos de **1 página**. "
-                        f"Si es un edificio o tiene varias tipologías, próximamente. "
-                        f"Pasame un PDF de 1 página (o foto) del plano que querés cotizar."
+                        f"El PDF **{_fname}** tiene {_n_pages} páginas y parece de un edificio. "
+                        f"Por ahora los edificios no se leen desde acá. Pasame un PDF de 1 página por tipología."
+                    )
+                    break
+                if _n_pages > _maximo:
+                    _gate_multipage_msg = (
+                        f"El PDF **{_fname}** tiene {_n_pages} páginas y leo hasta {_maximo}. "
+                        f"Pasame solo las páginas que tienen las mesadas."
                     )
                     break
             except Exception as e:
