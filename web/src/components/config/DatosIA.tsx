@@ -138,7 +138,7 @@ export function DatosIA() {
                           <span style={{ color: "var(--ink-mute)", fontSize: 11 }}> (pocos casos: no cuenta)</span>
                         )}
                       </td>
-                      <td style={celda}>{m.tramos_ia ? `${m.corregidas} / ${m.inventadas} / ${m.faltantes}` : "—"}</td>
+                      <td style={celda}>{m.tramos_ia && m.corregidas !== undefined ? `${m.corregidas} / ${m.inventadas} / ${m.faltantes}` : "—"}</td>
                       <td style={celda}>{usd(m.costo_ia_usd)}</td>
                       <td style={celda}>{usd(m.costo_mediana_por_presupuesto_usd)}</td>
                       <td style={celda}>{m.mediana_minutos_hasta_pdf === null ? "—" : dec(m.mediana_minutos_hasta_pdf)}</td>
@@ -156,7 +156,7 @@ export function DatosIA() {
 
           <section data-testid="datos-ia-etapas" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0, color: "var(--ink)" }}>Lectura de planos, paso por paso</h3>
-            {data.etapas.length === 0 ? (
+            {!data.etapas?.length ? (
               <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>Todavía no hay lecturas medidas.</div>
             ) : (
               <div style={{ overflowX: "auto" }}>
@@ -188,10 +188,10 @@ export function DatosIA() {
                 </table>
               </div>
             )}
-            {Object.keys(data.costo_por_origen_total).length > 0 && (
+            {Object.keys(data.costo_por_origen_total ?? {}).length > 0 && (
               <p data-testid="datos-ia-origenes" style={{ fontSize: 12, color: "var(--ink-mute)", margin: 0 }}>
                 En qué se fue el gasto de la tabla de arriba:{" "}
-                {Object.entries(data.costo_por_origen_total).map(([k, v]) => `${ORIGENES[k] ?? k} ${usd(v)}`).join(" · ")}
+                {Object.entries(data.costo_por_origen_total ?? {}).map(([k, v]) => `${ORIGENES[k] ?? k} ${usd(v)}`).join(" · ")}
               </p>
             )}
           </section>
