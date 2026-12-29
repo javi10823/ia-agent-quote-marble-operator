@@ -23,7 +23,7 @@
  * verificación end-to-end real opcional.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createDraftQuote } from "@/lib/api/real";
+import { createDraftQuote, createQuoteFromGmail } from "@/lib/api/real";
 import { ApiError } from "@/lib/api/types";
 
 // Helper: construye una respuesta SSE válida con los chunks dados.
@@ -297,6 +297,28 @@ describe("createDraftQuote real · error paths", () => {
         { signal: new AbortController().signal },
       ),
     ).rejects.toMatchObject({ code: "BRIEF_UNCONFIRMED" });
+  });
+
+  test("pedido de Gmail: tras un corte, reintentar usa el mismo presupuesto", async () => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    let created = 0;
+    let chats = 0;
+    const linked: string[] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/brief")) return json({ brief_text: "cocina", attachments: [] });
+      if (url.endsWith("/api/quotes")) return json({ id: `q-gmail-${++created}` });
+      if (url.endsWith("/chat")) return ++chats === 1 ? sseRaw("") : sseStream([{ type: "done" }]);
+      linked.push(JSON.parse(String(init?.body)).quote_id);
+      return json({ ok: true });
+    });
+
+    await expect(createQuoteFromGmail("mail-1")).rejects.toMatchObject({
+      code: "BRIEF_UNCONFIRMED",
+    });
+    expect(linked).toEqual([]);
+    await expect(createQuoteFromGmail("mail-1")).resolves.toBe("q-gmail-1");
+    expect(created).toBe(1);
+    expect(linked).toEqual(["q-gmail-1"]);
   });
 
   test("onCreated avisa el id y existingQuoteId reintenta sin crear otro", async () => {

@@ -86,7 +86,9 @@ export function GmailInbox() {
       setNote(
         code === "GMAIL_RECONNECT"
           ? "El permiso de Gmail venció: tocá Conectar Gmail de nuevo."
-          : "No se pudo armar el presupuesto desde el mail. Probá de nuevo.",
+          : code === "BRIEF_UNCONFIRMED"
+            ? "Se cortó la conexión antes de terminar. Reintentá: usa el mismo presupuesto, no crea otro."
+            : "No se pudo armar el presupuesto desde el mail. Probá de nuevo.",
       );
       setCreating(null);
     }

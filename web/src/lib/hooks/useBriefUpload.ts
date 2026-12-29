@@ -65,6 +65,8 @@ export function useBriefUpload() {
     startedAtRef.current = Date.now();
     abortRef.current = new AbortController();
     const key = requestKey(input);
+    // Otro pedido: el pendiente anterior ya no corresponde a lo que se está mandando.
+    if (pendingRef.current && pendingRef.current.key !== key) setPending(null);
 
     try {
       const result = await createDraftQuote(input, {

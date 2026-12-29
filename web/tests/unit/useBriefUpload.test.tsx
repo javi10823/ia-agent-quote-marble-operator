@@ -113,4 +113,14 @@ describe("useBriefUpload", () => {
 
     expect(hook.pendingQuoteId).toBeNull();
   });
+
+  test("un pedido distinto no deja el botón apuntando al anterior", async () => {
+    create.mockImplementationOnce(cut).mockImplementationOnce(async () => {
+      throw new ApiError("CREATE_QUOTE_FAILED", "No se pudo crear.", 500);
+    });
+    await act(() => hook.submit(FORM));
+    await act(() => hook.submit({ ...FORM, cliente: "Otra persona" }));
+
+    expect(hook.pendingQuoteId).toBeNull();
+  });
 });

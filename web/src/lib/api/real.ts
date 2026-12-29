@@ -2007,6 +2007,9 @@ export async function dismissGmailRequest(id: string): Promise<void> {
    el brief del operador (createDraftQuote: crea el presupuesto y la IA lee
    el plano). Después marca el pedido como convertido. El operador termina
    en la revisión del contexto/despiece, como siempre. */
+// Mail → presupuesto ya creado sin confirmar: el reintento lo reusa (mientras no se recargue la página).
+const gmailSinConfirmar = new Map<string, string>();
+
 export async function createQuoteFromGmail(id: string): Promise<string> {
   const base = `/api/gmail/requests/${encodeURIComponent(id)}`;
   const briefRes = await apiFetch(`${base}/brief`, {}, 60_000);
@@ -2030,11 +2033,22 @@ export async function createQuoteFromGmail(id: string): Promise<string> {
   }
 
   const [planFile, ...photos] = files;
-  const draft = await createDraftQuote({
-    planFile: planFile ?? null,
-    photos: photos.length ? photos : undefined,
-    briefText: brief.brief_text,
+  const draft = await createDraftQuote(
+    {
+      planFile: planFile ?? null,
+      photos: photos.length ? photos : undefined,
+      briefText: brief.brief_text,
+    },
+    {
+      existingQuoteId: gmailSinConfirmar.get(id),
+      onCreated: (quoteId) => gmailSinConfirmar.set(id, quoteId),
+    },
+  ).catch((err) => {
+    // El presupuesto pendiente ya no existe: la próxima vez se crea uno nuevo.
+    if (err instanceof ApiError && err.status === 404) gmailSinConfirmar.delete(id);
+    throw err;
   });
+  gmailSinConfirmar.delete(id);
 
   const link = await apiFetch(`${base}/quote`, {
     method: "POST",
