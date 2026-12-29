@@ -155,7 +155,7 @@ def _lineas_de_plata(bd: dict) -> list[str]:
     if bd.get("sobrante_total"):
         out.append(f"SOBRANTE: {_plata(bd['sobrante_total'], moneda)}")
     if bd.get("discount_amount"):
-        out.append(f"DESCUENTO SOBRE MATERIAL: {bd.get('discount_pct')}% = {_plata(bd['discount_amount'], moneda)}")
+        out.append(f"DESCUENTO SOBRE {'MATERIAL' if bd.get('material_total') else 'PILETAS'}: {bd.get('discount_pct')}% = {_plata(bd['discount_amount'], moneda)}")
         if bd.get("material_total"):
             out.append(f"MATERIAL CON EL DESCUENTO: {_plata(bd['material_total'], moneda)}")
     if bd.get("mo_discount_amount"):

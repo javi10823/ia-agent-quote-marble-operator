@@ -244,3 +244,8 @@ def test_la_cuenta_del_material_cierra_con_descuento():
     ))
     assert "MATERIAL COTIZADO: 6,00 m² × USD 200 = USD 1.200" in ctx
     assert "MATERIAL CON EL DESCUENTO: USD 1.140" in ctx
+
+
+def test_en_solo_piletas_el_descuento_es_sobre_las_piletas():
+    ctx = hc.build_help_context("calculo", _quote(material_total=0, discount_pct=5, discount_amount=4500))
+    assert "DESCUENTO SOBRE PILETAS: 5% = $4.500" in ctx
