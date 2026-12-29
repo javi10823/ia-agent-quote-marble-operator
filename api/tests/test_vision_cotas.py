@@ -90,3 +90,37 @@ def test_parse_notas_limpia_duplicados_y_limita():
     assert notas[0] == "Pileta de apoyo"
     assert len(notas) == 20
     assert parse_notas({}) == [] and parse_notas({"notas": None}) == []
+
+
+# ── Medidas tal como están escritas (".55", "261" en cm, "620" en mm) ──
+# Listas copiadas de respuestas reales: Sonnet 5.6 copia la cota sin convertirla.
+import pytest
+
+
+def _leer(*textos):
+    data = {"cotas": [{"texto": t, "x": (i % 9) / 10, "y": (i // 9) / 10} for i, t in enumerate(textos)]}
+    return sorted(c.value for c in parse_transcription(data, (100, 100))[0])
+
+
+@pytest.mark.parametrize("textos, esperado", [
+    ((".55", ".05", "2.16"), [0.05, 0.55, 2.16]),                    # sin el cero adelante
+    (("62", "261", "152", "62"), [0.62, 0.62, 1.52, 2.61]),          # plano en cm
+    (("160", "15", "59", "4", "443", "60"), [0.15, 0.59, 0.6, 1.6, 4.43]),  # en cm, "4" es 4 cm
+    (("4300", "620", "1500", "620"), [0.62, 0.62, 1.5, 4.3]),        # plano en mm
+    (("261 cm", "70 mm", "5 cm"), [0.05, 0.07, 2.61]),               # unidad escrita
+])
+def test_convierte_cm_y_mm_sin_unidad(textos, esperado):
+    assert _leer(*textos) == esperado
+
+
+@pytest.mark.parametrize("textos, esperado", [
+    (("600", "450"), []),                       # ¿mm o cm? no se sabe: en blanco, nunca 6,00 m
+    (("620", "1500", "70"), []),                # mm con un zócalo de 70: tampoco se adivina
+    (("261", "152"), []),                       # sin ningún fondo que confirme cm
+    (("1,36", "0,60", "2,10", "77", "45"), [0.6, 1.36, 2.1]),  # metros: "Curve 77" y "45°" no son cotas
+    (("1,36", "2"), [1.36, 2.0]),               # metros con un entero chico, como antes
+    (("250", "1,36"), [1.36]),
+    (("0.60", "76", "70", "150"), [0.6]),       # metros y cm mezclados: queda como antes
+])
+def test_si_no_se_puede_asegurar_la_unidad_no_convierte(textos, esperado):
+    assert _leer(*textos) == esperado
