@@ -564,3 +564,12 @@ Pendiente, también en presupuestos nuevos:
 **Detectado:** al exigir `done` en el paso 1 (diciembre 2026), leyendo `agent.py`.
 
 **Descripción:** en varios caminos `stream_chat` manda `done` antes de guardar la conversación, y en el camino principal, si el guardado falla, igual manda `done` sin marca de error. Además no hay una marca de «procesamiento terminado» que la web pueda consultar después de un corte, así que ante un corte solo puede decir que no lo pudo confirmar.
+
+---
+
+### fix/pedido-ya-contestado · MINOR · casos raros al leer el pedido escrito
+
+**Detectado:** revisión independiente, diciembre 2026.
+
+- Lo que sigue a las medidas de la mesada («en …», «de …») se acepta sin mirar: «Anafe, mesada de 2 x 0,60 en duda» carga anafe «Sí», y «Pileta empotrada, isla de 2 x 1 en el quincho» carga «Empotrada».
+- Se siguen preguntando (no cargan nada mal): «Pileta empotrada (la trae el cliente)», «c/colocación», «zócalo trasero de 5 cm y laterales».

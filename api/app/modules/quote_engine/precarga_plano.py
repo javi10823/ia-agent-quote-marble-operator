@@ -28,6 +28,7 @@ _TEMAS = {"pileta": r"pileta|bacha|empotrad|apoyo|johnson|luxor|lavatorio|cuenco
 _ALTO = r"(?:de )?(?:h ?)?(?:(?P<cm>\d{1,2}) ?cm|(?P<m>0[.,]\d\d?)(?: ?m)?)(?: de alto)?"
 _ZOCALO = re.compile(
     r"(?P<lleva>(?:lleva |con ))?zocalos?(?: de (?:granito|marmol|silestone|dekton|neolith|purastone|el mismo material))?"
+    r"(?: (?:trasero|atras))?"
     rf"(?: ?:)?(?: {_ALTO})?(?: (?:en (?:el )?(?:fondo|atras)|trasero)(?P<lat> y (?:los )?laterales)?(?: contra (?:la )?pared)?)?")
 _PIEZA = r"(?:(?:lleva|con) )?(?:la |una )?(?:pileta|bacha)(?: (?:es|va|sera))?(?: de)?"
 _PILETAS = (
@@ -43,6 +44,27 @@ _ANAFE = re.compile(r"(?:(?:lleva|con) )?(?:el |un )?anafe(?: (?:a gas|electrico
 _NO = r"(?:sin|no lleva) {0}s?|{0}s?(?: ?:)? no(?: lleva)?"
 # Otras formas de nombrar el anafe: con una de estas no se puede decir que no lleva.
 _QUIZA_ANAFE = re.compile(r"anafe|hornall|quemador|induccion|vitroceram|cocina a gas")
+# «Empotrada que trae el cliente» dice el tipo Y de quién es: lo segundo no lo vuelve dudoso. Solo detrás del tipo:
+# «sin pileta, la trae el cliente» se sigue preguntando.
+_DEL_CLIENTE = re.compile(r"\b(empotrada|apoyo) (?:que (?:la )?(?:trae|pone|provee) el cliente|del cliente)\b")
+_MESADA = (r"(?:(?:la|una) )?(?:mesada|isla|barra)(?: de (?:la )?(?:cocina|bano|lavadero))?(?: de)?"
+           r" \d+(?:[.,]\d+)? ?(?:x|por) ?\d+(?:[.,]\d+)?(?: ?(?:m|cm|mts?|metros))?(?: (?:en|de) [a-z0-9 ]+)?")
+
+
+def _neutra(frase: str) -> bool:
+    """Un pedazo que habla de otra cosa (la mesada y sus medidas, colocación, flete, la localidad) y por eso no
+    vuelve dudoso al resto de la oración. Lista cerrada: cualquier otra cosa sigue anulándola."""
+    if any(re.search(rx, frase) for rx in _TEMAS.values()):
+        return False
+    zonas = company_config.get("zone_aliases", {}) or {}
+    lugares = [_plano(a) for a, z in zonas.items() if isinstance(z, dict)]
+    lugares.append(_plano(company_config.localidad_por_defecto()))
+    lugar = "|".join(re.escape(x) for x in lugares if x)
+    return bool(re.fullmatch(
+        rf"(?:(?:con|sin|lleva|no lleva) )?(?:colocacion|flete|envio)(?: (?:a|en) (?:{lugar}))?"
+        rf"|(?:en )?(?:{lugar})|{_MESADA}", frase))
+
+
 # Formas que solo valen dentro del recuadro de un ambiente.
 _SIN_PILETA = re.compile(r"(?:sin|no lleva) (?:pileta|bacha)")
 _MEDIDA = r"(?: \((?P<{0}>\d+[.,]\d+)\))?"
@@ -90,10 +112,11 @@ def leer_texto(texto: str) -> list[tuple[str, str | None, str, set[str]]]:
     out: list[tuple[str, str | None, str, set[str]]] = []
     excluye = _EXCLUYE.search(_plano(texto))
     for oracion in _ORACIONES.split(_plano(texto)):
+        oracion = _DEL_CLIENTE.sub(r"\1", " ".join(oracion.split()))
         frases = [" ".join(f.split()) for f in _COMAS.split(oracion)]
         formas = [_forma(_sin_ambiente(f, ambientes_en_linea(f))) if f else None for f in frases]
         # La oración vale entera o nada: un pedazo que no se entiende («no incluye: grifería, pileta») la anula.
-        dudosa = excluye or _DUDA.search(oracion) or any(f and not h for f, h in zip(frases, formas))
+        dudosa = excluye or _DUDA.search(oracion) or any(f and not h and not _neutra(f) for f, h in zip(frases, formas))
         for frase, forma in zip(frases, formas):
             temas = [t for t, rx in _TEMAS.items() if re.search(rx, frase)]
             if not temas:
