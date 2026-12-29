@@ -241,6 +241,8 @@ Detectado en audit independiente PR #457 NICE-TO-HAVE 5. Inline `style={{...}}` 
 
 ### sprint-3/api-integration (PR #464) · ARCHITECTURE · 6+1 funciones siguen en mock (B3 incremental)
 
+**Actualización (diciembre 2026):** con backend real configurado ya no se usa ningún mock. Lo que no tiene endpoint (`updateContextForQuote`, `regenerateDespiece`, `triggerCalculation`, `applyAutoFix`, `getDashboardKpis`, resumen de Valentina, auditoría, traza y diff del PDF) pasa por `web/src/lib/api/unavailable.ts`: falla o vuelve vacío. Contexto y piezas ya van contra el backend.
+
 **Detectado:** FASE 1 PR #463 + confirmado en FASE 1 PR #464, 2026-05-14.
 
 **Descripción:** el backend es agent/chat-centric, no REST-CRUD. Solo 3 funciones mapean limpio a endpoints REST y se wirearon contra real: `streamChat` (`POST /api/quotes/{id}/chat`), `listQuotes` (`GET /api/quotes`), `getQuoteMetadata` (`GET /api/quotes/{id}`). Las siguientes **NO tienen endpoint REST equivalente** y quedan en mock con el feature flag activo:
@@ -256,6 +258,8 @@ Detectado en audit independiente PR #457 NICE-TO-HAVE 5. Inline `style={{...}}` 
 ---
 
 ### sprint-3/api-integration (PR #464) · MAJOR · createDraftQuote queda en mock SIN hide — paso-1 rompe en modo real
+
+**Actualización (diciembre 2026):** resuelto. `createDraftQuote` va contra el backend real (`POST /quotes` + `POST /chat`).
 
 **Detectado:** FASE 1 PR #464, 2026-05-14.
 

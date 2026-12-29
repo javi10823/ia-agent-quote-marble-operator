@@ -4,14 +4,14 @@
  * Feature flag `NEXT_PUBLIC_API_URL`: si está definida → las 3 funciones
  * wireadas usan el backend real; si no → mocks (default CI + dev local).
  *
- * B3 incremental: solo streamChat + listQuotes + getQuoteMetadata mapean
- * limpio a endpoints REST. createDraftQuote + las 6 sin endpoint quedan
- * SIEMPRE en mock (ver docs/known-issues.md · Sprint 4 las resuelve).
+ * Lo que todavía no tiene endpoint usa `unavailable.ts` con backend real
+ * (falla o vuelve vacío) y el mock solo sin backend.
  *
  * El resto del frontend importa `from "@/lib/api"` sin enterarse del switch.
  */
 import * as mocks from "./mocks";
 import * as real from "./real";
+import * as unavailable from "./unavailable";
 
 const USE_REAL_API =
   !!process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.length > 0;
@@ -30,8 +30,10 @@ export const createDraftQuote = USE_REAL_API ? real.createDraftQuote : mocks.cre
    con bearer SSR + adapter `breakdownToContext()`. Sin env var → mock canon. */
 export const getContextForQuote = USE_REAL_API ? real.getContextForQuote : mocks.getContextForQuote;
 
-/* ─── Siempre en mock (B3 incremental · sin endpoint REST equivalente) ── */
-export const updateContextForQuote = mocks.updateContextForQuote;
+/* ─── Sin endpoint: ver unavailable.ts ────────────────────────────── */
+export const updateContextForQuote: typeof mocks.updateContextForQuote = USE_REAL_API
+  ? unavailable.updateContextForQuote
+  : mocks.updateContextForQuote;
 export const confirmarAnomalias = USE_REAL_API ? real.confirmarAnomalias : mocks.confirmarAnomalias;
 export const reopenContext = USE_REAL_API ? real.reopenContext : mocks.reopenContext;
 export const confirmContext = USE_REAL_API ? real.confirmContext : mocks.confirmContext;
@@ -70,8 +72,12 @@ export const patchQuoteOptions = real.patchQuoteOptions;
 export type { QuoteOptions, QuoteOptionsResponse } from "./real";
 export const patchQuoteFields = USE_REAL_API ? real.patchQuoteFields : mocks.patchQuoteFields;
 export const patchQuoteProject = USE_REAL_API ? real.patchQuoteProject : mocks.patchQuoteProject;
-export const getDashboardKpis = mocks.getDashboardKpis;
-export const getValentinaBriefSummary = mocks.getValentinaBriefSummary;
+export const getDashboardKpis: typeof mocks.getDashboardKpis = USE_REAL_API
+  ? unavailable.getDashboardKpis
+  : mocks.getDashboardKpis;
+export const getValentinaBriefSummary: typeof mocks.getValentinaBriefSummary = USE_REAL_API
+  ? unavailable.getValentinaBriefSummary
+  : mocks.getValentinaBriefSummary;
 /* Sprint 4 despiece-real-wire · `listPiecesForQuote` wireada contra
    `GET /api/quotes/{id}/pieces` (backend serializa desde dual_read_result).
    Sprint 4 despiece-mutations-agentic-wire · 3 mutaciones cableadas al
@@ -89,7 +95,9 @@ export const addPieceForQuote = USE_REAL_API ? real.addPieceForQuote : mocks.add
 export const deletePieceForQuote = USE_REAL_API
   ? real.deletePieceForQuote
   : mocks.deletePieceForQuote;
-export const regenerateDespiece = mocks.regenerateDespiece;
+export const regenerateDespiece: typeof mocks.regenerateDespiece = USE_REAL_API
+  ? unavailable.regenerateDespiece
+  : mocks.regenerateDespiece;
 
 /* Sprint 4 derive-material-ui-wire · clonar quote con otro material.
    getMaterialsList: 9 fetch paralelos a /api/catalog/materials-*.
@@ -132,7 +140,9 @@ export const sendDespieceFeedback = USE_REAL_API
 export const getCalculationForQuote = USE_REAL_API
   ? real.getCalculationForQuote
   : mocks.getCalculationForQuote;
-export const triggerCalculation = mocks.triggerCalculation;
+export const triggerCalculation: typeof mocks.triggerCalculation = USE_REAL_API
+  ? unavailable.triggerCalculation
+  : mocks.triggerCalculation;
 export const editCalculationLine = USE_REAL_API
   ? real.editCalculationLine
   : mocks.editCalculationLine;
@@ -140,13 +150,19 @@ export const restoreCalculationLine = USE_REAL_API
   ? real.restoreCalculationLine
   : mocks.restoreCalculationLine;
 export type { CalcLineAction } from "./real";
-export const applyAutoFix = mocks.applyAutoFix;
+export const applyAutoFix: typeof mocks.applyAutoFix = USE_REAL_API
+  ? unavailable.applyAutoFix
+  : mocks.applyAutoFix;
 
 /* ─── Observability · Sprint 3 observability-per-row · mockup 13 ── */
-export const getAuditSnapshot = mocks.getAuditSnapshot;
+export const getAuditSnapshot: typeof mocks.getAuditSnapshot = USE_REAL_API
+  ? unavailable.getAuditSnapshot
+  : mocks.getAuditSnapshot;
 
 /* ─── Paso 5 PDF · Sprint 4 paso-5-pdf-preview · mockup 18 ── */
-export const getPdfTrace = mocks.getPdfTrace;
+export const getPdfTrace: typeof mocks.getPdfTrace = USE_REAL_API
+  ? unavailable.getPdfTrace
+  : mocks.getPdfTrace;
 
 /* ─── Paso 5 estado C · Sprint 4 paso-5-c-generado · mockup 20
    Wire real con sub-PR paso-5-pdf-real-wire · cierra el MVP loop. */
@@ -161,7 +177,9 @@ export const getPdfGeneratedInfo = USE_REAL_API
    `triggerPdfV2Generation` wirea contra POST /quotes/{id}/regenerate.
    `getPdfV2DiffData` SIGUE en mock · backend no expone diff v1 vs v2
    todavía (sub-PR posterior `paso-5-v2-diff-real`). */
-export const getPdfV2DiffData = mocks.getPdfV2DiffData;
+export const getPdfV2DiffData: typeof mocks.getPdfV2DiffData = USE_REAL_API
+  ? unavailable.getPdfV2DiffData
+  : mocks.getPdfV2DiffData;
 export const triggerPdfV2Generation = USE_REAL_API
   ? real.triggerPdfV2Generation
   : mocks.triggerPdfV2Generation;

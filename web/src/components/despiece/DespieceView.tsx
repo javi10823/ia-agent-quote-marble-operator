@@ -351,7 +351,10 @@ export function DespieceView({ quoteId }: Props) {
             </div>
           </div>
         </div>
-        <DespieceTimeline steps={DESPIECE_LOADING_TIMELINE} meta="4 pasadas" />
+        {/* El avance paso a paso es de ejemplo: el backend no lo informa. */}
+        {!IS_REAL_API && (
+          <DespieceTimeline steps={DESPIECE_LOADING_TIMELINE} meta="4 pasadas" />
+        )}
         <div className="etable cols-despiece mb-16" data-testid="despiece-loading">
           <div className="colh">
             <div>#</div>
