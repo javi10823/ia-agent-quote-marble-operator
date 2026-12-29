@@ -91,6 +91,7 @@ def _fletes(bd):
     ("obra en 9 de julio, flete a 9 de Julio", 5), ("agregá un flete más", 5),
     ("el flete igual; agregá agujero de toma x 2", 5), ("el flete igual, agregá agujero de toma x 2", 5),
     ("Flete + toma de medidas × 1", 1),
+    ("3 en vez de 5 fletes", 3), ("poné 2 en lugar de 5 viajes", 2),
 ])
 async def test_cantidad_de_fletes(client, mensaje, esperado):
     entrada = _input(CHICA, flete_qty=5)

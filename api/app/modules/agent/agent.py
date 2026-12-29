@@ -8625,6 +8625,13 @@ class AgentService:
                 if _cambios_neg:
                     logging.warning(f"[negaciones-sombra] el operador negó {_cambios_neg} para {save_to_qid}: se habrían forzado a falso")
             calc_result = calculate_quote(inputs)
+            # Lo que el operador sacó no vuelve solo (antes de armar el texto del Paso 2 y de guardar).
+            if calc_result.get("ok"):
+                from app.modules.quote_engine import mo_quitados as _mq
+                _mq_q = (await db.execute(select(Quote).where(Quote.id == save_to_qid))).scalar_one_or_none()
+                _mq_bd = (_mq_q.quote_breakdown if _mq_q else None) or {}
+                _mq.respetar(calc_result, _mq_q, _mq_bd,
+                             _mq.pedidos_de_nuevo(current_user_message, _mq_bd.get(_mq.CLAVE) or {}))
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que
                 # se cotizaron antes sin descuento quedaron desactualizados.
@@ -8905,7 +8912,13 @@ class AgentService:
                         from app.modules.quote_engine.material_options import (
                             create_option_quotes, detect_all_options,
                         )
-                        from app.modules.quote_engine.calculator import calculate_quote as _calc_opt
+                        from app.modules.quote_engine.calculator import calculate_quote as _calc_base
+
+                        def _calc_opt(data):
+                            res = _calc_base(data)
+                            if res.get("ok"):
+                                _mq.volver_a_sacar(res, calc_result.get(_mq.CLAVE) or {})
+                            return res
                         _obd = old_quote.quote_breakdown if old_quote and isinstance(old_quote.quote_breakdown, dict) else {}
                         _es_obra_edificio = bool(
                             str(getattr(old_quote, "quote_kind", "") or "").startswith("building")
@@ -8979,12 +8992,13 @@ class AgentService:
                     logging.warning(f"Could not save breakdown for {save_to_qid}: {e}")
             calc_result["quote_id"] = save_to_qid
             from app.modules.quote_engine.recalc_options import CLAVES_DEL_PEDIDO
-            return {k: v for k, v in calc_result.items() if k not in CLAVES_DEL_PEDIDO}
+            return {k: v for k, v in calc_result.items() if k not in (*CLAVES_DEL_PEDIDO, "mo_quitados")}
         elif name == "patch_quote_mo":
             # ── Modify MO items directly without recalculating everything ──
             target_qid = quote_id
             remove_keywords = [kw.lower() for kw in inputs.get("remove_items", [])]
             add_colocacion = inputs.get("add_colocacion", False)
+            from app.modules.quote_engine.mo_quitados import CLAVE, apagar_opciones, coincide, firma, renglon
             add_flete_localidad = inputs.get("add_flete")
             # PR #443 — `flete_qty` parameter (caso DYSCON 29/04/2026):
             # operador escribió "modificá flete a 4 fletes". Sonnet
@@ -9032,7 +9046,7 @@ class AgentService:
                 _will_replace_flete = bool(add_flete_localidad)
                 for item in original_mo:
                     desc_lower = (item.get("description") or "").lower()
-                    should_remove = any(kw in desc_lower for kw in remove_keywords)
+                    should_remove = any(coincide(kw, desc_lower) for kw in remove_keywords)
                     if should_remove and _will_replace_flete and "flete" in desc_lower:
                         # No eliminar acá — `add_flete` abajo lo reemplaza.
                         new_mo.append(item)
@@ -9106,25 +9120,19 @@ class AgentService:
                 # (descuento de MO sin flete, sobrante, piletas, moneda).
                 from app.modules.quote_engine.calculator import compute_mo_totals
                 bd["mo_items"] = new_mo
-                # Las opciones siguen a los renglones: sin esto un recálculo devuelve lo que se sacó.
-                _descs = " | ".join((m.get("description") or "").lower() for m in new_mo)
-                if any("colocaci" in r.lower() for r in removed) or add_colocacion:
-                    bd["colocacion"] = "colocaci" in _descs
-                if any("anafe" in r.lower() for r in removed):
-                    bd["anafe"] = "anafe" in _descs
-                if any(r.lower().startswith("flete") for r in removed) or add_flete_localidad:
+                # Las opciones siguen a los renglones, y lo sacado queda anotado para que un recálculo no lo devuelva.
+                apagar_opciones(bd, removed)
+                if add_colocacion:
+                    bd["colocacion"] = any("colocaci" in (m.get("description") or "").lower() for m in new_mo)
+                if add_flete_localidad:
                     bd["skip_flete"] = not any((m.get("description") or "").lower().startswith("flete") for m in new_mo)
-                _quitado = " | ".join(removed).lower()
-                if "pulido de cantos x ml" in _quitado:
-                    bd["pulido"], bd["pulido_ml"] = False, 0
-                if "buña" in _quitado:
-                    bd["buna"] = False
-                if "corte 45" in _quitado:
-                    bd["inglete"], bd["faldon_recto"] = False, True
-                if "armado frentín" in _quitado and "corte 45" not in _descs and "buña" not in _descs:
-                    bd["frentin"] = False
-                if "flete" in _quitado:
-                    bd["flete_qty"] = None
+                _cobrados = {renglon(m) for m in new_mo}
+                _anotados = dict(bd.get(CLAVE) or {})
+                _anotados.update({renglon({"description": d}): "" for d in removed})
+                bd[CLAVE] = {
+                    c: firma(target_quote, bd, c) if c in {renglon({"description": d}) for d in removed} else f
+                    for c, f in _anotados.items() if c not in _cobrados
+                }
                 if add_flete_localidad:
                     bd["flete_qty"] = add_flete_qty
                     bd["localidad"] = add_flete_localidad

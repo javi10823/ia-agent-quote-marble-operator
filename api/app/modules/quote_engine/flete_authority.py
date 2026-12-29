@@ -42,7 +42,12 @@ _EN_PALABRAS = {"un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "
 _UNO_MAS = re.compile(r"\b(?:flete|viaje)s?\s+(?:m[aá]s|extra|adicional)", re.IGNORECASE)
 
 
+# «3 en vez de 5 fletes»: el 5 es el que se deja, no el total.
+_REEMPLAZADO = re.compile(r"\ben\s+(?:vez|lugar)\s+de\s+\d+", re.IGNORECASE)
+
+
 def fletes_en_texto(texto: str) -> int | None:
+    texto = _REEMPLAZADO.sub("", texto or "")
     for rx in _CON_NUMERO:
         m = re.search(rx, texto or "", re.IGNORECASE)
         if m and 1 <= int(m.group(1)) <= 50:

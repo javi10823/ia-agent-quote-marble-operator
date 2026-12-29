@@ -484,10 +484,12 @@ Los presupuestos calculados desde ahora guardan lo pedido (descuento, m² de la 
 
 Pendiente, también en presupuestos nuevos:
 - `quote.pieces` (web) manda sobre el cálculo: si el chat recalculó con otras piezas, se derivan las viejas.
-- `patch_quote_mo`: sacar pileta o regrueso no cambia la opción guardada (de ella dependen el producto y los m²), así que un recálculo los vuelve a cobrar; lo mismo el «Pulido de cantos» automático de zona.
-- Recálculo por chat: buña, corte 45 o frentín sacados pueden volver (los decide el modelo, las notas del plano o las piezas de faldón). Un flete sacado, con «sin flete» en la conversación, vuelve solo si el mensaje dice cuántos fletes («2 fletes») o «agregar flete».
-- Recálculo por chat: las tomas, la colocación, el anafe y el pulido sacados pueden volver si el modelo los repite (igual que antes de este cambio).
-- Cantidad de fletes por chat: «3 en vez de 5 fletes» toma 5, y «un flete más» deja la cantidad anterior.
+- Lo sacado con `patch_quote_mo` ya no vuelve en un recálculo (`mo_quitados`). Quedan afuera de esto:
+  - Lo sacado sin `patch_quote_mo` (el modelo recalcula sin el ítem, o se sacó antes de este cambio) puede volver.
+  - `patch_quote_mo` sacando la pileta deja el producto: solo se anota el renglón de mano de obra.
+  - Pedirlo de nuevo en el chat solo se reconoce como orden corta («agregá el anafe», «poné 2 fletes», «con flete»).
+    Cualquier otra frase lo deja afuera y el presupuesto avisa que no se volvió a cobrar.
+- Cantidad de fletes por chat: «un flete más» deja la cantidad anterior.
 - Recálculo por chat: las tomas no se arrastran (`tomas_qty` no se guarda en el desglose).
 - La tarjeta de despiece armada desde piezas de la web ignora `m2_override` (sin comprobar en la confirmación).
 
