@@ -14,7 +14,7 @@
  *   - 4xx en POST /quotes → ApiError CREATE_QUOTE_FAILED
  *   - 5xx en POST /chat → ApiError BRIEF_PROCESS_FAILED
  *   - SSE chunk `error` + `done.error=true` → ApiError BRIEF_AGENT_ERROR
- *   - SSE stream cierra sin `done` → asume success implícito
+ *   - SSE sin `done` terminal (vacío, cortado, red caída) → BRIEF_UNCONFIRMED
  *   - AbortController durante chat → DOMException AbortError propagado
  *
  * Por qué unit y no E2E: el wire HTTP es pura coordinación · más rápido y
@@ -23,7 +23,7 @@
  * verificación end-to-end real opcional.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createDraftQuote } from "@/lib/api/real";
+import { createDraftQuote, createQuoteFromGmail } from "@/lib/api/real";
 import { ApiError } from "@/lib/api/types";
 
 // Helper: construye una respuesta SSE válida con los chunks dados.
@@ -229,15 +229,111 @@ describe("createDraftQuote real · error paths", () => {
     });
   });
 
-  test("SSE stream cierra sin `done` ni error → asume success implícito", async () => {
-    fetchMock.mockResolvedValueOnce(createQuoteResponse("q-noend")).mockResolvedValueOnce(
-      new Response("data: " + JSON.stringify({ type: "text", content: "parcial" }) + "\n\n", {
-        status: 200,
+  const sseRaw = (...parts: string[]) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const p of parts) c.enqueue(new TextEncoder().encode(p));
+          c.close();
+        },
       }),
+      { status: 200 },
+    );
+  const event = (chunk: Record<string, unknown>) => `data: ${JSON.stringify(chunk)}\n\n`;
+
+  test.each([
+    ["stream vacío", [""]],
+    ["texto sin done", [event({ type: "text", content: "parcial" })]],
+    ["acción sin done", [event({ type: "action", content: "Leyendo medidas…" })]],
+    ["done cortado a la mitad", ['data: {"type":"do']],
+  ])("%s → no se da por terminado (BRIEF_UNCONFIRMED)", async (_caso, parts) => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("q-noend"))
+      .mockResolvedValueOnce(sseRaw(...parts));
+
+    await expect(createDraftQuote({ planFile: FAKE_PLAN, briefText: "x" })).rejects.toMatchObject({
+      code: "BRIEF_UNCONFIRMED",
+    });
+  });
+
+  test("done partido en varios pedazos → success", async () => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("q-split"))
+      .mockResolvedValueOnce(sseRaw(": keepalive\n\nda", 'ta: {"type":"do', 'ne"}\n', "\n"));
+
+    await expect(createDraftQuote({ planFile: FAKE_PLAN, briefText: "x" })).resolves.toMatchObject({
+      id: "q-split",
+    });
+  });
+
+  test("error del agente seguido de done sin marca de error → falla", async () => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("q-err-done"))
+      .mockResolvedValueOnce(sseStream([{ type: "error", content: "Falló" }, { type: "done" }]));
+
+    await expect(createDraftQuote({ planFile: FAKE_PLAN, briefText: "x" })).rejects.toMatchObject({
+      code: "BRIEF_AGENT_ERROR",
+    });
+  });
+
+  test("la red se cae durante el chat → BRIEF_UNCONFIRMED", async () => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("q-net"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await expect(createDraftQuote({ planFile: FAKE_PLAN, briefText: "x" })).rejects.toMatchObject({
+      code: "BRIEF_UNCONFIRMED",
+    });
+  });
+
+  test("corte por tiempo sin que el operador cancele → BRIEF_UNCONFIRMED, no AbortError", async () => {
+    fetchMock
+      .mockResolvedValueOnce(createQuoteResponse("q-timeout"))
+      .mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+
+    await expect(
+      createDraftQuote(
+        { planFile: FAKE_PLAN, briefText: "x" },
+        { signal: new AbortController().signal },
+      ),
+    ).rejects.toMatchObject({ code: "BRIEF_UNCONFIRMED" });
+  });
+
+  test("pedido de Gmail: tras un corte, reintentar usa el mismo presupuesto", async () => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    let created = 0;
+    let chats = 0;
+    const linked: string[] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/brief")) return json({ brief_text: "cocina", attachments: [] });
+      if (url.endsWith("/api/quotes")) return json({ id: `q-gmail-${++created}` });
+      if (url.endsWith("/chat")) return ++chats === 1 ? sseRaw("") : sseStream([{ type: "done" }]);
+      linked.push(JSON.parse(String(init?.body)).quote_id);
+      return json({ ok: true });
+    });
+
+    await expect(createQuoteFromGmail("mail-1")).rejects.toMatchObject({
+      code: "BRIEF_UNCONFIRMED",
+    });
+    expect(linked).toEqual([]);
+    await expect(createQuoteFromGmail("mail-1")).resolves.toBe("q-gmail-1");
+    expect(created).toBe(1);
+    expect(linked).toEqual(["q-gmail-1"]);
+  });
+
+  test("onCreated avisa el id y existingQuoteId reintenta sin crear otro", async () => {
+    const onCreated = vi.fn();
+    fetchMock.mockResolvedValueOnce(sseStream([{ type: "done" }]));
+
+    const result = await createDraftQuote(
+      { planFile: FAKE_PLAN, briefText: "x" },
+      { existingQuoteId: "q-previo", onCreated },
     );
 
-    const result = await createDraftQuote({ planFile: FAKE_PLAN, briefText: "x" });
-    expect(result.id).toBe("q-noend");
+    expect(result.id).toBe("q-previo");
+    expect(onCreated).toHaveBeenCalledWith("q-previo");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/api/quotes/q-previo/chat");
   });
 
   test("SSE chunks malformados se skipean sin tirar", async () => {
