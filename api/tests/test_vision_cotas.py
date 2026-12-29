@@ -121,6 +121,14 @@ def test_convierte_cm_y_mm_sin_unidad(textos, esperado):
     (("1,36", "2"), [1.36, 2.0]),               # metros con un entero chico, como antes
     (("250", "1,36"), [1.36]),
     (("0.60", "76", "70", "150"), [0.6]),       # metros y cm mezclados: queda como antes
+    (("261", "62", "45°"), [0.62, 2.61]),       # un ángulo no es una medida
+    (("150", "60", "Curve 77"), [0.6, 1.5]),    # el modelo de la pileta tampoco
+    (("550", "450", "70"), []),                 # mueble chico en mm: nunca 5,50 m
+    (("580", "420", "50"), []),
+    (("550", "450", "70", "70"), []),
+    (("1,50 cm", "0,60 cm"), [0.6, 1.5]),       # metros con la unidad mal puesta
+    (("2,16 (216 cm)",), [2.16]),
+    (("Esp.20", "1,36"), [1.36]),
 ])
 def test_si_no_se_puede_asegurar_la_unidad_no_convierte(textos, esperado):
     assert _leer(*textos) == esperado

@@ -43,22 +43,24 @@ Devolvé SOLO JSON con este formato:
 - Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
 
 
-# El número tal como viene escrito, también sin el cero adelante (".55").
-_NUMERO = re.compile(r"\d*[.,]\d+|\d+")
-_UNIDAD = re.compile(r"\d\s*(mm|cm)\b", re.IGNORECASE)
+# El número tal como viene escrito. Sin el cero adelante (".55") solo si el texto
+# empieza así: en "Esp.20" el punto es de la abreviatura.
+_NUMERO = re.compile(r"^\s*[.,]\d+|\d+(?:[.,]\d+)?")
+# Una cota: el número solo, con la unidad como mucho. Lo demás ("45°", "Curve 77")
+# no se convierte nunca.
+_COTA = re.compile(r"\s*(\d*[.,]\d+|\d+)\s*(mm|cm|m)?\.?\s*", re.IGNORECASE)
 
 
 def _num(raw) -> float | None:
     if isinstance(raw, (int, float)):
         return float(raw)
     m = _NUMERO.search(str(raw or ""))
-    return float(m.group(0).replace(",", ".")) if m else None
+    return float(m.group(0).strip().replace(",", ".")) if m else None
 
 
 def _es_entero_sin_unidad(raw) -> bool:
-    texto = str(raw or "")
-    m = _NUMERO.search(texto)
-    return bool(m) and not _UNIDAD.search(texto) and "." not in m.group(0) and "," not in m.group(0)
+    m = _COTA.fullmatch(str(raw or ""))
+    return bool(m) and not m.group(2) and m.group(1).isdigit()
 
 
 def _divisor_de_enteros(textos: list) -> float | None:
@@ -69,30 +71,37 @@ def _divisor_de_enteros(textos: list) -> float | None:
 
     Se decide mirando el plano entero, y solo si esos enteros son mayoría. Si además
     hay medidas que parecen metros ("0,60"), la lectura vino mezclada: no se toca."""
-    if any(not _es_entero_sin_unidad(t) and not _UNIDAD.search(str(t or "")) and (_num(t) or 99) < 5
-           for t in textos):
-        return None
+    for t in textos:
+        m = _COTA.fullmatch(str(t or ""))
+        if m and not m.group(2) and not m.group(1).isdigit() and _num(t) < 5:
+            return None
     enteros = [_num(t) for t in textos if _es_entero_sin_unidad(t)]
     enteros = [v for v in enteros if v > MAX_COTA_M]
     if len(enteros) < 2 or len(enteros) * 2 <= len(textos):
         return None
     # En cm siempre aparece algún fondo o retiro de 30 a 120; en mm esos valores van de 300 para arriba.
-    hay_medida_de_cm = any(30 <= v <= 120 for v in enteros)
-    if hay_medida_de_cm and max(enteros) < 600:
-        return 100.0
-    if not hay_medida_de_cm and max(enteros) >= 1000 and min(enteros) >= 100:
+    chicas = {v for v in enteros if 30 <= v <= 120}
+    if chicas and max(enteros) < 600:
+        # En un mueble chico en mm lo único "chico" es el zócalo y las piezas pasan de 300:
+        # para asegurar cm tiene que haber más medidas chicas distintas que grandes.
+        return 100.0 if len(chicas) > sum(v >= 300 for v in enteros) else None
+    if not chicas and max(enteros) >= 1000 and min(enteros) >= 100:
         return 1000.0
     return None
 
 
 def _medida_en_metros(raw, divisor: float | None) -> float | None:
     value = _num(raw)
-    if value is None:
-        return None
-    unidad = _UNIDAD.search(str(raw))
-    if unidad:
-        return value / (1000.0 if unidad.group(1).lower() == "mm" else 100.0)
-    if divisor and _es_entero_sin_unidad(raw):
+    m = _COTA.fullmatch(str(raw or ""))
+    if value is None or not m:
+        return value
+    numero, unidad = m.group(1), (m.group(2) or "").lower()
+    if unidad in ("mm", "cm"):
+        # "1,50 cm" es un valor en metros con la unidad mal puesta.
+        if not numero.isdigit() and value < 5:
+            return value
+        return value / (1000.0 if unidad == "mm" else 100.0)
+    if divisor and not unidad and numero.isdigit():
         return value / divisor
     return value
 
