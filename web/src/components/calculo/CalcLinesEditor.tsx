@@ -160,7 +160,7 @@ export function CalcLinesEditor({ quoteId, lines, onChange }: Props) {
         <div className="sb">
           <p className="sub" style={{ margin: "0 0 10px" }}>
             Cambiá un precio o una cantidad, o eliminá una línea. Los totales se recalculan solos.
-            Si después cambiás el despiece o las opciones del presupuesto, estas correcciones se pierden.
+            Si después cambiás el despiece o las opciones del presupuesto, lo eliminado sigue eliminado, pero los precios y cantidades corregidos se pierden.
           </p>
           {error && (
             <div className="despiece-warning" role="alert" data-testid="calc-lines-error">
