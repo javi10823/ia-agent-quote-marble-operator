@@ -46,6 +46,8 @@ interface Props {
   onValidationError: (msg: string | null) => void;
   /** Error post-submit del hook (createDraftQuote). */
   submitError: string | null;
+  /** Presupuesto creado cuyo procesamiento no se confirmó: se puede abrir. */
+  onOpenPending?: () => void;
   /** Error inline del drop de PDF (size/mime). */
   dropzoneError: string | null;
 }
@@ -58,6 +60,7 @@ export function BriefForm({
   onResetPlan,
   onValidationError,
   submitError,
+  onOpenPending,
   dropzoneError,
 }: Props) {
   const [localError, setLocalError] = useState<string | null>(null);
@@ -87,7 +90,8 @@ export function BriefForm({
   const canSubmit = !briefOver && hasContent && !missingCliente;
   // Aviso naranja: ya hay con qué arrancar (o se intentó) pero falta el cliente.
   const showMissingCliente =
-    missingCliente && (triedWithoutCliente || !!form.planFile || briefLen > 0 || !!form.ambiente.trim());
+    missingCliente &&
+    (triedWithoutCliente || !!form.planFile || briefLen > 0 || !!form.ambiente.trim());
 
   // Estado A (vacío) vs B (PDF subido)
   const isStateB = !!form.planFile;
@@ -120,14 +124,15 @@ export function BriefForm({
   } else if (hasMinBrief || hasChips) {
     helperContent = (
       <>
-        Sin plano voy a intentar igual pero será aproximado.{" "}
-        <em>Valentina</em> tarda unos segundos en procesar el brief.
+        Sin plano voy a intentar igual pero será aproximado. <em>Valentina</em> tarda unos segundos
+        en procesar el brief.
       </>
     );
   } else {
     helperContent = (
       <>
-        Necesito al menos un brief con medidas o un <em>plano (PDF o foto)</em> para arrancar. ¿No tenés?{" "}
+        Necesito al menos un brief con medidas o un <em>plano (PDF o foto)</em> para arrancar. ¿No
+        tenés?{" "}
         <a
           href="#"
           className="link-inline"
@@ -144,7 +149,12 @@ export function BriefForm({
   }
 
   // Dropzone PDF (estado A) — react-dropzone hidden input
-  const { getRootProps, getInputProps, isDragActive, open: openFilePicker } = useDropzone({
+  const {
+    getRootProps,
+    getInputProps,
+    isDragActive,
+    open: openFilePicker,
+  } = useDropzone({
     // Plano en PDF o foto (JPG/PNG/WEBP): el backend ya los lee (ALLOWED_MIME_TYPES).
     accept: PLAN_ACCEPT,
     maxSize: VALIDATION.PLAN_MAX_BYTES,
@@ -285,7 +295,10 @@ export function BriefForm({
             <span className="name" data-testid="brief-plan-name">
               {form.planFile!.name}
             </span>
-            <span className="info">{formatSize(form.planFile!.size)}{planLoadedAt ? ` · subido a las ${planLoadedAt}` : ""}</span>
+            <span className="info">
+              {formatSize(form.planFile!.size)}
+              {planLoadedAt ? ` · subido a las ${planLoadedAt}` : ""}
+            </span>
           </div>
           <div className="dz-actions">
             <button
@@ -323,7 +336,9 @@ export function BriefForm({
           <input {...getInputProps()} data-testid="brief-dropzone-input" />
           <div className="dz-icon">↑</div>
           <div className="dz-title">
-            {isDragActive ? "Soltá el plano acá" : "Arrastrá el plano (PDF o foto) o hacé click para elegir"}
+            {isDragActive
+              ? "Soltá el plano acá"
+              : "Arrastrá el plano (PDF o foto) o hacé click para elegir"}
           </div>
           <div className="dz-sub">
             PDF, JPG, PNG o WEBP · máx. 10 MB · podés sumar hasta 5 fotos del lugar después
@@ -361,19 +376,36 @@ export function BriefForm({
       {showMissingCliente && (
         <div className="missing-required" role="alert" data-testid="brief-missing-cliente">
           <div className="mr-title">⚠ Falta el cliente para continuar</div>
-          <div className="mr-text">Completá el campo «Cliente» arriba: sin él no se puede avanzar.</div>
+          <div className="mr-text">
+            Completá el campo «Cliente» arriba: sin él no se puede avanzar.
+          </div>
         </div>
       )}
 
       {/* ─── CTA bar ──────────────────────────────────────── */}
-      <div className="brief-cta">
+      <div className="brief-cta" style={{ flexWrap: "wrap" }}>
         <span
           className="helper"
           data-testid="brief-helper"
-          style={displayedError ? { color: "var(--error)" } : undefined}
+          style={
+            displayedError
+              ? // Con el botón de abrir al lado, el mensaje largo va en su propia fila.
+                { color: "var(--error)", flexBasis: onOpenPending ? "100%" : undefined }
+              : undefined
+          }
         >
           {displayedError ?? helperContent}
         </span>
+        {submitError && onOpenPending && (
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={onOpenPending}
+            data-testid="brief-open-pending"
+          >
+            Abrir el presupuesto creado
+          </button>
+        )}
         <button
           type="button"
           className="btn ghost"

@@ -554,3 +554,11 @@ Pendiente, también en presupuestos nuevos:
 
 - Sin unidad escrita, cm o mm se deduce del plano entero. Casos raros que todavía pueden dar una medida falsa: un mueble chico en mm con tres medidas distintas de 30 a 120; un año transcripto como cota en un plano en cm sin fondos; metros con la unidad escrita mezclados con enteros sueltos.
 - «2,5 cm» (un espesor) se sigue leyendo como 2,5 m, igual que antes.
+
+---
+
+### fix/brief-stream-incompleto · MINOR · el `done` del servidor no garantiza que se haya guardado
+
+**Detectado:** al exigir `done` en el paso 1 (diciembre 2026), leyendo `agent.py`.
+
+**Descripción:** en varios caminos `stream_chat` manda `done` antes de guardar la conversación, y en el camino principal, si el guardado falla, igual manda `done` sin marca de error. Además no hay una marca de «procesamiento terminado» que la web pueda consultar después de un corte, así que ante un corte solo puede decir que no lo pudo confirmar.
