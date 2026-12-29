@@ -130,7 +130,7 @@ test("chat — sugerencia rápida envía pregunta", async ({ page }) => {
   await gotoContexto(page);
   await page.locator('[data-testid="open-chat"]').click();
   await page.locator('[data-testid="chat-suggestion"]').first().click();
-  await expect(page.locator('[data-testid="chat-msg-user"]').first()).toContainText("anafe");
+  await expect(page.locator('[data-testid="chat-msg-user"]').first()).toContainText("pedido original");
 });
 
 test("confirm — click navega a /quotes/PRES-2026-018/despiece", async ({ page }) => {
