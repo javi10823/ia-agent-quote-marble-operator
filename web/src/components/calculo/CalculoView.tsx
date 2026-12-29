@@ -139,8 +139,9 @@ export function CalculoView({ quoteId }: Props) {
           <div className="missing-required" role="alert" data-testid="calc-edits-lost">
             <div className="mr-title">⚠ Se perdieron tus correcciones a mano</div>
             <div className="mr-text">
-              El cálculo se rehízo (cambió el despiece o las opciones del presupuesto), así que las líneas
-              que habías editado volvieron al valor calculado. Revisalas y corregí de nuevo si hace falta.
+              El cálculo se rehízo (cambió el despiece o las opciones del presupuesto), así que los precios y
+              cantidades que habías corregido volvieron al valor calculado. Lo que habías eliminado sigue eliminado.
+              Revisalos y corregí de nuevo si hace falta.
             </div>
           </div>
         )}
