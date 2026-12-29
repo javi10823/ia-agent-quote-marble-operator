@@ -8643,6 +8643,9 @@ class AgentService:
                 _mq_bd = (_mq_q.quote_breakdown if _mq_q else None) or {}
                 _mq.respetar(calc_result, _mq_q, _mq_bd,
                              _mq.pedidos_de_nuevo(current_user_message, _mq_bd.get(_mq.CLAVE) or {}))
+                from app.modules.quote_engine.calc_edit import renglones_eliminados, volver_a_eliminar
+                volver_a_eliminar(calc_result, _mq_bd, _mq.pedidos_de_nuevo(
+                    current_user_message, renglones_eliminados(_mq_bd)))
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que
                 # se cotizaron antes sin descuento quedaron desactualizados.
@@ -9003,7 +9006,7 @@ class AgentService:
                     logging.warning(f"Could not save breakdown for {save_to_qid}: {e}")
             calc_result["quote_id"] = save_to_qid
             from app.modules.quote_engine.recalc_options import CLAVES_DEL_PEDIDO
-            return {k: v for k, v in calc_result.items() if k not in (*CLAVES_DEL_PEDIDO, "mo_quitados")}
+            return {k: v for k, v in calc_result.items() if k not in (*CLAVES_DEL_PEDIDO, "mo_quitados", "calc_edits", "lineas_eliminadas")}
         elif name == "patch_quote_mo":
             # ── Modify MO items directly without recalculating everything ──
             target_qid = quote_id

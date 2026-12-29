@@ -1401,13 +1401,15 @@ async def patch_quote_options(
         new_bd["regrueso_de_opciones"] = True  # decisión del operador: no es «se cobra distinto de lo confirmado»
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
+    from app.modules.quote_engine.calc_edit import volver_a_eliminar
+    volver_a_eliminar(new_bd, bd, _elegido)  # lo eliminado en Cálculo sigue eliminado
     if "pileta" in changes:  # la columna cambia por código: no reactiva otras cosas sacadas
         from types import SimpleNamespace
         _mq.refirmar(SimpleNamespace(anafe=quote.anafe, colocacion=quote.colocacion, pileta=result.get("pileta")), new_bd)
     values = dict(
         quote_breakdown=new_bd,
-        total_ars=result.get("total_ars"),
-        total_usd=result.get("total_usd"),
+        total_ars=new_bd.get("total_ars"),
+        total_usd=new_bd.get("total_usd"),
         material=resolve_material_label_for_db(result),
     )
     if "pileta" in changes:
@@ -1430,9 +1432,9 @@ async def patch_quote_options(
         "ok": True,
         "edits_discarded": bool(discarded),
         "status": "draft" if quote.status == QuoteStatus.VALIDATED else getattr(quote.status, "value", quote.status),
-        "options": current_options(new_bd),
-        "total_ars": result.get("total_ars"),
-        "total_usd": result.get("total_usd"),
+        "options": current_options(without_edits(new_bd)),
+        "total_ars": new_bd.get("total_ars"),
+        "total_usd": new_bd.get("total_usd"),
         "warnings": result.get("warnings") or [],
     }
 
@@ -2895,6 +2897,8 @@ async def derive_material(
 
     from app.modules.quote_engine import mo_quitados as _mq
     _mq.respetar(calc_result, original, without_edits(_bd))
+    from app.modules.quote_engine.calc_edit import volver_a_eliminar
+    volver_a_eliminar(calc_result, _bd, ("material", "sobrante"))  # otro material se cobra entero
 
     if _bd.get("localidad_source") == "defecto":
         calc_result["localidad_source"] = "defecto"
