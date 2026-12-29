@@ -179,3 +179,20 @@ async def test_las_opciones_de_material_no_cobran_lo_eliminado_ni_lo_recuperan(d
     assert _sin(bd, "flete") and _sin(bd, "anafe")
     assert hija.total_ars == bd["total_ars"]
     assert sum(1 for x in calc_edit.build_lines(bd) if x["deleted"]) == 2
+    # Deshecho en la base: la opción también vuelve a cobrarlo, y conserva lo que eliminó ella.
+    base_bd = calc_edit.restore_line(base_bd)
+    assert await resync_option_quotes(db_session, base, {}, base_bd, calculate=calc) == 1
+    await db_session.commit()
+    await db_session.refresh(hija)
+    assert not _sin(hija.quote_breakdown, "flete") and _sin(hija.quote_breakdown, "anafe")
+    assert hija.total_ars == hija.quote_breakdown["total_ars"]
+
+
+def test_volver_a_agregar_lo_unico_eliminado_avisa_que_el_precio_corregido_se_perdio():
+    r = calculate_quote(copy.deepcopy(SILESTONE))
+    viejo = calc_edit.apply_edit(calc_edit.apply_edit(r, "material", "set_price", 100), "mo-0", "delete")
+    nuevo = calculate_quote(copy.deepcopy(SILESTONE))
+    calc_edit.volver_a_eliminar(nuevo, {**viejo, "lineas_eliminadas": viejo["lineas_eliminadas"]},
+                                [viejo["lineas_eliminadas"][0]])
+    assert calc_edit.lost_edits(nuevo) and not calc_edit.active_edits(nuevo)
+    assert calc_edit.build_lines(nuevo)

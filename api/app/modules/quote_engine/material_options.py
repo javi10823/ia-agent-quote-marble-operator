@@ -22,6 +22,9 @@ from app.models.quote import Quote, QuoteStatus
 
 logger = logging.getLogger(__name__)
 
+# Lo eliminado que una opción copió de la base: así, si en la base se deshace, en la opción también.
+_DE_LA_BASE = "lineas_eliminadas_de_la_base"
+
 _OPCION = re.compile(r"(?i)opci[oó]n\s*(?:n[°º.]?\s*)?\d+\s*[:\-–]\s*")
 # Claves del despiece/contexto que cada opción hereda para que su pantalla muestre lo mismo.
 _HEREDADAS = (
@@ -155,6 +158,8 @@ async def create_option_quotes(
             continue  # resolvió a un material que ya está cotizado: no es «no procesada»
         seen.add(_norm(mat))
         bd = dict(res)
+        if res.get("lineas_eliminadas"):
+            bd[_DE_LA_BASE] = list(res["lineas_eliminadas"])
         for k in _HEREDADAS:
             if k in base_breakdown and k not in bd:
                 bd[k] = copy.deepcopy(base_breakdown[k])
@@ -215,10 +220,16 @@ async def resync_option_quotes(
         from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
         preservar_claves_pedido(bd, hbd)  # y lo que ya tenía de su pedido (plazo, zócalo…)
         from app.modules.quote_engine.calc_edit import CLAVE_ELIMINADAS, volver_a_eliminar, without_edits
-        eliminadas = [*(res.get(CLAVE_ELIMINADAS) or []), *(hbd.get(CLAVE_ELIMINADAS) or [])]
-        if eliminadas:  # lo eliminado en la base y lo eliminado en esta opción
+        de_la_base = list(res.get(CLAVE_ELIMINADAS) or [])
+        antes = set(hbd.get(_DE_LA_BASE) or [])  # lo que heredó la última vez
+        ahora = list(hbd.get(CLAVE_ELIMINADAS) or [])
+        restauradas = antes - set(ahora)  # las deshizo en esta opción
+        propias = [i for i in ahora if i not in antes]
+        eliminadas = list(dict.fromkeys([*(i for i in de_la_base if i not in restauradas), *propias]))
+        if de_la_base or eliminadas:
             bd = dict(without_edits(bd))
-            volver_a_eliminar(bd, {CLAVE_ELIMINADAS: list(dict.fromkeys(eliminadas))})
+            volver_a_eliminar(bd, {CLAVE_ELIMINADAS: eliminadas})
+            bd[_DE_LA_BASE] = de_la_base
         h.quote_breakdown = bd
         h.total_ars = bd.get("total_ars")
         h.total_usd = bd.get("total_usd")

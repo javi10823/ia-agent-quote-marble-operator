@@ -257,6 +257,8 @@ def volver_a_eliminar(nuevo_bd: dict, viejo_bd: dict | None, elegidas=()) -> dic
     else:
         nuevo_bd.pop(CLAVE_ELIMINADAS, None)
     if not ids or not is_supported(nuevo_bd):
+        if perdidas:  # había precios o cantidades corregidos: se avisa aunque no quede nada eliminado
+            nuevo_bd["calc_edits"] = {"perdidas": True}
         return nuevo_bd
     base = _snapshot(nuevo_bd)
     validas = _valid_keys(base)
@@ -264,8 +266,8 @@ def volver_a_eliminar(nuevo_bd: dict, viejo_bd: dict | None, elegidas=()) -> dic
     nuevo_bd.pop(CLAVE_ELIMINADAS, None)
     if edits:
         nuevo_bd.update(_write(nuevo_bd, base, edits))
-        if perdidas:
-            nuevo_bd["calc_edits"]["perdidas"] = True
+    if perdidas:
+        nuevo_bd.setdefault("calc_edits", {})["perdidas"] = True
     return nuevo_bd
 
 
