@@ -19,9 +19,9 @@ interface Props {
 }
 
 const SUGGESTIONS = [
-  "¿Qué pasa si saco el zócalo?",
-  "¿Cuánto sale con Negro Brasil?",
-  "Explicame el descuento arquitecta",
+  "¿Cómo está armado el total?",
+  "¿Cómo se calculó la colocación?",
+  "¿Por qué aplica o no la merma?",
 ];
 
 export function CalcChatPanel({ quoteId, onClose }: Props) {

@@ -28,8 +28,8 @@ interface Props {
 }
 
 const SUGGESTIONS = [
-  "¿Por qué pusiste anafe?",
-  "¿Cómo aplicás el descuento de la arquitecta?",
+  "¿Qué decía el pedido original?",
+  "¿Qué material está cargado?",
   "Apoyo vs empotrada en cocina",
 ];
 

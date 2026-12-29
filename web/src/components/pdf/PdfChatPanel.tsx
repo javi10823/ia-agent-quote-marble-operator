@@ -21,9 +21,9 @@ interface Props {
 }
 
 const SUGGESTIONS = [
-  "¿Por qué la vigencia es 7 días?",
-  "¿Cambio el anticipo a 70/30?",
-  "¿Qué pongo en plazo si la obra está terminada?",
+  "¿Cómo está armado el total?",
+  "¿Qué plazo de entrega figura?",
+  "¿Cómo se calculó la colocación?",
 ];
 
 export function PdfChatPanel({ quoteId, onClose }: Props) {

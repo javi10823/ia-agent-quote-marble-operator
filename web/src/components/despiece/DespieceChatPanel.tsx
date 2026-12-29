@@ -43,7 +43,7 @@ interface Props {
 }
 
 const STEP_SUGGESTIONS = [
-  "¿Por qué partiste la mesada en 3?",
+  "¿Cuántos m² son en total?",
   "¿Qué es CORTE45?",
   "¿El zócalo va por separado?",
 ];

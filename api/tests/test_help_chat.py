@@ -121,3 +121,131 @@ def test_las_preguntas_no_activan_el_editor_de_tarjeta():
     from app.modules.agent.question_guard import is_pure_question
     for s in ("¿Qué pasa si saco el zócalo?", "¿Falta algún zócalo en la isla?"):
         assert is_pure_question(s)
+
+
+# ── El chat no dice «Listo» a un pedido de cambio (visto en producción, 29/12) ──
+
+@pytest.mark.parametrize("msg", [
+    "dale, poné pileta empotrada", "bueno sacá el flete", "ok, cambiá el material a dekton",
+    "dale sacá la colocación", "perfecto pero falta el anafe", "sacale la colocación",
+    "sacame el anafe", "ponele anafe y zócalo de 5", "agregale un zócalo lateral de 60",
+    "quiero que saques el flete", "sin colocación", "el cliente no quiere colocación",
+    "el plazo ponelo en 45 días", "sí, sacalo", "[PIEZA_CHAT:p1] dale, corregí el largo a 2,10",
+])
+def test_un_pedido_de_cambio_nunca_es_avanzar(msg):
+    assert hc.clasificar(msg) == "cambio"
+
+
+@pytest.mark.parametrize("msg", [
+    "si le saco la pileta", "si saco el zocalo cuanto baja", "gracias, y el plazo",
+    "bueno, explicame el total", "sumame cuánto da el material",
+])
+def test_una_consulta_que_arranca_con_relleno_no_es_avanzar(msg):
+    assert hc.clasificar(msg) != "avanzar"
+
+
+@pytest.mark.parametrize("msg", [
+    "sí", "dale!", "ok, seguí", "Dale, confirmá y seguí", "listo, gracias", "perfecto, muchas gracias",
+    "está bien", "[PIEZA_CHAT:p1] dale",
+])
+def test_solo_palabras_de_avance_es_avanzar(msg):
+    assert hc.clasificar(msg) == "avanzar"
+
+
+@pytest.mark.parametrize("scope,boton", [
+    ("contexto", "«Confirmar y pasar a despiece →»"),
+    ("despiece", "«Confirmar y seguir →»"),
+    ("calculo", "«Confirmar y generar PDF →»"),
+    ("pdf", "«Generar PDF"),
+])
+def test_los_textos_nombran_el_boton_de_la_pantalla(scope, boton):
+    assert boton in hc.texto_avanzar(scope)
+    assert "listo" not in hc.texto_avanzar(scope).lower()
+    assert "no cambié nada" in hc.texto_cambio(scope).lower()
+
+
+def test_el_cambio_en_calculo_dice_donde_se_hace():
+    texto = hc.texto_cambio("calculo")
+    for control in ("«Opciones del presupuesto»", "«Editar líneas»", "«Recotizar con otro material»"):
+        assert control in texto
+
+
+def _quote(**bd):
+    return types.SimpleNamespace(client_name="X", project="Y", material="Silestone", localidad="Rosario",
+                                 pileta=None, anafe=None, quote_breakdown=bd)
+
+
+def test_el_contexto_explica_la_colocacion_por_m2_y_la_merma():
+    ctx = hc.build_help_context("calculo", _quote(
+        material_m2=1.3, delivery_days="30 dias",
+        merma={"aplica": False, "motivo": "Desperdicio 0.8 m² < 1.0 → sin sobrante"},
+        mo_items=[{"description": "Colocación", "quantity": 1.3, "unit_price": 60135, "total": 78176}],
+    ))
+    assert "Colocación: 1,30 m² × $60.135 = $78.176" in ctx
+    assert "se cobra por m²" in ctx
+    assert "MERMA: no aplica — Desperdicio 0.8 m² < 1.0 → sin sobrante" in ctx
+    assert "PLAZO DE ENTREGA: 30 dias" in ctx
+
+
+def test_en_contexto_avisa_que_el_pedido_no_es_lo_cargado():
+    ctx = hc.build_help_context("contexto", _quote(), "Mesada con anafe")
+    assert "no quiere decir que ya esté cargado" in ctx
+
+
+def test_el_sistema_prohibe_inventar_y_decir_que_hizo_algo():
+    s = hc.SYSTEM.lower()
+    assert "no tengo ese dato" in s and "vigencia" in s and "«listo»" in s
+
+
+@pytest.mark.parametrize("msg", ["no está bien", "listo no", "todo bien no", "no", "no sigas"])
+def test_una_negativa_no_es_avanzar(msg):
+    assert hc.clasificar(msg) != "avanzar"
+
+
+def test_el_total_lleva_material_piletas_y_descuentos():
+    ctx = hc.build_help_context("calculo", _quote(
+        material_price_unit=519, material_total=639, material_total_bruto=675, material_currency="USD", material_m2=1.3,
+        sobrante_total=120, discount_pct=5, discount_amount=36, mo_discount_amount=1000,
+        sinks=[{"name": "Johnson E50", "quantity": 1, "unit_price": 90000}], total_ars=1, total_usd=2,
+    ))
+    assert "MATERIAL COTIZADO: 1,30 m² × USD 519 = USD 675" in ctx
+    assert "SOBRANTE: USD 120" in ctx
+    assert "DESCUENTO SOBRE MATERIAL: 5% = USD 36" in ctx
+    assert "DESCUENTO SOBRE MANO DE OBRA: $1.000" in ctx
+    assert "PILETAS QUE SE VENDEN: Johnson E50: 1 × $90.000" in ctx
+
+
+def test_el_despiece_lleva_las_piezas_y_su_suma():
+    tramo = {"descripcion": "Mesada de cocina", "largo_m": {"valor": 2.0}, "ancho_m": {"valor": 0.6},
+             "zocalos": [{"lado": "trasero", "ml": 2.0, "alto_m": 0.05}]}
+    ctx = hc.build_help_context("despiece", _quote(dual_read_result={"sectores": [{"tramos": [tramo]}]}))
+    assert "Mesada de cocina 2,00 × 0,60 m" in ctx and "Zócalo trasero 2,00 × 0,05 m" in ctx
+    assert "SUMA DE LAS PIEZAS: 1,30 m²" in ctx
+
+
+def test_anafe_sin_marcar_no_se_afirma_que_no_lleva():
+    q = _quote()
+    q.anafe = False  # es el valor por defecto de la columna: no quiere decir que lo hayan contestado
+    assert "ANAFE" not in hc.build_help_context("contexto", q)
+    q.anafe = True
+    assert "ANAFE: sí" in hc.build_help_context("contexto", q)
+
+
+@pytest.mark.asyncio
+async def test_el_chat_recibe_el_pedido_original(db_session):
+    _, calls, _ = await _correr(db_session, "¿qué decía el pedido?", "contexto")
+    assert "brief original" in calls[0]["messages"][0]["content"]
+
+
+def test_la_cuenta_del_material_cierra_con_descuento():
+    ctx = hc.build_help_context("calculo", _quote(
+        material_price_unit=200, material_total=1140, material_total_bruto=1200, material_currency="USD",
+        material_m2=6, discount_pct=5, discount_amount=60,
+    ))
+    assert "MATERIAL COTIZADO: 6,00 m² × USD 200 = USD 1.200" in ctx
+    assert "MATERIAL CON EL DESCUENTO: USD 1.140" in ctx
+
+
+def test_en_solo_piletas_el_descuento_es_sobre_las_piletas():
+    ctx = hc.build_help_context("calculo", _quote(material_total=0, discount_pct=5, discount_amount=4500))
+    assert "DESCUENTO SOBRE PILETAS: 5% = $4.500" in ctx
