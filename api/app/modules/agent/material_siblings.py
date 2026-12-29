@@ -345,6 +345,13 @@ async def create_material_siblings(
             **({"project_source": res["project_source"]} if res.get("project_source") else {}),
         }
         poner_plazo_del_operador(bd_nuevo, res.get("plazo"))
+        cols: dict = {}
+        if bd_nuevo.get("ambiente"):
+            try:  # lo que su texto ya dice (pileta, zócalo, anafe) no se vuelve a preguntar
+                from app.modules.quote_engine.precarga_plano import precargar
+                precargar(bd_nuevo, cols, [res["text"]])
+            except Exception:  # noqa: BLE001 — sin precarga se pregunta, como antes
+                logger.exception("[precarga-pedido] sección %s", nombre)
         db.add(Quote(
             id=qid,
             client_name=res["client"] or base.get("client_name") or "",
@@ -360,6 +367,7 @@ async def create_material_siblings(
             parent_quote_id=base["id"],
             quote_kind="obra_material",
             quote_breakdown=bd_nuevo,
+            **cols,
         ))
         created.append({"id": qid, "material": res["material"], "nombre": res["nombre"],
                         "localidad": localidad_de_contexto(res["context"])})

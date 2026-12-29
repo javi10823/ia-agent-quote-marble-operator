@@ -3956,6 +3956,13 @@ class AgentService:
                                         _persist_update["project"] = _obra_previa
                                         _persist_bd.pop("project_source", None)
                                         poner_obra_en_contexto(_context_tp, _obra_previa)
+                                if _persist_bd.get("ambiente"):
+                                    # Lo que el pedido ya dice (pileta, zócalo, anafe) no se vuelve a preguntar.
+                                    try:
+                                        from app.modules.quote_engine.precarga_plano import precargar
+                                        precargar(_persist_bd, _persist_update, [user_message or ""])
+                                    except Exception:  # noqa: BLE001 — sin precarga se pregunta, como antes
+                                        logging.exception(f"[precarga-pedido] {quote_id}")
                                 _persist_update["quote_breakdown"] = _persist_bd
                                 # PR #379 — JSON real en content para que el
                                 # chat reconstruya la card al reabrir.
