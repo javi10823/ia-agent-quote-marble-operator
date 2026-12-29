@@ -545,3 +545,8 @@ Pendiente, también en presupuestos nuevos:
 - Dos medidas cruzadas entre piezas siguen sin detectarse.
 - Si hay dos cotas con el mismo valor no se sabe cuál usó el modelo: quedan las dos.
 - Se atribuye por coincidencia de número: una medida que vino del pedido escrito o de un lector de respaldo puede quedar anotada con una cota igual.
+
+## Unidad de las cotas transcriptas (cm / mm)
+
+- Sin unidad escrita, cm o mm se deduce del plano entero. Casos raros que todavía pueden dar una medida falsa: un mueble chico en mm con tres medidas distintas de 30 a 120; un año transcripto como cota en un plano en cm sin fondos; metros con la unidad escrita mezclados con enteros sueltos.
+- «2,5 cm» (un espesor) se sigue leyendo como 2,5 m, igual que antes.

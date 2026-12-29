@@ -43,11 +43,67 @@ Devolvé SOLO JSON con este formato:
 - Si no estás seguro de un dígito, no incluyas ese número. Mejor omitir que inventar."""
 
 
+# El número tal como viene escrito. Sin el cero adelante (".55") solo si el texto
+# empieza así: en "Esp.20" el punto es de la abreviatura.
+_NUMERO = re.compile(r"^\s*[.,]\d+|\d+(?:[.,]\d+)?")
+# Una cota: el número solo, con la unidad como mucho. Lo demás ("45°", "Curve 77")
+# no se convierte nunca.
+_COTA = re.compile(r"\s*(\d*[.,]\d+|\d+)\s*(mm|cm|m)?\.?\s*", re.IGNORECASE)
+
+
 def _num(raw) -> float | None:
     if isinstance(raw, (int, float)):
         return float(raw)
-    m = re.search(r"\d+(?:[.,]\d+)?", str(raw or ""))
-    return float(m.group(0).replace(",", ".")) if m else None
+    m = _NUMERO.search(str(raw or ""))
+    return float(m.group(0).strip().replace(",", ".")) if m else None
+
+
+def _es_entero_sin_unidad(raw) -> bool:
+    m = _COTA.fullmatch(str(raw or ""))
+    return bool(m) and not m.group(2) and m.group(1).isdigit()
+
+
+def _divisor_de_enteros(textos: list) -> float | None:
+    """En qué unidad está un plano que escribe las medidas sin unidad y sin coma:
+    100 (centímetros), 1000 (milímetros) o None si no se puede asegurar. Con None
+    los enteros quedan como vinieron y los de más de 10 se descartan: es mejor una
+    medida en blanco que una mal convertida.
+
+    Se decide mirando el plano entero, y solo si esos enteros son mayoría. Si además
+    hay medidas que parecen metros ("0,60"), la lectura vino mezclada: no se toca."""
+    for t in textos:
+        m = _COTA.fullmatch(str(t or ""))
+        if m and not m.group(2) and not m.group(1).isdigit() and _num(t) < 5:
+            return None
+    enteros = [_num(t) for t in textos if _es_entero_sin_unidad(t)]
+    enteros = [v for v in enteros if v > MAX_COTA_M]
+    if len(enteros) < 2 or len(enteros) * 2 <= len(textos):
+        return None
+    # En cm siempre aparece algún fondo o retiro de 30 a 120; en mm esos valores van de 300 para arriba.
+    chicas = {v for v in enteros if 30 <= v <= 120}
+    if chicas and max(enteros) < 600:
+        # En un mueble chico en mm lo único "chico" es el zócalo y las piezas pasan de 300:
+        # para asegurar cm tiene que haber más medidas chicas distintas que grandes.
+        return 100.0 if len(chicas) > sum(v >= 300 for v in enteros) else None
+    if not chicas and max(enteros) >= 1000 and min(enteros) >= 100:
+        return 1000.0
+    return None
+
+
+def _medida_en_metros(raw, divisor: float | None) -> float | None:
+    value = _num(raw)
+    m = _COTA.fullmatch(str(raw or ""))
+    if value is None or not m:
+        return value
+    numero, unidad = m.group(1), (m.group(2) or "").lower()
+    if unidad in ("mm", "cm"):
+        # "1,50 cm" es un valor en metros con la unidad mal puesta.
+        if not numero.isdigit() and value < 5:
+            return value
+        return value / (1000.0 if unidad == "mm" else 100.0)
+    if divisor and not unidad and numero.isdigit():
+        return value / divisor
+    return value
 
 
 def parse_transcription(data: dict, image_size: tuple[int, int]) -> tuple[list[Cota], list[float]]:
@@ -58,10 +114,10 @@ def parse_transcription(data: dict, image_size: tuple[int, int]) -> tuple[list[C
     width, height = image_size
     cotas: list[Cota] = []
     seen: set[tuple[float, int, int]] = set()
-    for item in (data or {}).get("cotas") or []:
-        if not isinstance(item, dict):
-            continue
-        value = _num(item.get("texto"))
+    items = [i for i in (data or {}).get("cotas") or [] if isinstance(i, dict)]
+    divisor = _divisor_de_enteros([i.get("texto") for i in items])
+    for item in items:
+        value = _medida_en_metros(item.get("texto"), divisor)
         x, y = _num(item.get("x")), _num(item.get("y"))
         if value is None or x is None or y is None:
             continue
