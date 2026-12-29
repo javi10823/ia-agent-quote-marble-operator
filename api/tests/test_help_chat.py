@@ -235,3 +235,12 @@ def test_anafe_sin_marcar_no_se_afirma_que_no_lleva():
 async def test_el_chat_recibe_el_pedido_original(db_session):
     _, calls, _ = await _correr(db_session, "¿qué decía el pedido?", "contexto")
     assert "brief original" in calls[0]["messages"][0]["content"]
+
+
+def test_la_cuenta_del_material_cierra_con_descuento():
+    ctx = hc.build_help_context("calculo", _quote(
+        material_price_unit=200, material_total=1140, material_total_bruto=1200, material_currency="USD",
+        material_m2=6, discount_pct=5, discount_amount=60,
+    ))
+    assert "MATERIAL COTIZADO: 6,00 m² × USD 200 = USD 1.200" in ctx
+    assert "MATERIAL CON EL DESCUENTO: USD 1.140" in ctx

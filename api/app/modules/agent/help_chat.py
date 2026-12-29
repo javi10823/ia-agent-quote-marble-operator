@@ -150,12 +150,14 @@ def _lineas_de_plata(bd: dict) -> list[str]:
     out = []
     if bd.get("material_total"):
         out.append(f"MATERIAL COTIZADO: {_num(bd.get('material_m2'), 2)} m² × "
-                   f"{_plata(bd.get('material_price_unit'), moneda)} = {_plata(bd['material_total'], moneda)}"
-                   + (" (ya con el descuento)" if bd.get("discount_amount") else ""))
+                   f"{_plata(bd.get('material_price_unit'), moneda)} = "
+                   f"{_plata(bd.get('material_total_bruto') or bd['material_total'] + (bd.get('discount_amount') or 0), moneda)}")
     if bd.get("sobrante_total"):
         out.append(f"SOBRANTE: {_plata(bd['sobrante_total'], moneda)}")
     if bd.get("discount_amount"):
         out.append(f"DESCUENTO SOBRE MATERIAL: {bd.get('discount_pct')}% = {_plata(bd['discount_amount'], moneda)}")
+        if bd.get("material_total"):
+            out.append(f"MATERIAL CON EL DESCUENTO: {_plata(bd['material_total'], moneda)}")
     if bd.get("mo_discount_amount"):
         out.append(f"DESCUENTO SOBRE MANO DE OBRA: ${_num(bd['mo_discount_amount'])}")
     sinks = [x for x in bd.get("sinks") or [] if isinstance(x, dict)]
