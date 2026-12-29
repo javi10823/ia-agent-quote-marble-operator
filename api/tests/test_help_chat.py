@@ -204,7 +204,7 @@ def test_una_negativa_no_es_avanzar(msg):
 
 def test_el_total_lleva_material_piletas_y_descuentos():
     ctx = hc.build_help_context("calculo", _quote(
-        material_price_unit=519, material_total=675, material_currency="USD", material_m2=1.3,
+        material_price_unit=519, material_total=639, material_total_bruto=675, material_currency="USD", material_m2=1.3,
         sobrante_total=120, discount_pct=5, discount_amount=36, mo_discount_amount=1000,
         sinks=[{"name": "Johnson E50", "quantity": 1, "unit_price": 90000}], total_ars=1, total_usd=2,
     ))
