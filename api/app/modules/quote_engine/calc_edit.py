@@ -12,7 +12,8 @@ Cómo se guarda (todo dentro de `quote_breakdown`):
   - `calc_edits` = {"base": <valores calculados originales>, "edits": {<línea>: {...}}, "sig": <firma>}.
     Deshacer una edición = sacarla de `edits` y recalcular todo desde `base`.
 
-Regla ante un recálculo (decisión documentada en docs/reglas-de-negocio.md): las ediciones manuales
+Regla ante un recálculo (decisión documentada en docs/reglas-de-negocio.md): lo **eliminado sigue
+eliminado** (`volver_a_eliminar`, anotado en `lineas_eliminadas`) y los precios y cantidades corregidos
 **se pierden** si el cálculo se rehace (cambio de despiece, `calculate_quote`, `patch_quote_mo`).
 Se detecta con la firma: si los campos de hoy ya no coinciden con los que dejó la última edición,
 alguien recalculó por debajo y las ediciones quedan obsoletas (no se aplican ni se muestran como
@@ -30,6 +31,7 @@ import math
 from typing import Any
 
 from app.modules.quote_engine.calculator import compute_mo_totals
+from app.modules.quote_engine.mo_quitados import renglon
 
 ACTIONS = ("set_price", "set_qty", "delete")
 
@@ -43,6 +45,10 @@ _SIG_FIELDS = (
 
 # Tope de cantidades y precios (evita totales absurdos / desbordes por un dedo de más).
 MAX_VALUE = 1_000_000_000
+
+
+# Líneas eliminadas, por lo que son y no por su posición: un recálculo las vuelve a sacar.
+CLAVE_ELIMINADAS = "lineas_eliminadas"
 
 
 class InvalidEdit(ValueError):
@@ -76,7 +82,7 @@ def _snapshot(bd: dict) -> dict:
 def lost_edits(bd: dict | None) -> bool:
     """True si había ediciones guardadas pero un recálculo posterior las dejó obsoletas."""
     ce = (bd or {}).get("calc_edits")
-    return bool(ce and ce.get("edits") and ce.get("sig") != _sig(bd or {}))
+    return bool(ce and (ce.get("perdidas") or (ce.get("edits") and ce.get("sig") != _sig(bd or {}))))
 
 
 def mark_edits_discarded(old_bd: dict | None, new_bd: dict) -> dict:
@@ -199,11 +205,70 @@ def _write(bd: dict, base: dict, edits: dict) -> dict:
         bd.get("discount_pct") or 0,
     )
     new_bd.update(eff)
+    ids = _ids(base)
+    eliminadas = [ids[k] for k, e in edits.items() if e.get("delete") and k in ids]
+    if eliminadas:
+        new_bd[CLAVE_ELIMINADAS] = eliminadas
+    else:
+        new_bd.pop(CLAVE_ELIMINADAS, None)
     if edits:
         new_bd["calc_edits"] = {"base": base, "edits": edits, "sig": _sig(new_bd)}
     else:
         new_bd.pop("calc_edits", None)
     return new_bd
+
+
+def _ids(base: dict) -> dict[str, str]:
+    """{clave de línea: identidad}. Dos renglones con el mismo nombre se distinguen por el orden."""
+    out = {"material": "material", "sobrante": "sobrante"}
+    vistos: dict[str, int] = {}
+    for prefijo, lista, nombre in (("mo", base["mo_items"], renglon), ("sink", base["sinks"], _nombre_pileta)):
+        for i, item in enumerate(lista):
+            ident = f"{prefijo}:{nombre(item)}"
+            vistos[ident] = vistos.get(ident, 0) + 1
+            out[f"{prefijo}-{i}"] = f"{ident}#{vistos[ident]}"
+    return out
+
+
+def _nombre_pileta(sink: dict) -> str:
+    return str(sink.get("name") or "").strip().lower()
+
+
+def renglones_eliminados(bd: dict | None) -> list[str]:
+    """Nombres de los renglones de mano de obra eliminados (para saber si el operador pide uno de vuelta)."""
+    return [i[3:].rsplit("#", 1)[0] for i in (bd or {}).get(CLAVE_ELIMINADAS) or [] if i.startswith("mo:")]
+
+
+def volver_a_eliminar(nuevo_bd: dict, viejo_bd: dict | None, elegidas=()) -> dict:
+    """Vuelve a eliminar en un cálculo recién hecho lo que el operador había eliminado. Modifica `nuevo_bd`.
+
+    `elegidas` = palabras de lo que el operador acaba de elegir de nuevo («anafe», «pileta»): eso vuelve a
+    cobrarse, igual que el material si ahora es otro. Lo que este cálculo ya no trae se olvida: si se vuelve a
+    pedir, se cobra. Los precios y cantidades corregidos no se trasladan, y queda el aviso."""
+    viejo = viejo_bd or {}
+    ids = [i for i in viejo.get(CLAVE_ELIMINADAS) or []
+           if not any(p in i or (p == "pileta" and i.startswith("sink:")) for p in elegidas)]
+    antes, ahora = viejo.get("material_name"), nuevo_bd.get("material_name")
+    if antes and ahora and antes != ahora:
+        ids = [i for i in ids if i not in ("material", "sobrante")]
+    perdidas = any("qty" in e or "price" in e for e in active_edits(viejo).values())
+    if ids:
+        nuevo_bd[CLAVE_ELIMINADAS] = ids
+    else:
+        nuevo_bd.pop(CLAVE_ELIMINADAS, None)
+    if not ids or not is_supported(nuevo_bd):
+        if perdidas:  # había precios o cantidades corregidos: se avisa aunque no quede nada eliminado
+            nuevo_bd["calc_edits"] = {"perdidas": True}
+        return nuevo_bd
+    base = _snapshot(nuevo_bd)
+    validas = _valid_keys(base)
+    edits = {k: {"delete": True} for k, ident in _ids(base).items() if ident in ids and k in validas}
+    nuevo_bd.pop(CLAVE_ELIMINADAS, None)
+    if edits:
+        nuevo_bd.update(_write(nuevo_bd, base, edits))
+    if perdidas:
+        nuevo_bd.setdefault("calc_edits", {})["perdidas"] = True
+    return nuevo_bd
 
 
 def apply_edit(bd: dict, key: str, action: str, value: Any = None) -> dict:
