@@ -5,7 +5,7 @@
 "use client";
 
 import { useState } from "react";
-import type { MermaSection } from "@/lib/api";
+import { IS_REAL_API, type MermaSection } from "@/lib/api";
 import { AuditChip } from "./AuditChip";
 import { AuditTrail } from "./AuditTrail";
 
@@ -65,9 +65,11 @@ export function CalcSectionMerma({ merma, auditOn, onFix }: Props) {
               {merma.errorRow.label}
               <span className="sub">{merma.errorRow.detail}</span>
             </div>
-            <button type="button" className="fix-btn" onClick={onFix} data-testid="merma-fix">
-              {merma.errorRow.fixLabel}
-            </button>
+            {!IS_REAL_API && (
+              <button type="button" className="fix-btn" onClick={onFix} data-testid="merma-fix">
+                {merma.errorRow.fixLabel}
+              </button>
+            )}
           </div>
         )}
         {merma.sobranteToggle && (

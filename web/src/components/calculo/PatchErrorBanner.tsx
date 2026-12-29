@@ -33,32 +33,34 @@ export function PatchErrorBanner({ traceId, msg, onFix, onRecalcFromScratch }: P
           className="actions"
           style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}
         >
-          <button type="button" className="btn-warn" onClick={onFix} data-testid="patch-fix">
-            ✕ Eliminar merma
-          </button>
-          {/* Maqueta: en producción no hace nada, se oculta (botón deshabilitado). */}
+          {/* Sin backend para estas acciones: en producción no se ofrecen. */}
           {!IS_REAL_API && (
-            <button
-              type="button"
-              className="btn-warn ghost"
-              disabled
-              title="Ver diff con v1 — Sprint 4 (versioning + drawer)"
-              data-testid="patch-diff-disabled"
-            >
-              Ver diff con v1
-            </button>
+            <>
+              <button type="button" className="btn-warn" onClick={onFix} data-testid="patch-fix">
+                ✕ Eliminar merma
+              </button>
+              <button
+                type="button"
+                className="btn-warn ghost"
+                disabled
+                title="Ver diff con v1 — Sprint 4 (versioning + drawer)"
+                data-testid="patch-diff-disabled"
+              >
+                Ver diff con v1
+              </button>
+              <a
+                href="#"
+                className="recalc-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onRecalcFromScratch();
+                }}
+                data-testid="patch-recalc-link"
+              >
+                Recalcular todo desde cero
+              </a>
+            </>
           )}
-          <a
-            href="#"
-            className="recalc-link"
-            onClick={(e) => {
-              e.preventDefault();
-              onRecalcFromScratch();
-            }}
-            data-testid="patch-recalc-link"
-          >
-            Recalcular todo desde cero
-          </a>
         </div>
       </div>
     </div>
