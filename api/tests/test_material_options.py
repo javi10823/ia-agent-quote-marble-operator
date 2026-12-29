@@ -17,6 +17,21 @@ def test_una_sola_opcion_o_sin_opciones_no_dispara():
     assert detect_option_materials(None) == []
 
 
+async def test_la_opcion_hereda_lo_que_se_saco_de_la_base(db_session):
+    base = Quote(id="q0", client_name="C", project="P", material="A", status="draft", messages=[])
+    hija = Quote(id="q1", client_name="C", project="P", material="B", status="draft", messages=[],
+                 comparison_group_id="q0", total_ars=1)
+    db_session.add_all([base, hija])
+    await db_session.commit()
+    sacado = {"mo_quitados": {"agujero y pegado pileta": ""}}
+    await resync_option_quotes(db_session, base, {"material": "A"}, sacado, calculate=_calc)
+    creadas, _ = await create_option_quotes(db_session, base, {"material": "A"}, sacado, ["C"], calculate=_calc)
+    await db_session.commit()
+    await db_session.refresh(hija)
+    nueva = (await db_session.execute(select(Quote).where(Quote.id == creadas[0]["id"]))).scalar_one()
+    assert hija.quote_breakdown["mo_quitados"] == nueva.quote_breakdown["mo_quitados"] == sacado["mo_quitados"]
+
+
 def _calc(inp):
     if inp["material"].upper().startswith("TRAVERTINO"):
         return {"ok": False, "error": "no está en catálogo"}

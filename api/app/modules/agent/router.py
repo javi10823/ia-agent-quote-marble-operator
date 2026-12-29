@@ -1379,6 +1379,12 @@ async def patch_quote_options(
     result = calculate_quote(data)
     if not result.get("ok"):
         raise HTTPException(status_code=422, detail=str(result.get("error") or "calculo_invalido")[:300])
+    from app.modules.quote_engine import mo_quitados as _mq
+    # Lo que el operador elige ahora manda; lo demás que había sacado sigue afuera.
+    _elegido = [k for campo, k in (("anafe", "anafe"), ("colocacion", "coloca"), ("tomas_qty", "toma"),
+                                   ("pileta", "pileta"), ("pileta_qty", "pileta"), ("regrueso_ml", "regrueso"))
+                if changes.get(campo)]
+    _mq.respetar(result, quote, base, {c for c in base.get(_mq.CLAVE) or {} if any(k in c for k in _elegido)})
 
     new_bd = dict(result)
     for k in _OPTIONS_KEEP_KEYS:
@@ -1395,6 +1401,9 @@ async def patch_quote_options(
         new_bd["regrueso_de_opciones"] = True  # decisión del operador: no es «se cobra distinto de lo confirmado»
     from app.modules.quote_engine.calc_edit import mark_edits_discarded
     mark_edits_discarded(bd, new_bd)  # que la pantalla avise «se perdieron tus correcciones»
+    if "pileta" in changes:  # la columna cambia por código: no reactiva otras cosas sacadas
+        from types import SimpleNamespace
+        _mq.refirmar(SimpleNamespace(anafe=quote.anafe, colocacion=quote.colocacion, pileta=result.get("pileta")), new_bd)
     values = dict(
         quote_breakdown=new_bd,
         total_ars=result.get("total_ars"),
@@ -2884,6 +2893,9 @@ async def derive_material(
             detail=f"Error al calcular con material '{body.material}': {calc_result.get('error', 'desconocido')}"
         )
 
+    from app.modules.quote_engine import mo_quitados as _mq
+    _mq.respetar(calc_result, original, without_edits(_bd))
+
     if _bd.get("localidad_source") == "defecto":
         calc_result["localidad_source"] = "defecto"
     if calc_result.get("material_currency") != _bd.get("material_currency") and descuento_dudoso(_bd):
@@ -2924,6 +2936,7 @@ async def derive_material(
         # conversation_id intentionally NOT copied:
         # the derived quote starts its own chat context.
     )
+    _mq.refirmar(new_quote, calc_result)  # sus columnas son nuevas: no es un pedido del operador
     db.add(new_quote)
     await db.commit()
 

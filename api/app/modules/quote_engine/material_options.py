@@ -27,7 +27,7 @@ _OPCION = re.compile(r"(?i)opci[oó]n\s*(?:n[°º.]?\s*)?\d+\s*[:\-–]\s*")
 _HEREDADAS = (
     "dual_read_result", "verified_measurements", "verified_context", "verified_context_analysis",
     "context_analysis_pending", "brief_analysis", "brief_original", "dual_read_planilla_m2",
-    "dual_read_crop_label", "project_source", "ambiente",
+    "dual_read_crop_label", "project_source", "ambiente", "mo_quitados",  # la opción tampoco cobra lo sacado
 )
 
 
