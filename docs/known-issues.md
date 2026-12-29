@@ -573,3 +573,12 @@ Pendiente, también en presupuestos nuevos:
 
 - Lo que sigue a las medidas de la mesada («en …», «de …») se acepta sin mirar: «Anafe, mesada de 2 x 0,60 en duda» carga anafe «Sí», y «Pileta empotrada, isla de 2 x 1 en el quincho» carga «Empotrada».
 - Se siguen preguntando (no cargan nada mal): «Pileta empotrada (la trae el cliente)», «c/colocación», «zócalo trasero de 5 cm y laterales».
+
+---
+
+### fix/lineas-borradas-vuelven · MINOR · opciones de material y líneas eliminadas
+
+**Detectado:** revisión independiente, diciembre 2026.
+
+- Si una opción elimina una línea por su cuenta y después la base elimina y restaura esa misma línea, la opción la vuelve a cobrar.
+- Recalcular una opción desde su propio panel de Opciones pierde qué eliminadas venían de la base: restaurarla en la base puede no llegarle.
