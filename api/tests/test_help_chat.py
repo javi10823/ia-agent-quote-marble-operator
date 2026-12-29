@@ -189,10 +189,49 @@ def test_el_contexto_explica_la_colocacion_por_m2_y_la_merma():
 
 def test_en_contexto_avisa_que_el_pedido_no_es_lo_cargado():
     ctx = hc.build_help_context("contexto", _quote(), "Mesada con anafe")
-    assert "ANAFE: sin definir" in ctx
     assert "no quiere decir que ya esté cargado" in ctx
 
 
 def test_el_sistema_prohibe_inventar_y_decir_que_hizo_algo():
     s = hc.SYSTEM.lower()
     assert "no tengo ese dato" in s and "vigencia" in s and "«listo»" in s
+
+
+@pytest.mark.parametrize("msg", ["no está bien", "listo no", "todo bien no", "no", "no sigas"])
+def test_una_negativa_no_es_avanzar(msg):
+    assert hc.clasificar(msg) != "avanzar"
+
+
+def test_el_total_lleva_material_piletas_y_descuentos():
+    ctx = hc.build_help_context("calculo", _quote(
+        material_price_unit=519, material_total=675, material_currency="USD", material_m2=1.3,
+        sobrante_total=120, discount_pct=5, discount_amount=36, mo_discount_amount=1000,
+        sinks=[{"name": "Johnson E50", "quantity": 1, "unit_price": 90000}], total_ars=1, total_usd=2,
+    ))
+    assert "MATERIAL COTIZADO: 1,30 m² × USD 519 = USD 675" in ctx
+    assert "SOBRANTE: USD 120" in ctx
+    assert "DESCUENTO SOBRE MATERIAL: 5% = USD 36" in ctx
+    assert "DESCUENTO SOBRE MANO DE OBRA: $1.000" in ctx
+    assert "PILETAS QUE SE VENDEN: Johnson E50: 1 × $90.000" in ctx
+
+
+def test_el_despiece_lleva_las_piezas_y_su_suma():
+    tramo = {"descripcion": "Mesada de cocina", "largo_m": {"valor": 2.0}, "ancho_m": {"valor": 0.6},
+             "zocalos": [{"lado": "trasero", "ml": 2.0, "alto_m": 0.05}]}
+    ctx = hc.build_help_context("despiece", _quote(dual_read_result={"sectores": [{"tramos": [tramo]}]}))
+    assert "Mesada de cocina 2,00 × 0,60 m" in ctx and "Zócalo trasero 2,00 × 0,05 m" in ctx
+    assert "SUMA DE LAS PIEZAS: 1,30 m²" in ctx
+
+
+def test_anafe_sin_marcar_no_se_afirma_que_no_lleva():
+    q = _quote()
+    q.anafe = False  # es el valor por defecto de la columna: no quiere decir que lo hayan contestado
+    assert "ANAFE" not in hc.build_help_context("contexto", q)
+    q.anafe = True
+    assert "ANAFE: sí" in hc.build_help_context("contexto", q)
+
+
+@pytest.mark.asyncio
+async def test_el_chat_recibe_el_pedido_original(db_session):
+    _, calls, _ = await _correr(db_session, "¿qué decía el pedido?", "contexto")
+    assert "brief original" in calls[0]["messages"][0]["content"]

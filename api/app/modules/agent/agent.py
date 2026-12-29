@@ -2667,7 +2667,11 @@ class AgentService:
                 try:
                     _hc_quote = (await db.execute(select(Quote).where(Quote.id == quote_id))).scalar_one_or_none()
                     _hc_bd = (_hc_quote.quote_breakdown or {}) if _hc_quote else {}
-                    _hc_ctx = _hc.build_help_context(_hc_scope, _hc_quote, _hc_bd.get("brief_original"))
+                    from app.modules.quote_engine.caso_ia import extraer_brief
+                    _hc_brief = extraer_brief(_hc_quote) if _hc_quote else None
+                    if _hc_brief and _hc_brief.startswith("["):  # disparadores internos, no es el pedido
+                        _hc_brief = _hc_bd.get("brief_original")
+                    _hc_ctx = _hc.build_help_context(_hc_scope, _hc_quote, _hc_brief)
                     _hc_resp = await self.client.messages.create(
                         **params_de_llamada(settings.ANTHROPIC_MODEL, 500, temperatura_cero=False),
                         system=_hc.SYSTEM,

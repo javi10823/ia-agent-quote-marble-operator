@@ -28,7 +28,7 @@ _BOTON = {
 _PALABRAS_DE_AVANCE = frozenset("""
     dale ok oka okey okay listo si bueno perfecto genial barbaro joya buenisimo excelente gracias muchas
     mil segui seguir sigamos sigue continua continuar calcula calcular avanza avanzar avancemos adelante
-    hacelo confirma confirmo confirmar confirmado vamos nomas no mas y con eso asi esta bien todo para por favor
+    hacelo confirma confirmo confirmar confirmado vamos nomas y con eso asi esta bien todo para por favor
 """.split())
 # Al menos una tiene que ser de avance (no alcanza con «no», «todo» o «eso»).
 _NUCLEO = frozenset("""
@@ -108,7 +108,7 @@ SYSTEM = (
     "marmolería: si el motivo o la cuenta no está escrito abajo, decí «no tengo ese dato». No "
     "calculás precios. No hiciste ni podés hacer ningún cambio: nunca digas «listo», «anotado» ni "
     "que pusiste, sacaste o cargaste algo; si piden un cambio, decí que se hace con los controles "
-    "de la pantalla. No hables de estados internos, «modo patch», documentos ni de pasos del sistema."
+    "de la pantalla. Sí podés explicar en general qué significa un término del oficio (por ejemplo CORTE45 o pileta de apoyo), sin precios ni políticas. No hables de estados internos, «modo patch», documentos ni de pasos del sistema."
 )
 
 
@@ -140,8 +140,47 @@ def _fmt(v) -> str:
     return str(v)
 
 
-def _si_no(v) -> str:
-    return "sin definir" if v is None else ("sí" if v else "no")
+def _plata(v, moneda) -> str:
+    return f"USD {_num(v)}" if moneda == "USD" else f"${_num(v)}"
+
+
+def _lineas_de_plata(bd: dict) -> list[str]:
+    """Todo lo que entra en el total además de la mano de obra."""
+    moneda = bd.get("material_currency")
+    out = []
+    if bd.get("material_total"):
+        out.append(f"MATERIAL COTIZADO: {_num(bd.get('material_m2'), 2)} m² × "
+                   f"{_plata(bd.get('material_price_unit'), moneda)} = {_plata(bd['material_total'], moneda)}"
+                   + (" (ya con el descuento)" if bd.get("discount_amount") else ""))
+    if bd.get("sobrante_total"):
+        out.append(f"SOBRANTE: {_plata(bd['sobrante_total'], moneda)}")
+    if bd.get("discount_amount"):
+        out.append(f"DESCUENTO SOBRE MATERIAL: {bd.get('discount_pct')}% = {_plata(bd['discount_amount'], moneda)}")
+    if bd.get("mo_discount_amount"):
+        out.append(f"DESCUENTO SOBRE MANO DE OBRA: ${_num(bd['mo_discount_amount'])}")
+    sinks = [x for x in bd.get("sinks") or [] if isinstance(x, dict)]
+    if sinks:
+        out.append("PILETAS QUE SE VENDEN: " + "; ".join(
+            f"{x.get('name')}: {x.get('quantity')} × ${_num(x.get('unit_price'))}" for x in sinks))
+    return out
+
+
+def _lineas_de_piezas(bd: dict) -> list[str]:
+    from app.modules.agent.router import _extract_calc_pieces_from_dual_read
+    piezas = _extract_calc_pieces_from_dual_read(bd.get("dual_read_result"))
+    textos, suma = [], 0.0
+    for p in piezas[:40]:
+        try:
+            largo, ancho = float(p["largo"]), float(p.get("prof") or p.get("alto") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        cant = p.get("quantity") or 1
+        suma += largo * ancho * cant
+        textos.append(f"{p.get('description')} {_num(largo, 2)} × {_num(ancho, 2)} m"
+                      + (f" (×{cant})" if cant > 1 else ""))
+    if not textos:
+        return []
+    return ["PIEZAS DEL DESPIECE: " + "; ".join(textos), f"SUMA DE LAS PIEZAS: {_num(suma, 2)} m²"]
 
 
 def build_help_context(scope: str, quote, brief: str | None = None) -> str:
@@ -154,8 +193,10 @@ def build_help_context(scope: str, quote, brief: str | None = None) -> str:
         f"MATERIAL: {_fmt(getattr(quote, 'material', None) or bd.get('material_name'))}",
         f"LOCALIDAD: {_fmt(getattr(quote, 'localidad', None))}",
         f"PILETA: {_fmt(getattr(quote, 'pileta', None))}",
-        f"ANAFE: {_si_no(getattr(quote, 'anafe', None))}",
     ]
+    # La columna arranca en False: solo «sí» dice algo.
+    if getattr(quote, "anafe", None):
+        lines.append("ANAFE: sí")
     if bd.get("delivery_days"):
         lines.append(f"PLAZO DE ENTREGA: {bd['delivery_days']}")
     if bd.get("material_m2"):
@@ -165,6 +206,10 @@ def build_help_context(scope: str, quote, brief: str | None = None) -> str:
         lines.append(f"MERMA: {'aplica' if merma.get('aplica') else 'no aplica'} — {_fmt(merma.get('motivo'))}")
     if bd.get("total_ars") or bd.get("total_usd"):
         lines.append(f"TOTAL: {_fmt(bd.get('total_ars'))} ARS / {_fmt(bd.get('total_usd'))} USD")
+    lines += _lineas_de_plata(bd)
+    # Antes del cálculo (o con el despiece reabierto) las medidas están solo en el despiece.
+    if scope == "despiece" or not bd.get("material_m2"):
+        lines += _lineas_de_piezas(bd)
     mo = bd.get("mo_items")
     if isinstance(mo, list) and mo:
         lines.append("MANO DE OBRA: " + "; ".join(_linea_mo(x) for x in mo[:20]))
