@@ -10,6 +10,9 @@ from tests.test_quote_options_endpoint import _card
 from tests.test_recalc_options import SILESTONE
 
 
+SILESTONE_AGENTE = {**SILESTONE, "localidad": "rosario"}
+
+
 def _linea(g, texto):
     return next(x for x in g["lines"] if texto in x["label"].lower())
 
@@ -79,16 +82,29 @@ def test_el_material_eliminado_y_la_pileta_siguen_afuera_en_un_calculo_nuevo():
     assert calc_edit.restore_line(nuevo)["total_ars"] == r["total_ars"]
 
 
-def test_una_linea_que_hoy_no_esta_se_recuerda_para_cuando_vuelva():
+def _sin(r, texto):
+    return not any(texto in m["description"].lower() for m in r["mo_items"])
+
+
+def test_si_se_apaga_la_opcion_y_se_vuelve_a_prender_se_cobra():
     r = calculate_quote(copy.deepcopy(SILESTONE))
     idx = next(i for i, m in enumerate(r["mo_items"]) if "anafe" in m["description"].lower())
     viejo = calc_edit.apply_edit(r, f"mo-{idx}", "delete")
     sin = calculate_quote({**copy.deepcopy(SILESTONE), "anafe": False})
     calc_edit.volver_a_eliminar(sin, viejo)
-    sin = calc_edit.apply_edit(sin, "mo-0", "set_qty", 2)  # otra corrección no lo olvida
     con = calculate_quote(copy.deepcopy(SILESTONE))
     calc_edit.volver_a_eliminar(con, sin)
-    assert not any("anafe" in m["description"].lower() for m in con["mo_items"])
+    assert not _sin(con, "anafe")
+
+
+def test_otro_material_se_cobra_entero_y_lo_demas_sigue_eliminado():
+    r = calculate_quote(copy.deepcopy(SILESTONE))
+    viejo = calc_edit.apply_edit(calc_edit.apply_edit(r, "material", "delete"), "sink-0", "delete")
+    otro = calculate_quote({**copy.deepcopy(SILESTONE), "material": "Granito Gris Mara"})
+    assert otro["material_name"] != r["material_name"]
+    entero = otro["material_total"]
+    calc_edit.volver_a_eliminar(otro, viejo)
+    assert otro["material_total"] == entero > 0 and otro["sinks"] == []
 
 
 @pytest.mark.asyncio
@@ -104,3 +120,62 @@ async def test_el_recalculo_del_agente_tambien_lo_respeta(client):
     assert _linea(await _lineas(client, qid), "anafe")["deleted"]
     vuelto = await _chat(qid, "calculate_quote", copy.deepcopy(ENTRADA), "agregá el anafe")
     assert "Agujero anafe" in _descs(vuelto)
+
+
+@pytest.mark.asyncio
+async def test_un_cambio_por_chat_no_devuelve_lo_eliminado_y_se_puede_deshacer(client):
+    from tests.test_opciones_quitadas import _chat, _descs, _original
+    from tests.test_recalculo_respeta_lo_sacado import ENTRADA
+
+    _, qid = await _original(client, ENTRADA)
+    for texto in ("anafe", "flete"):
+        await _eliminar(client, qid, texto)
+    nuevo = await _chat(qid, "patch_quote_mo", {"remove_items": ["pulido"]}, "sacá el pulido")
+    assert "Agujero anafe" not in _descs(nuevo) and not any(d.startswith("Flete") for d in _descs(nuevo))
+    g = await _lineas(client, qid)
+    assert _linea(g, "anafe")["deleted"] and _linea(g, "flete")["deleted"]
+    assert (await client.delete(f"/api/quotes/{qid}/calculation/lines/all")).status_code == 200
+    assert not any(x["deleted"] for x in (await _lineas(client, qid))["lines"])
+
+
+@pytest.mark.asyncio
+async def test_la_pileta_pedida_de_nuevo_vuelve_entera(client):
+    from tests.test_opciones_quitadas import _chat, _original
+
+    _, qid = await _original(client, SILESTONE_AGENTE)
+    for texto in ("pileta", "luxor"):
+        if any(texto in x["label"].lower() for x in (await _lineas(client, qid))["lines"]):
+            await _eliminar(client, qid, texto)
+    vuelta = await _chat(qid, "calculate_quote", copy.deepcopy(SILESTONE_AGENTE), "agregá la pileta")
+    assert vuelta["sinks"]
+    assert not any(x["deleted"] for x in (await _lineas(client, qid))["lines"])
+
+
+@pytest.mark.asyncio
+async def test_las_opciones_de_material_no_cobran_lo_eliminado_ni_lo_recuperan(db_session):
+    from app.models.quote import Quote
+    from app.modules.quote_engine.material_options import resync_option_quotes
+
+    def calc(inp):
+        res = calculate_quote({**copy.deepcopy(SILESTONE), "material": inp["material"]})
+        calc_edit.volver_a_eliminar(res, base_bd)  # lo que hace el cálculo de cada opción en el agente
+        return res
+
+    r = calculate_quote(copy.deepcopy(SILESTONE))
+    flete = next(i for i, m in enumerate(r["mo_items"]) if m["description"].lower().startswith("flete"))
+    base_bd = calc_edit.apply_edit(r, f"mo-{flete}", "delete")
+    otra = calculate_quote({**copy.deepcopy(SILESTONE), "material": "Granito Gris Mara"})
+    anafe = next(i for i, m in enumerate(otra["mo_items"]) if "anafe" in m["description"].lower())
+    opcion = calc_edit.apply_edit(otra, f"mo-{anafe}", "delete")  # algo eliminado solo en esta opción
+    base = Quote(id="q0", client_name="C", project="P", material="A", status="draft", messages=[])
+    hija = Quote(id="q1", client_name="C", project="P", material="Granito Gris Mara", status="draft", messages=[],
+                 comparison_group_id="q0", quote_breakdown=opcion, total_ars=1)
+    db_session.add_all([base, hija])
+    await db_session.commit()
+    assert await resync_option_quotes(db_session, base, {}, base_bd, calculate=calc) == 1
+    await db_session.commit()
+    await db_session.refresh(hija)
+    bd = hija.quote_breakdown
+    assert _sin(bd, "flete") and _sin(bd, "anafe")
+    assert hija.total_ars == bd["total_ars"]
+    assert sum(1 for x in calc_edit.build_lines(bd) if x["deleted"]) == 2

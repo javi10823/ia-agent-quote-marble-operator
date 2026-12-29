@@ -1381,7 +1381,7 @@ async def patch_quote_options(
         raise HTTPException(status_code=422, detail=str(result.get("error") or "calculo_invalido")[:300])
     from app.modules.quote_engine import mo_quitados as _mq
     # Lo que el operador elige ahora manda; lo demás que había sacado sigue afuera.
-    _elegido = [k for campo, k in (("anafe", "anafe"), ("colocacion", "coloca"), ("tomas_qty", "toma"),
+    _elegido = [k for campo, k in (("anafe", "anafe"), ("colocacion", "coloca"), ("tomas_qty", "toma"), ("anafe_qty", "anafe"),
                                    ("pileta", "pileta"), ("pileta_qty", "pileta"), ("regrueso_ml", "regrueso"))
                 if changes.get(campo)]
     _mq.respetar(result, quote, base, {c for c in base.get(_mq.CLAVE) or {} if any(k in c for k in _elegido)})
@@ -2898,7 +2898,7 @@ async def derive_material(
     from app.modules.quote_engine import mo_quitados as _mq
     _mq.respetar(calc_result, original, without_edits(_bd))
     from app.modules.quote_engine.calc_edit import volver_a_eliminar
-    volver_a_eliminar(calc_result, _bd, ("material", "sobrante"))  # otro material se cobra entero
+    volver_a_eliminar(calc_result, _bd)  # otro material se cobra entero; el resto sigue eliminado
 
     if _bd.get("localidad_source") == "defecto":
         calc_result["localidad_source"] = "defecto"

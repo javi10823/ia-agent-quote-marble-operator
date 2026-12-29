@@ -206,9 +206,7 @@ def _write(bd: dict, base: dict, edits: dict) -> dict:
     )
     new_bd.update(eff)
     ids = _ids(base)
-    # Lo eliminado que hoy no está en el cálculo se sigue recordando; lo que está manda lo que digan las ediciones.
-    eliminadas = [i for i in bd.get(CLAVE_ELIMINADAS) or [] if i not in ids.values()]
-    eliminadas += [ids[k] for k, e in edits.items() if e.get("delete") and k in ids]
+    eliminadas = [ids[k] for k, e in edits.items() if e.get("delete") and k in ids]
     if eliminadas:
         new_bd[CLAVE_ELIMINADAS] = eliminadas
     else:
@@ -244,11 +242,15 @@ def renglones_eliminados(bd: dict | None) -> list[str]:
 def volver_a_eliminar(nuevo_bd: dict, viejo_bd: dict | None, elegidas=()) -> dict:
     """Vuelve a eliminar en un cálculo recién hecho lo que el operador había eliminado. Modifica `nuevo_bd`.
 
-    `elegidas` = palabras de lo que el operador acaba de elegir de nuevo («anafe», «pileta», «material»):
-    eso vuelve a cobrarse. Los precios y cantidades corregidos no se trasladan, y queda el aviso."""
+    `elegidas` = palabras de lo que el operador acaba de elegir de nuevo («anafe», «pileta»): eso vuelve a
+    cobrarse, igual que el material si ahora es otro. Lo que este cálculo ya no trae se olvida: si se vuelve a
+    pedir, se cobra. Los precios y cantidades corregidos no se trasladan, y queda el aviso."""
     viejo = viejo_bd or {}
     ids = [i for i in viejo.get(CLAVE_ELIMINADAS) or []
            if not any(p in i or (p == "pileta" and i.startswith("sink:")) for p in elegidas)]
+    antes, ahora = viejo.get("material_name"), nuevo_bd.get("material_name")
+    if antes and ahora and antes != ahora:
+        ids = [i for i in ids if i not in ("material", "sobrante")]
     perdidas = any("qty" in e or "price" in e for e in active_edits(viejo).values())
     if ids:
         nuevo_bd[CLAVE_ELIMINADAS] = ids
@@ -259,6 +261,7 @@ def volver_a_eliminar(nuevo_bd: dict, viejo_bd: dict | None, elegidas=()) -> dic
     base = _snapshot(nuevo_bd)
     validas = _valid_keys(base)
     edits = {k: {"delete": True} for k, ident in _ids(base).items() if ident in ids and k in validas}
+    nuevo_bd.pop(CLAVE_ELIMINADAS, None)
     if edits:
         nuevo_bd.update(_write(nuevo_bd, base, edits))
         if perdidas:

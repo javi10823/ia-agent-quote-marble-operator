@@ -8644,8 +8644,11 @@ class AgentService:
                 _mq.respetar(calc_result, _mq_q, _mq_bd,
                              _mq.pedidos_de_nuevo(current_user_message, _mq_bd.get(_mq.CLAVE) or {}))
                 from app.modules.quote_engine.calc_edit import renglones_eliminados, volver_a_eliminar
-                volver_a_eliminar(calc_result, _mq_bd, _mq.pedidos_de_nuevo(
-                    current_user_message, renglones_eliminados(_mq_bd)))
+                _de_nuevo = _mq.pedidos_de_nuevo(
+                    current_user_message, [*renglones_eliminados(_mq_bd), "pileta"])
+                if any("pileta" in c for c in _de_nuevo):
+                    _de_nuevo.add("pileta")  # el producto y el agujero vuelven juntos
+                volver_a_eliminar(calc_result, _mq_bd, _de_nuevo)
             if calc_result.get("ok") and calc_result.get("is_edificio") and _other_edif:
                 # Este material hizo que la obra pase el umbral: los otros que
                 # se cotizaron antes sin descuento quedaron desactualizados.
@@ -8932,6 +8935,7 @@ class AgentService:
                             res = _calc_base(data)
                             if res.get("ok"):
                                 _mq.volver_a_sacar(res, calc_result.get(_mq.CLAVE) or {})
+                                volver_a_eliminar(res, calc_result)  # tampoco cobra lo eliminado en Cálculo
                             return res
                         _obd = old_quote.quote_breakdown if old_quote and isinstance(old_quote.quote_breakdown, dict) else {}
                         _es_obra_edificio = bool(
@@ -9047,6 +9051,11 @@ class AgentService:
                             "Si el operador la pidió igual, recotizar con calculate_quote."
                         ),
                     }
+                # Con líneas eliminadas en Cálculo: se cambia sobre el cálculo entero y al final se vuelven a sacar.
+                from app.modules.quote_engine.calc_edit import CLAVE_ELIMINADAS, volver_a_eliminar, without_edits
+                _previo = bd
+                if bd.get(CLAVE_ELIMINADAS):
+                    bd = dict(without_edits(bd))
                 original_mo = list(bd.get("mo_items", []))
                 new_mo = []
                 removed = []
@@ -9173,6 +9182,8 @@ class AgentService:
                 bd["total_mo_ars"] = _t["total_mo_ars"]
                 bd["total_ars"] = _t["total_ars"]
                 bd["total_usd"] = _t["total_usd"]
+                # Lo eliminado en Cálculo sigue eliminado (y con «eliminada» para deshacer), salvo lo recién agregado.
+                volver_a_eliminar(bd, _previo, [p for p, pidio in (("coloca", add_colocacion), ("flete", add_flete_localidad)) if pidio])
 
                 # Save to DB
                 history = list(target_quote.change_history or [])

@@ -214,9 +214,14 @@ async def resync_option_quotes(
             bd["ambiente"] = hbd["ambiente"]  # la opción conserva SU lugar dentro del ambiente (no el de la base)
         from app.modules.quote_engine.calc_preserva import preservar_claves_pedido
         preservar_claves_pedido(bd, hbd)  # y lo que ya tenía de su pedido (plazo, zócalo…)
+        from app.modules.quote_engine.calc_edit import CLAVE_ELIMINADAS, volver_a_eliminar, without_edits
+        eliminadas = [*(res.get(CLAVE_ELIMINADAS) or []), *(hbd.get(CLAVE_ELIMINADAS) or [])]
+        if eliminadas:  # lo eliminado en la base y lo eliminado en esta opción
+            bd = dict(without_edits(bd))
+            volver_a_eliminar(bd, {CLAVE_ELIMINADAS: list(dict.fromkeys(eliminadas))})
         h.quote_breakdown = bd
-        h.total_ars = res.get("total_ars")
-        h.total_usd = res.get("total_usd")
+        h.total_ars = bd.get("total_ars")
+        h.total_usd = bd.get("total_usd")
         h.change_history = list(h.change_history or []) + [{"action": "resync_opciones"}]
         n += 1
     return n
